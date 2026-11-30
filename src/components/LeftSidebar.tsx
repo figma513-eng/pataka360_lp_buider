@@ -199,142 +199,142 @@ export const TOOL_ITEMS: ToolPaletteItem[] = [
   {
     key: 'text',
     type: 'text',
-    label: 'Teks Biasa',
-    desc: 'Judul, subjudul, atau paragraf mandiri',
+    label: 'Teks',
+    desc: 'Judul, subjudul, atau keterangan bebas',
     icon: <Type className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'image',
     type: 'image',
     label: 'Gambar',
-    desc: 'Foto, logo, poster, atau ilustrasi',
+    desc: 'Foto produk, logo, atau poster promo',
     icon: <ImageIcon className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'image_png',
     type: 'image',
     toolPreset: 'png',
-    label: 'Gambar PNG',
-    desc: 'PNG transparan, hapus latar putih/polos, bayangan siluet & pop-out 3D',
+    label: 'Gambar Tanpa Latar',
+    desc: 'Foto produk transparan dengan bayangan rapi',
     icon: <Sparkles className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'button',
     type: 'button',
-    label: 'Tombol Link',
-    desc: 'Tautan CTA interaktif mandiri',
+    label: 'Tombol Tautan',
+    desc: 'Tombol klik menuju WhatsApp atau halaman lain',
     icon: <MousePointerClick className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'cart_button',
     type: 'cart_button',
     label: 'Tombol Keranjang',
-    desc: 'Bisa diletakkan di card mana pun · - 1 + & label mengambang',
+    desc: 'Tombol tambah pesanan ke keranjang belanja',
     icon: <ShoppingCart className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'back_button',
     type: 'back_button',
     label: 'Tombol Kembali',
-    desc: 'Navigasi Back ke halaman sebelumnya / Beranda',
+    desc: 'Tombol kembali ke halaman sebelumnya',
     icon: <ArrowLeft className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'menu_icon',
     type: 'menu_icon',
-    label: 'Menu Icon',
-    desc: 'Upload/URL gambar · Buka sheet 4 arah atau ke card lain',
+    label: 'Ikon Menu',
+    desc: 'Tombol ikon bergambar untuk buka info atau halaman',
     icon: <Shapes className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'row',
     type: 'row',
-    label: 'Kolom / Grid / Row',
-    desc: 'Tambah kolom & baris grid (1–20), slide horizontal/vertikal',
+    label: 'Susunan Kolom',
+    desc: 'Atur kotak sejajar ke samping atau bisa digeser',
     icon: <Columns2 className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'container',
     type: 'container',
-    label: 'Kotak / Wadah',
-    desc: 'Pembungkus elemen, card custom & latar gradasi',
+    label: 'Kotak Isi',
+    desc: 'Kotak pembungkus untuk menaruh teks, foto & tombol',
     icon: <Square className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'toggle_container',
     type: 'toggle_container',
-    label: 'Wadah Show / Hide',
-    desc: 'Buka-tutup elemen secara dinamis (default hide)',
+    label: 'Kotak Buka-Tutup',
+    desc: 'Isi muncul saat tombol diklik, rapi & hemat ruang',
     icon: <ChevronsUpDown className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'bottom_sheet',
     type: 'bottom_sheet',
-    label: 'Bottom Sheet',
-    desc: 'Klik ikon/tombol buka panel mengambang',
+    label: 'Panel Geser Bawah',
+    desc: 'Klik tombol untuk memunculkan info dari bawah layar',
     icon: <PanelBottomOpen className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'category_tabs',
     type: 'category_tabs',
     label: 'Tombol Kategori',
-    desc: 'Filter kategori atau lompat ke bagian tertentu',
+    desc: 'Pilih kategori atau lompat cepat ke bagian menu',
     icon: <LayoutGrid className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'form',
     type: 'form',
-    label: 'Form Isian',
-    desc: 'Form & checklist dengan opsi wajib isi / tidak wajib',
+    label: 'Formulir Isian',
+    desc: 'Formulir data pelanggan, pesanan, atau pendaftaran',
     icon: <FileText className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'divider',
     type: 'divider',
     label: 'Garis Pembatas',
-    desc: 'Pemisah antar bagian halaman',
+    desc: 'Garis pemisah agar tiap bagian terlihat rapi',
     icon: <Minus className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'maps_place',
     type: 'maps_place',
-    label: 'Lokasi Maps',
-    desc: 'Kartu alamat, rating & tombol Google Maps',
+    label: 'Lokasi Peta',
+    desc: 'Kartu alamat toko, rating & tombol Google Maps',
     icon: <MapPin className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'social',
     type: 'social',
-    label: 'Ikon Sosmed',
-    desc: 'Baris ikon link seluruh sosial media',
+    label: 'Ikon Medsos',
+    desc: 'Deretan ikon menuju akun media sosial Anda',
     icon: <Share2 className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'youtube',
     type: 'youtube',
     label: 'Video YouTube',
-    desc: 'Embed bersih + Play/Pause/Volume',
+    desc: 'Tampilkan video YouTube langsung di halaman',
     icon: <Video className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'facebook_video',
     type: 'facebook_video',
     label: 'Video Facebook',
-    desc: 'Embed FB bersih + Play/Pause/Volume',
+    desc: 'Tampilkan video Facebook langsung di halaman',
     icon: <SocialGlyph platform="facebook" className="w-4 h-4" />,
   },
   {
     key: 'tiktok_video',
     type: 'tiktok_video',
     label: 'Video TikTok',
-    desc: 'Embed TikTok bersih + Play/Pause/Volume',
+    desc: 'Tampilkan video TikTok langsung di halaman',
     icon: <SocialGlyph platform="tiktok" className="w-4 h-4" />,
   },
   {
     key: 'instagram_video',
     type: 'instagram_video',
     label: 'Video Instagram',
-    desc: 'Embed IG bersih + Play/Pause/Volume',
+    desc: 'Tampilkan video Instagram langsung di halaman',
     icon: <SocialGlyph platform="instagram" className="w-4 h-4" />,
   },
 ];
@@ -637,7 +637,7 @@ export function LeftSidebar({
     setPreviewItem({
       title: displayLabel,
       description: item.desc,
-      badge: item.toolPreset === 'png' ? 'Alat PNG 3D' : 'Alat Mandiri',
+      badge: item.toolPreset === 'png' ? 'Gambar Tanpa Latar' : 'Bagian Dasar',
       icon: item.icon,
       blocks: [previewBlock],
       onInsert: () => onAddBlock(item.type, item.toolPreset),
@@ -1095,18 +1095,18 @@ export function LeftSidebar({
             <div className="space-y-2">
               <div className="px-0.5 space-y-0.5">
                 <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#51637D]">
-                  <span>{label('alat.header', 'Alat Mandiri')} ({filteredTools.length})</span>
+                  <span>{label('alat.header', 'Bagian Dasar')} ({filteredTools.length})</span>
                   {isVisible('alat.hint.dragClick') && (
                     <span className="text-[9.5px] font-medium text-[#8FA4BF]">
                       {previewBeforeInsert
-                        ? 'Klik = Preview'
-                        : label('alat.hint.dragClick', 'Seret / Klik')}
+                        ? 'Klik = Lihat Contoh'
+                        : label('alat.hint.dragClick', 'Geser / Klik')}
                     </span>
                   )}
                 </div>
                 {isVisible('alat.desc') && (
                   <p className="text-[10px] text-[#8FA4BF] leading-snug">
-                    {label('alat.desc', 'Komponen dasar atomik untuk menyusun halaman bebas dari awal.')}
+                    {label('alat.desc', 'Elemen dasar untuk menyusun halaman bebas dari awal.')}
                   </p>
                 )}
               </div>
@@ -1197,18 +1197,18 @@ export function LeftSidebar({
               <div className="space-y-2">
                 <div className="px-0.5 space-y-0.5">
                   <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#51637D]">
-                    <span>{label('blok.header', 'Template Blok & Card')} ({filteredSections.length})</span>
+                    <span>{label('blok.header', 'Contoh Siap Pakai')} ({filteredSections.length})</span>
                     {isVisible('blok.badge.ready') && (
                       <span className="text-[9.5px] font-medium text-[#008F63]">
                         {previewBeforeInsert
-                          ? 'Klik = Preview'
+                          ? 'Klik = Lihat Contoh'
                           : label('blok.badge.ready', 'Siap Pakai')}
                       </span>
                     )}
                   </div>
                   {isVisible('blok.desc') && (
                     <p className="text-[10px] text-[#8FA4BF] leading-snug">
-                      {label('blok.desc', 'Template bagian jadi berisi kombinasi elemen & data contoh siap edit.')}
+                      {label('blok.desc', 'Bagian halaman siap pakai yang tinggal diganti teks dan fotonya.')}
                     </p>
                   )}
                 </div>

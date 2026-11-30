@@ -2066,8 +2066,8 @@ ${indent}</div>`;
       const platform = block.content.socialFeedPlatform ?? 'instagram';
       const meta = SOCIAL_PLATFORMS[platform] ?? SOCIAL_PLATFORMS.instagram;
       const avatar = block.content.socialFeedAvatar?.trim() ?? '';
-      const accountName = block.content.socialFeedAccountName ?? 'Studio Kreatif';
-      const handle = block.content.socialFeedHandle ?? '@studiokreatif';
+      const accountName = block.content.socialFeedAccountName ?? 'Nama Usaha Anda';
+      const handle = block.content.socialFeedHandle ?? '@namausaha';
       const accountUrl = sanitizeExternalUrl(block.content.socialFeedAccountUrl, meta.placeholderUrl);
       const verified = block.content.socialFeedVerified ?? true;
       const followLabel = block.content.socialFeedFollowLabel ?? 'Ikuti';
@@ -2261,7 +2261,7 @@ ${indent}</div>`;
       const clampedRating = Math.max(0, Math.min(5, Number.isFinite(rawRating) ? rawRating : 4.9));
       const formattedRating = clampedRating.toFixed(1).replace('.', ',');
       const reviewCount = (block.content.mapsReviewCount ?? '1.643').trim();
-      const service = (block.content.mapsService ?? 'Layanan Satpam').trim();
+      const service = (block.content.mapsService ?? 'Layanan Usaha').trim();
       const accessible = block.content.mapsAccessible ?? true;
       const servicesList = (block.content.mapsServicesList ?? '')
         .split(',')
@@ -2813,7 +2813,7 @@ ${indent}</div>`;
         resolveCssFontFamily(s.fontFamily) || resolveCssFontFamily(theme.fontFamily);
       const coverFontStack = resolveCssFontFamily(c.heroCoverFontFamily) || fontStack;
       const titleWeight = s.fontWeightCss || '800';
-      const heroTitle = c.heroTitle || (variant === 'banner' ? 'Warung Barokah' : 'Warung Barokah Demo');
+      const heroTitle = c.heroTitle || 'Nama Usaha Anda';
       const pinSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`;
       const clockSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
       const starSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="#FBBF24" stroke="#FBBF24" stroke-width="1.5" style="flex-shrink:0;" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
@@ -5376,7 +5376,7 @@ ${indent}</div>`;
             }px; ${popTitleCss} letter-spacing:-0.01em; padding-right:24px;${
               typoExtra || ' line-height:1.18;'
             }${titleClampCss ? ` ${titleClampCss}` : ''}">${escapeHtml(
-              c.cardTitle || 'Alpha Savage'
+              c.cardTitle || 'Produk Pilihan'
             )}</div>${
               c.cardPrice?.trim() && !c.universalCartEnabled
                 ? `<div style="font-size:${popPriceSize}px; ${popPriceCss} opacity:0.85; font-variant-numeric:tabular-nums;">${escapeHtml(

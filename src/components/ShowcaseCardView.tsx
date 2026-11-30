@@ -791,7 +791,7 @@ export function ShowcaseCardView({
                   }}
                   className="tracking-tight w-full pr-6"
                 >
-                  {content.cardTitle || 'Alpha Savage'}
+                  {content.cardTitle || 'Produk Pilihan'}
                 </div>
 
                 {content.cardPrice?.trim() && !content.universalCartEnabled && (

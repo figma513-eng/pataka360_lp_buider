@@ -296,7 +296,7 @@ export function HeroProfileCard({
                     }}
                     className="m-0 tracking-tight break-words w-full"
                   >
-                    {c.heroTitle || 'Warung Barokah'}
+                    {c.heroTitle || 'Nama Usaha Anda'}
                   </h1>
                   {(c.heroSubtitle || '').trim() && (
                     <p
@@ -420,7 +420,7 @@ export function HeroProfileCard({
               }}
               className="m-0 tracking-tight break-words w-full"
             >
-              {c.heroTitle || 'Warung Barokah Demo'}
+              {c.heroTitle || 'Nama Usaha Anda'}
             </h1>
             {(c.heroSubtitle || '').trim() && (
               <p

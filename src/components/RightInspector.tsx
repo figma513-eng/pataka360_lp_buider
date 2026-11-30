@@ -301,19 +301,27 @@ export function RightInspector({
         <div
           role="tablist"
           aria-label="Kategori Pengaturan Komponen"
-          className="grid grid-cols-2 gap-1"
+          className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#E8EFF6] border border-[#D4DFEB]"
         >
           {(
             [
               {
                 id: 'konten' as const,
                 label: label('konten.tab', 'Konten'),
-                icon: <FileText className="w-3 h-3" />,
+                icon: (active: boolean) => (
+                  <FileText
+                    className={`w-3.5 h-3.5 ${active ? 'text-[#00C98A]' : 'text-[#6B809B]'}`}
+                  />
+                ),
               },
               {
                 id: 'desain' as const,
                 label: label('desain.tab', 'Desain'),
-                icon: <SlidersHorizontal className="w-3 h-3" />,
+                icon: (active: boolean) => (
+                  <SlidersHorizontal
+                    className={`w-3.5 h-3.5 ${active ? 'text-[#00C98A]' : 'text-[#6B809B]'}`}
+                  />
+                ),
               },
             ] as const
           ).map((tab) => {
@@ -325,13 +333,13 @@ export function RightInspector({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setInspectorTab(tab.id)}
-                className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-[11.5px] border transition-all cursor-pointer ${
                   active
-                    ? 'bg-[#ECFDF6] border-[#00C98A] text-[#17243D]'
-                    : 'bg-white border-[#DCE5EF] text-[#51637D] hover:text-[#17243D] hover:bg-[#F0F5FA]'
+                    ? 'bg-[#17243D] border-[#17243D] text-white font-bold shadow-sm'
+                    : 'bg-transparent border-transparent text-[#51637D] font-semibold hover:text-[#17243D] hover:bg-white/80'
                 }`}
               >
-                {tab.icon}
+                {tab.icon(active)}
                 <span>{tab.label}</span>
               </button>
             );

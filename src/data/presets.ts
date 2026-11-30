@@ -213,45 +213,45 @@ export const FNB_CUP_JAVANESE_SVG =
 export const DEFAULT_FNB_HERO_SLIDES: FnbHeroSlideItem[] = [
   {
     id: 'fhs_1',
-    title: 'Bali Caramel Latte',
+    title: 'Kopi Susu Karamel',
     price: 'Rp 35.000',
-    subtitle: 'Espresso Kintamani · Susu Segar · Saus Karamel Gurih',
+    subtitle: 'Kopi Pilihan · Susu Segar · Saus Karamel Gurih',
     description:
-      'Perpaduan biji Arabika Bali Kintamani panggang medium dengan susu creamy dan sirup karamel buatan sendiri.',
-    badge: 'Best Seller',
+      'Perpaduan kopi pilihan dengan susu lembut dan saus karamel manis gurih yang pas untuk teman beraktivitas.',
+    badge: 'Terlaris',
     image: FNB_CUP_CARAMEL_SVG,
     gradientFrom: '#FF9A7B',
     gradientTo: '#FFB778',
     titleColor: '#B5836D',
-    variants: 'Regular, Large, Less Sugar, Extra Shot',
+    variants: 'Reguler, Besar, Kurangi Gula, Ekstra Kopi',
   },
   {
     id: 'fhs_2',
-    title: 'Atjeh Green Coffee',
+    title: 'Es Teh Hijau Susu',
     price: 'Rp 39.000',
-    subtitle: 'Gayo Green Bean · Matcha Herbal · Segar & Aromatik',
+    subtitle: 'Teh Hijau · Susu Segar · Wangi & Menyegarkan',
     description:
-      'Seduhan khas biji hijau Aceh Gayo yang lembut berpadu aroma herbal segar dan manis seimbang.',
-    badge: 'Signature',
+      'Seduhan teh hijau wangi yang dipadukan dengan susu segar, terasa lembut dan manisnya pas.',
+    badge: 'Andalan',
     image: FNB_CUP_GREEN_SVG,
     gradientFrom: '#1FB98B',
     gradientTo: '#84DA6E',
     titleColor: '#6C9A7F',
-    variants: 'Regular, Large, Oat Milk, Less Ice',
+    variants: 'Reguler, Besar, Susu Oat, Sedikit Es',
   },
   {
     id: 'fhs_3',
-    title: 'Black Javanese',
+    title: 'Kopi Hitam Gula Aren',
     price: 'Rp 42.000',
-    subtitle: 'Single Origin Java · Gula Aren Organik · Bold & Smooth',
+    subtitle: 'Kopi Hitam · Gula Aren Asli · Harum & Nikmat',
     description:
-      'Kopi hitam pekat khas pegunungan Jawa dengan sentuhan karamel alami gula aren dan aftertaste cokelat.',
+      'Kopi hitam pekat pilihan dengan manis alami dari gula aren murni, cocok diminum hangat maupun dingin.',
     badge: 'Favorit',
     image: FNB_CUP_JAVANESE_SVG,
     gradientFrom: '#9E5C2E',
     gradientTo: '#C78E5A',
     titleColor: '#9E7458',
-    variants: 'Hot, Iced, Less Sugar, Double Shot',
+    variants: 'Hangat, Dingin, Kurangi Gula, Lebih Pekat',
   },
 ];
 
@@ -367,45 +367,45 @@ export const CULINARY_DISH_POKE_SVG =
 export const DEFAULT_CULINARY_SPIN_SLIDES: FnbHeroSlideItem[] = [
   {
     id: 'cs_1',
-    title: 'Truffle Egg Noodles',
-    price: 'Rp 54.000',
-    subtitle: 'Mie Artisan · Jamur Panggang · Telur Omega',
+    title: 'Mie Goreng Telur Spesial',
+    price: 'Rp 38.000',
+    subtitle: 'Mie Lembut · Jamur Panggang · Telur Ceplok',
     description:
-      'Mie kenyal berlumur minyak truffle harum, jamur panggang gurih, sayuran segar, dan telur mata sapi setengah matang.',
-    badge: 'Chef Choice',
+      'Mie kenyal berbumbu gurih dengan potongan jamur panggang, sayuran segar, dan telur ceplok hangat.',
+    badge: 'Pilihan Koki',
     image: CULINARY_DISH_NOODLE_SVG,
     gradientFrom: '#F59E0B',
     gradientTo: '#FDE68A',
     titleColor: '#1E293B',
-    variants: 'Original, Pedas, Extra Telur',
+    variants: 'Original, Pedas, Tambah Telur',
   },
   {
     id: 'cs_2',
-    title: 'Skillet Berry Pancake',
-    price: 'Rp 48.000',
-    subtitle: 'Fluffy Pancake · Blueberry Segar · Madu Jeruk',
+    title: 'Kue Dadar Madu Buah',
+    price: 'Rp 32.000',
+    subtitle: 'Kue Lembut · Buah Segar · Madu Manis',
     description:
-      'Pancake panggang hangat di atas wajan besi dengan topping blueberry segar, irisan jeruk manis, dan sirup maple.',
-    badge: 'Best Seller',
+      'Kue dadar hangat dan lembut dengan potongan buah segar serta siraman madu manis alami.',
+    badge: 'Terlaris',
     image: CULINARY_DISH_PANCAKE_SVG,
     gradientFrom: '#F43F5E',
     gradientTo: '#FDA4AF',
     titleColor: '#1E293B',
-    variants: 'Maple Syrup, Ice Cream, Extra Berry',
+    variants: 'Saus Madu, Es Krim, Tambah Buah',
   },
   {
     id: 'cs_3',
-    title: 'Salmon Avocado Bowl',
-    price: 'Rp 68.000',
-    subtitle: 'Salmon Sashimi · Alpukat Mentega · Edamame',
+    title: 'Nasi Ikan & Alpukat',
+    price: 'Rp 45.000',
+    subtitle: 'Ikan Segar · Alpukat Lembut · Sayur Segar',
     description:
-      'Semangkuk sehat salmon segar, potongan alpukat lembut, edamame, jagung manis, dan saus wijen panggang.',
-    badge: 'Healthy',
+      'Semangkuk menu sehat berisi ikan segar, potongan alpukat lembut, kacang polong, jagung manis, dan saus wijen.',
+    badge: 'Menu Sehat',
     image: CULINARY_DISH_POKE_SVG,
     gradientFrom: '#10B981',
     gradientTo: '#6EE7B7',
     titleColor: '#1E293B',
-    variants: 'Nasi Jepang, Quinoa, Saus Wijen',
+    variants: 'Nasi Putih, Nasi Merah, Saus Wijen',
   },
 ];
 
@@ -461,12 +461,12 @@ export const STUDIO_JACKET_RED_SVG = buildPufferJacketSvg('#DC2626', '#F87171', 
 export const DEFAULT_FLOATING_STUDIO_SLIDES: FnbHeroSlideItem[] = [
   {
     id: 'fs_1',
-    title: 'Cloud Puffer Jacket',
-    price: 'Rp 799.000',
-    subtitle: 'Edisi Cloud Grey · Ringan & Tahan Angin',
+    title: 'Jaket Hangat Abu-Abu',
+    price: 'Rp 349.000',
+    subtitle: 'Warna Abu-Abu · Ringan & Tahan Angin',
     description:
-      'Jaket puffer berlapis down sintetis ultra-ringan dengan siluet cropped modern dan bahan water-repellent.',
-    badge: 'New Drop',
+      'Jaket hangat yang ringan dipakai, nyaman untuk harian, dan tahan cipratan air hujan ringan.',
+    badge: 'Baru',
     image: STUDIO_JACKET_GREY_SVG,
     gradientFrom: '#B0B6BE',
     gradientTo: '#7A828E',
@@ -475,12 +475,12 @@ export const DEFAULT_FLOATING_STUDIO_SLIDES: FnbHeroSlideItem[] = [
   },
   {
     id: 'fs_2',
-    title: 'Obsidian Puffer Jacket',
-    price: 'Rp 829.000',
-    subtitle: 'Edisi Matte Black · Minimalis & Hangat',
+    title: 'Jaket Hangat Hitam',
+    price: 'Rp 359.000',
+    subtitle: 'Warna Hitam · Simpel & Nyaman',
     description:
-      'Finishing matte hitam pekat dengan kerah tinggi pelindung angin dan saku ritsleting tersembunyi.',
-    badge: 'Best Seller',
+      'Jaket warna hitam polos dengan kerah tinggi pelindung angin dan saku ritsleting praktis.',
+    badge: 'Terlaris',
     image: STUDIO_JACKET_BLACK_SVG,
     gradientFrom: '#3B3F46',
     gradientTo: '#17191D',
@@ -489,12 +489,12 @@ export const DEFAULT_FLOATING_STUDIO_SLIDES: FnbHeroSlideItem[] = [
   },
   {
     id: 'fs_3',
-    title: 'Sunset Puffer Jacket',
-    price: 'Rp 849.000',
-    subtitle: 'Edisi Burnt Orange · Statement Streetwear',
+    title: 'Jaket Hangat Oranye',
+    price: 'Rp 369.000',
+    subtitle: 'Warna Oranye · Cerah & Trendi',
     description:
-      'Warna oranye ikonik dengan kilau satin halus untuk tampilan streetwear penuh karakter.',
-    badge: 'Limited',
+      'Jaket warna oranye cerah dengan bahan halus dan potongan rapi untuk gaya santai sehari-hari.',
+    badge: 'Terbatas',
     image: STUDIO_JACKET_ORANGE_SVG,
     gradientFrom: '#E07019',
     gradientTo: '#9A3F06',
@@ -503,12 +503,12 @@ export const DEFAULT_FLOATING_STUDIO_SLIDES: FnbHeroSlideItem[] = [
   },
   {
     id: 'fs_4',
-    title: 'Crimson Puffer Jacket',
-    price: 'Rp 859.000',
-    subtitle: 'Edisi Glossy Red · Bold Winter Edition',
+    title: 'Jaket Hangat Merah',
+    price: 'Rp 379.000',
+    subtitle: 'Warna Merah · Tebal & Nyaman',
     description:
-      'Merah menyala berkarakter dengan insulasi termal hangat dan potongan bahu presisi.',
-    badge: 'Hot',
+      'Jaket warna merah cerah dengan lapisan hangat dan jahitan rapi, cocok untuk cuaca dingin.',
+    badge: 'Populer',
     image: STUDIO_JACKET_RED_SVG,
     gradientFrom: '#C81E1E',
     gradientTo: '#7F0B0B',
@@ -599,27 +599,27 @@ export const BOX_SHOE_VAPORMAX_SVG = buildSneakerPairSvg({
 export const DEFAULT_INTERACTIVE_BOX_ITEMS: InteractiveBoxItem[] = [
   {
     id: 'ibs_1',
-    category: "MEN'S SHOE",
-    title: 'Nike React Presto Rabid Panda',
-    price: '$110',
+    category: 'SEPATU PRIA',
+    title: 'Sepatu Lari Harian',
+    price: 'Rp 450.000',
     rating: '4.5',
     image: BOX_SHOE_PRESTO_SVG,
     variants: '40, 41, 42, 43, 44',
   },
   {
     id: 'ibs_2',
-    category: "MEN'S SHOE",
-    title: 'Nike Air Max 270',
-    price: '$150',
+    category: 'SEPATU PRIA',
+    title: 'Sepatu Santai Ringan',
+    price: 'Rp 520.000',
     rating: '4.8',
     image: BOX_SHOE_AIRMAX_SVG,
     variants: '40, 41, 42, 43, 44',
   },
   {
     id: 'ibs_3',
-    category: "MEN'S SHOE",
-    title: 'Nike Air VaporMax Flyknit 2',
-    price: '$190',
+    category: 'SEPATU PRIA',
+    title: 'Sepatu Olahraga Empuk',
+    price: 'Rp 650.000',
     rating: '4.6',
     image: BOX_SHOE_VAPORMAX_SVG,
     variants: '40, 41, 42, 43, 44',
@@ -845,12 +845,12 @@ export const DEFAULT_CATEGORY_BUTTONS: CategoryJumpItem[] = [
 ];
 
 export const THEMES: PageTheme[] = [
-  // Inspirasi Brand Populer
+  // Pilihan Warna Populer
   {
     id: 'lynk-emerald',
-    name: 'Lynk.id Emerald',
+    name: 'Hijau Zamrud',
     category: 'brand',
-    brandSource: 'lynk.id',
+    brandSource: 'warna-populer',
     canvasBg: '#F4FBF8',
     cardBg: '#FFFFFF',
     textColor: '#0F172A',
@@ -859,9 +859,9 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'lynk-dark',
-    name: 'Lynk.id Dark Mint',
+    name: 'Hijau Gelap',
     category: 'brand',
-    brandSource: 'lynk.id',
+    brandSource: 'warna-populer',
     canvasBg: '#091511',
     cardBg: '#11241E',
     textColor: '#ECFDF5',
@@ -870,9 +870,9 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'shopee-orange',
-    name: 'Shopee Oranye',
+    name: 'Oranye Cerah',
     category: 'brand',
-    brandSource: 'shopee.co.id',
+    brandSource: 'warna-populer',
     canvasBg: '#FFF7F5',
     cardBg: '#FFFFFF',
     textColor: '#222222',
@@ -881,9 +881,9 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'shopee-flash',
-    name: 'Shopee Coral Bold',
+    name: 'Merah Oranye',
     category: 'brand',
-    brandSource: 'shopee.co.id',
+    brandSource: 'warna-populer',
     canvasBg: '#FFECE8',
     cardBg: '#FFFFFF',
     textColor: '#2B1410',
@@ -892,9 +892,9 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'tiket-blue',
-    name: 'tiket.com Biru',
+    name: 'Biru Cerah',
     category: 'brand',
-    brandSource: 'tiket.com',
+    brandSource: 'warna-populer',
     canvasBg: '#F2F6FF',
     cardBg: '#FFFFFF',
     textColor: '#111827',
@@ -903,9 +903,9 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'tiket-night',
-    name: 'tiket.com Navy',
+    name: 'Biru Malam',
     category: 'brand',
-    brandSource: 'tiket.com',
+    brandSource: 'warna-populer',
     canvasBg: '#081833',
     cardBg: '#10274D',
     textColor: '#F8FAFC',
@@ -914,9 +914,9 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'traveloka-sky',
-    name: 'Traveloka Biru Langit',
+    name: 'Biru Langit',
     category: 'brand',
-    brandSource: 'traveloka.com',
+    brandSource: 'warna-populer',
     canvasBg: '#EDF7FE',
     cardBg: '#FFFFFF',
     textColor: '#03121A',
@@ -925,9 +925,9 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'traveloka-deep',
-    name: 'Traveloka Samudra',
+    name: 'Biru Laut',
     category: 'brand',
-    brandSource: 'traveloka.com',
+    brandSource: 'warna-populer',
     canvasBg: '#052642',
     cardBg: '#0B365C',
     textColor: '#F0F9FF',
@@ -937,7 +937,7 @@ export const THEMES: PageTheme[] = [
   // Tema Dasar & Minimalis
   {
     id: 'minimal-light',
-    name: 'Putih Minimalis',
+    name: 'Putih Bersih',
     category: 'basic',
     canvasBg: '#F8FAFC',
     cardBg: '#FFFFFF',
@@ -947,7 +947,7 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'soft-lavender',
-    name: 'Lavender Lembut',
+    name: 'Ungu Lembut',
     category: 'basic',
     canvasBg: '#F5F3FF',
     cardBg: '#FFFFFF',
@@ -985,10 +985,10 @@ export const THEMES: PageTheme[] = [
     accentColor: '#3B82F6',
     borderColor: '#334155',
   },
-  // Tema Tambahan & Estetik
+  // Tema Tambahan
   {
     id: 'tokopedia-green',
-    name: 'Hijau Marketplace',
+    name: 'Hijau Toko',
     category: 'aesthetic',
     canvasBg: '#F2FAF4',
     cardBg: '#FFFFFF',
@@ -998,7 +998,7 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'rose-blush',
-    name: 'Rose Pastel',
+    name: 'Merah Muda Lembut',
     category: 'aesthetic',
     canvasBg: '#FFF5F7',
     cardBg: '#FFFFFF',
@@ -1008,7 +1008,7 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'sunset-coral',
-    name: 'Senja Tropis',
+    name: 'Senja Hangat',
     category: 'aesthetic',
     canvasBg: '#FFF8F1',
     cardBg: '#FFFFFF',
@@ -1018,7 +1018,7 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'teal-modern',
-    name: 'Toska Modern',
+    name: 'Toska Segar',
     category: 'aesthetic',
     canvasBg: '#F0FDFA',
     cardBg: '#FFFFFF',
@@ -1028,7 +1028,7 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'espresso-mocha',
-    name: 'Kopi & Krem',
+    name: 'Cokelat Hangat',
     category: 'aesthetic',
     canvasBg: '#F7F0E9',
     cardBg: '#FFFDFB',
@@ -1038,7 +1038,7 @@ export const THEMES: PageTheme[] = [
   },
   {
     id: 'royal-gold',
-    name: 'Hitam & Emas Mewah',
+    name: 'Hitam & Emas',
     category: 'aesthetic',
     canvasBg: '#12110E',
     cardBg: '#1E1B16',
@@ -1200,28 +1200,28 @@ export const BOX_REVEAL_WATCH_DARK_SVG =
 export const DEFAULT_PRODUCT_BOX_REVEAL_ITEMS: ProductBoxRevealItem[] = [
   {
     id: 'pbr_1',
-    title: 'Heritage Classic Rose',
-    price: 'Rp 1.450.000',
-    description: 'Jam tangan klasik dengan strap kulit premium dan kotak kayu walnut eksklusif.',
+    title: 'Jam Tangan Kulit Klasik',
+    price: 'Rp 450.000',
+    description: 'Jam tangan klasik dengan tali kulit nyaman dipakai dan kotak kayu rapi.',
     variants: '38mm, 40mm, 42mm',
     image: BOX_REVEAL_WATCH_ROSE_SVG,
     boxColorOverride: '#5C3626',
   },
   {
     id: 'pbr_2',
-    title: 'Minimalist Steel Edition',
-    price: 'Rp 1.290.000',
-    description: 'Desain minimalis berbalut baja tahan karat dengan kaca safir anti gores.',
-    variants: 'Silver 38mm, Silver 40mm',
+    title: 'Jam Tangan Rantai Perak',
+    price: 'Rp 390.000',
+    description: 'Desain simpel berbahan baja tahan karat dengan kaca bening anti gores.',
+    variants: 'Perak 38mm, Perak 40mm',
     image: BOX_REVEAL_WATCH_SILVER_SVG,
     boxColorOverride: '#4A3F36',
   },
   {
     id: 'pbr_3',
-    title: 'Noir Gold Signature',
-    price: 'Rp 1.650.000',
-    description: 'Dial hitam elegan dengan aksen emas mewah, cocok untuk acara formal & hadiah.',
-    variants: 'Black Leather, Gold Mesh',
+    title: 'Jam Tangan Hitam Emas',
+    price: 'Rp 520.000',
+    description: 'Tampilan hitam rapi dengan sentuhan warna emas, cocok untuk kerja atau hadiah.',
+    variants: 'Tali Kulit Hitam, Rantai Emas',
     image: BOX_REVEAL_WATCH_DARK_SVG,
     boxColorOverride: '#A9866A',
   },
@@ -1473,24 +1473,24 @@ export const MIX_RASA_VEGGIE_SVG =
   );
 
 export const DEFAULT_MIX_RASA_FLAVORS: MixRasaFlavorItem[] = [
-  { id: 'mr_hawaiian', name: 'Hawaiian', price: 'Rp390.000', image: MIX_RASA_HAWAIIAN_SVG, accentColor: '#F59E0B' },
-  { id: 'mr_ham_jamur', name: 'Ham & Jamur', price: 'Rp340.000', image: MIX_RASA_HAM_MUSHROOM_SVG, accentColor: '#D97757' },
-  { id: 'mr_pepperoni', name: 'Pepperoni', price: 'Rp410.000', image: MIX_RASA_PEPPERONI_SVG, accentColor: '#DC2626' },
-  { id: 'mr_don_bacon', name: 'Don Bacon', price: 'Rp410.000', image: MIX_RASA_BACON_SVG, accentColor: '#9A3412' },
-  { id: 'mr_daging_sapi', name: 'Daging Sapi', price: 'Rp430.000', image: MIX_RASA_BEEF_SVG, accentColor: '#7C2D12' },
-  { id: 'mr_keju', name: 'Keju', price: 'Rp320.000', image: MIX_RASA_CHEESE_SVG, accentColor: '#EAB308' },
-  { id: 'mr_vegetarian', name: 'Vegetarian', price: 'Rp310.000', image: MIX_RASA_VEGGIE_SVG, accentColor: '#16A34A' },
+  { id: 'mr_hawaiian', name: 'Ayam Nanas', price: 'Rp95.000', image: MIX_RASA_HAWAIIAN_SVG, accentColor: '#F59E0B' },
+  { id: 'mr_ham_jamur', name: 'Sosis & Jamur', price: 'Rp85.000', image: MIX_RASA_HAM_MUSHROOM_SVG, accentColor: '#D97757' },
+  { id: 'mr_pepperoni', name: 'Daging Asap', price: 'Rp98.000', image: MIX_RASA_PEPPERONI_SVG, accentColor: '#DC2626' },
+  { id: 'mr_don_bacon', name: 'Daging Panggang', price: 'Rp99.000', image: MIX_RASA_BACON_SVG, accentColor: '#9A3412' },
+  { id: 'mr_daging_sapi', name: 'Daging Sapi', price: 'Rp105.000', image: MIX_RASA_BEEF_SVG, accentColor: '#7C2D12' },
+  { id: 'mr_keju', name: 'Keju Lumer', price: 'Rp80.000', image: MIX_RASA_CHEESE_SVG, accentColor: '#EAB308' },
+  { id: 'mr_vegetarian', name: 'Sayuran Segar', price: 'Rp78.000', image: MIX_RASA_VEGGIE_SVG, accentColor: '#16A34A' },
 ];
 
 export const DEFAULT_CATALOG_ITEMS: CatalogItem[] = [
   {
     id: 'cat_1',
-    title: 'Paket Template Presentasi Lengkap',
-    subtitle: '80+ slide siap pakai untuk pitching & laporan',
+    title: 'Paket Contoh Slide Presentasi',
+    subtitle: '80+ halaman siap pakai untuk kerja & laporan',
     badge: 'Terlaris',
-    variants: 'Edisi Canva, Edisi PowerPoint, Paket Lengkap',
+    variants: 'Format Canva, Format PowerPoint, Paket Lengkap',
     description:
-      'Koleksi 80+ template slide profesional yang mudah diubah warna, tipografi, dan grafiknya. Cocok untuk proposal klien, laporan bulanan, hingga presentasi produk.\n\nTermasuk:\n• 80+ layout slide modern\n• Panduan edit cepat\n• Akses update gratis selamanya',
+      'Kumpulan 80+ contoh halaman presentasi yang mudah diganti warna, tulisan, dan fotonya. Cocok untuk laporan bulanan, penawaran, dan jualan.\n\nSudah termasuk:\n• 80+ pilihan tata letak rapi\n• Panduan edit mudah\n• Pembaruan gratis',
     price: 'Rp 99.000',
     ctaLabel: 'Lihat Detail',
     url: 'https://example.com/produk-1',
@@ -1499,12 +1499,12 @@ export const DEFAULT_CATALOG_ITEMS: CatalogItem[] = [
   },
   {
     id: 'cat_2',
-    title: 'E-Book Panduan Konten Kreator',
-    subtitle: 'Strategi monetisasi produk digital dari nol',
-    badge: 'Best Value',
-    variants: 'E-Book PDF, E-Book + Worksheet',
+    title: 'Buku Panduan Jualan Online',
+    subtitle: 'Langkah mudah mulai usaha online dari awal',
+    badge: 'Hemat',
+    variants: 'Buku PDF, Buku + Lembar Kerja',
     description:
-      'Panduan praktis langkah demi langkah membangun audiens organik dan mengubah konten menjadi sumber pemasukan rutin.\n\nCocok untuk pemula maupun kreator yang ingin merapikan alur penjualan.',
+      'Panduan sederhana langkah demi langkah agar produk mudah ditemukan pembeli dan pesanan lebih teratur.\n\nCocok untuk pemula maupun pemilik usaha kecil.',
     price: 'Rp 65.000',
     ctaLabel: 'Lihat Detail',
     url: 'https://example.com/produk-2',
@@ -1513,12 +1513,12 @@ export const DEFAULT_CATALOG_ITEMS: CatalogItem[] = [
   },
   {
     id: 'cat_3',
-    title: 'Kit Desain Feed Sosial Media',
-    subtitle: 'Format Figma & Canva siap edit cepat',
+    title: 'Paket Desain Postingan Medsos',
+    subtitle: 'Siap pakai & mudah diganti foto dan tulisan',
     badge: 'Baru',
-    variants: 'Canva Only, Figma + Canva',
+    variants: 'Paket Dasar, Paket Lengkap',
     description:
-      'Lebih dari 50 template feed dan story Instagram yang konsisten untuk branding bisnis dan UMKM.\n\nTinggal ganti foto, teks, dan warna sesuai identitas usaha Anda.',
+      'Lebih dari 50 contoh gambar promosi untuk media sosial agar tampilan toko terlihat rapi dan menarik.\n\nTinggal ganti foto, teks, dan warna sesuai usaha Anda.',
     price: 'Rp 129.000',
     ctaLabel: 'Lihat Detail',
     url: 'https://example.com/produk-3',
@@ -1527,11 +1527,11 @@ export const DEFAULT_CATALOG_ITEMS: CatalogItem[] = [
   },
   {
     id: 'cat_4',
-    title: 'Template Notion Finance Tracker',
-    subtitle: 'Kelola arus kas & target tabungan bulanan',
-    variants: 'Personal, Bisnis UMKM',
+    title: 'Buku Catatan Keuangan Usaha',
+    subtitle: 'Catat pemasukan, pengeluaran & keuntungan',
+    variants: 'Pribadi, Usaha Kecil',
     description:
-      'Dashboard Notion siap duplikasi untuk mencatat pemasukan, pengeluaran, piutang usaha, dan laporan laba rugi sederhana secara otomatis.',
+      'Catatan keuangan siap pakai untuk merekap uang masuk, belanja bahan, dan keuntungan harian dengan mudah.',
     price: 'Rp 49.000',
     ctaLabel: 'Lihat Detail',
     url: 'https://example.com/produk-4',
@@ -1541,35 +1541,35 @@ export const DEFAULT_CATALOG_ITEMS: CatalogItem[] = [
 ];
 
 export const DEFAULT_SOCIAL_ITEMS: SocialLinkItem[] = [
-  { id: 'soc_ig', platform: 'instagram', url: 'https://instagram.com/studiokreatif', visible: true },
-  { id: 'soc_tt', platform: 'tiktok', url: 'https://tiktok.com/@studiokreatif', visible: true },
-  { id: 'soc_fb', platform: 'facebook', url: 'https://facebook.com/studiokreatif', visible: true },
-  { id: 'soc_yt', platform: 'youtube', url: 'https://youtube.com/@studiokreatif', visible: true },
+  { id: 'soc_ig', platform: 'instagram', url: 'https://instagram.com/namausaha', visible: true },
+  { id: 'soc_tt', platform: 'tiktok', url: 'https://tiktok.com/@namausaha', visible: true },
+  { id: 'soc_fb', platform: 'facebook', url: 'https://facebook.com/namausaha', visible: true },
+  { id: 'soc_yt', platform: 'youtube', url: 'https://youtube.com/@namausaha', visible: true },
   { id: 'soc_wa', platform: 'whatsapp', url: 'https://wa.me/6281234567890', visible: true },
-  { id: 'soc_th', platform: 'threads', url: 'https://threads.net/@studiokreatif', visible: true },
-  { id: 'soc_tw', platform: 'twitter', url: 'https://x.com/studiokreatif', visible: true },
+  { id: 'soc_th', platform: 'threads', url: 'https://threads.net/@namausaha', visible: true },
+  { id: 'soc_tw', platform: 'twitter', url: 'https://x.com/namausaha', visible: true },
 ];
 
 export const DEFAULT_CAROUSEL_ITEMS: CarouselItem[] = [
   {
     id: 'car_1',
     image: CAROUSEL_SAMPLE_1_SVG,
-    title: 'Koleksi Foto Utama',
-    caption: 'Geser ke samping untuk melihat detail produk dan dokumentasi terbaru.',
+    title: 'Foto Produk Utama',
+    caption: 'Geser ke samping untuk melihat foto produk dan kegiatan terbaru.',
     url: '',
   },
   {
     id: 'car_2',
     image: CAROUSEL_SAMPLE_2_SVG,
-    title: 'Detail Material & Warna',
-    caption: 'Tampilan jernih dengan rasio fleksibel 1:1, 4:5, 9:16, hingga 16:9.',
+    title: 'Pilihan Warna & Detail',
+    caption: 'Tampilan foto jernih dan bisa disesuaikan ukurannya.',
     url: '',
   },
   {
     id: 'car_3',
     image: CAROUSEL_SAMPLE_3_SVG,
-    title: 'Promo Spesial Minggu Ini',
-    caption: 'Tambahkan tautan pada foto agar pengunjung bisa langsung menuju halaman promo.',
+    title: 'Promo Minggu Ini',
+    caption: 'Tambahkan tautan pada foto agar pengunjung bisa langsung lihat promo.',
     url: '',
   },
 ];
@@ -1580,7 +1580,7 @@ export const DEFAULT_SOCIAL_FEED_POSTS: SocialPostItem[] = [
     mediaType: 'image',
     imageUrl: CAROUSEL_SAMPLE_1_SVG,
     videoUrl: '',
-    caption: 'Rilis koleksi terbaru minggu ini! Geser ke samping untuk melihat postingan video & foto lainnya.',
+    caption: 'Produk baru minggu ini sudah tersedia! Geser ke samping untuk lihat foto lainnya.',
     likes: '1,4 rb',
     comments: '68',
     url: '',
@@ -1590,7 +1590,7 @@ export const DEFAULT_SOCIAL_FEED_POSTS: SocialPostItem[] = [
     mediaType: 'video',
     imageUrl: CAROUSEL_SAMPLE_3_SVG,
     videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-    caption: 'Cuplikan video behind-the-scenes proses pembuatan konten kreatif.',
+    caption: 'Cuplikan video singkat proses penyiapan pesanan untuk pelanggan.',
     likes: '3,2 rb',
     comments: '142',
     url: '',
@@ -1600,7 +1600,7 @@ export const DEFAULT_SOCIAL_FEED_POSTS: SocialPostItem[] = [
     mediaType: 'image',
     imageUrl: CAROUSEL_SAMPLE_2_SVG,
     videoUrl: '',
-    caption: 'Tips & panduan lengkap untuk meningkatkan engagement akun sosial media Anda.',
+    caption: 'Tips singkat memilih produk terbaik sesuai kebutuhan harian Anda.',
     likes: '980',
     comments: '41',
     url: '',
@@ -1612,14 +1612,14 @@ export const DEFAULT_SOCIAL_FOLLOWER_ACCOUNTS: SocialFollowerAccount[] = [
     id: 'sfa_default_1',
     platform: 'instagram',
     avatar: '',
-    accountName: 'Studio Kreatif Nusantara',
-    handle: '@studiokreatif',
-    accountUrl: 'https://instagram.com/studiokreatif',
+    accountName: 'Nama Usaha Anda',
+    handle: '@namausaha',
+    accountUrl: 'https://instagram.com/namausaha',
     verified: true,
     postsCount: '128',
     postsLabel: 'Postingan',
     followers: '45,8 rb',
-    followersLabel: 'Follower',
+    followersLabel: 'Pengikut',
     following: '312',
     followingLabel: 'Mengikuti',
     bio: '',
@@ -1630,13 +1630,13 @@ export const DEFAULT_SOCIAL_FOLLOWER_ACCOUNTS: SocialFollowerAccount[] = [
 export const DEFAULT_PHYSICAL_CATALOG_ITEMS: CatalogItem[] = [
   {
     id: 'cat_phys_1',
-    title: 'Paket Menu Spesial Keluarga',
+    title: 'Paket Menu Keluarga',
     subtitle: 'Porsi 4 orang lengkap + sambal & lalapan',
     badge: 'Terlaris',
-    variants: 'Original, Pedas Sedang, Extra Pedas',
+    variants: 'Original, Pedas Sedang, Sangat Pedas',
     description:
-      'Menu favorit keluarga diolah segar setiap hari. Bisa makan di tempat, ambil ke lokasi, atau dikirim langsung.',
-    pickupNote: 'Estimasi masak ± 30 menit setelah pesanan diterima',
+      'Menu favorit keluarga dimasak segar setiap hari. Bisa makan di tempat, ambil sendiri, atau diantar ke rumah.',
+    pickupNote: 'Perkiraan siap ± 30 menit setelah pesanan diterima',
     price: 'Rp 125.000',
     ctaLabel: 'Lihat Detail',
     url: 'https://example.com/menu-1',
@@ -1645,13 +1645,13 @@ export const DEFAULT_PHYSICAL_CATALOG_ITEMS: CatalogItem[] = [
   },
   {
     id: 'cat_phys_2',
-    title: 'Paket Bento Hemat Harian',
+    title: 'Paket Makan Hemat Harian',
     subtitle: 'Siap santap, praktis untuk acara & kantor',
     badge: 'Promo',
-    variants: 'Ayam Bakar, Ayam Goreng, Daging Teriyaki',
+    variants: 'Ayam Bakar, Ayam Goreng, Daging Manis',
     description:
-      'Pilihan menu praktis dengan kemasan rapi dan higienis. Tersedia layanan pesan antar atau ambil langsung di lokasi.',
-    pickupNote: 'Estimasi masak ± 30 menit',
+      'Pilihan menu praktis dengan kemasan rapi dan bersih. Bisa pesan antar atau ambil langsung di tempat.',
+    pickupNote: 'Perkiraan siap ± 30 menit',
     price: 'Rp 38.000',
     ctaLabel: 'Lihat Detail',
     url: 'https://example.com/menu-2',
@@ -1664,26 +1664,26 @@ export const DEFAULT_TRAINING_PROGRAMS: TrainingProgramItem[] = [
   {
     id: 'trn_1',
     badge: 'Pendaftaran Dibuka',
-    title: 'Pelatihan & Sertifikasi Profesi',
-    subtitle: 'Program intensif bersertifikat resmi + bimbingan praktik langsung',
+    title: 'Kelas Belajar & Sertifikat',
+    subtitle: 'Belajar langsung dari awal sampai bisa + bimbingan praktik',
     description:
-      'Program pelatihan terstruktur bersama mentor praktisi berpengalaman.\n\nMateri meliputi:\n• Pembekalan teori & standar operasional lapangan\n• Simulasi praktik intensif & uji kompetensi\n• Konsultasi pasca-pelatihan & pendampingan berkas',
-    originalPrice: 'Rp 2.500.000',
-    price: 'Rp 1.850.000',
-    discountLabel: 'Potongan Rp 650.000',
-    cashbackLabel: 'Cashback Rp 150.000',
+      'Program belajar terarah bersama pengajar berpengalaman.\n\nMateri yang dipelajari:\n• Pengenalan dasar & cara kerja di lapangan\n• Latihan praktik langsung & tanya jawab\n• Pendampingan setelah kelas selesai',
+    originalPrice: 'Rp 1.500.000',
+    price: 'Rp 950.000',
+    discountLabel: 'Hemat Rp 550.000',
+    cashbackLabel: 'Bonus Rp 100.000',
   },
   {
     id: 'trn_2',
     badge: 'Kelas Lanjutan',
-    title: 'Bootcamp Kompetensi & Kesiapan Kerja',
-    subtitle: 'Pendampingan intensif 7 hari + evaluasi portofolio',
+    title: 'Kelas Praktik Siap Kerja',
+    subtitle: 'Pendampingan intensif 7 hari bersama pengajar',
     description:
-      'Cocok bagi peserta yang ingin meningkatkan keterampilan praktis agar langsung siap terjun ke dunia kerja atau usaha mandiri.',
-    originalPrice: 'Rp 1.750.000',
-    price: 'Rp 1.250.000',
-    discountLabel: 'Potongan Rp 500.000',
-    cashbackLabel: 'Cashback Rp 100.000',
+      'Cocok bagi peserta yang ingin meningkatkan keterampilan praktis agar siap kerja atau mulai usaha sendiri.',
+    originalPrice: 'Rp 1.250.000',
+    price: 'Rp 750.000',
+    discountLabel: 'Hemat Rp 500.000',
+    cashbackLabel: 'Bonus Rp 50.000',
   },
 ];
 
@@ -1737,39 +1737,39 @@ export const DEFAULT_TRAINING_CUSTOM_BOXES: TrainingCustomBox[] = [
 ];
 
 export const BLOCK_TYPE_NAMES: Record<BlockType, string> = {
-  row: 'Kolom / Row',
-  container: 'Wadah',
-  toggle_container: 'Wadah Show/Hide',
-  text: 'Teks Biasa',
+  row: 'Susunan Kolom',
+  container: 'Kotak Isi',
+  toggle_container: 'Kotak Buka-Tutup',
+  text: 'Teks',
   image: 'Gambar',
-  button: 'Tombol Link',
-  form: 'Form Isian',
+  button: 'Tombol Tautan',
+  form: 'Formulir Isian',
   divider: 'Garis Pembatas',
   youtube: 'Video YouTube',
   facebook_video: 'Video Facebook',
   tiktok_video: 'Video TikTok',
   instagram_video: 'Video Instagram',
-  catalog: 'Katalog Produk',
-  social: 'Sosial Media',
-  social_follower: 'Sosial Media + Follower',
-  carousel: 'Foto Carousel',
-  social_feed: 'Sosmed & Postingan',
-  maps_place: 'Lokasi Maps',
-  bottom_sheet: 'Bottom Sheet',
-  training_catalog: 'Katalog Produk Pelatihan',
-  hero_profile: 'Hero Profil',
-  fnb_catalog: 'Katalog F&B',
-  fnb_hero_slider: 'Slide Produk F&B',
-  culinary_spin_slider: 'Slide Kuliner Putar',
-  floating_product_studio: 'Studio Produk Melayang',
-  interactive_box_showcase: 'Interactive Box Showcase',
-  product_box_reveal: 'Animated Product Box Reveal',
-  mix_rasa: 'Mix Rasa',
-  slide_mix_rasa: 'Slide Mix Rasa',
+  catalog: 'Daftar Produk',
+  social: 'Ikon Medsos',
+  social_follower: 'Profil Medsos & Pengikut',
+  carousel: 'Galeri Geser',
+  social_feed: 'Postingan Medsos',
+  maps_place: 'Lokasi Peta',
+  bottom_sheet: 'Panel Geser Bawah',
+  training_catalog: 'Daftar Kelas & Pelatihan',
+  hero_profile: 'Profil Usaha',
+  fnb_catalog: 'Daftar Menu Makanan',
+  fnb_hero_slider: 'Geser Menu Makanan',
+  culinary_spin_slider: 'Geser Menu Putar',
+  floating_product_studio: 'Pajangan Produk Melayang',
+  interactive_box_showcase: 'Kotak Produk Buka-Tutup',
+  product_box_reveal: 'Kotak Hadiah Buka Otomatis',
+  mix_rasa: 'Pilih Campur Rasa',
+  slide_mix_rasa: 'Geser Campur Rasa',
   category_tabs: 'Tombol Kategori',
-  menu_icon: 'Menu Icon',
+  menu_icon: 'Ikon Menu',
   cart_button: 'Tombol Keranjang',
-  showcase_card: 'Kartu Dinamis',
+  showcase_card: 'Kartu Serbaguna',
   back_button: 'Tombol Kembali',
 };
 
@@ -2136,11 +2136,11 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           align: 'left',
         },
         content: {
-          trainingHeading: 'Dikssar Satpam Gada Pratama',
-          trainingBatch: 'Angkatan 200',
+          trainingHeading: 'Program Kelas & Pelatihan',
+          trainingBatch: 'Gelombang 1',
           trainingSchedule: 'Senin – Sabtu, 08.00 – 16.00 WIB',
           trainingSubheading:
-            'Program pendidikan & sertifikasi resmi dengan pembekalan teori, praktik lapangan, serta pendampingan berkas.',
+            'Kelas praktik langsung dengan materi lengkap, pendampingan mentor, dan sertifikat kelulusan.',
           trainingExpandLabel: 'Selengkapnya',
           trainingCollapseLabel: 'Tutup Detail',
           trainingDefaultExpanded: false,
@@ -2256,12 +2256,12 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
         content: {
           socialFeedPlatform: 'instagram',
           socialFeedAvatar: '',
-          socialFeedAccountName: 'Studio Kreatif Nusantara',
-          socialFeedHandle: '@studiokreatif',
-          socialFeedAccountUrl: 'https://instagram.com/studiokreatif',
+          socialFeedAccountName: 'Nama Usaha Anda',
+          socialFeedHandle: '@namausaha',
+          socialFeedAccountUrl: 'https://instagram.com/namausaha',
           socialFeedVerified: true,
           socialFeedFollowers: '45,8 rb',
-          socialFeedFollowersLabel: 'Follower',
+          socialFeedFollowersLabel: 'Pengikut',
           socialFeedBio: '',
           socialFeedFollowLabel: 'Ikuti',
           socialFeedRatio: '4/5',
@@ -2276,7 +2276,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
       return {
         id: createId('map'),
         type: 'maps_place',
-        label: 'Lokasi Maps',
+        label: 'Lokasi Peta',
         style: {
           ...baseStyle,
           minHeight: 200,
@@ -2291,13 +2291,13 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           mapsPhotoUrl: MAPS_LOCATION_SVG,
           mapsPhotoBadgeLabel: 'Lihat foto',
           mapsPhotoRatio: '16/9',
-          mapsTitle: 'Diksar Satpam',
+          mapsTitle: 'Nama Toko / Lokasi Anda',
           mapsRating: 4.9,
           mapsReviewCount: '1.643',
-          mapsService: 'Layanan Satpam',
+          mapsService: 'Toko & Layanan',
           mapsAccessible: true,
-          mapsServicesList: 'Pelatihan Keamanan, Sertifikasi Resmi, Penyaluran Kerja',
-          mapsAddress: 'Buka setiap hari · 08.00 – 17.00 WIB',
+          mapsServicesList: 'Makan di Tempat, Ambil Sendiri, Pesan Antar',
+          mapsAddress: 'Buka setiap hari · 08.00 – 21.00 WIB',
           mapsUrl: 'https://maps.google.com',
           mapsButtonLabel: 'Buka di Google Maps',
         },
@@ -2393,7 +2393,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
       return {
         id: createId('hero'),
         type: 'hero_profile',
-        label: 'Hero Profil Usaha',
+        label: 'Profil Usaha',
         style: {
           ...baseStyle,
           minHeight: 110,
@@ -2411,22 +2411,22 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           heroStatusText: 'Buka sekarang',
           heroStatusColor: '#16A34A',
           heroLogoImage: '',
-          heroLogoMonogram: 'WB',
+          heroLogoMonogram: 'NU',
           heroLogoBg: '#FFEDD5',
           heroLogoColor: '#C2410C',
           heroLogoSize: 72,
           heroCoverImage: HERO_COVER_WARM_SVG,
-          heroCoverTitle: 'Warung Barokah',
+          heroCoverTitle: 'Nama Usaha Anda',
           heroCoverFontFamily: 'Pacifico',
           heroCoverHeight: 165,
           heroOverlapPx: 34,
-          heroTitle: 'Warung Barokah Demo',
+          heroTitle: 'Nama Usaha Anda',
           heroTitleSize: 20,
-          heroSubtitle: 'Nasi, mie, ayam bakar, dan minuman.',
+          heroSubtitle: 'Makanan, minuman, dan menu pilihan harian.',
           heroSubtitleSize: 13,
           heroRating: '4.9',
           heroHours: '09.00-21.00 WIB',
-          heroLocation: 'Cabang Kemang',
+          heroLocation: 'Jl. Contoh Alamat No. 10',
           heroInfoSize: 12,
           heroCardRadius: 20,
         },
@@ -2436,7 +2436,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
       return {
         id: createId('fnb'),
         type: 'fnb_catalog',
-        label: 'Katalog Menu F&B',
+        label: 'Daftar Menu Makanan',
         style: {
           ...baseStyle,
           minHeight: 140,
@@ -2465,7 +2465,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           catalogProductType: 'physical',
           catalogCartEnabled: true,
           catalogWhatsappNumber: '6281234567890',
-          catalogStoreName: 'Warung Barokah',
+          catalogStoreName: 'Nama Usaha Anda',
           catalogWhatsappIntro: 'Halo, saya ingin memesan menu berikut:',
           catalogAskCustomerInfo: true,
           catalogCustomerFields: getDefaultCustomerFields('physical'),
@@ -2478,7 +2478,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
       return {
         id: createId('fhs'),
         type: 'fnb_hero_slider',
-        label: 'Slide Produk F&B',
+        label: 'Geser Menu Makanan',
         style: {
           ...baseStyle,
           minHeight: 380,
@@ -2508,7 +2508,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           fnbSliderDropShadow: true,
           fnbSliderCardBg: '#FFFFFF',
           fnbSliderWhatsappNumber: '6281234567890',
-          fnbSliderStoreName: 'Kopi Nusantara',
+          fnbSliderStoreName: 'Kedai Minuman',
           fnbSliderFloatingCartEnabled: true,
           fnbSliderFloatingCartLabel: 'Lihat Keranjang',
           fnbSliderFloatingCartBg: '#EA580C',
@@ -2516,7 +2516,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           catalogProductType: 'physical',
           catalogCartEnabled: true,
           catalogWhatsappNumber: '6281234567890',
-          catalogStoreName: 'Kopi Nusantara',
+          catalogStoreName: 'Kedai Minuman',
           catalogWhatsappIntro: 'Halo, saya ingin memesan menu berikut:',
           catalogAskCustomerInfo: true,
           catalogCustomerFields: getDefaultCustomerFields('physical'),
@@ -2566,7 +2566,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           culinaryCardBg: '#F8FAFC',
           culinaryAccentColor: '#F43F5E',
           culinaryWhatsappNumber: '6281234567890',
-          culinaryStoreName: 'Dapur Artisan',
+          culinaryStoreName: 'Dapur Rumahan',
           culinaryFloatingCartEnabled: true,
           culinaryFloatingCartLabel: 'Lihat Pesanan',
           culinaryFloatingCartBg: '#F43F5E',
@@ -2574,8 +2574,8 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           catalogProductType: 'physical',
           catalogCartEnabled: true,
           catalogWhatsappNumber: '6281234567890',
-          catalogStoreName: 'Dapur Artisan',
-          catalogWhatsappIntro: 'Halo, saya ingin memesan hidangan berikut:',
+          catalogStoreName: 'Dapur Rumahan',
+          catalogWhatsappIntro: 'Halo, saya ingin memesan menu berikut:',
           catalogAskCustomerInfo: true,
           catalogCustomerFields: getDefaultCustomerFields('physical'),
           catalogShippingEnabled: true,
@@ -2587,7 +2587,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
       return {
         id: createId('fps'),
         type: 'floating_product_studio',
-        label: 'Studio Produk Melayang',
+        label: 'Pajangan Produk Melayang',
         style: {
           ...baseStyle,
           minHeight: 420,
@@ -2622,7 +2622,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           studioMinHeight: 430,
           studioTextColor: '#FFFFFF',
           studioWhatsappNumber: '6281234567890',
-          studioStoreName: 'Urban Studio Wear',
+          studioStoreName: 'Toko Pakaian',
           studioFloatingCartEnabled: true,
           studioFloatingCartLabel: 'Lihat Keranjang',
           studioFloatingCartBg: '#111827',
@@ -2630,7 +2630,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           catalogProductType: 'physical',
           catalogCartEnabled: true,
           catalogWhatsappNumber: '6281234567890',
-          catalogStoreName: 'Urban Studio Wear',
+          catalogStoreName: 'Toko Pakaian',
           catalogWhatsappIntro: 'Halo, saya ingin memesan produk berikut:',
           catalogAskCustomerInfo: true,
           catalogCustomerFields: getDefaultCustomerFields('physical'),
@@ -2643,7 +2643,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
       return {
         id: createId('ibs'),
         type: 'interactive_box_showcase',
-        label: 'Interactive Box Showcase',
+        label: 'Kotak Produk Buka-Tutup',
         style: {
           ...baseStyle,
           minHeight: 420,
@@ -2670,7 +2670,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           boxShowcaseShowCartButton: true,
           boxShowcaseImageScale: 100,
           boxShowcaseWhatsappNumber: '6281234567890',
-          boxShowcaseStoreName: 'Sneaker Box Studio',
+          boxShowcaseStoreName: 'Toko Sepatu',
           boxShowcaseFloatingCartEnabled: true,
           boxShowcaseFloatingCartLabel: 'Lihat Keranjang',
           boxShowcaseFloatingCartBg: '#25272D',
@@ -2678,7 +2678,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           catalogProductType: 'physical',
           catalogCartEnabled: true,
           catalogWhatsappNumber: '6281234567890',
-          catalogStoreName: 'Sneaker Box Studio',
+          catalogStoreName: 'Toko Sepatu',
           catalogWhatsappIntro: 'Halo, saya ingin memesan produk berikut:',
           catalogAskCustomerInfo: true,
           catalogCustomerFields: getDefaultCustomerFields('physical'),
@@ -2691,7 +2691,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
       return {
         id: createId('pbr'),
         type: 'product_box_reveal',
-        label: 'Animated Product Box Reveal',
+        label: 'Kotak Hadiah Buka Otomatis',
         style: {
           ...baseStyle,
           minHeight: 420,
@@ -2734,7 +2734,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           boxRevealTransitionEffect: 'slide_vertical',
           boxRevealTransitionDurationMs: 520,
           boxRevealWhatsappNumber: '6281234567890',
-          boxRevealStoreName: 'Butik Jam & Aksesoris',
+          boxRevealStoreName: 'Toko Jam & Aksesoris',
           boxRevealFloatingCartEnabled: true,
           boxRevealFloatingCartLabel: 'Lihat Keranjang',
           boxRevealFloatingCartBg: '#5C3626',
@@ -2749,7 +2749,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           catalogProductType: 'physical',
           catalogCartEnabled: true,
           catalogWhatsappNumber: '6281234567890',
-          catalogStoreName: 'Butik Jam & Aksesoris',
+          catalogStoreName: 'Toko Jam & Aksesoris',
           catalogWhatsappIntro: 'Halo, saya ingin memesan produk berikut:',
           catalogAskCustomerInfo: true,
           catalogCustomerFields: getDefaultCustomerFields('physical'),
@@ -2766,7 +2766,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
       return {
         id: createId('mixr'),
         type: 'mix_rasa',
-        label: 'Mix Rasa',
+        label: 'Pilih Campur Rasa',
         style: {
           ...baseStyle,
           minHeight: 460,
@@ -2780,11 +2780,11 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           marginBottom: 18,
         },
         content: {
-          mixRasaTitle: 'Pizza Mix Rasa',
-          mixRasaProductSize: 'Pizza 35 cm',
+          mixRasaTitle: 'Pilih Campur Rasa',
+          mixRasaProductSize: 'Ukuran 35 cm',
           mixRasaShowProductSize: true,
           mixRasaShowDescription: false,
-          mixRasaDescription: 'Pilih kombinasi rasa favorit dalam satu produk segar.',
+          mixRasaDescription: 'Pilih gabungan rasa favorit dalam satu pesanan.',
           mixRasaSliceCount: 2,
           mixRasaAllowSliceSwitch: true,
           mixRasaPreviewSize: 232,
@@ -2804,7 +2804,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           mixRasaFloatingCartLabel: 'Lihat Keranjang',
           mixRasaFloatingCartBg: '#EA6314',
           mixRasaCartButtonLabel: 'Gabungkan Rasa',
-          mixRasaStoreName: 'Pizza Mix Studio',
+          mixRasaStoreName: 'Toko Pizza',
           mixRasaWaEnabled: true,
           mixRasaWaNumber: '6281234567890',
           mixRasaWaLabel: 'Pesan via WhatsApp',
@@ -2813,7 +2813,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           catalogProductType: 'physical',
           catalogCartEnabled: true,
           catalogWhatsappNumber: '6281234567890',
-          catalogStoreName: 'Pizza Mix Studio',
+          catalogStoreName: 'Toko Pizza',
           catalogWhatsappIntro: 'Halo, saya ingin memesan produk berikut:',
           catalogAskCustomerInfo: true,
           catalogCustomerFields: getDefaultCustomerFields('physical'),
@@ -2827,8 +2827,8 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
       const subtitles = [
         'Resep asli',
         'Favorit keluarga',
-        'Best seller',
-        'Smoky spesial',
+        'Paling laris',
+        'Aroma panggang',
         'Daging pilihan',
         'Lumer & gurih',
         'Segar alami',
@@ -2842,7 +2842,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
       return {
         id: createId('smix'),
         type: 'slide_mix_rasa',
-        label: 'Slide Mix Rasa',
+        label: 'Geser Campur Rasa',
         style: {
           ...baseStyle,
           minHeight: 540,
@@ -2856,7 +2856,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           marginBottom: 18,
         },
         content: {
-          slideMixTitle: 'Pizza Mix Rasa',
+          slideMixTitle: 'Pilih 2 Rasa Favorit',
           slideMixProductSize: '35 cm',
           slideMixShowProductSize: true,
           slideMixShowDescription: false,
@@ -2892,7 +2892,7 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           slideMixFloatingCartLabel: 'Lihat Keranjang',
           slideMixFloatingCartBg: '#EA6314',
           slideMixCartButtonLabel: 'Gabungkan Rasa',
-          slideMixStoreName: 'Pizza Mix Studio',
+          slideMixStoreName: 'Toko Pizza',
           slideMixWaEnabled: true,
           slideMixWaNumber: '6281234567890',
           slideMixWaLabel: 'Pesan via WhatsApp',
@@ -2902,13 +2902,13 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           adminCtaLabel: 'Tanya Admin',
           adminCtaActionType: 'whatsapp',
           adminCtaWhatsappNumber: '6281234567890',
-          adminCtaWhatsappMessage: 'Halo admin, saya ingin tanya mengenai Pizza Mix Rasa.',
+          adminCtaWhatsappMessage: 'Halo admin, saya ingin tanya mengenai menu campur rasa.',
           adminCtaTargetPageId: '',
           adminCtaBgColor: '#1E293B',
           catalogProductType: 'physical',
           catalogCartEnabled: true,
           catalogWhatsappNumber: '6281234567890',
-          catalogStoreName: 'Pizza Mix Studio',
+          catalogStoreName: 'Toko Pizza',
           catalogWhatsappIntro: 'Halo, saya ingin memesan produk berikut:',
           catalogAskCustomerInfo: true,
           catalogCustomerFields: getDefaultCustomerFields('physical'),
@@ -3334,11 +3334,11 @@ export const PREBUILT_SECTION_CATEGORIES: Array<{
 }> = [
   { id: 'semua', label: 'Semua' },
   { id: 'kartu_info', label: 'Kartu & Info' },
-  { id: 'katalog_store', label: 'Katalog & Store' },
-  { id: 'event_kegiatan', label: 'Event & Kegiatan' },
-  { id: 'tarif_paket', label: 'Tarif & Paket' },
-  { id: 'hero_profil', label: 'Hero & Profil' },
-  { id: 'menu_layout', label: 'Menu & Grid' },
+  { id: 'katalog_store', label: 'Katalog & Toko' },
+  { id: 'event_kegiatan', label: 'Acara & Promo' },
+  { id: 'tarif_paket', label: 'Harga & Paket' },
+  { id: 'hero_profil', label: 'Profil Usaha' },
+  { id: 'menu_layout', label: 'Menu & Susunan' },
   { id: 'kontak_medsos', label: 'Medsos & Kontak' },
 ];
 
@@ -3473,17 +3473,17 @@ function makeSectionHeaderRow(
 }
 
 export const PREBUILT_SECTIONS: PrebuiltSection[] = [
-  // === KARTU DINAMIS KATEGORI PORTAL & KOMUNITAS ===
+  // === KARTU SERBAGUNA ===
   {
     id: 'kartu-kutipan-tokoh',
     category: 'kartu_info',
-    title: 'Banner Kutipan Tokoh (Slide)',
-    description: 'Kartu gradasi warna-warni dengan kutipan, nama tokoh, jabatan & foto potret (bisa digeser)',
+    title: 'Kartu Kutipan & Testimoni',
+    description: 'Kartu berwarna yang bisa digeser untuk menampilkan testimoni pelanggan atau kutipan singkat',
     createBlocks: (theme) => [
       {
         id: createId('row'),
         type: 'row',
-        label: 'Slide Kutipan Tokoh',
+        label: 'Geser Kutipan & Testimoni',
         style: {
           ...DEFAULT_STYLE,
           padding: 4,
@@ -3500,30 +3500,30 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
           rowGap: 10,
         },
         children: [
-          makeShowcaseCardBlock('Kutipan Tokoh 1', 'quote_banner', theme, {
-            cardQuote: '".. Profesi yang dijalankan dengan integritas adalah profesi yang mulia.."',
-            cardTitle: 'Ir. H. Tokoh Nasional',
-            cardSubtitle: '(Pembina Kehormatan)',
+          makeShowcaseCardBlock('Testimoni 1', 'quote_banner', theme, {
+            cardQuote: '"Pelayanan ramah, pesanan cepat sampai, dan kualitasnya selalu memuaskan."',
+            cardTitle: 'Pelanggan Setia',
+            cardSubtitle: 'Pembeli Terverifikasi',
             cardImage: HERO_LOGO_FOOD_SVG,
             cardImagePosition: 'right',
             cardGradientFrom: '#F59E0B',
             cardGradientTo: '#D97706',
             cardTextColor: '#FFFFFF',
           }),
-          makeShowcaseCardBlock('Kutipan Tokoh 2', 'quote_banner', theme, {
-            cardQuote: '"..Jangan merasa kecil, terus berkembang maju dan profesional ke depan.."',
-            cardTitle: 'Prof. Dr. Pembina Utama',
-            cardSubtitle: '(Dewan Penasehat)',
+          makeShowcaseCardBlock('Testimoni 2', 'quote_banner', theme, {
+            cardQuote: '"Cara pesannya praktis lewat HP, tidak perlu ribet dan langsung diproses."',
+            cardTitle: 'Pelanggan Harian',
+            cardSubtitle: 'Ulasan Bintang 5',
             cardImage: CAROUSEL_SAMPLE_1_SVG,
             cardImagePosition: 'right',
             cardGradientFrom: '#1D4ED8',
             cardGradientTo: '#3B82F6',
             cardTextColor: '#FFFFFF',
           }),
-          makeShowcaseCardBlock('Kutipan Tokoh 3', 'quote_banner', theme, {
-            cardQuote: '"..Sinergi dan kolaborasi menjadi kunci layanan yang aman dan terpercaya.."',
-            cardTitle: 'Ketua Umum Asosiasi',
-            cardSubtitle: '(Periode 2024–2029)',
+          makeShowcaseCardBlock('Testimoni 3', 'quote_banner', theme, {
+            cardQuote: '"Harganya terjangkau dengan kualitas terbaik. Pasti pesan lagi di sini."',
+            cardTitle: 'Mitra Usaha',
+            cardSubtitle: 'Langganan Tetap',
             cardImage: CAROUSEL_SAMPLE_2_SVG,
             cardImagePosition: 'left',
             cardGradientFrom: '#22C55E',
@@ -3537,13 +3537,13 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'kartu-informasi-nasional',
     category: 'kartu_info',
-    title: 'Kartu Informasi & Berita (Slide)',
-    description: 'Header + Selengkapnya + kartu foto berita lebar dengan strip judul berwarna di bawah',
+    title: 'Kartu Info & Berita (Geser)',
+    description: 'Kartu foto lebar dengan judul berwarna di bagian bawah, cocok untuk kabar terbaru',
     createBlocks: (theme) => [
       {
         id: createId('cnt'),
         type: 'container',
-        label: 'Informasi Nasional',
+        label: 'Info Terbaru',
         style: {
           ...DEFAULT_STYLE,
           backgroundColor: theme.cardBg,
@@ -3556,11 +3556,11 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
         },
         content: {},
         children: [
-          makeSectionHeaderRow('Informasi Nasional', 'Selengkapnya', theme),
+          makeSectionHeaderRow('Info Terbaru', 'Lihat Semua', theme),
           {
             id: createId('row'),
             type: 'row',
-            label: 'Daftar Berita',
+            label: 'Daftar Info',
             style: { ...DEFAULT_STYLE, padding: 0, marginBottom: 0, minHeight: 130 },
             content: {
               rowLayoutMode: 'horizontal',
@@ -3570,14 +3570,14 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
               rowGap: 10,
             },
             children: [
-              makeShowcaseCardBlock('Berita 1', 'news_banner', theme, {
-                cardTitle: 'Sinergi Program Strategis Nasional Tahun Ini',
+              makeShowcaseCardBlock('Info 1', 'news_banner', theme, {
+                cardTitle: 'Promo & Kabar Menarik Bulan Ini',
                 cardImage: CAROUSEL_SAMPLE_1_SVG,
                 cardAccentColor: '#2563EB',
                 cardTextColor: '#FFFFFF',
               }),
-              makeShowcaseCardBlock('Berita 2', 'news_banner', theme, {
-                cardTitle: 'Rapat Kerja Nasional & Peluncuran Layanan Baru',
+              makeShowcaseCardBlock('Info 2', 'news_banner', theme, {
+                cardTitle: 'Layanan Baru Kini Tersedia untuk Anda',
                 cardImage: CAROUSEL_SAMPLE_2_SVG,
                 cardAccentColor: '#1D4ED8',
                 cardTextColor: '#FFFFFF',
@@ -3591,13 +3591,13 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'kartu-even-promo',
     category: 'event_kegiatan',
-    title: 'Kartu Even & Promo (Poster)',
-    description: 'Header + Selengkapnya + kartu poster potret dengan strip judul warna di bawah',
+    title: 'Kartu Acara & Promo',
+    description: 'Kartu poster untuk promo diskon, acara khusus, atau penawaran terbatas',
     createBlocks: (theme) => [
       {
         id: createId('cnt'),
         type: 'container',
-        label: 'Even dan Promo',
+        label: 'Acara & Promo',
         style: {
           ...DEFAULT_STYLE,
           backgroundColor: theme.cardBg,
@@ -3610,11 +3610,11 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
         },
         content: {},
         children: [
-          makeSectionHeaderRow('Even dan Promo', 'Selengkapnya', theme),
+          makeSectionHeaderRow('Acara & Promo', 'Lihat Semua', theme),
           {
             id: createId('row'),
             type: 'row',
-            label: 'Grid Poster Even',
+            label: 'Daftar Poster Promo',
             style: { ...DEFAULT_STYLE, padding: 0, marginBottom: 0, minHeight: 160 },
             content: {
               rowLayoutMode: 'grid',
@@ -3623,14 +3623,14 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
               rowGap: 10,
             },
             children: [
-              makeShowcaseCardBlock('Poster Even 1', 'event_poster', theme, {
-                cardTitle: '" Security Device Knowledge "',
+              makeShowcaseCardBlock('Promo 1', 'event_poster', theme, {
+                cardTitle: 'Promo Spesial Akhir Pekan',
                 cardImage: CAROUSEL_SAMPLE_3_SVG,
                 cardAccentColor: '#EA580C',
                 cardTextColor: '#FFFFFF',
               }),
-              makeShowcaseCardBlock('Poster Even 2', 'event_poster', theme, {
-                cardTitle: '" Manajemen Tanggap Darurat "',
+              makeShowcaseCardBlock('Promo 2', 'event_poster', theme, {
+                cardTitle: 'Diskon Pelanggan Baru',
                 cardImage: CAROUSEL_SAMPLE_1_SVG,
                 cardAccentColor: '#3B82F6',
                 cardTextColor: '#FFFFFF',
@@ -3644,13 +3644,13 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'kartu-sertifikasi',
     category: 'kartu_info',
-    title: 'Kartu Informasi Sertifikasi (Badge)',
-    description: 'Header + Selengkapnya + 3 kartu emblem/sertifikasi berwarna solid dengan judul putih',
+    title: 'Kartu Pilihan Layanan (3 Kotak)',
+    description: '3 kotak berwarna dengan ikon dan judul untuk menampilkan pilihan layanan utama',
     createBlocks: (theme) => [
       {
         id: createId('cnt'),
         type: 'container',
-        label: 'Informasi Sertifikasi',
+        label: 'Layanan Kami',
         style: {
           ...DEFAULT_STYLE,
           backgroundColor: theme.cardBg,
@@ -3663,11 +3663,11 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
         },
         content: {},
         children: [
-          makeSectionHeaderRow('Informasi Sertifikasi', 'Selengkapnya', theme),
+          makeSectionHeaderRow('Layanan Kami', 'Lihat Semua', theme),
           {
             id: createId('row'),
             type: 'row',
-            label: 'Grid Sertifikasi',
+            label: 'Daftar Layanan',
             style: { ...DEFAULT_STYLE, padding: 0, marginBottom: 0, minHeight: 110 },
             content: {
               rowLayoutMode: 'grid',
@@ -3676,22 +3676,22 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
               rowGap: 8,
             },
             children: [
-              makeShowcaseCardBlock('Sertifikasi Pratama', 'badge_tile', theme, {
-                cardTitle: 'Sertifikasi Pelaksana',
+              makeShowcaseCardBlock('Layanan Dasar', 'badge_tile', theme, {
+                cardTitle: 'Layanan Dasar',
                 cardImage: HERO_LOGO_FOOD_SVG,
                 cardGradientFrom: '#3B82F6',
                 cardGradientTo: '#2563EB',
                 cardTextColor: '#FFFFFF',
               }),
-              makeShowcaseCardBlock('Sertifikasi Madya', 'badge_tile', theme, {
-                cardTitle: 'Sertifikasi Supervisor',
+              makeShowcaseCardBlock('Layanan Menengah', 'badge_tile', theme, {
+                cardTitle: 'Layanan Menengah',
                 cardImage: HERO_LOGO_FOOD_SVG,
                 cardGradientFrom: '#F59E0B',
                 cardGradientTo: '#FB923C',
                 cardTextColor: '#FFFFFF',
               }),
-              makeShowcaseCardBlock('Sertifikasi Utama', 'badge_tile', theme, {
-                cardTitle: 'Sertifikasi Manajer',
+              makeShowcaseCardBlock('Layanan Lengkap', 'badge_tile', theme, {
+                cardTitle: 'Layanan Lengkap',
                 cardImage: HERO_LOGO_FOOD_SVG,
                 cardGradientFrom: '#EF4444',
                 cardGradientTo: '#DC2626',
@@ -3706,13 +3706,13 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'kartu-store-gradasi',
     category: 'katalog_store',
-    title: 'Kartu Store Gradasi + Keranjang',
-    description: 'Kartu produk gradasi warna-warni (foto, judul, harga, ikon aksi) siap tambah ke keranjang',
+    title: 'Kartu Produk Warna + Keranjang',
+    description: 'Kartu produk berwarna berisi foto, nama, harga, dan tombol tambah ke keranjang',
     createBlocks: (theme) => [
       {
         id: createId('cnt'),
         type: 'container',
-        label: 'Store Produk Pilihan',
+        label: 'Produk Pilihan',
         style: {
           ...DEFAULT_STYLE,
           backgroundColor: theme.cardBg,
@@ -3725,11 +3725,11 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
         },
         content: {},
         children: [
-          makeSectionHeaderRow('Store Resmi', 'Selengkapnya', theme),
+          makeSectionHeaderRow('Produk Pilihan', 'Lihat Semua', theme),
           {
             id: createId('row'),
             type: 'row',
-            label: 'Slide Produk Store',
+            label: 'Geser Produk Pilihan',
             style: { ...DEFAULT_STYLE, padding: 0, marginBottom: 0, minHeight: 160 },
             content: {
               rowLayoutMode: 'horizontal',
@@ -3739,9 +3739,9 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
               rowGap: 10,
             },
             children: [
-              makeShowcaseCardBlock('Produk Store 1', 'store_card', theme, {
-                cardTitle: 'Topi Resmi',
-                cardPrice: 'Rp. 80.000,-',
+              makeShowcaseCardBlock('Produk 1', 'store_card', theme, {
+                cardTitle: 'Produk Pilihan 1',
+                cardPrice: 'Rp 80.000',
                 cardImage: PRODUCT_CARD_SVG,
                 cardGradientFrom: '#FDBA74',
                 cardGradientTo: '#EA580C',
@@ -3749,9 +3749,9 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
                 cardShowPlayIcon: true,
                 cardEnableCart: true,
               }),
-              makeShowcaseCardBlock('Produk Store 2', 'store_card', theme, {
-                cardTitle: 'Buku Panduan',
-                cardPrice: 'Rp. 150.000,-',
+              makeShowcaseCardBlock('Produk 2', 'store_card', theme, {
+                cardTitle: 'Produk Pilihan 2',
+                cardPrice: 'Rp 150.000',
                 cardImage: STARTER_ILLUSTRATION_SVG,
                 cardGradientFrom: '#34D399',
                 cardGradientTo: '#0D9488',
@@ -3759,9 +3759,9 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
                 cardShowPlayIcon: true,
                 cardEnableCart: true,
               }),
-              makeShowcaseCardBlock('Produk Store 3', 'store_card', theme, {
-                cardTitle: 'Badge Resmi',
-                cardPrice: 'Rp. 20.000,-',
+              makeShowcaseCardBlock('Produk 3', 'store_card', theme, {
+                cardTitle: 'Produk Pilihan 3',
+                cardPrice: 'Rp 45.000',
                 cardImage: HERO_LOGO_FOOD_SVG,
                 cardGradientFrom: '#60A5FA',
                 cardGradientTo: '#2563EB',
@@ -3769,9 +3769,9 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
                 cardShowPlayIcon: true,
                 cardEnableCart: true,
               }),
-              makeShowcaseCardBlock('Produk Store 4', 'store_card', theme, {
-                cardTitle: 'Pin Eksklusif',
-                cardPrice: 'Rp. 100.000,-',
+              makeShowcaseCardBlock('Produk 4', 'store_card', theme, {
+                cardTitle: 'Produk Pilihan 4',
+                cardPrice: 'Rp 100.000',
                 cardImage: CAROUSEL_SAMPLE_1_SVG,
                 cardGradientFrom: '#94A3B8',
                 cardGradientTo: '#475569',
@@ -3788,13 +3788,13 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'kartu-produk-3d-popout',
     category: 'katalog_store',
-    title: 'Kartu Produk 3D Pop-Out',
-    description: 'Kartu produk 3D dengan foto PNG keluar bingkai, bayangan siluet, efek hover melayang & tombol keranjang',
+    title: 'Kartu Produk Timbul + Keranjang',
+    description: 'Kartu produk dengan foto menonjol keluar bingkai, bayangan rapi & tombol keranjang',
     createBlocks: (theme) => [
       {
         id: createId('sec_popout'),
         type: 'container',
-        label: 'Koleksi Produk 3D Pop-Out',
+        label: 'Koleksi Produk Unggulan',
         style: {
           ...DEFAULT_STYLE,
           backgroundColor: 'transparent',
@@ -3807,11 +3807,11 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
         },
         content: {},
         children: [
-          makeSectionHeaderRow('Koleksi Unggulan', 'Lihat Semua', theme),
+          makeSectionHeaderRow('Produk Unggulan', 'Lihat Semua', theme),
           {
             id: createId('row'),
             type: 'row',
-            label: 'Slide Produk 3D Pop-Out',
+            label: 'Geser Produk Unggulan',
             style: {
               ...DEFAULT_STYLE,
               backgroundColor: 'transparent',
@@ -3833,12 +3833,13 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
             },
             children: [
               makeShowcaseCardBlock(
-                'Alpha Savage',
+                'Sepatu Lari Merah',
                 'popout_product',
                 theme,
                 {
-                  cardTitle: 'Alpha Savage',
-                  cardPrice: 'Rp 1.499.000',
+                  cardTitle: 'Sepatu Lari Merah',
+                  cardPrice: 'Rp 450.000',
+                  cardSubtitle: 'Ringan & nyaman dipakai harian',
                   cardImage: POPOUT_SHOE_RED_SVG,
                   cardGradientFrom: '#E94352',
                   cardGradientTo: '#DC2D3F',
@@ -3864,12 +3865,13 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
                 { borderRadius: 18, overflow: 'visible', minHeight: 208 }
               ),
               makeShowcaseCardBlock(
-                'Air Max 97',
+                'Sepatu Santai Kuning',
                 'popout_product',
                 theme,
                 {
-                  cardTitle: 'Air Max 97',
-                  cardPrice: 'Rp 1.899.000',
+                  cardTitle: 'Sepatu Santai Kuning',
+                  cardPrice: 'Rp 520.000',
+                  cardSubtitle: 'Cocok untuk jalan santai & kerja',
                   cardImage: POPOUT_SHOE_AMBER_SVG,
                   cardGradientFrom: '#FCC659',
                   cardGradientTo: '#F6AF3A',
@@ -3895,12 +3897,13 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
                 { borderRadius: 18, overflow: 'visible', minHeight: 208 }
               ),
               makeShowcaseCardBlock(
-                'KD13 EP',
+                'Sepatu Olahraga Biru',
                 'popout_product',
                 theme,
                 {
-                  cardTitle: 'KD13 EP',
-                  cardPrice: 'Rp 2.150.000',
+                  cardTitle: 'Sepatu Olahraga Biru',
+                  cardPrice: 'Rp 650.000',
+                  cardSubtitle: 'Sol empuk & tidak licin',
                   cardImage: POPOUT_SHOE_BLUE_SVG,
                   cardGradientFrom: '#4584FA',
                   cardGradientTo: '#2E6DF6',
@@ -3934,17 +3937,17 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'kartu-feed-kegiatan',
     category: 'event_kegiatan',
-    title: 'Kartu Feed Kegiatan (3 Foto)',
-    description: 'Avatar penulis, jabatan, judul & tanggal kegiatan, galeri 3 foto sejajar, link Selengkapnya & views',
+    title: 'Kartu Cerita & 3 Foto',
+    description: 'Foto profil, judul cerita, tanggal, 3 foto sejajar, dan tautan baca selengkapnya',
     createBlocks: (theme) => [
       makeShowcaseCardBlock(
-        'Feed Kegiatan',
+        'Cerita & Kegiatan',
         'activity_post',
         theme,
         {
-          cardTitle: 'Said Azis',
-          cardSubtitle: 'Ketua Umum',
-          cardQuote: 'Judul Kegiatan Komunitas',
+          cardTitle: 'Admin Toko',
+          cardSubtitle: 'Pengelola',
+          cardQuote: 'Cerita & Dokumentasi Terbaru',
           cardDate: '18/02/2026',
           cardViews: '200',
           cardMoreLabel: 'Selengkapnya',
@@ -3970,13 +3973,13 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'kartu-tarif-keanggotaan',
     category: 'tarif_paket',
-    title: 'Kartu Tiket Tarif & Keanggotaan',
-    description: 'Kartu tiket dengan cekungan sisi, rincian biaya dinamis & strip total berwarna + ikon dompet',
+    title: 'Kartu Daftar Harga & Paket',
+    description: 'Kartu rincian biaya dan total harga yang mudah dibandingkan pelanggan',
     createBlocks: (theme) => [
       {
         id: createId('row'),
         type: 'row',
-        label: 'Slide Paket Keanggotaan',
+        label: 'Pilihan Paket Harga',
         style: {
           ...DEFAULT_STYLE,
           padding: 4,
@@ -3993,36 +3996,36 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
           rowGap: 12,
         },
         children: [
-          makeShowcaseCardBlock('Anggota Pratama', 'membership_ticket', theme, {
-            cardTitle: 'Anggota Pratama',
+          makeShowcaseCardBlock('Paket Hemat', 'membership_ticket', theme, {
+            cardTitle: 'Paket Hemat',
             cardFeeItems: [
-              { id: createId('fee'), label: 'Pendaftaran', value: 'Rp. 100.000' },
-              { id: createId('fee'), label: 'Iuran Anggota', value: 'Rp. 400.000' },
+              { id: createId('fee'), label: 'Biaya Daftar', value: 'Rp 25.000' },
+              { id: createId('fee'), label: 'Biaya Paket', value: 'Rp 75.000' },
             ],
             cardTotalLabel: 'Total :',
-            cardTotalValue: 'Rp. 500.000,-',
+            cardTotalValue: 'Rp 100.000',
             cardAccentColor: '#EF4444',
             cardTextColor: '#FFFFFF',
           }),
-          makeShowcaseCardBlock('Anggota Madya', 'membership_ticket', theme, {
-            cardTitle: 'Anggota Madya',
+          makeShowcaseCardBlock('Paket Standar', 'membership_ticket', theme, {
+            cardTitle: 'Paket Standar',
             cardFeeItems: [
-              { id: createId('fee'), label: 'Pendaftaran', value: 'Rp. 25.000' },
-              { id: createId('fee'), label: 'Iuran Anggota', value: 'Rp. 100.000' },
+              { id: createId('fee'), label: 'Biaya Daftar', value: 'Rp 25.000' },
+              { id: createId('fee'), label: 'Biaya Paket', value: 'Rp 125.000' },
             ],
             cardTotalLabel: 'Total :',
-            cardTotalValue: 'Rp. 125.000,-',
+            cardTotalValue: 'Rp 150.000',
             cardAccentColor: '#FACC15',
             cardTextColor: '#1E3A8A',
           }),
-          makeShowcaseCardBlock('Anggota Utama', 'membership_ticket', theme, {
-            cardTitle: 'Anggota Utama',
+          makeShowcaseCardBlock('Paket Lengkap', 'membership_ticket', theme, {
+            cardTitle: 'Paket Lengkap',
             cardFeeItems: [
-              { id: createId('fee'), label: 'Pendaftaran', value: 'Rp. 20.000' },
-              { id: createId('fee'), label: 'Iuran Anggota', value: 'Rp. 80.000' },
+              { id: createId('fee'), label: 'Biaya Daftar', value: 'Rp 50.000' },
+              { id: createId('fee'), label: 'Biaya Paket', value: 'Rp 200.000' },
             ],
             cardTotalLabel: 'Total :',
-            cardTotalValue: 'Rp. 100.000',
+            cardTotalValue: 'Rp 250.000',
             cardAccentColor: '#0284C7',
             cardTextColor: '#FFFFFF',
           }),
@@ -4033,25 +4036,25 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'menu-grid-spesial',
     category: 'menu_layout',
-    title: 'Menu Grid 3x3 (Spesial Untuk Anda)',
-    description: 'Kartu grid 3 kolom x 3 baris berisi 9 Menu Icon dinamis (bisa tambah kolom/baris & atur aksi sheet)',
+    title: 'Menu Ikon 3x3',
+    description: '9 tombol menu ikon rapi seperti tampilan beranda aplikasi, mudah ditambah atau diubah',
     createBlocks: (theme) => {
       const menuDefs = [
-        { label: 'Regulasi', bg: '#EFF6FF' },
-        { label: 'Informasi', bg: '#F5F3FF' },
-        { label: 'Konsultasi', bg: '#FDF2F8' },
-        { label: 'Edukasi', bg: '#EEF2FF' },
-        { label: 'Pelatihan', bg: '#FFFBEB' },
-        { label: 'Sertifikasi', bg: '#EFF6FF' },
-        { label: 'Store', bg: '#ECFEFF' },
-        { label: 'Artikel', bg: '#F0FDF4' },
-        { label: 'Media', bg: '#FFF7ED' },
+        { label: 'Menu Utama', bg: '#EFF6FF' },
+        { label: 'Promo', bg: '#F5F3FF' },
+        { label: 'Tanya Admin', bg: '#FDF2F8' },
+        { label: 'Cara Pesan', bg: '#EEF2FF' },
+        { label: 'Daftar Harga', bg: '#FFFBEB' },
+        { label: 'Lokasi', bg: '#EFF6FF' },
+        { label: 'Belanja', bg: '#ECFEFF' },
+        { label: 'Testimoni', bg: '#F0FDF4' },
+        { label: 'Galeri', bg: '#FFF7ED' },
       ];
       return [
         {
           id: createId('cnt'),
           type: 'container',
-          label: 'Spesial Untuk Anda',
+          label: 'Pilihan Menu',
           style: {
             ...DEFAULT_STYLE,
             backgroundColor: theme.cardBg,
@@ -4067,7 +4070,7 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
             {
               id: createId('txt'),
               type: 'text',
-              label: 'Judul Menu Grid',
+              label: 'Judul Menu',
               style: {
                 ...DEFAULT_STYLE,
                 align: 'left',
@@ -4077,12 +4080,12 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
                 fontSize: 15,
                 textColor: theme.textColor,
               },
-              content: { text: 'Spesial Untuk Anda', variant: 'h2', fontWeight: 'bold' },
+              content: { text: 'Pilihan Menu', variant: 'h2', fontWeight: 'bold' },
             },
             {
               id: createId('row'),
               type: 'row',
-              label: 'Grid 3x3 Menu',
+              label: 'Susunan Menu 3x3',
               style: {
                 ...DEFAULT_STYLE,
                 padding: 2,
@@ -4128,25 +4131,25 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
       ];
     },
   },
-  // === BLOK TEMPLATE BAWAAN (TERKATEGORI) ===
+  // === BAGIAN SIAP PAKAI ===
   {
     id: 'hero-profil-kompak',
     category: 'hero_profil',
-    title: 'Hero Profil Kompak (Status & Jam)',
-    description: 'Kartu profil usaha dengan logo bulat/monogram, badge Buka sekarang, lokasi & jam buka',
+    title: 'Profil Usaha Simpel (Jam Buka)',
+    description: 'Kartu profil usaha berisi logo, status buka/tutup, alamat, dan jam buka',
     createBlocks: (theme) => [createBlock('hero_profile', theme)],
   },
   {
     id: 'hero-profil-banner',
     category: 'hero_profil',
-    title: 'Hero Profil Banner Full Atas',
-    description: 'Cover foto full di atas dengan kartu putih/gradasi overlap, logo bulat, rating & alamat',
+    title: 'Profil Usaha dengan Foto Sampul',
+    description: 'Foto sampul penuh di bagian atas lengkap dengan logo bulat, rating & alamat',
     createBlocks: (theme) => {
       const hero = createBlock('hero_profile', theme);
       return [
         {
           ...hero,
-          label: 'Hero Banner Full Atas',
+          label: 'Profil dengan Foto Sampul',
           style: {
             ...hero.style,
             fullBleed: true,
@@ -4164,17 +4167,17 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
             heroLogoImage: HERO_LOGO_FOOD_SVG,
             heroLogoSize: 78,
             heroCoverImage: HERO_COVER_WARM_SVG,
-            heroCoverTitle: 'Warung Barokah',
+            heroCoverTitle: 'Nama Usaha Anda',
             heroCoverFontFamily: 'Pacifico',
             heroCoverHeight: 175,
             heroOverlapPx: 36,
-            heroTitle: 'Warung Barokah',
+            heroTitle: 'Nama Usaha Anda',
             heroTitleSize: 22,
-            heroSubtitle: 'Sekali coba, susah move on!',
+            heroSubtitle: 'Cepat, mudah, dan selalu siap melayani Anda.',
             heroSubtitleSize: 13,
             heroRating: '4.9',
             heroHours: '07:00 - 21:00',
-            heroLocation: 'Jl. Kenyang No. 88, RT 02 RW 04, Kel. Perut Bahagia',
+            heroLocation: 'Jl. Contoh Alamat No. 10, Kota Anda',
             heroCardRadius: 24,
           },
         },
@@ -4184,28 +4187,28 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'tombol-kategori-scroll',
     category: 'menu_layout',
-    title: 'Template Kategori Menu (Siap Pakai)',
-    description: 'Template siap pakai tombol kategori Favorit, Makanan, Minuman dengan scroll horizontal/vertikal',
+    title: 'Tombol Kategori Menu',
+    description: 'Deretan tombol kategori Favorit, Makanan, Minuman untuk menyaring daftar menu',
     createBlocks: (theme) => [createBlock('category_tabs', theme)],
   },
   {
     id: 'row-slide-horizontal',
     category: 'menu_layout',
-    title: 'Row 5 Kolom Slide Horizontal',
-    description: 'Deretan 5 kotak kolom geser samping (bisa tambah 1–20 kolom, atur lebar kolom & kotak wadah)',
+    title: 'Kartu Geser Samping (5 Kotak)',
+    description: 'Deretan 5 kotak yang bisa digeser ke samping untuk menampilkan promo atau menu unggulan',
     createBlocks: (theme) => {
       const colData = [
         { title: 'Paket Hemat', sub: 'Mulai Rp 18rb', bg: '#FFF7ED', border: '#FED7AA', accent: '#EA580C' },
-        { title: 'Best Seller', sub: 'Favorit Pelanggan', bg: '#EFF6FF', border: '#BFDBFE', accent: '#2563EB' },
+        { title: 'Paling Laris', sub: 'Favorit Pelanggan', bg: '#EFF6FF', border: '#BFDBFE', accent: '#2563EB' },
         { title: 'Menu Baru', sub: 'Coba Minggu Ini', bg: '#ECFDF5', border: '#A7F3D0', accent: '#059669' },
         { title: 'Minuman Segar', sub: 'Es & Kopi Susu', bg: '#FAF5FF', border: '#E9D5FF', accent: '#7C3AED' },
-        { title: 'Cemilan Sore', sub: 'Teman Nongkrong', bg: '#FEF2F2', border: '#FECACA', accent: '#DC2626' },
+        { title: 'Cemilan Sore', sub: 'Teman Santai', bg: '#FEF2F2', border: '#FECACA', accent: '#DC2626' },
       ];
       return [
         {
           id: createId('row'),
           type: 'row',
-          label: 'Row 5 Kolom Slide',
+          label: 'Kartu Geser Samping',
           style: {
             ...DEFAULT_STYLE,
             widthPercent: 100,
@@ -4248,7 +4251,7 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
               {
                 id: createId('txt'),
                 type: 'text',
-                label: 'Judul Kolom',
+                label: 'Judul Kotak',
                 style: {
                   ...DEFAULT_STYLE,
                   padding: 0,
@@ -4286,76 +4289,76 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'slide-produk-fnb',
     category: 'katalog_store',
-    title: 'Slide Produk F&B',
+    title: 'Geser Menu Makanan & Minuman',
     description:
-      'Carousel produk F&B melengkung dengan gradasi warna berubah halus saat digeser, peek kiri-kanan & klik detail expand',
+      'Tampilan geser menu dengan warna latar berubah otomatis saat digeser dan detail produk saat diklik',
     createBlocks: (theme) => [createBlock('fnb_hero_slider', theme)],
   },
   {
     id: 'slide-kuliner-putar',
     category: 'katalog_store',
-    title: 'Slide Kuliner Putar',
+    title: 'Geser Menu Putar',
     description:
-      'Slide piring kuliner top-down dengan latar blur aura makanan yang berganti otomatis & efek putar melengkung saat di-swipe',
+      'Tampilan piring makanan dari atas dengan efek berputar halus saat digeser',
     createBlocks: (theme) => [createBlock('culinary_spin_slider', theme)],
   },
   {
     id: 'studio-produk-melayang',
     category: 'katalog_store',
-    title: 'Studio Produk Melayang',
+    title: 'Pajangan Produk Melayang',
     description:
-      'Panggung studio warna penuh yang berubah mulus mengikuti produk melayang 3D + miniatur klik-pindah di sudut kanan bawah',
+      'Tampilan produk berlatar warna penuh dengan foto melayang dan pilihan warna cepat',
     createBlocks: (theme) => [createBlock('floating_product_studio', theme)],
   },
   {
     id: 'interactive-box-showcase',
     category: 'katalog_store',
-    title: 'Interactive Box Showcase',
+    title: 'Kotak Produk Buka-Tutup',
     description:
-      'Animasi box sepatu 3D buka-tutup otomatis saat di-swipe atau auto slide — cukup ganti foto produk, pilih mode slide, warna box & jumlah box',
+      'Kotak produk yang terbuka otomatis saat digeser — tinggal ganti foto, warna kotak & harga',
     createBlocks: (theme) => [createBlock('interactive_box_showcase', theme)],
   },
   {
     id: 'animated-product-box-reveal',
     category: 'katalog_store',
-    title: 'Animated Product Box Reveal',
+    title: 'Kotak Hadiah Buka Otomatis',
     description:
-      'Kotak kayu eksklusif tertutup yang membuka mulus memperlihatkan produk di dalamnya lalu berhenti rapi — cukup ganti foto, warna kotak & jumlah kotak',
+      'Kotak hadiah yang terbuka perlahan menampilkan produk di dalamnya — cocok untuk jam, perhiasan & kado',
     createBlocks: (theme) => [createBlock('product_box_reveal', theme)],
   },
   {
     id: 'mix-rasa',
     category: 'katalog_store',
-    title: 'Mix Rasa (Konfigurator Kombinasi Rasa)',
+    title: 'Pilih Campur Rasa',
     description:
-      'Konfigurator kombinasi 2–4 rasa dalam satu produk bundar dengan preview langsung, hitung harga otomatis, Keranjang Melayang & Link WhatsApp',
+      'Pelanggan bisa memilih gabungan 2–4 rasa dalam satu pesanan, harga terhitung otomatis',
     createBlocks: (theme) => [createBlock('mix_rasa', theme)],
   },
   {
     id: 'slide-mix-rasa',
     category: 'katalog_store',
-    title: 'Slide Mix Rasa (Geser Kiri & Kanan)',
+    title: 'Geser Campur Rasa (Kiri & Kanan)',
     description:
-      'Konfigurator slide vertikal 2 belahan kiri-kanan independen dengan preview intip atas/bawah, tombol acak dadu, hitung harga otomatis, Keranjang Melayang, WA & Tanya Admin',
+      'Geser naik-turun sisi kiri dan kanan untuk memilih 2 rasa berbeda dalam satu pesanan',
     createBlocks: (theme) => [createBlock('slide_mix_rasa', theme)],
   },
   {
     id: 'katalog-fnb',
     category: 'katalog_store',
-    title: 'Katalog F&B + Keranjang Mengambang',
-    description: 'Menu makanan/minuman, upload/link foto, atur harga, & kotak pilih item mengambang',
+    title: 'Daftar Menu Makanan + Keranjang',
+    description: 'Daftar makanan & minuman lengkap dengan foto, harga, dan tombol keranjang',
     createBlocks: (theme) => [createBlock('fnb_catalog', theme)],
   },
   {
     id: 'kotak-outlet-dinamis',
     category: 'kontak_medsos',
-    title: 'Kotak Info Outlet & Google Maps',
-    description: 'Kartu alamat dinamis dengan ikon bulat, jam buka beraksen, dan tombol outline Maps',
+    title: 'Info Alamat & Google Maps',
+    description: 'Kartu alamat toko lengkap dengan jam buka dan tombol langsung ke Google Maps',
     createBlocks: (theme) => [
       {
         id: createId('cnt'),
         type: 'container',
-        label: 'Kotak Info Outlet',
+        label: 'Info Alamat Toko',
         style: {
           ...DEFAULT_STYLE,
           backgroundColor: theme.cardBg,
@@ -4374,23 +4377,23 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
           {
             id: createId('txt'),
             type: 'text',
-            label: 'Judul Outlet',
+            label: 'Judul Alamat',
             style: { ...DEFAULT_STYLE, align: 'left', padding: 0, marginBottom: 6, minHeight: 24, textColor: theme.textColor, fontSize: 18 },
-            content: { text: 'Kunjungi Outlet Kami', variant: 'h2', fontWeight: 'bold' },
+            content: { text: 'Kunjungi Toko Kami', variant: 'h2', fontWeight: 'bold' },
           },
           {
             id: createId('txt'),
             type: 'text',
-            label: 'Alamat Outlet',
+            label: 'Alamat Lengkap',
             style: { ...DEFAULT_STYLE, align: 'left', padding: 0, marginBottom: 6, minHeight: 20, textColor: '#475569', useThemeTextColor: false, fontSize: 14 },
-            content: { text: 'Jl. Raya Serang - Jakarta, Cikande, Banten.', variant: 'body', fontWeight: 'normal' },
+            content: { text: 'Jl. Contoh Alamat No. 10, Kota Anda.', variant: 'body', fontWeight: 'normal' },
           },
           {
             id: createId('txt'),
             type: 'text',
-            label: 'Jam Operasional',
+            label: 'Jam Buka',
             style: { ...DEFAULT_STYLE, align: 'left', padding: 0, marginBottom: 14, minHeight: 18, textColor: '#EA580C', useThemeTextColor: false, fontSize: 12 },
-            content: { text: 'Buka Setiap Hari: 10.00 - 22.00 WIB', variant: 'body', fontWeight: 'semibold' },
+            content: { text: 'Buka Setiap Hari: 09.00 - 21.00 WIB', variant: 'body', fontWeight: 'semibold' },
           },
           {
             id: createId('btn'),
@@ -4406,13 +4409,13 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'kotak-promo-gradasi',
     category: 'kartu_info',
-    title: 'Kotak Promo CTA Gradasi Dinamis',
-    description: 'Kartu promo berlatar gradasi warna yang sudut derajatnya bisa diatur bebas + tombol CTA',
+    title: 'Kotak Promo & Tombol Pesan',
+    description: 'Kartu promo berwarna mencolok lengkap dengan tombol pesan langsung ke WhatsApp',
     createBlocks: (theme) => [
       {
         id: createId('cnt'),
         type: 'container',
-        label: 'Kotak Promo Gradasi',
+        label: 'Kotak Promo',
         style: {
           ...DEFAULT_STYLE,
           backgroundColor: '#EA580C',
@@ -4442,9 +4445,9 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
           {
             id: createId('txt'),
             type: 'text',
-            label: 'Subjudul Promo',
+            label: 'Keterangan Promo',
             style: { ...DEFAULT_STYLE, align: 'center', padding: 2, marginBottom: 16, minHeight: 24, textColor: '#FFFFFF', useThemeTextColor: true, fontSize: 14 },
-            content: { text: 'Tidak perlu ribet daftar akun atau download aplikasi tambahan. Tinggal klik dan pesananmu langsung kami proses!', variant: 'body', fontWeight: 'normal' },
+            content: { text: 'Tidak perlu daftar akun atau unduh aplikasi tambahan. Tinggal klik dan pesanan langsung kami proses!', variant: 'body', fontWeight: 'normal' },
           },
           {
             id: createId('btn'),
@@ -4460,64 +4463,64 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'bottom-sheet-maps',
     category: 'kontak_medsos',
-    title: 'Template Sheet Lokasi & Maps',
-    description: 'Template siap pakai pemicu ikon Maps yang membuka panel sheet lokasi & ulasan',
+    title: 'Tombol Lokasi (Buka Panel Bawah)',
+    description: 'Ikon lokasi yang jika diklik akan memunculkan info alamat dan ulasan dari bawah',
     createBlocks: (theme) => [createBlock('bottom_sheet', theme)],
   },
   {
     id: 'lokasi-maps',
     category: 'kontak_medsos',
-    title: 'Template Kartu Lokasi Maps',
-    description: 'Template siap pakai kartu foto lokasi, rating bintang & rute Google Maps',
+    title: 'Kartu Lokasi & Ulasan',
+    description: 'Kartu berisi foto tempat, rating bintang, alamat, dan tombol Google Maps',
     createBlocks: (theme) => [createBlock('maps_place', theme)],
   },
   {
     id: 'sosmed-postingan',
     category: 'kontak_medsos',
-    title: 'Sosmed & Postingan Carousel',
-    description: 'Profil akun sosmed & slide postingan foto/video',
+    title: 'Postingan Medsos (Geser)',
+    description: 'Tampilkan profil akun medsos beserta deretan foto atau video terbaru',
     createBlocks: (theme) => [createBlock('social_feed', theme)],
   },
   {
     id: 'sosmed-follower-cards',
     category: 'kontak_medsos',
-    title: 'Sosial Media + Follower Cards',
-    description: 'Kartu profil akun & jumlah follower seluruh sosial media',
+    title: 'Kartu Akun Medsos & Pengikut',
+    description: 'Kartu profil akun beserta jumlah pengikut di seluruh media sosial Anda',
     createBlocks: (theme) => [createBlock('social_follower', theme)],
   },
   {
     id: 'foto-carousel',
     category: 'kartu_info',
-    title: 'Galeri Foto Carousel',
-    description: 'Slide galeri foto geser dengan keterangan',
+    title: 'Galeri Foto Geser',
+    description: 'Kumpulan foto yang bisa digeser ke samping lengkap dengan keterangan',
     createBlocks: (theme) => [createBlock('carousel', theme)],
   },
   {
     id: 'katalog-produk-pelatihan',
     category: 'tarif_paket',
-    title: 'Katalog Produk Pelatihan',
-    description: 'Deskripsi, foto & postingan, harga/potongan/cashback, syarat berkas, form & konsultasi WA',
+    title: 'Daftar Kelas & Pelatihan',
+    description: 'Info kelas, foto kegiatan, harga promo, syarat daftar & tombol tanya WhatsApp',
     createBlocks: (theme) => [createBlock('training_catalog', theme)],
   },
   {
     id: 'katalog-produk-fisik',
     category: 'katalog_store',
-    title: 'Katalog Produk Fisik',
-    description: 'Produk, data pemesan dinamis, pilihan kirim/ambil & kirim via WA',
+    title: 'Daftar Produk Fisik',
+    description: 'Daftar produk lengkap dengan pilihan kirim/ambil dan pesan lewat WhatsApp',
     createBlocks: (theme) => [createCatalogBlock('physical', theme)],
   },
   {
     id: 'katalog-produk-digital',
     category: 'katalog_store',
-    title: 'Katalog Produk Digital',
-    description: 'Produk digital, data pemesan dinamis & kirim langsung via WA',
+    title: 'Daftar Produk Digital',
+    description: 'Daftar produk digital seperti buku panduan atau file siap pakai lewat WhatsApp',
     createBlocks: (theme) => [createCatalogBlock('digital', theme)],
   },
   {
     id: 'hero-profile',
     category: 'hero_profil',
-    title: 'Hero Profil Kreator',
-    description: 'Kartu pembuka dengan logo, judul & bio',
+    title: 'Profil Singkat',
+    description: 'Kartu pembuka berisi foto profil, nama usaha, dan keterangan singkat',
     createBlocks: (theme) => [
       {
         id: createId('cnt'),
@@ -4564,7 +4567,7 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
           {
             id: createId('txt'),
             type: 'text',
-            label: 'Nama Brand',
+            label: 'Nama Usaha',
             style: {
               ...DEFAULT_STYLE,
               textColor: theme.textColor,
@@ -4573,12 +4576,12 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
               minHeight: 24,
               marginBottom: 6,
             },
-            content: { text: 'Studio Kreatif Nusantara', variant: 'h1', fontWeight: 'bold' },
+            content: { text: 'Nama Usaha Anda', variant: 'h1', fontWeight: 'bold' },
           },
           {
             id: createId('txt'),
             type: 'text',
-            label: 'Bio Singkat',
+            label: 'Keterangan Singkat',
             style: {
               ...DEFAULT_STYLE,
               textColor: theme.textColor,
@@ -4588,7 +4591,7 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
               marginBottom: 0,
             },
             content: {
-              text: 'Template presentasi, aset desain, dan panduan bisnis digital siap pakai.',
+              text: 'Semua produk, layanan, dan cara pesan tersedia praktis di satu halaman.',
               variant: 'body',
               fontWeight: 'normal',
             },
@@ -4600,14 +4603,14 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'link-stack',
     category: 'menu_layout',
-    title: 'Daftar Tautan Utama',
-    description: '3 tombol tautan utama bertumpuk',
+    title: 'Daftar Tombol Tautan',
+    description: '3 tombol utama tersusun rapi ke bawah',
     createBlocks: (theme) => [
       {
         ...createBlock('button', theme),
-        label: 'Link Toko Utama',
+        label: 'Tombol Katalog',
         content: {
-          label: 'Katalog Produk Digital',
+          label: 'Lihat Daftar Produk',
           url: 'https://example.com/katalog',
           buttonBg: theme.accentColor,
           buttonText: '#FFFFFF',
@@ -4615,9 +4618,9 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
       },
       {
         ...createBlock('button', theme),
-        label: 'Link WhatsApp',
+        label: 'Tombol WhatsApp',
         content: {
-          label: 'Konsultasi via WhatsApp',
+          label: 'Tanya via WhatsApp',
           url: 'https://wa.me/628123456789',
           buttonBg: '#0F172A',
           buttonText: '#FFFFFF',
@@ -4625,10 +4628,10 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
       },
       {
         ...createBlock('button', theme),
-        label: 'Link Kelas Online',
+        label: 'Tombol Info Lainnya',
         content: {
-          label: 'Daftar Kelas Desain Mingguan',
-          url: 'https://example.com/kelas',
+          label: 'Lihat Promo Minggu Ini',
+          url: 'https://example.com/promo',
           buttonBg: '#334155',
           buttonText: '#FFFFFF',
         },
@@ -4639,7 +4642,7 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     id: 'digital-product',
     category: 'katalog_store',
     title: 'Kartu Produk Unggulan',
-    description: 'Kartu promo satu produk & tombol beli',
+    description: 'Kartu promosi 1 produk lengkap dengan foto, harga & tombol beli',
     createBlocks: (theme) => [
       {
         id: createId('cnt'),
@@ -4661,23 +4664,23 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
           {
             id: createId('img'),
             type: 'image',
-            label: 'Banner Produk',
+            label: 'Foto Produk',
             style: { ...DEFAULT_STYLE, padding: 0, borderRadius: 12, marginBottom: 12, minHeight: 100 },
-            content: { src: PRODUCT_CARD_SVG, alt: 'Paket Template UI', aspectRatio: '16/9', objectFit: 'cover' },
+            content: { src: PRODUCT_CARD_SVG, alt: 'Foto Produk Unggulan', aspectRatio: '16/9', objectFit: 'cover' },
           },
           {
             id: createId('txt'),
             type: 'text',
-            label: 'Judul Produk',
+            label: 'Nama Produk',
             style: { ...DEFAULT_STYLE, align: 'left', textColor: theme.textColor, padding: 2, marginBottom: 4, minHeight: 24 },
-            content: { text: 'Paket 50+ Template Landing Page', variant: 'h2', fontWeight: 'bold' },
+            content: { text: 'Paket Produk Unggulan', variant: 'h2', fontWeight: 'bold' },
           },
           {
             id: createId('txt'),
             type: 'text',
             label: 'Harga Produk',
             style: { ...DEFAULT_STYLE, align: 'left', textColor: theme.accentColor, padding: 2, marginBottom: 12, minHeight: 20 },
-            content: { text: 'Rp 149.000 · Akses Seumur Hidup', variant: 'body', fontWeight: 'semibold' },
+            content: { text: 'Rp 149.000 · Siap Pesan', variant: 'body', fontWeight: 'semibold' },
           },
           {
             id: createId('btn'),
@@ -4693,21 +4696,21 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
   {
     id: 'contact-lead',
     category: 'kontak_medsos',
-    title: 'Template Formulir Kontak & Lead',
-    description: 'Template siap pakai form pendaftaran/kontak lengkap dengan validasi & checklist',
+    title: 'Formulir Pesan & Daftar',
+    description: 'Formulir siap pakai untuk pendaftaran, pesanan, atau pertanyaan pelanggan',
     createBlocks: (theme) => [createBlock('form', theme)],
   },
 ];
 
 export const INITIAL_PROJECT: BuilderProject = {
-  title: 'Halaman Kreator Saya',
+  title: 'Halaman Usaha Saya',
   theme: THEMES[0],
   advanceOptions: DEFAULT_ADVANCE_OPTIONS,
   blocks: [
     {
       id: 'init_hero_container',
       type: 'container',
-      label: 'Kartu Header',
+      label: 'Kartu Profil',
       style: {
         ...DEFAULT_STYLE,
         backgroundColor: '#FFFFFF',
@@ -4734,7 +4737,7 @@ export const INITIAL_PROJECT: BuilderProject = {
           },
           content: {
             src: STARTER_ILLUSTRATION_SVG,
-            alt: 'Katalog Produk Digital',
+            alt: 'Gambar Utama Usaha',
             aspectRatio: '16/9',
             objectFit: 'contain',
           },
@@ -4742,7 +4745,7 @@ export const INITIAL_PROJECT: BuilderProject = {
         {
           id: 'init_hero_title',
           type: 'text',
-          label: 'Judul Utama',
+          label: 'Nama Usaha',
           style: {
             ...DEFAULT_STYLE,
             padding: 4,
@@ -4751,7 +4754,7 @@ export const INITIAL_PROJECT: BuilderProject = {
             textColor: '#0F172A',
           },
           content: {
-            text: 'Studio Kreatif — Katalog Digital',
+            text: 'Nama Usaha Anda',
             variant: 'h1',
             fontWeight: 'bold',
           },
@@ -4759,7 +4762,7 @@ export const INITIAL_PROJECT: BuilderProject = {
         {
           id: 'init_hero_desc',
           type: 'text',
-          label: 'Deskripsi Singkat',
+          label: 'Keterangan Singkat',
           style: {
             ...DEFAULT_STYLE,
             padding: 4,
@@ -4768,7 +4771,7 @@ export const INITIAL_PROJECT: BuilderProject = {
             textColor: '#475569',
           },
           content: {
-            text: 'Kumpulan template, e-book, dan tautan penting dalam satu halaman mobile yang rapi.',
+            text: 'Lihat daftar produk, promo terbaru, dan pesan langsung dengan mudah dari HP Anda.',
             variant: 'body',
             fontWeight: 'normal',
           },
@@ -4778,7 +4781,7 @@ export const INITIAL_PROJECT: BuilderProject = {
     {
       id: 'init_social_block',
       type: 'social',
-      label: 'Ikon Sosial Media',
+      label: 'Ikon Medsos',
       style: {
         ...DEFAULT_STYLE,
         padding: 6,
@@ -4800,7 +4803,7 @@ export const INITIAL_PROJECT: BuilderProject = {
     {
       id: 'init_catalog_block',
       type: 'catalog',
-      label: 'Katalog Produk Digital',
+      label: 'Daftar Produk',
       style: {
         ...DEFAULT_STYLE,
         padding: 0,
@@ -4821,7 +4824,7 @@ export const INITIAL_PROJECT: BuilderProject = {
     {
       id: 'init_row_actions',
       type: 'row',
-      label: '2 Kolom Tautan',
+      label: '2 Tombol Utama',
       style: {
         ...DEFAULT_STYLE,
         padding: 0,
@@ -4833,11 +4836,11 @@ export const INITIAL_PROJECT: BuilderProject = {
         {
           id: 'init_row_btn_1',
           type: 'button',
-          label: 'Portofolio',
+          label: 'Lihat Galeri',
           style: { ...DEFAULT_STYLE, padding: 0, marginBottom: 0, borderRadius: 12, minHeight: 44 },
           content: {
-            label: 'Portofolio',
-            url: 'https://example.com/portfolio',
+            label: 'Lihat Galeri',
+            url: 'https://example.com/galeri',
             buttonBg: '#FFFFFF',
             buttonText: '#0F172A',
           },
@@ -4859,7 +4862,7 @@ export const INITIAL_PROJECT: BuilderProject = {
     {
       id: 'init_form_lead',
       type: 'form',
-      label: 'Form Newsletter',
+      label: 'Formulir Pesan',
       style: {
         ...DEFAULT_STYLE,
         backgroundColor: '#FFFFFF',
@@ -4873,11 +4876,11 @@ export const INITIAL_PROJECT: BuilderProject = {
         minHeight: 140,
       },
       content: {
-        formTitle: 'Dapatkan E-Book Gratis via Email',
+        formTitle: 'Kirim Pesan atau Pertanyaan',
         namePlaceholder: 'Nama Anda',
-        emailPlaceholder: 'email@domain.com',
-        submitLabel: 'Kirim E-Book',
-        successMessage: 'Terima kasih! Tautan unduhan telah dikirim.',
+        emailPlaceholder: 'Nomor HP atau Email',
+        submitLabel: 'Kirim Pesan',
+        successMessage: 'Terima kasih! Pesan Anda sudah kami terima.',
         buttonColor: '#2563EB',
       },
     },

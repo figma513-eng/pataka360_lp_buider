@@ -622,7 +622,7 @@ export function BusinessSettingsPage({
                   onChange={(e) =>
                     editPub((prev) => ({ ...prev, seoTitle: e.target.value }))
                   }
-                  placeholder={title || 'Contoh: Pataka Jas Club — Katalog & Reservasi Resmi'}
+                  placeholder={title || 'Contoh: Toko Berkah — Katalog & Pesan Online'}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A] disabled:opacity-60"
                 />
               </div>

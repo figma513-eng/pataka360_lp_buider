@@ -2816,8 +2816,8 @@ export function PreviewModal({
           <SocialFeedCard
             platform={block.content.socialFeedPlatform ?? 'instagram'}
             avatar={block.content.socialFeedAvatar}
-            accountName={block.content.socialFeedAccountName ?? 'Studio Kreatif'}
-            handle={block.content.socialFeedHandle ?? '@studiokreatif'}
+            accountName={block.content.socialFeedAccountName ?? 'Nama Usaha Anda'}
+            handle={block.content.socialFeedHandle ?? '@namausaha'}
             accountUrl={block.content.socialFeedAccountUrl}
             verified={block.content.socialFeedVerified ?? true}
             followers={block.content.socialFeedFollowers}

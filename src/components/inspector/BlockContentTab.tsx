@@ -14,14 +14,12 @@ import {
   EyeOff,
   FileText,
   Image as ImageIcon,
-  Link2,
   ListOrdered,
   Loader2,
   MessageCircle,
   MousePointerClick,
   Plus,
   RotateCcw,
-  Search,
   Settings2,
   ShoppingBag,
   ShoppingCart,
@@ -87,13 +85,11 @@ import {
   FNB_CUP_CARAMEL_SVG,
   MAPS_LOCATION_SVG,
   MIX_RASA_PEPPERONI_SVG,
-  PREBUILT_SECTIONS,
   PRODUCT_CARD_SVG,
   STUDIO_JACKET_GREY_SVG,
   createBlock,
   createId,
 } from '../../data/presets';
-import { TOOL_ITEMS, getSectionIcon } from '../LeftSidebar';
 import {
   getDefaultCustomerFields,
   getDefaultTrainingFormFields,
@@ -276,8 +272,6 @@ export function BlockContentTab({
     actions: activeOpenSection === 'actions',
     extra: activeOpenSection === 'extra',
   };
-  const [heroTemplateSearch, setHeroTemplateSearch] = useState('');
-
   // Drill-down key: e.g., "catalog:item_1", "fnb:fnb_1"
   const [editingItemKey, setEditingItemKey] = useState<string | null>(null);
   const [fnbSubList, setFnbSubList] = useState<'menu' | 'cards'>('menu');
@@ -1136,7 +1130,7 @@ export function BlockContentTab({
                   type="text"
                   value={c.heroCoverTitle ?? ''}
                   onChange={(e) => updateContent({ heroCoverTitle: e.target.value })}
-                  placeholder="Contoh: Warung Barokah"
+                  placeholder="Contoh: Nama Usaha Anda"
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
                 />
               )}
@@ -2967,7 +2961,7 @@ export function BlockContentTab({
             </label>
             <input
               type="text"
-              value={c.catalogStoreName ?? 'Warung Barokah'}
+              value={c.catalogStoreName ?? 'Nama Usaha Anda'}
               onChange={(e) => updateContent({ catalogStoreName: e.target.value })}
               className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
             />
@@ -2984,7 +2978,7 @@ export function BlockContentTab({
               <input
                 type="text"
                 value={c.trainingHeading ?? ''}
-                placeholder="Diksar Satpam Gada Pratama"
+                placeholder="Contoh: Kelas Bisnis & Keterampilan"
                 onChange={(e) => updateContent({ trainingHeading: e.target.value })}
                 className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
               />
@@ -3090,7 +3084,7 @@ export function BlockContentTab({
                 <input
                   type="text"
                   value={c.socialFeedAccountName ?? ''}
-                  placeholder="Studio Kreatif"
+                  placeholder="Nama Usaha"
                   onChange={(e) => updateContent({ socialFeedAccountName: e.target.value })}
                   className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
                 />
@@ -3102,7 +3096,7 @@ export function BlockContentTab({
                 <input
                   type="text"
                   value={c.socialFeedHandle ?? ''}
-                  placeholder="@studiokreatif"
+                  placeholder="@namausaha"
                   onChange={(e) => updateContent({ socialFeedHandle: e.target.value })}
                   className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
                 />
@@ -4438,231 +4432,6 @@ export function BlockContentTab({
                   </div>
                 </div>
               </div>
-            )}
-
-            {/* Tipografi & Baris Teks Kartu */}
-            {showCardTextFields && (
-            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-              {variant === 'popout_product' ? (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-[11px] font-bold text-[#17243D]">
-                      Pengaturan Teks Kartu 3D Pop-Out
-                    </div>
-                    {(c.cardTitleSize ||
-                      c.cardTitleStyle ||
-                      c.cardPriceSize ||
-                      c.cardPriceStyle ||
-                      c.cardSubtitleSize ||
-                      c.cardSubtitleStyle) && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateContent({
-                            cardTitleSize: undefined,
-                            cardTitleStyle: undefined,
-                            cardPriceSize: undefined,
-                            cardPriceStyle: undefined,
-                            cardSubtitleSize: undefined,
-                            cardSubtitleStyle: undefined,
-                          })
-                        }
-                        className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                  {(
-                    [
-                      {
-                        label: 'Judul Produk',
-                        preview: c.cardTitle?.trim() || 'Alpha Savage',
-                        sizeVal: c.cardTitleSize,
-                        defaultSize: 16,
-                        min: 10,
-                        max: 32,
-                        styleVal: c.cardTitleStyle ?? 'bold',
-                        onSize: (val: number) => updateContent({ cardTitleSize: val }),
-                        onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
-                          updateContent({ cardTitleStyle: st }),
-                      },
-                      {
-                        label: 'Harga Produk',
-                        preview: c.cardPrice?.trim() || 'Rp 1.499.000',
-                        sizeVal: c.cardPriceSize,
-                        defaultSize: 12,
-                        min: 9,
-                        max: 28,
-                        styleVal: c.cardPriceStyle ?? 'bold',
-                        onSize: (val: number) => updateContent({ cardPriceSize: val }),
-                        onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
-                          updateContent({ cardPriceStyle: st }),
-                      },
-                      {
-                        label: 'Keterangan',
-                        preview: c.cardSubtitle?.trim() || 'Keterangan singkat kartu dinamis',
-                        sizeVal: c.cardSubtitleSize,
-                        defaultSize: 11,
-                        min: 9,
-                        max: 24,
-                        styleVal: c.cardSubtitleStyle ?? 'normal',
-                        onSize: (val: number) => updateContent({ cardSubtitleSize: val }),
-                        onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
-                          updateContent({ cardSubtitleStyle: st }),
-                      },
-                    ] as const
-                  ).map((row) => (
-                    <div
-                      key={row.label}
-                      className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] font-bold text-[#17243D]">
-                          {row.label}
-                        </span>
-                        <span className="text-[10px] text-[#64748B] truncate max-w-[130px]">
-                          {row.preview}
-                        </span>
-                      </div>
-                      <SliderRow
-                        label="Besar / Kecil Teks"
-                        value={row.sizeVal ? `${row.sizeVal}px` : `Auto (${row.defaultSize}px)`}
-                        min={row.min}
-                        max={row.max}
-                        step={1}
-                        current={row.sizeVal ?? row.defaultSize}
-                        onChange={row.onSize}
-                      />
-                      <div className="grid grid-cols-4 gap-1">
-                        {(
-                          [
-                            { id: 'normal', label: 'Normal', cls: 'font-normal' },
-                            { id: 'bold', label: 'Bold', cls: 'font-bold' },
-                            { id: 'italic', label: 'Italic', cls: 'italic font-normal' },
-                            { id: 'bold_italic', label: 'Italic Bold', cls: 'italic font-bold' },
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => row.onStyle(opt.id)}
-                            className={`py-1 px-1 rounded border text-[10px] transition-colors cursor-pointer ${opt.cls} ${
-                              row.styleVal === opt.id
-                                ? 'bg-[#17243D] text-white border-[#17243D]'
-                                : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </>
-              ) : (
-                <>
-                  <div className="text-[11px] font-bold text-[#17243D]">
-                    Ukuran Teks Judul &amp; Paragraf Kartu
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <SliderRow
-                      label="Ukuran Judul"
-                      value={c.cardTitleSize ? `${c.cardTitleSize}px` : 'Auto'}
-                      min={9}
-                      max={30}
-                      current={c.cardTitleSize ?? 13}
-                      onChange={(val) => updateContent({ cardTitleSize: val })}
-                    />
-                    <SliderRow
-                      label="Ukuran Subjudul"
-                      value={c.cardSubtitleSize ? `${c.cardSubtitleSize}px` : 'Auto'}
-                      min={9}
-                      max={22}
-                      current={c.cardSubtitleSize ?? 11}
-                      onChange={(val) => updateContent({ cardSubtitleSize: val })}
-                    />
-                  </div>
-                </>
-              )}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
-                    Baris Judul
-                  </label>
-                  <div className="grid grid-cols-4 gap-0.5">
-                    {(
-                      [
-                        { v: 0, l: 'Auto' },
-                        { v: 1, l: '1' },
-                        { v: 2, l: '2' },
-                        { v: 3, l: '3' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.v}
-                        type="button"
-                        onClick={() => updateContent({ cardTitleLines: opt.v })}
-                        className={`py-1 rounded border text-[10px] font-semibold cursor-pointer ${
-                          (c.cardTitleLines ?? 0) === opt.v
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#17243D] border-[#DCE5EF]'
-                        }`}
-                      >
-                        {opt.l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
-                    Baris Subjudul
-                  </label>
-                  <div className="grid grid-cols-4 gap-0.5">
-                    {(
-                      [
-                        { v: 0, l: 'Auto' },
-                        { v: 1, l: '1' },
-                        { v: 2, l: '2' },
-                        { v: 3, l: '3' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.v}
-                        type="button"
-                        onClick={() => updateContent({ cardSubtitleLines: opt.v })}
-                        className={`py-1 rounded border text-[10px] font-semibold cursor-pointer ${
-                          (c.cardSubtitleLines ?? 0) === opt.v
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#17243D] border-[#DCE5EF]'
-                        }`}
-                      >
-                        {opt.l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <SliderRow
-                  label="Jarak Antar Teks"
-                  value={`${c.cardTextGap ?? 4}px`}
-                  min={0}
-                  max={20}
-                  current={c.cardTextGap ?? 4}
-                  onChange={(val) => updateContent({ cardTextGap: val })}
-                />
-                <SliderRow
-                  label="Jarak Huruf"
-                  value={`${(c.cardLetterSpacing ?? 0).toFixed(1)}px`}
-                  min={-1}
-                  max={5}
-                  step={0.5}
-                  current={c.cardLetterSpacing ?? 0}
-                  onChange={(val) => updateContent({ cardLetterSpacing: val })}
-                />
-              </div>
-            </div>
             )}
 
             {showCardTextFields && variant === 'store_card' && (
@@ -6254,7 +6023,7 @@ export function BlockContentTab({
                   <input
                     type="text"
                     value={item.subtitle ?? ''}
-                    placeholder="Water-Resistant Puffer"
+                    placeholder="Bahan nyaman & tahan air"
                     onChange={(e) => updateStudioItem(item.id, { subtitle: e.target.value })}
                     className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
                   />
@@ -6642,9 +6411,9 @@ export function BlockContentTab({
               onClick={() => {
                 const nextItem: InteractiveBoxItem = {
                   id: createId('ibs_it'),
-                  category: "MEN'S SHOE",
-                  title: `Sneaker Box #${items.length + 1}`,
-                  price: '$140',
+                  category: 'PRODUK PILIHAN',
+                  title: `Produk Baru #${items.length + 1}`,
+                  price: 'Rp 299.000',
                   rating: '4.7',
                   image: BOX_SHOE_PRESTO_SVG,
                   variants: '40, 41, 42, 43, 44',
@@ -7809,135 +7578,65 @@ export function BlockContentTab({
       };
     }
 
-    // Helper bersama: daftar alat lengkap (19 elemen) + pencarian Template Blok & Card untuk seluruh wadah Data & Daftar Item
-    const renderUniversalContainerPicker = (opts: {
+    // Helper bersama: tombol ringkas "+ Item" untuk menambah ruang kosong (empty space) ke dalam wadah di kanvas
+    const renderAddEmptySpaceButton = (opts?: {
       disabled?: boolean;
-      excludeHeroTemplates?: boolean;
-      onAddTool: (toolType: BlockType) => void;
-      onAddTemplate: (sectionId: string) => void;
+      maxItems?: number;
+      zeroMarginBottom?: boolean;
     }) => {
-      const baseTemplates = opts.excludeHeroTemplates
-        ? PREBUILT_SECTIONS.filter(
-            (sec) =>
-              sec.id !== 'hero-profil-kompak' &&
-              sec.id !== 'hero-profil-banner' &&
-              sec.id !== 'hero-profile'
-          )
-        : PREBUILT_SECTIONS;
-      const q = heroTemplateSearch.trim().toLowerCase();
-      const filteredTemplates = q
-        ? baseTemplates.filter(
-            (sec) =>
-              sec.title.toLowerCase().includes(q) || sec.description.toLowerCase().includes(q)
-          )
-        : baseTemplates;
+      const handleAddEmptySpace = () => {
+        if (opts?.disabled) return;
+        onUpdateBlock(selectedBlock.id, (blk) => {
+          const current = blk.children ?? [];
+          if (typeof opts?.maxItems === 'number' && current.length >= opts.maxItems) {
+            return blk;
+          }
+          const nextIdx = current.length + 1;
+          const emptySpace: BuilderBlock = {
+            id: createId('cnt'),
+            type: 'container',
+            label: `Ruang Kosong ${nextIdx}`,
+            style: {
+              ...DEFAULT_STYLE,
+              widthPercent: 100,
+              minHeight: 84,
+              padding: 12,
+              marginBottom: opts?.zeroMarginBottom ? 0 : 8,
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: theme.borderColor,
+              backgroundColor: theme.cardBg,
+              textColor: theme.textColor,
+              shadow: 'none',
+              hoverLift: false,
+              align: 'left',
+            },
+            content: {},
+            children: [],
+          };
+          return {
+            ...blk,
+            children: [...current, emptySpace],
+          };
+        });
+      };
 
       return (
-        <>
-          {/* + Tambah Elemen ke Wadah (Semua Alat Standar) */}
-          <div>
-            <div className="text-[11px] font-semibold text-[#17243D] mb-1.5">
-              {label('konten.field.tambahElemenWadah', '+ Tambah Elemen ke Wadah')}
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {TOOL_ITEMS.map((tool) => (
-                <button
-                  key={tool.key}
-                  type="button"
-                  disabled={opts.disabled}
-                  onClick={() => opts.onAddTool(tool.type)}
-                  title={tool.desc}
-                  className="group inline-flex items-center gap-1.5 py-1.5 px-2 rounded-lg bg-white border border-[#DCE5EF] hover:border-[#00C98A] hover:bg-[#ECFDF6]/60 text-[11px] font-medium text-[#17243D] text-left transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <span className="text-[#5B708B] group-hover:text-[#008F63] shrink-0">
-                    {tool.icon}
-                  </span>
-                  <span className="truncate">
-                    {label(`alat.item.${tool.key}.label`, tool.label)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Template Blok & Card */}
-          <div className="pt-2 border-t border-[#DCE5EF] space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-[#5B708B]">
-                Template Blok &amp; Card ({filteredTemplates.length})
-              </span>
-            </div>
-
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#8FA4BF] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={heroTemplateSearch}
-                onChange={(e) => setHeroTemplateSearch(e.target.value)}
-                placeholder="Cari template blok..."
-                className="w-full pl-8 pr-7 py-1.5 text-[11px] rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] placeholder:text-[#8FA4BF] focus:border-[#00C98A] outline-none"
-              />
-              {heroTemplateSearch && (
-                <button
-                  type="button"
-                  onClick={() => setHeroTemplateSearch('')}
-                  aria-label="Hapus pencarian"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8FA4BF] hover:text-[#17243D] cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
-            <div className="max-h-64 overflow-y-auto space-y-1.5 pr-0.5">
-              {filteredTemplates.length === 0 ? (
-                <SectionEmptyNote message="Template tidak ditemukan untuk kata kunci tersebut." />
-              ) : (
-                filteredTemplates.map((sec) => (
-                  <button
-                    key={sec.id}
-                    type="button"
-                    disabled={opts.disabled}
-                    onClick={() => opts.onAddTemplate(sec.id)}
-                    className="group w-full p-2 rounded-lg bg-white border border-[#DCE5EF] hover:border-[#00C98A] hover:bg-[#ECFDF6]/45 flex items-center gap-2.5 text-left transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-[#F0F5FA] group-hover:bg-[#ECFDF6] border border-[#DCE5EF] group-hover:border-[#00C98A]/40 flex items-center justify-center text-[#5B708B] group-hover:text-[#008F63] shrink-0 transition-colors">
-                      {getSectionIcon(sec.id)}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[11px] font-bold text-[#17243D] truncate">
-                        {label(`blok.sec.${sec.id}.title`, sec.title)}
-                      </div>
-                      <div className="text-[10px] text-[#8FA4BF] truncate">
-                        {label(`blok.sec.${sec.id}.desc`, sec.description)}
-                      </div>
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </>
+        <div className="pt-1 space-y-1.5">
+          <button
+            type="button"
+            disabled={opts?.disabled}
+            onClick={handleAddEmptySpace}
+            className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#17243D] hover:bg-[#223456] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#00C98A]" />
+            <span>Item</span>
+          </button>
+          <p className="text-[10.5px] text-[#8FA4BF] leading-snug text-center">
+            Menambahkan ruang kosong ke wadah — tarik elemen atau blok dari panel kiri ke ruang tersebut.
+          </p>
+        </div>
       );
-    };
-
-    const appendTemplateToBlock = (sectionId: string, maxItems?: number) => {
-      const sec = PREBUILT_SECTIONS.find((item) => item.id === sectionId);
-      if (!sec) return;
-      const createdBlocks = sec.createBlocks(theme);
-      if (!createdBlocks.length) return;
-      onUpdateBlock(selectedBlock.id, (blk) => {
-        const current = blk.children ?? [];
-        const remaining =
-          typeof maxItems === 'number'
-            ? Math.max(0, maxItems - current.length)
-            : createdBlocks.length;
-        if (remaining <= 0) return blk;
-        return {
-          ...blk,
-          children: [...current, ...createdBlocks.slice(0, remaining)],
-        };
-      });
     };
 
     // --- FNB CATALOG ---
@@ -8301,18 +8000,6 @@ export function BlockContentTab({
                           className="flex items-center gap-0.5 shrink-0"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            title="Hapus card"
-                            onClick={() =>
-                              updateFnbChildren(
-                                removeSelectedItemByIdOrIndex(fnbChildren, child.id, idx)
-                              )
-                            }
-                            className="p-1 rounded-md text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
                           <ItemOverflowMenu
                             onEdit={() => onSelectBlock?.(child.id)}
                             editLabel="Buka & Edit Card"
@@ -8350,10 +8037,7 @@ export function BlockContentTab({
                   )}
                 </div>
 
-                {renderUniversalContainerPicker({
-                  onAddTool: (toolType) => onAddChildToContainer(selectedBlock.id, toolType),
-                  onAddTemplate: (sectionId) => appendTemplateToBlock(sectionId),
-                })}
+                {renderAddEmptySpaceButton()}
               </div>
             )}
 
@@ -9443,8 +9127,8 @@ export function BlockContentTab({
           id: createId(`sfa_${platform}`),
           platform,
           avatar: '',
-          accountName: 'Studio Kreatif Nusantara',
-          handle: '@studiokreatif',
+          accountName: 'Nama Usaha Anda',
+          handle: '@namausaha',
           accountUrl: meta.placeholderUrl,
           verified: true,
           postsCount: '128',
@@ -10915,18 +10599,6 @@ export function BlockContentTab({
                       className="flex items-center gap-0.5 shrink-0"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        type="button"
-                        title="Hapus komponen"
-                        onClick={() =>
-                          updateRowChildren(
-                            removeSelectedItemByIdOrIndex(rowChildren, child.id, idx)
-                          )
-                        }
-                        className="p-1 rounded-md text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
                       <ItemOverflowMenu
                         onEdit={() => onSelectBlock?.(child.id)}
                         editLabel="Buka Komponen"
@@ -10957,31 +10629,23 @@ export function BlockContentTab({
               )}
             </div>
 
-            {renderUniversalContainerPicker({
+            {renderAddEmptySpaceButton({
               disabled: !canAddMore,
-              onAddTool: (toolType) => onAddChildToContainer(selectedBlock.id, toolType),
-              onAddTemplate: (sectionId) => appendTemplateToBlock(sectionId, 20),
+              maxItems: 20,
+              zeroMarginBottom: true,
             })}
           </div>
         ),
       };
     }
 
-    // --- HERO_PROFILE (COMPOSABLE CONTAINER: ISI WADAH + ELEMEN ALAT + TEMPLATE BLOK & CARD) ---
+    // --- HERO_PROFILE (COMPOSABLE CONTAINER: ISI WADAH) ---
     if (selectedBlock.type === 'hero_profile') {
       const children = selectedBlock.children ?? [];
       const heroVariant = c.heroVariant ?? 'compact';
       const rawChildrenPos = c.heroChildrenPosition ?? 'on_cover';
       const childrenPos: 'on_cover' | 'inside_card' | 'below_card' =
         rawChildrenPos === 'overlap_cover' ? 'on_cover' : rawChildrenPos;
-
-      const appendHeroTool = (childType: BlockType) => {
-        const created = createBlock(childType, theme);
-        onUpdateBlock(selectedBlock.id, (blk) => ({
-          ...blk,
-          children: [...(blk.children ?? []), created],
-        }));
-      };
 
       return {
         badge: children.length,
@@ -11054,23 +10718,6 @@ export function BlockContentTab({
                       className="flex items-center gap-0.5 shrink-0"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        type="button"
-                        title="Hapus komponen"
-                        onClick={() =>
-                          onUpdateBlock(selectedBlock.id, (blk) => ({
-                            ...blk,
-                            children: removeSelectedItemByIdOrIndex(
-                              blk.children ?? [],
-                              child.id,
-                              idx
-                            ),
-                          }))
-                        }
-                        className="p-1 rounded-md text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
                       <ItemOverflowMenu
                         onEdit={() => onSelectBlock?.(child.id)}
                         editLabel="Buka Komponen"
@@ -11105,11 +10752,7 @@ export function BlockContentTab({
               )}
             </div>
 
-            {renderUniversalContainerPicker({
-              excludeHeroTemplates: true,
-              onAddTool: appendHeroTool,
-              onAddTemplate: (sectionId) => appendTemplateToBlock(sectionId),
-            })}
+            {renderAddEmptySpaceButton()}
           </div>
         ),
       };
@@ -11271,23 +10914,6 @@ export function BlockContentTab({
                       className="flex items-center gap-0.5 shrink-0"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        type="button"
-                        title="Hapus komponen"
-                        onClick={() =>
-                          onUpdateBlock(selectedBlock.id, (blk) => ({
-                            ...blk,
-                            children: removeSelectedItemByIdOrIndex(
-                              blk.children ?? [],
-                              child.id,
-                              idx
-                            ),
-                          }))
-                        }
-                        className="p-1 rounded-md text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
                       <ItemOverflowMenu
                         onEdit={() => onSelectBlock?.(child.id)}
                         editLabel="Buka Komponen"
@@ -11322,10 +10948,7 @@ export function BlockContentTab({
               )}
             </div>
 
-            {renderUniversalContainerPicker({
-              onAddTool: (toolType) => onAddChildToContainer(selectedBlock.id, toolType),
-              onAddTemplate: (sectionId) => appendTemplateToBlock(sectionId),
-            })}
+            {renderAddEmptySpaceButton()}
           </div>
         ),
       };
@@ -11399,14 +11022,7 @@ export function BlockContentTab({
       }
 
       case 'category_tabs':
-        return isVisible('konten.desc.kategoriNav') ? (
-          <SectionEmptyNote
-            message={label(
-              'konten.desc.kategoriNav',
-              'Setiap tombol di daftar Data & Daftar Item otomatis menggulir halaman ke judul target saat diklik pengunjung.'
-            )}
-          />
-        ) : null;
+        return null;
 
       case 'menu_icon': {
         const action: MenuIconAction = c.menuIconAction ?? 'sheet';
@@ -12442,316 +12058,20 @@ export function BlockContentTab({
     }
   };
 
-  // --- UNIVERSAL CLICK ACTION CONTROLS (EVERY LAYER) ---
-  const renderUniversalActionControls = () => {
-    if (
-      selectedBlock.type === 'divider' ||
-      selectedBlock.type === 'back_button' ||
-      selectedBlock.type === 'menu_icon'
-    ) {
-      return null;
-    }
-    const isButtonBlock = selectedBlock.type === 'button';
-    const legacyButtonUrl = isButtonBlock ? (c.url ?? '').trim() : '';
-    const actionType: UniversalActionType =
-      c.actionType ?? (isButtonBlock && legacyButtonUrl && legacyButtonUrl !== '#' ? 'url' : 'none');
-    const sheetPos: MenuIconSheetPosition = c.actionSheetPosition ?? 'bottom';
-    const sheetBlocks = c.actionSheetBlocks ?? [];
-    const targetCandidates = flattenTargetBlocks(allBlocks, selectedBlock.id);
-    const currentUrlValue = isButtonBlock
-      ? (c.actionUrl ?? c.url ?? '')
-      : (c.actionUrl ?? '');
 
-    const sheetQuickTypes: { type: BlockType; label: string }[] = [
-      { type: 'text', label: '+ Teks' },
-      { type: 'image', label: '+ Gambar' },
-      { type: 'button', label: '+ Tombol' },
-      { type: 'showcase_card', label: '+ Kartu' },
-      { type: 'cart_button', label: '+ Keranjang' },
-      { type: 'form', label: '+ Formulir' },
-      { type: 'maps_place', label: '+ Maps' },
-      { type: 'back_button', label: '+ Back' },
-    ];
-
-    return (
-      <div className="space-y-2.5 pt-2 border-t border-[#DCE5EF] first:border-t-0 first:pt-0">
-        <div>
-          {isVisible('konten.nav.title.aksiKlikUniversal') && (
-            <label className="block text-[11px] font-bold text-[#17243D] mb-1">
-              {isButtonBlock
-                ? 'Aksi Saat Tombol Diklik'
-                : label('konten.nav.title.aksiKlikUniversal', 'Aksi Saat Lapisan / Kartu Diklik')}
-            </label>
-          )}
-          <select
-            value={actionType}
-            onChange={(e) => {
-              const nextAction = e.target.value as UniversalActionType;
-              updateContent({
-                actionType: nextAction,
-                ...(isButtonBlock && nextAction === 'url' && !c.actionUrl && c.url
-                  ? { actionUrl: c.url }
-                  : {}),
-                ...(nextAction === 'sheet' && !c.actionSheetPosition
-                  ? { actionSheetPosition: 'bottom' }
-                  : {}),
-                ...(nextAction === 'sheet' && !c.actionSheetTitle
-                  ? { actionSheetTitle: c.cardTitle || c.label || selectedBlock.label || 'Detail Panel' }
-                  : {}),
-              });
-            }}
-            className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white font-semibold text-[#17243D]"
-          >
-            <option value="none">
-              {isButtonBlock ? 'Tidak Ada Aksi' : 'Tidak Ada Aksi Tambahan'}
-            </option>
-            <option value="url">Buka Tautan Link (URL)</option>
-            <option value="sheet">Buka Sheet (Bawah / Kanan / Kiri / Atas)</option>
-            <option value="page">Buka Halaman Baru / Halaman Lain</option>
-            <option value="card">Gulir ke Card / Lapisan Lain</option>
-            <option value="back">Tombol Kembali (Back)</option>
-          </select>
-        </div>
-
-        {actionType === 'url' && (
-          <div className="space-y-2">
-            <div>
-              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                {label('konten.field.urlTujuan', 'URL Tujuan')}
-              </label>
-              <input
-                type="url"
-                value={currentUrlValue}
-                placeholder="https://..."
-                onChange={(e) =>
-                  updateContent(
-                    isButtonBlock
-                      ? { actionUrl: e.target.value, url: e.target.value, actionType: 'url' }
-                      : { actionUrl: e.target.value }
-                  )
-                }
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-              />
-            </div>
-            {isButtonBlock && (
-              <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
-                <span className="text-[11px] font-medium text-[#17243D]">
-                  Buka di tab baru
-                </span>
-                <ToggleSwitch
-                  checked={c.buttonOpenInNewTab !== false}
-                  onChange={(checked) => updateContent({ buttonOpenInNewTab: checked })}
-                  label="Buka tautan di tab baru"
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        {actionType === 'sheet' && (
-          <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-            <div>
-              <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                {label('konten.nav.label.arahSheet', 'Arah Muncul Sheet')}
-              </label>
-              <div className="grid grid-cols-4 gap-1">
-                {(
-                  [
-                    { id: 'bottom' as const, label: 'Bawah' },
-                    { id: 'right' as const, label: 'Kanan' },
-                    { id: 'left' as const, label: 'Kiri' },
-                    { id: 'top' as const, label: 'Atas' },
-                  ] as const
-                ).map((pos) => (
-                  <button
-                    key={pos.id}
-                    type="button"
-                    onClick={() => updateContent({ actionSheetPosition: pos.id })}
-                    className={`py-1 rounded text-[10.5px] font-semibold border cursor-pointer ${
-                      sheetPos === pos.id
-                        ? 'bg-[#17243D] text-white border-[#17243D]'
-                        : 'bg-white text-[#17243D] border-[#DCE5EF]'
-                    }`}
-                  >
-                    {pos.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                {label('konten.nav.label.judulSheet', 'Judul Panel Sheet')}
-              </label>
-              <input
-                type="text"
-                value={c.actionSheetTitle ?? ''}
-                placeholder="Judul panel sheet..."
-                onChange={(e) => updateContent({ actionSheetTitle: e.target.value })}
-                className="w-full px-2 py-1.5 text-xs rounded border border-[#DCE5EF] bg-white"
-              />
-            </div>
-
-            <div className="space-y-1.5 pt-1 border-t border-[#DCE5EF]">
-              {isVisible('konten.nav.title.isiKomponenSheet') && (
-                <div className="flex items-center justify-between">
-                  <span className="text-[10.5px] font-bold text-[#17243D]">
-                    {label('konten.nav.title.isiKomponenSheet', 'Isi Komponen Sheet')} ({sheetBlocks.length})
-                  </span>
-                </div>
-              )}
-              {sheetBlocks.length === 0 ? (
-                isVisible('konten.desc.sheetKosong') ? (
-                  <p className="text-[10px] text-[#8FA4BF]">
-                    {label(
-                      'konten.desc.sheetKosong',
-                      'Belum ada isi di panel sheet. Tambahkan elemen di bawah ini:'
-                    )}
-                  </p>
-                ) : null
-              ) : (
-                <div className="space-y-1">
-                  {sheetBlocks.map((child) => (
-                    <div
-                      key={child.id}
-                      className="flex items-center justify-between gap-1.5 px-2 py-1 rounded bg-white border border-[#DCE5EF]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSelectBlock?.(child.id)}
-                        className="flex-1 text-left truncate text-[11px] font-semibold text-[#17243D] hover:text-[#00A873] cursor-pointer"
-                      >
-                        {child.label || BLOCK_TYPE_NAMES[child.type]}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateContent({
-                            actionSheetBlocks: sheetBlocks.filter((b) => b.id !== child.id),
-                          })
-                        }
-                        className="p-0.5 text-[#8FA4BF] hover:text-red-600 cursor-pointer"
-                        title="Hapus elemen sheet"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {onAddChildToActionSheet && (
-                <div className="grid grid-cols-2 gap-1 pt-1">
-                  {sheetQuickTypes.map((qt) => (
-                    <button
-                      key={qt.type}
-                      type="button"
-                      onClick={() => onAddChildToActionSheet(selectedBlock.id, qt.type)}
-                      className="py-1 px-2 rounded border border-dashed border-[#00C98A] bg-white hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] cursor-pointer text-left"
-                    >
-                      {qt.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {actionType === 'page' && (
-          <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-            <label className="block text-[10.5px] font-semibold text-[#17243D]">
-              {label('konten.nav.label.pilihHalamanTujuan', 'Pilih Halaman Tujuan')}
-            </label>
-            <select
-              value={c.actionTargetPageId ?? ''}
-              onChange={(e) => updateContent({ actionTargetPageId: e.target.value })}
-              className="w-full px-2 py-1.5 text-xs rounded border border-[#DCE5EF] bg-white text-[#17243D]"
-            >
-              <option value="">-- Pilih Halaman --</option>
-              <option value="home">Beranda (Halaman Utama)</option>
-              {pages.map((pg) => (
-                <option key={pg.id} value={pg.id}>
-                  {pg.title} {activeSubPageId === pg.id ? '(Sedang Dibuka)' : ''}
-                </option>
-              ))}
-            </select>
-            <div className="flex gap-1.5">
-              {onAddSubPage && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const createdId = onAddSubPage();
-                    if (createdId) updateContent({ actionTargetPageId: createdId });
-                  }}
-                  className="flex-1 py-1.5 px-2 rounded-lg border border-dashed border-[#00C98A] bg-[#ECFDF6] text-[10.5px] font-bold text-[#0F766E] cursor-pointer"
-                >
-                  + Buat Halaman Baru
-                </button>
-              )}
-              {c.actionTargetPageId && c.actionTargetPageId !== 'home' && onSelectSubPage && (
-                <button
-                  type="button"
-                  onClick={() => onSelectSubPage(c.actionTargetPageId || null)}
-                  className="py-1.5 px-2 rounded-lg border border-[#DCE5EF] bg-white text-[10.5px] font-semibold text-[#17243D] cursor-pointer"
-                >
-                  Edit Halaman
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {actionType === 'card' && (
-          <div className="space-y-1">
-            <label className="block text-[11px] font-semibold text-[#17243D]">
-              {label('konten.nav.label.pilihCardTujuan', 'Pilih Card / Komponen Tujuan')}
-            </label>
-            <select
-              value={c.actionTargetBlockId ?? ''}
-              onChange={(e) => updateContent({ actionTargetBlockId: e.target.value })}
-              className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white text-[#17243D]"
-            >
-              <option value="">-- Pilih card / blok tujuan --</option>
-              {targetCandidates.map((cand, idx) => (
-                <option key={cand.id} value={cand.id}>
-                  {cand.depth > 0 ? '↳ '.repeat(cand.depth) : `${idx + 1}. `}
-                  {cand.label} ({BLOCK_TYPE_NAMES[cand.type]})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {actionType === 'back' && isVisible('konten.desc.tombolBack') && (
-          <p className="text-[10.5px] text-[#51637D] bg-[#F0F5FA] p-2 rounded-lg border border-[#DCE5EF]">
-            {label(
-              'konten.desc.tombolBack',
-              'Saat diklik, pengunjung otomatis kembali ke halaman sebelumnya (atau Beranda).'
-            )}
-          </p>
-        )}
-      </div>
-    );
-  };
 
   const mainContent = renderMainContent();
   const extraContent = renderExtraSection();
+  const specificNavContent = renderNavSection();
   const combinedMainContent =
-    mainContent || extraContent ? (
+    mainContent || extraContent || specificNavContent ? (
       <div className="space-y-3">
         {mainContent}
         {extraContent}
+        {specificNavContent}
       </div>
     ) : null;
   const itemsInfo = renderDataItemsSection();
-  const specificNavContent = renderNavSection();
-  const universalActionContent = renderUniversalActionControls();
-  const navContent =
-    specificNavContent || universalActionContent ? (
-      <div className="space-y-3">
-        {specificNavContent}
-        {universalActionContent}
-      </div>
-    ) : null;
 
   const actionsContent = renderActionsSection();
 
@@ -12889,23 +12209,6 @@ export function BlockContentTab({
           {actionsContent}
         </AccordionSection>
       )}
-
-      {/* 3. TAUTAN & NAVIGASI */}
-      {!isProductBoxReveal &&
-        !isMixFamily &&
-        navContent &&
-        isVisible('konten.sec.nav') &&
-        isContentSectionAllowed('nav') && (
-          <AccordionSection
-            id="nav"
-            title={label('konten.sec.nav', 'Tautan & Navigasi')}
-            icon={<Link2 className="w-3.5 h-3.5" />}
-            isOpen={openSections.nav}
-            onToggle={() => toggleSection('nav')}
-          >
-            {navContent}
-          </AccordionSection>
-        )}
 
       {/* 4. PENGATURAN UMUM */}
       {!isProductBoxReveal && !isMixFamily && isVisible('konten.sec.general') && isContentSectionAllowed('general') && (

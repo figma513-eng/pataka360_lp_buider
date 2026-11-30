@@ -182,7 +182,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   columns,
 }: {
-  options: { id: T; label: React.ReactNode }[];
+  options: { id: T; label: React.ReactNode; title?: string }[];
   value: T;
   onChange: (id: T) => void;
   columns?: number;
@@ -199,6 +199,8 @@ export function SegmentedControl<T extends string>({
           <button
             key={opt.id}
             type="button"
+            title={opt.title}
+            aria-label={opt.title}
             onClick={() => onChange(opt.id)}
             className={`py-1 px-1.5 rounded-md text-[10px] font-semibold transition-colors cursor-pointer truncate flex items-center justify-center gap-1 ${
               active

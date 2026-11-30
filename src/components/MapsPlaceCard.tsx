@@ -65,7 +65,7 @@ export function MapsPlaceCard({
   title,
   rating = 4.9,
   reviewCount = '1.643',
-  service = 'Layanan Satpam',
+  service = 'Layanan Usaha',
   accessible = true,
   servicesList = '',
   address = '',

@@ -7,13 +7,10 @@ import {
   LayoutTemplate,
   Maximize2,
   Minus,
-  Monitor,
   Plus,
   RotateCcw,
   SlidersHorizontal,
-  Smartphone,
   Sparkles,
-  Tablet,
 } from 'lucide-react';
 import { DEFAULT_STYLE, createId } from '../../data/presets';
 import {
@@ -32,7 +29,6 @@ import {
   FnbMenuItem,
   HeroProfileVariant,
   PageTheme,
-  ResponsiveStyleOverride,
   ViewportBreakpoint,
 } from '../../types/builder';
 import { FONT_OPTIONS } from '../../utils/fontHelpers';
@@ -53,12 +49,6 @@ import { resolveSocialMetrics } from '../../utils/socialIcons';
 import { ThemeOverrideTokenKey, withLocalThemeTokenPatch } from '../../utils/blockThemeHelpers';
 import { DesignSectionKey, ExtractedSubLayer } from '../../utils/layerStructure';
 import { getBlockDesignCapabilities } from '../../utils/inspectorCapabilities';
-import {
-  clearResponsiveOverride,
-  countResponsiveOverrides,
-  getResponsiveOverrideForBreakpoint,
-  patchResponsiveOverride,
-} from '../../utils/responsiveStyle';
 import { IconPicker } from '../IconPicker';
 import { useUiLabel } from '../../contexts/UiLabelsContext';
 import {
@@ -87,7 +77,7 @@ interface BlockDesignTabProps {
   onUpdateBlock: (id: string, updater: (block: BuilderBlock) => BuilderBlock) => void;
 }
 
-type DesignSectionId = DesignSectionKey | 'responsive';
+type DesignSectionId = DesignSectionKey;
 
 function rangeProgressStyle(current: number, min: number, max: number): CSSProperties {
   const span = max - min;
@@ -184,8 +174,6 @@ export function BlockDesignTab({
   pages = [],
   bottomNavbar,
   onSelectBlock,
-  activeViewportBreakpoint = 'desktop',
-  onChangeViewportBreakpoint,
   theme,
   advanceOptions,
   onUpdateAdvanceOptions,
@@ -225,13 +213,6 @@ export function BlockDesignTab({
   const [activeOpenSection, setActiveOpenSection] = useState<DesignSectionId | null>(
     resolveDefaultOpenSection
   );
-  const [editingBreakpoint, setEditingBreakpoint] = useState<ViewportBreakpoint>(
-    activeViewportBreakpoint
-  );
-
-  useEffect(() => {
-    setEditingBreakpoint(activeViewportBreakpoint);
-  }, [activeViewportBreakpoint]);
 
   useEffect(() => {
     setActiveOpenSection(resolveDefaultOpenSection());
@@ -5564,130 +5545,11 @@ export function BlockDesignTab({
           </div>
         );
 
-        const renderPopoutTypographyControls = () => (
-          <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-[#17243D]">
-                Pengaturan Teks Kartu 3D Pop-Out
-              </span>
-              {(c.cardTitleSize ||
-                c.cardTitleStyle ||
-                c.cardPriceSize ||
-                c.cardPriceStyle ||
-                c.cardSubtitleSize ||
-                c.cardSubtitleStyle) && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateContent({
-                      cardTitleSize: undefined,
-                      cardTitleStyle: undefined,
-                      cardPriceSize: undefined,
-                      cardPriceStyle: undefined,
-                      cardSubtitleSize: undefined,
-                      cardSubtitleStyle: undefined,
-                    })
-                  }
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
-                >
-                  <RotateCcw className="w-2.5 h-2.5" />
-                  <span>Reset</span>
-                </button>
-              )}
-            </div>
-            {(
-              [
-                {
-                  label: 'Judul Produk',
-                  preview: c.cardTitle?.trim() || 'Alpha Savage',
-                  sizeVal: c.cardTitleSize,
-                  defaultSize: 16,
-                  min: 10,
-                  max: 32,
-                  styleVal: c.cardTitleStyle ?? 'bold',
-                  onSize: (val: number) => updateContent({ cardTitleSize: val }),
-                  onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
-                    updateContent({ cardTitleStyle: st }),
-                },
-                {
-                  label: 'Harga Produk',
-                  preview: c.cardPrice?.trim() || 'Rp 1.499.000',
-                  sizeVal: c.cardPriceSize,
-                  defaultSize: 12,
-                  min: 9,
-                  max: 28,
-                  styleVal: c.cardPriceStyle ?? 'bold',
-                  onSize: (val: number) => updateContent({ cardPriceSize: val }),
-                  onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
-                    updateContent({ cardPriceStyle: st }),
-                },
-                {
-                  label: 'Keterangan',
-                  preview: c.cardSubtitle?.trim() || 'Keterangan singkat kartu dinamis',
-                  sizeVal: c.cardSubtitleSize,
-                  defaultSize: 11,
-                  min: 9,
-                  max: 24,
-                  styleVal: c.cardSubtitleStyle ?? 'normal',
-                  onSize: (val: number) => updateContent({ cardSubtitleSize: val }),
-                  onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
-                    updateContent({ cardSubtitleStyle: st }),
-                },
-              ] as const
-            ).map((row) => (
-              <div
-                key={row.label}
-                className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] font-bold text-[#17243D]">{row.label}</span>
-                  <span className="text-[10px] text-[#64748B] truncate max-w-[130px]">
-                    {row.preview}
-                  </span>
-                </div>
-                <SliderRow
-                  label="Besar / Kecil Teks"
-                  value={row.sizeVal ? `${row.sizeVal}px` : `Auto (${row.defaultSize}px)`}
-                  min={row.min}
-                  max={row.max}
-                  step={1}
-                  current={row.sizeVal ?? row.defaultSize}
-                  onChange={row.onSize}
-                />
-                <div className="grid grid-cols-4 gap-1">
-                  {(
-                    [
-                      { id: 'normal', label: 'Normal', cls: 'font-normal' },
-                      { id: 'bold', label: 'Bold', cls: 'font-bold' },
-                      { id: 'italic', label: 'Italic', cls: 'italic font-normal' },
-                      { id: 'bold_italic', label: 'Italic Bold', cls: 'italic font-bold' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => row.onStyle(opt.id)}
-                      className={`py-1 px-1 rounded border text-[10px] transition-colors cursor-pointer ${opt.cls} ${
-                        row.styleVal === opt.id
-                          ? 'bg-[#17243D] text-white border-[#17243D]'
-                          : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        );
-
         if (!selectedSubLayer) {
           return (
             <div className="space-y-3">
-              {isPopoutCard && renderPopoutTypographyControls()}
               <PhotoScaleControl
-                label="Scale Foto di Dalam Kartu"
+                label="Perbesar / Perkecil Foto di Kartu"
                 value={c.cardImageZoom ?? (isPopoutCard ? 112 : 100)}
                 onChange={(val) => updateContent({ cardImageZoom: val })}
               />
@@ -5700,8 +5562,8 @@ export function BlockDesignTab({
                   value={c.cardImageFit ?? (isPopoutCard ? 'contain' : 'cover')}
                   onChange={(fit) => updateContent({ cardImageFit: fit })}
                   options={[
-                    { id: 'cover', label: 'Penuh (Cover)' },
-                    { id: 'contain', label: 'Utuh (Contain)' },
+                    { id: 'cover', label: 'Penuh' },
+                    { id: 'contain', label: 'Utuh' },
                   ]}
                 />
               </div>
@@ -5736,15 +5598,13 @@ export function BlockDesignTab({
             {subId === 'card_media' && (
               <>
                 <PhotoScaleControl
-                  label="Scale Foto di Dalam Kartu"
+                  label="Perbesar / Perkecil Foto Kartu"
                   value={c.cardImageZoom ?? (isPopoutCard ? 112 : 100)}
                   onChange={(val) => updateContent({ cardImageZoom: val })}
                 />
                 {isPopoutCard && renderPopoutControls()}
               </>
             )}
-
-            {subId === 'card_body' && isPopoutCard && renderPopoutTypographyControls()}
 
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -5926,7 +5786,7 @@ export function BlockDesignTab({
           isOpen={activeOpenSection === 'visual'}
           onToggle={() => toggleSection('visual')}
         >
-        {/* Bentuk: Bulat | Segi Empat | Kotak | Kapsul */}
+        {/* Bentuk: Bulat | Segi Empat | Kotak | Kapsul (Ikon saja) */}
         {caps.showShapePresets && (
           <div className="space-y-2">
             <SegmentedControl<BlockShapePreset>
@@ -5934,29 +5794,61 @@ export function BlockDesignTab({
               value={currentShapePreset}
               onChange={applyShapePreset}
               options={[
-                { id: 'circle', label: 'Bulat' },
-                { id: 'rounded', label: 'Segi Empat' },
-                { id: 'square', label: 'Kotak' },
-                { id: 'pill', label: 'Kapsul' },
+                {
+                  id: 'circle',
+                  title: 'Bulat',
+                  label: (
+                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                      <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.9" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: 'rounded',
+                  title: 'Sudut Melengkung',
+                  label: (
+                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                      <rect x="3.5" y="3.5" width="13" height="13" rx="3.5" fill="none" stroke="currentColor" strokeWidth="1.9" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: 'square',
+                  title: 'Kotak Siku',
+                  label: (
+                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                      <rect x="3.5" y="3.5" width="13" height="13" rx="0.5" fill="none" stroke="currentColor" strokeWidth="1.9" />
+                    </svg>
+                  ),
+                },
+                {
+                  id: 'pill',
+                  title: 'Kapsul',
+                  label: (
+                    <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                      <rect x="2" y="5.5" width="16" height="9" rx="4.5" fill="none" stroke="currentColor" strokeWidth="1.9" />
+                    </svg>
+                  ),
+                },
               ]}
             />
             {selectedBlock.type === 'image' && (
               <PhotoScaleControl
-                label="Scale Foto di Dalam Bentuk / Bingkai"
+                label="Perbesar / Perkecil Foto di Bingkai"
                 value={c.imageZoom ?? 100}
                 onChange={(val) => updateContent({ imageZoom: val })}
               />
             )}
             {selectedBlock.type === 'menu_icon' && (
               <PhotoScaleControl
-                label="Scale Foto di Dalam Bentuk"
+                label="Perbesar / Perkecil Foto Ikon"
                 value={c.menuIconImageZoom ?? 100}
                 onChange={(val) => updateContent({ menuIconImageZoom: val })}
               />
             )}
             {selectedBlock.type === 'showcase_card' && (
               <PhotoScaleControl
-                label="Scale Foto di Dalam Kartu"
+                label="Perbesar / Perkecil Foto Kartu"
                 value={c.cardImageZoom ?? 100}
                 onChange={(val) => updateContent({ cardImageZoom: val })}
               />
@@ -6804,388 +6696,6 @@ export function BlockDesignTab({
       </AccordionSection>
       )}
 
-      {/* 2B. RESPONSIF PER PERANGKAT (P2-C: Tablet 768px & Mobile 440px non-destructive overrides) */}
-      {isVisible('desain.sec.layout') && isDesignSectionAllowed('layout') && (() => {
-        const tabletCount = countResponsiveOverrides(s, 'tablet');
-        const mobileCount = countResponsiveOverrides(s, 'mobile');
-        const totalOv = tabletCount + mobileCount;
-        const activeBp = editingBreakpoint;
-        const activeOv: ResponsiveStyleOverride =
-          activeBp === 'desktop' ? {} : getResponsiveOverrideForBreakpoint(s, activeBp);
-        const setBpOverride = (patch: Partial<ResponsiveStyleOverride>) => {
-          if (activeBp === 'desktop') return;
-          onUpdateBlock(selectedBlock.id, (blk) => ({
-            ...blk,
-            style: patchResponsiveOverride(blk.style, activeBp, patch),
-          }));
-        };
-        const handleSelectBp = (bp: ViewportBreakpoint) => {
-          setEditingBreakpoint(bp);
-          onChangeViewportBreakpoint?.(bp);
-        };
-        return (
-          <AccordionSection
-            id="responsive"
-            title={
-              totalOv > 0
-                ? `Responsif per Perangkat (${totalOv})`
-                : 'Responsif per Perangkat'
-            }
-            icon={<Tablet className="w-3.5 h-3.5" />}
-            isOpen={activeOpenSection === 'responsive'}
-            onToggle={() => toggleSection('responsive')}
-          >
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
-                {(
-                  [
-                    { id: 'desktop', label: 'Desktop', icon: <Monitor className="w-3 h-3" />, count: 0 },
-                    { id: 'tablet', label: 'Tablet', icon: <Tablet className="w-3 h-3" />, count: tabletCount },
-                    { id: 'mobile', label: 'Mobile', icon: <Smartphone className="w-3 h-3" />, count: mobileCount },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => handleSelectBp(tab.id)}
-                    className={`flex items-center justify-center gap-1 py-1 px-1.5 rounded-md text-[10.5px] font-semibold cursor-pointer transition-colors ${
-                      activeBp === tab.id
-                        ? 'bg-[#17243D] text-white'
-                        : 'text-[#51637D] hover:text-[#17243D]'
-                    }`}
-                  >
-                    {tab.icon}
-                    <span>{tab.label}</span>
-                    {tab.count > 0 && (
-                      <span className="px-1 rounded-full bg-[#00C98A] text-white text-[9px] font-bold">
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-
-              {activeBp === 'desktop' ? (
-                <p className="text-[10.5px] text-[#51637D] leading-relaxed bg-[#F8FAFC] p-2 rounded-lg border border-[#DCE5EF]">
-                  Nilai <strong>Desktop (Default)</strong> diatur dari bagian <strong>Layout & Spasi</strong> di atas. Pilih <strong>Tablet (768px)</strong> atau <strong>Mobile (440px)</strong> untuk menambahkan penyesuaian khusus perangkat tanpa mengubah nilai Desktop.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] font-semibold text-[#17243D]">
-                      Override {activeBp === 'tablet' ? 'Tablet (≤ 959px)' : 'Mobile (≤ 575px)'}
-                    </span>
-                    {countResponsiveOverrides(s, activeBp) > 0 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateBlock(selectedBlock.id, (blk) => ({
-                            ...blk,
-                            style: clearResponsiveOverride(blk.style, activeBp),
-                          }))
-                        }
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-600 hover:underline cursor-pointer"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>Reset {activeBp === 'tablet' ? 'Tablet' : 'Mobile'}</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <div>
-                      <label className="block text-[9.5px] text-[#51637D] mb-0.5">Lebar (%)</label>
-                      <input
-                        type="number"
-                        min={10}
-                        max={100}
-                        value={activeOv.widthPercent ?? ''}
-                        placeholder={`${s.widthPercent}`}
-                        onChange={(e) =>
-                          setBpOverride({
-                            widthPercent:
-                              e.target.value === ''
-                                ? undefined
-                                : Math.max(10, Math.min(100, Number(e.target.value))),
-                          })
-                        }
-                        className="w-full px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[9.5px] text-[#51637D] mb-0.5">Lebar Min</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={1280}
-                        value={activeOv.minWidth ?? ''}
-                        placeholder={s.minWidth ? `${s.minWidth}` : 'Auto'}
-                        onChange={(e) =>
-                          setBpOverride({
-                            minWidth: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        className="w-full px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[9.5px] text-[#51637D] mb-0.5">Lebar Maks</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={1280}
-                        value={activeOv.maxWidth ?? ''}
-                        placeholder={s.maxWidth ? `${s.maxWidth}` : 'Auto'}
-                        onChange={(e) =>
-                          setBpOverride({
-                            maxWidth: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        className="w-full px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-                  </div>
-
-                  {caps.showFullSpacingControls && (
-                    <>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <div>
-                          <label className="block text-[9.5px] text-[#51637D] mb-0.5">Tinggi (px)</label>
-                          <input
-                            type="number"
-                            min={0}
-                            max={1600}
-                            value={activeOv.heightPx ?? ''}
-                            placeholder={s.heightPx ? `${s.heightPx}` : 'Auto'}
-                            onChange={(e) =>
-                              setBpOverride({
-                                heightPx: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
-                              })
-                            }
-                            className="w-full px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[9.5px] text-[#51637D] mb-0.5">Tinggi Min</label>
-                          <input
-                            type="number"
-                            min={0}
-                            max={1200}
-                            value={activeOv.minHeight ?? ''}
-                            placeholder={s.minHeight ? `${s.minHeight}` : '0'}
-                            onChange={(e) =>
-                              setBpOverride({
-                                minHeight: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
-                              })
-                            }
-                            className="w-full px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[9.5px] text-[#51637D] mb-0.5">Tinggi Maks</label>
-                          <input
-                            type="number"
-                            min={0}
-                            max={1600}
-                            value={activeOv.maxHeight ?? ''}
-                            placeholder={s.maxHeight ? `${s.maxHeight}` : 'Auto'}
-                            onChange={(e) =>
-                              setBpOverride({
-                                maxHeight: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
-                              })
-                            }
-                            className="w-full px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-4 gap-1">
-                        {(
-                          [
-                            { key: 'paddingTop', label: 'Pad A', ph: padTopVal },
-                            { key: 'paddingRight', label: 'Pad Ka', ph: padRightVal },
-                            { key: 'paddingBottom', label: 'Pad B', ph: padBottomVal },
-                            { key: 'paddingLeft', label: 'Pad Ki', ph: padLeftVal },
-                          ] as const
-                        ).map((item) => (
-                          <div key={item.key}>
-                            <label className="block text-[9px] text-[#51637D] mb-0.5">{item.label}</label>
-                            <input
-                              type="number"
-                              min={0}
-                              max={96}
-                              value={activeOv[item.key] ?? ''}
-                              placeholder={`${item.ph}`}
-                              onChange={(e) =>
-                                setBpOverride({
-                                  [item.key]:
-                                    e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
-                                })
-                              }
-                              className="w-full px-1 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div>
-                      <label className="block text-[9.5px] text-[#51637D] mb-0.5">Margin Atas (px)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={96}
-                        value={activeOv.marginTop ?? ''}
-                        placeholder={`${marginTopVal}`}
-                        onChange={(e) =>
-                          setBpOverride({
-                            marginTop: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        className="w-full px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[9.5px] text-[#51637D] mb-0.5">Margin Bawah (px)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={96}
-                        value={activeOv.marginBottom ?? ''}
-                        placeholder={`${s.marginBottom}`}
-                        onChange={(e) =>
-                          setBpOverride({
-                            marginBottom: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        className="w-full px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-                  </div>
-
-                  {caps.supportsResponsiveLayoutProps && (
-                    <div className="pt-2 border-t border-[#DCE5EF] space-y-2">
-                      <div className="text-[10px] font-bold text-[#17243D]">
-                        Tata Letak Wadah ({activeBp === 'tablet' ? 'Tablet' : 'Mobile'})
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <div>
-                          <label className="block text-[9.5px] text-[#51637D] mb-0.5">Display</label>
-                          <select
-                            value={activeOv.displayMode ?? ''}
-                            onChange={(e) =>
-                              setBpOverride({
-                                displayMode: (e.target.value || undefined) as ResponsiveStyleOverride['displayMode'],
-                              })
-                            }
-                            className="w-full px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
-                          >
-                            <option value="">Ikuti Desktop</option>
-                            <option value="block">Blok</option>
-                            <option value="flex">Flex</option>
-                            <option value="grid">Grid</option>
-                            <option value="inline-flex">Inline Flex</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[9.5px] text-[#51637D] mb-0.5">Arah</label>
-                          <select
-                            value={activeOv.flexDirection ?? ''}
-                            onChange={(e) =>
-                              setBpOverride({
-                                flexDirection: (e.target.value || undefined) as ResponsiveStyleOverride['flexDirection'],
-                              })
-                            }
-                            className="w-full px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
-                          >
-                            <option value="">Ikuti Desktop</option>
-                            <option value="column">Vertikal</option>
-                            <option value="row">Horizontal</option>
-                            <option value="column-reverse">Vertikal Terbalik</option>
-                            <option value="row-reverse">Horizontal Terbalik</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[9.5px] text-[#51637D] mb-0.5">Perataan</label>
-                          <select
-                            value={activeOv.alignItems ?? ''}
-                            onChange={(e) =>
-                              setBpOverride({
-                                alignItems: (e.target.value || undefined) as ResponsiveStyleOverride['alignItems'],
-                              })
-                            }
-                            className="w-full px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
-                          >
-                            <option value="">Ikuti Desktop</option>
-                            <option value="stretch">Penuh</option>
-                            <option value="flex-start">Awal</option>
-                            <option value="center">Tengah</option>
-                            <option value="flex-end">Akhir</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[9.5px] text-[#51637D] mb-0.5">Justify</label>
-                          <select
-                            value={activeOv.justifyContent ?? ''}
-                            onChange={(e) =>
-                              setBpOverride({
-                                justifyContent: (e.target.value || undefined) as ResponsiveStyleOverride['justifyContent'],
-                              })
-                            }
-                            className="w-full px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
-                          >
-                            <option value="">Ikuti Desktop</option>
-                            <option value="flex-start">Awal</option>
-                            <option value="center">Tengah</option>
-                            <option value="flex-end">Akhir</option>
-                            <option value="space-between">Renggang Merata</option>
-                            <option value="space-around">Jarak Seimbang</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[9.5px] text-[#51637D] mb-0.5">Bungkus (Wrap)</label>
-                          <select
-                            value={activeOv.flexWrap ?? ''}
-                            onChange={(e) =>
-                              setBpOverride({
-                                flexWrap: (e.target.value || undefined) as ResponsiveStyleOverride['flexWrap'],
-                              })
-                            }
-                            className="w-full px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
-                          >
-                            <option value="">Ikuti Desktop</option>
-                            <option value="nowrap">Satu Baris</option>
-                            <option value="wrap">Bungkus Baris</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[9.5px] text-[#51637D] mb-0.5">Gap (px)</label>
-                          <input
-                            type="number"
-                            min={0}
-                            max={64}
-                            value={activeOv.gap ?? ''}
-                            placeholder={`${s.gap ?? 0}`}
-                            onChange={(e) =>
-                              setBpOverride({
-                                gap: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
-                              })
-                            }
-                            className="w-full px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </AccordionSection>
-        );
-      })()}
-
       {/* 3. TATA LETAK & POSISI (Bagian D) */}
       {caps.showLayoutPositionAccordion && isVisible('desain.sec.posisi') && isDesignSectionAllowed('position') && (
         <AccordionSection
@@ -7917,57 +7427,248 @@ export function BlockDesignTab({
                   </div>
                 </div>
               )}
+              {/* Bagian Khusus Kartu: Ukuran Teks Judul & Paragraf Kartu (terpisah rapi dari Tipografi Umum) */}
+              {selectedBlock.type === 'showcase_card' &&
+                (!selectedSubLayer || selectedSubLayer.id === 'card_body') && (() => {
+                const isPopout = c.cardVariant === 'popout_product';
+                const hasCustomCardTypo = Boolean(
+                  c.cardTitleSize ||
+                    c.cardTitleStyle ||
+                    c.cardPriceSize ||
+                    c.cardPriceStyle ||
+                    c.cardSubtitleSize ||
+                    c.cardSubtitleStyle ||
+                    c.cardTitleLines ||
+                    c.cardSubtitleLines ||
+                    c.cardTextGap !== undefined ||
+                    c.cardLetterSpacing
+                );
+                return (
+                  <div className="pt-2.5 mt-1 border-t border-[#DCE5EF] space-y-2">
+                    <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-[#17243D]">
+                          Ukuran Teks Judul &amp; Paragraf Kartu
+                        </span>
+                        {hasCustomCardTypo && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateContent({
+                                cardTitleSize: undefined,
+                                cardTitleStyle: undefined,
+                                cardPriceSize: undefined,
+                                cardPriceStyle: undefined,
+                                cardSubtitleSize: undefined,
+                                cardSubtitleStyle: undefined,
+                                cardTitleLines: undefined,
+                                cardSubtitleLines: undefined,
+                                cardTextGap: undefined,
+                                cardLetterSpacing: undefined,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                          >
+                            <RotateCcw className="w-2.5 h-2.5" />
+                            <span>Reset</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {isPopout ? (
+                        (
+                          [
+                            {
+                              label: 'Judul Produk',
+                              preview: c.cardTitle?.trim() || 'Nama Produk',
+                              sizeVal: c.cardTitleSize,
+                              defaultSize: 16,
+                              min: 10,
+                              max: 32,
+                              styleVal: c.cardTitleStyle ?? 'bold',
+                              onSize: (val: number) => updateContent({ cardTitleSize: val }),
+                              onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                                updateContent({ cardTitleStyle: st }),
+                            },
+                            {
+                              label: 'Harga Produk',
+                              preview: c.cardPrice?.trim() || 'Rp 150.000',
+                              sizeVal: c.cardPriceSize,
+                              defaultSize: 12,
+                              min: 9,
+                              max: 28,
+                              styleVal: c.cardPriceStyle ?? 'bold',
+                              onSize: (val: number) => updateContent({ cardPriceSize: val }),
+                              onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                                updateContent({ cardPriceStyle: st }),
+                            },
+                            {
+                              label: 'Keterangan',
+                              preview: c.cardSubtitle?.trim() || 'Keterangan singkat produk',
+                              sizeVal: c.cardSubtitleSize,
+                              defaultSize: 11,
+                              min: 9,
+                              max: 24,
+                              styleVal: c.cardSubtitleStyle ?? 'normal',
+                              onSize: (val: number) => updateContent({ cardSubtitleSize: val }),
+                              onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                                updateContent({ cardSubtitleStyle: st }),
+                            },
+                          ] as const
+                        ).map((row) => (
+                          <div
+                            key={row.label}
+                            className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10.5px] font-bold text-[#17243D]">
+                                {row.label}
+                              </span>
+                              <span className="text-[10px] text-[#64748B] truncate max-w-[130px]">
+                                {row.preview}
+                              </span>
+                            </div>
+                            <SliderRow
+                              label="Besar / Kecil Teks"
+                              value={row.sizeVal ? `${row.sizeVal}px` : `Otomatis (${row.defaultSize}px)`}
+                              min={row.min}
+                              max={row.max}
+                              step={1}
+                              current={row.sizeVal ?? row.defaultSize}
+                              onChange={row.onSize}
+                            />
+                            <div className="grid grid-cols-4 gap-1">
+                              {(
+                                [
+                                  { id: 'normal', label: 'Normal', cls: 'font-normal' },
+                                  { id: 'bold', label: 'Tebal', cls: 'font-bold' },
+                                  { id: 'italic', label: 'Miring', cls: 'italic font-normal' },
+                                  { id: 'bold_italic', label: 'Tebal Miring', cls: 'italic font-bold' },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => row.onStyle(opt.id)}
+                                  className={`py-1 px-1 rounded border text-[9.5px] transition-colors cursor-pointer ${opt.cls} ${
+                                    row.styleVal === opt.id
+                                      ? 'bg-[#17243D] text-white border-[#17243D]'
+                                      : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2">
+                          <SliderRow
+                            label="Ukuran Judul"
+                            value={c.cardTitleSize ? `${c.cardTitleSize}px` : 'Otomatis'}
+                            min={9}
+                            max={30}
+                            current={c.cardTitleSize ?? 13}
+                            onChange={(val) => updateContent({ cardTitleSize: val })}
+                          />
+                          <SliderRow
+                            label="Ukuran Keterangan"
+                            value={c.cardSubtitleSize ? `${c.cardSubtitleSize}px` : 'Otomatis'}
+                            min={9}
+                            max={22}
+                            current={c.cardSubtitleSize ?? 11}
+                            onChange={(val) => updateContent({ cardSubtitleSize: val })}
+                          />
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
+                            Maksimal Baris Judul
+                          </label>
+                          <div className="grid grid-cols-4 gap-0.5">
+                            {(
+                              [
+                                { v: 0, l: 'Auto' },
+                                { v: 1, l: '1' },
+                                { v: 2, l: '2' },
+                                { v: 3, l: '3' },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.v}
+                                type="button"
+                                onClick={() => updateContent({ cardTitleLines: opt.v })}
+                                className={`py-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                                  (c.cardTitleLines ?? 0) === opt.v
+                                    ? 'bg-[#17243D] text-white border-[#17243D]'
+                                    : 'bg-white text-[#17243D] border-[#DCE5EF]'
+                                }`}
+                              >
+                                {opt.l}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
+                            Maksimal Baris Paragraf
+                          </label>
+                          <div className="grid grid-cols-4 gap-0.5">
+                            {(
+                              [
+                                { v: 0, l: 'Auto' },
+                                { v: 1, l: '1' },
+                                { v: 2, l: '2' },
+                                { v: 3, l: '3' },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.v}
+                                type="button"
+                                onClick={() => updateContent({ cardSubtitleLines: opt.v })}
+                                className={`py-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                                  (c.cardSubtitleLines ?? 0) === opt.v
+                                    ? 'bg-[#17243D] text-white border-[#17243D]'
+                                    : 'bg-white text-[#17243D] border-[#DCE5EF]'
+                                }`}
+                              >
+                                {opt.l}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <SliderRow
+                          label="Jarak Antar Teks"
+                          value={`${c.cardTextGap ?? 4}px`}
+                          min={0}
+                          max={20}
+                          current={c.cardTextGap ?? 4}
+                          onChange={(val) => updateContent({ cardTextGap: val })}
+                        />
+                        <SliderRow
+                          label="Jarak Huruf"
+                          value={`${(c.cardLetterSpacing ?? 0).toFixed(1)}px`}
+                          min={-1}
+                          max={5}
+                          step={0.5}
+                          current={c.cardLetterSpacing ?? 0}
+                          onChange={(val) => updateContent({ cardLetterSpacing: val })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </AccordionSection>
         );
       })()}
-
-      {/* 5. EFEK LANJUTAN (Transparansi, Transformasi, Transisi) */}
-      {caps.showEffectsAccordion && isVisible('desain.sec.efek') && isDesignSectionAllowed('effects') && (
-        <AccordionSection
-          id="effects"
-          title={label('desain.sec.efek', 'Efek')}
-          icon={<Sparkles className="w-3.5 h-3.5" />}
-          isOpen={activeOpenSection === 'effects'}
-          onToggle={() => toggleSection('effects')}
-        >
-          <div className="space-y-2.5">
-            <SliderRow
-              label="Transparansi"
-              value={`${s.opacity ?? 100}%`}
-              min={0}
-              max={100}
-              current={s.opacity ?? 100}
-              onChange={(val) => updateStyle({ opacity: val })}
-            />
-            <SliderRow
-              label="Skala Transformasi"
-              value={`${s.transformScale ?? 100}%`}
-              min={50}
-              max={150}
-              current={s.transformScale ?? 100}
-              onChange={(val) => updateStyle({ transformScale: val })}
-            />
-            <SliderRow
-              label="Rotasi"
-              value={`${s.transformRotate ?? 0}°`}
-              min={-45}
-              max={45}
-              current={s.transformRotate ?? 0}
-              onChange={(val) => updateStyle({ transformRotate: val })}
-            />
-            <SliderRow
-              label="Durasi Transisi"
-              value={`${s.transitionMs ?? 0}ms`}
-              min={0}
-              max={1000}
-              step={50}
-              current={s.transitionMs ?? 0}
-              onChange={(val) => updateStyle({ transitionMs: val })}
-            />
-          </div>
-        </AccordionSection>
-      )}
 
       {selectedSubLayer && onClearSubLayer && (
         <button
