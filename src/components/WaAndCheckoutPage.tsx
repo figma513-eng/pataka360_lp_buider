@@ -1,10 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  ArrowLeft,
+  Bold,
   Check,
+  Code,
+  Copy,
+  CornerDownLeft,
   ExternalLink,
+  FileText,
+  Italic,
+  Link2,
+  List,
   ListChecks,
+  ListOrdered,
   MessageCircle,
   Minus,
   Pencil,
@@ -15,7 +23,9 @@ import {
   ShoppingBag,
   ShoppingCart,
   Smartphone,
+  Smile,
   StickyNote,
+  Strikethrough,
   Trash2,
   Truck,
   UserCheck,
@@ -29,6 +39,10 @@ import type {
   FloatingCartPosition,
   GlobalCartCheckoutConfig,
   ShippingNoteGroup,
+  WhatsappCenterConfig,
+  WhatsappLinkItem,
+  WhatsappTemplate,
+  WhatsappTemplateType,
 } from '../types/builder';
 import {
   buildWhatsappOrderMessage,
@@ -38,7 +52,17 @@ import {
   resolveShippingOptionChecklistItems,
   resolveShippingOptionNotes,
 } from '../utils/cartHelpers';
-import { resolveWhatsappCenter } from '../utils/whatsappBuilder';
+import { copyTextToClipboard } from '../utils/clipboardHelpers';
+import {
+  WHATSAPP_EMOJI_SHORTCUTS,
+  WHATSAPP_TEMPLATE_TYPE_LABELS,
+  WHATSAPP_VARIABLE_GROUPS,
+  WhatsappFormatAction,
+  applyWhatsappFormat,
+  buildWhatsappSampleContext,
+  renderWhatsappTemplate,
+  resolveWhatsappCenter,
+} from '../utils/whatsappBuilder';
 import {
   CanvasWaItemEntry,
   applyBlockWaPatch,
@@ -53,13 +77,28 @@ import {
 } from '../utils/cartCheckoutCenter';
 import { ToggleSwitch } from './inspector/InspectorPrimitives';
 
-export type WaCheckoutHubTab = 'wa' | 'checkout';
+export type WaCheckoutHubTab = 'wa' | 'checkout' | 'tautan' | 'templat';
+
+const TEMPLATE_TYPES: WhatsappTemplateType[] = [
+  'pesanan_baru',
+  'pendaftaran',
+  'booking',
+  'konsultasi',
+  'templat_khusus',
+];
+
+const DEFAULT_MAPPING_TYPES: WhatsappTemplateType[] = [
+  'pesanan_baru',
+  'pendaftaran',
+  'booking',
+  'konsultasi',
+];
 
 interface WaAndCheckoutPageProps {
   project: BuilderProject;
   initialTab?: WaCheckoutHubTab;
   onUpdateProject: (updater: (prev: BuilderProject) => BuilderProject) => void;
-  onBackToEditor: () => void;
+  onBackToEditor?: () => void;
   onJumpToBlock: (blockId: string) => void;
 }
 
@@ -73,24 +112,44 @@ export function WaAndCheckoutPage({
   project,
   initialTab = 'checkout',
   onUpdateProject,
-  onBackToEditor,
   onJumpToBlock,
 }: WaAndCheckoutPageProps) {
   const [activeTab, setActiveTab] = useState<WaCheckoutHubTab>(initialTab);
   const [previewMode, setPreviewMode] = useState<'cart' | 'wa'>(
-    initialTab === 'wa' ? 'wa' : 'cart'
+    initialTab === 'checkout' ? 'cart' : 'wa'
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<ConsultCategoryFilter>('all');
   const [selectedWaEntryId, setSelectedWaEntryId] = useState<string | null>(null);
+  const [selectedLinkId, setSelectedLinkId] = useState<string | null>(null);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [selectedVarGroup, setSelectedVarGroup] = useState<string>(
+    WHATSAPP_VARIABLE_GROUPS[0].id
+  );
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [shopSyncNotice, setShopSyncNotice] = useState<string | null>(null);
   const [previewShipIdx, setPreviewShipIdx] = useState(0);
   const [previewCheckedMap, setPreviewCheckedMap] = useState<Record<string, boolean>>({});
   const [sampleQtyMap, setSampleQtyMap] = useState<Record<string, number>>({});
+  const templateTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const waCenter = useMemo(() => resolveWhatsappCenter(project), [project]);
   const checkout = useMemo(() => resolveGlobalCartCheckout(project), [project]);
+  const sampleContext = useMemo(() => buildWhatsappSampleContext(waCenter), [waCenter]);
+
+  useEffect(() => {
+    if (!waCenter.templates.some((t) => t.id === selectedTemplateId)) {
+      setSelectedTemplateId(waCenter.templates[0]?.id || '');
+    }
+  }, [waCenter.templates, selectedTemplateId]);
+
+  useEffect(() => {
+    if (selectedLinkId && !waCenter.links.some((l) => l.id === selectedLinkId)) {
+      setSelectedLinkId(waCenter.links[0]?.id || null);
+    }
+  }, [waCenter.links, selectedLinkId]);
   const allWaEntries = useMemo(() => extractCanvasWaItems(project), [project]);
   const consultationEntries = useMemo(
     () => allWaEntries.filter((e) => e.waCategory === 'konsultasi'),
@@ -151,17 +210,223 @@ export function WaAndCheckoutPage({
     });
   };
 
-  const updateWaMain = (patch: { mainPhone?: string; businessName?: string }) => {
+  const updateWaCenter = (
+    updater: (prev: WhatsappCenterConfig) => WhatsappCenterConfig
+  ) => {
     onUpdateProject((prev) => {
       const current = resolveWhatsappCenter(prev);
       return {
         ...prev,
         whatsappCenter: {
-          ...current,
-          ...patch,
+          ...updater(current),
           updatedAt: Date.now(),
         },
       };
+    });
+  };
+
+  const updateWaMain = (patch: {
+    mainPhone?: string;
+    businessName?: string;
+    businessInfo?: string;
+  }) => {
+    updateWaCenter((prev) => ({
+      ...prev,
+      ...patch,
+    }));
+  };
+
+  // --- Daftar Tautan WA CRUD ---
+  const handleAddWaLink = () => {
+    const id = makeLocalId('wa_link');
+    const nextItem: WhatsappLinkItem = {
+      id,
+      name: `Tautan WhatsApp ${waCenter.links.length + 1}`,
+      functionType: 'konsultasi',
+      phone: waCenter.mainPhone || '',
+      templateId: waCenter.defaultTemplateByType.konsultasi || waCenter.templates[0]?.id,
+      active: true,
+      updatedAt: Date.now(),
+    };
+    updateWaCenter((prev) => ({
+      ...prev,
+      links: [...prev.links, nextItem],
+    }));
+    setSelectedLinkId(id);
+  };
+
+  const handleUpdateWaLink = (id: string, patch: Partial<WhatsappLinkItem>) => {
+    updateWaCenter((prev) => ({
+      ...prev,
+      links: prev.links.map((item) =>
+        item.id === id ? { ...item, ...patch, updatedAt: Date.now() } : item
+      ),
+    }));
+  };
+
+  const handleDuplicateWaLink = (link: WhatsappLinkItem) => {
+    const id = makeLocalId('wa_link');
+    updateWaCenter((prev) => ({
+      ...prev,
+      links: [
+        ...prev.links,
+        {
+          ...link,
+          id,
+          name: `${link.name} (Salinan)`,
+          updatedAt: Date.now(),
+        },
+      ],
+    }));
+    setSelectedLinkId(id);
+  };
+
+  const handleDeleteWaLink = (id: string) => {
+    updateWaCenter((prev) => ({
+      ...prev,
+      links: prev.links.filter((l) => l.id !== id),
+    }));
+  };
+
+  const handleCopyWaLinkUrl = async (id: string, url: string) => {
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      setCopiedLinkId(id);
+      window.setTimeout(() => setCopiedLinkId((cur) => (cur === id ? null : cur)), 1800);
+    }
+  };
+
+  // --- Pembuat Templat CRUD ---
+  const activeTemplate = useMemo(
+    () =>
+      waCenter.templates.find((t) => t.id === selectedTemplateId) ||
+      waCenter.templates[0] ||
+      null,
+    [waCenter.templates, selectedTemplateId]
+  );
+
+  const activeVarGroupObj = useMemo(
+    () =>
+      WHATSAPP_VARIABLE_GROUPS.find((g) => g.id === selectedVarGroup) ||
+      WHATSAPP_VARIABLE_GROUPS[0],
+    [selectedVarGroup]
+  );
+
+  const activePreviewLink = useMemo(() => {
+    if (selectedLinkId) {
+      const found = waCenter.links.find((l) => l.id === selectedLinkId);
+      if (found) return found;
+    }
+    return waCenter.links[0] || null;
+  }, [selectedLinkId, waCenter.links]);
+
+  const activeLinkPreviewData = useMemo(() => {
+    if (!activePreviewLink) return null;
+    const tpl =
+      waCenter.templates.find((t) => t.id === activePreviewLink.templateId) ||
+      waCenter.templates.find(
+        (t) => t.id === waCenter.defaultTemplateByType[activePreviewLink.functionType]
+      );
+    const message = renderWhatsappTemplate(
+      activePreviewLink.customMessage?.trim() || tpl?.body || '',
+      sampleContext,
+      { useSampleFallback: true }
+    );
+    const phone = normalizeWhatsappNumber(activePreviewLink.phone || waCenter.mainPhone);
+    return {
+      link: activePreviewLink,
+      phone,
+      message,
+      url: buildWaMeUrl(activePreviewLink.phone || waCenter.mainPhone, message),
+    };
+  }, [activePreviewLink, waCenter, sampleContext]);
+
+  const renderedActiveTemplatePreview = useMemo(() => {
+    if (!activeTemplate) return '';
+    return renderWhatsappTemplate(activeTemplate.body, sampleContext, {
+      useSampleFallback: true,
+    });
+  }, [activeTemplate, sampleContext]);
+
+  const handleAddTemplate = () => {
+    const id = makeLocalId('wa_tpl');
+    const nextTpl: WhatsappTemplate = {
+      id,
+      name: `Templat Baru ${waCenter.templates.length + 1}`,
+      type: 'templat_khusus',
+      body: 'Halo *{{nama_usaha}}* 👋\nSaya ingin menanyakan informasi terkait *{{nama_produk}}*.',
+      updatedAt: Date.now(),
+    };
+    updateWaCenter((prev) => ({
+      ...prev,
+      templates: [...prev.templates, nextTpl],
+    }));
+    setSelectedTemplateId(id);
+  };
+
+  const handleDuplicateTemplate = (tpl: WhatsappTemplate) => {
+    const id = makeLocalId('wa_tpl');
+    const copy: WhatsappTemplate = {
+      ...tpl,
+      id,
+      name: `${tpl.name} (Salinan)`,
+      isDefault: false,
+      updatedAt: Date.now(),
+    };
+    updateWaCenter((prev) => ({
+      ...prev,
+      templates: [...prev.templates, copy],
+    }));
+    setSelectedTemplateId(id);
+  };
+
+  const handleUpdateTemplate = (id: string, patch: Partial<WhatsappTemplate>) => {
+    updateWaCenter((prev) => ({
+      ...prev,
+      templates: prev.templates.map((t) =>
+        t.id === id ? { ...t, ...patch, updatedAt: Date.now() } : t
+      ),
+    }));
+  };
+
+  const handleDeleteTemplate = (id: string) => {
+    if (waCenter.templates.length <= 1) return;
+    updateWaCenter((prev) => ({
+      ...prev,
+      templates: prev.templates.filter((t) => t.id !== id),
+    }));
+  };
+
+  const applyFormatToActiveTemplate = (action: WhatsappFormatAction) => {
+    if (!activeTemplate) return;
+    const el = templateTextareaRef.current;
+    const start = el ? el.selectionStart : activeTemplate.body.length;
+    const end = el ? el.selectionEnd : activeTemplate.body.length;
+    const { nextText, nextCursor } = applyWhatsappFormat(activeTemplate.body, start, end, action);
+    handleUpdateTemplate(activeTemplate.id, { body: nextText });
+    window.requestAnimationFrame(() => {
+      if (templateTextareaRef.current) {
+        templateTextareaRef.current.focus();
+        templateTextareaRef.current.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
+  };
+
+  const insertSnippetIntoActiveTemplate = (snippet: string) => {
+    if (!activeTemplate) return;
+    const el = templateTextareaRef.current;
+    const start = el ? el.selectionStart : activeTemplate.body.length;
+    const end = el ? el.selectionEnd : activeTemplate.body.length;
+    const before = activeTemplate.body.slice(0, start);
+    const after = activeTemplate.body.slice(end);
+    const nextText = `${before}${snippet}${after}`;
+    const nextCursor = before.length + snippet.length;
+    handleUpdateTemplate(activeTemplate.id, { body: nextText });
+    window.requestAnimationFrame(() => {
+      if (templateTextareaRef.current) {
+        templateTextareaRef.current.focus();
+        templateTextareaRef.current.setSelectionRange(nextCursor, nextCursor);
+      }
     });
   };
 
@@ -294,7 +559,7 @@ export function WaAndCheckoutPage({
 
   const handleTabSwitch = (next: WaCheckoutHubTab) => {
     setActiveTab(next);
-    setPreviewMode(next === 'wa' ? 'wa' : 'cart');
+    setPreviewMode(next === 'checkout' ? 'cart' : 'wa');
   };
 
   // Helper to sync both structured notes array and legacy noteTitle/noteText on a shipping option
@@ -363,10 +628,14 @@ export function WaAndCheckoutPage({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-[#17243D] text-white flex items-center justify-center shrink-0">
-                    {activeTab === 'wa' ? (
-                      <MessageCircle className="w-5 h-5 text-[#00C98A]" />
-                    ) : (
+                    {activeTab === 'checkout' ? (
                       <ShoppingCart className="w-5 h-5 text-[#00C98A]" />
+                    ) : activeTab === 'tautan' ? (
+                      <Link2 className="w-5 h-5 text-[#00C98A]" />
+                    ) : activeTab === 'templat' ? (
+                      <FileText className="w-5 h-5 text-[#00C98A]" />
+                    ) : (
+                      <MessageCircle className="w-5 h-5 text-[#00C98A]" />
                     )}
                   </div>
                   <div className="min-w-0">
@@ -374,28 +643,19 @@ export function WaAndCheckoutPage({
                       Pusat WA &amp; Keranjang
                     </h1>
                     <p className="text-xs text-[#8FA4BF] mt-0.5 truncate">
-                      Pengaturan Belanja &amp; Keranjang terpisah rapi dari Konsultasi (ikon WA, tanya admin, formulir).
+                      Kelola Belanja &amp; Keranjang, Konsultasi WA, Daftar Tautan, dan Pembuat Templat Pesan dalam satu tempat.
                     </p>
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={onBackToEditor}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] text-xs font-semibold text-[#17243D] transition-colors cursor-pointer shrink-0"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5 text-[#51637D]" />
-                  <span>Kembali ke Editor</span>
-                </button>
               </div>
 
-              {/* Clean Segmented Navigation Tabs — Separated Belanja vs Konsultasi */}
+              {/* Clean Segmented Navigation Tabs */}
               <div className="pt-3 border-t border-[#DCE5EF] flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center p-1 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] gap-1">
+                <div className="inline-flex flex-wrap items-center p-1 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] gap-1">
                   <button
                     type="button"
                     onClick={() => handleTabSwitch('checkout')}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                       activeTab === 'checkout'
                         ? 'bg-[#17243D] text-white shadow-2xs'
                         : 'text-[#51637D] hover:text-[#17243D]'
@@ -414,7 +674,7 @@ export function WaAndCheckoutPage({
                   <button
                     type="button"
                     onClick={() => handleTabSwitch('wa')}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                       activeTab === 'wa'
                         ? 'bg-[#17243D] text-white shadow-2xs'
                         : 'text-[#51637D] hover:text-[#17243D]'
@@ -427,11 +687,47 @@ export function WaAndCheckoutPage({
                     />
                     <span>Konsultasi &amp; Chat WA ({consultationEntries.length})</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTabSwitch('tautan')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      activeTab === 'tautan'
+                        ? 'bg-[#17243D] text-white shadow-2xs'
+                        : 'text-[#51637D] hover:text-[#17243D]'
+                    }`}
+                  >
+                    <Link2
+                      className={`w-3.5 h-3.5 ${
+                        activeTab === 'tautan' ? 'text-[#00C98A]' : 'text-[#8FA4BF]'
+                      }`}
+                    />
+                    <span>Daftar Tautan ({waCenter.links.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTabSwitch('templat')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      activeTab === 'templat'
+                        ? 'bg-[#17243D] text-white shadow-2xs'
+                        : 'text-[#51637D] hover:text-[#17243D]'
+                    }`}
+                  >
+                    <FileText
+                      className={`w-3.5 h-3.5 ${
+                        activeTab === 'templat' ? 'text-[#00C98A]' : 'text-[#8FA4BF]'
+                      }`}
+                    />
+                    <span>Pembuat Templat ({waCenter.templates.length})</span>
+                  </button>
                 </div>
 
                 <div className="text-[11px] text-[#8FA4BF] font-medium">
                   {activeTab === 'wa'
                     ? `${consultationEntries.length} titik konsultasi / ikon WA di kanvas`
+                    : activeTab === 'tautan'
+                    ? `${waCenter.links.filter((l) => l.active).length} dari ${waCenter.links.length} tautan aktif`
+                    : activeTab === 'templat'
+                    ? `${waCenter.templates.length} templat pesan otomatis`
                     : `${shoppingEntries.length} komponen belanja · ${
                         checkout.enabled ? 'Keranjang Global Aktif' : 'Mode Per Komponen'
                       }`}
@@ -441,15 +737,15 @@ export function WaAndCheckoutPage({
 
             {activeTab === 'wa' ? (
               <>
-                {/* Consultation Main WA Card */}
+                {/* Consultation Main WA Card (termasuk variabel global usaha tanpa duplikasi) */}
                 <section className="bg-white rounded-2xl border border-[#DCE5EF] p-5 space-y-4">
                   <div className="pb-3 border-b border-[#DCE5EF] flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="text-sm font-bold text-[#17243D]">
-                        Nomor WhatsApp Konsultasi &amp; Admin
+                        Nomor WhatsApp Konsultasi &amp; Identitas Pesan
                       </h2>
                       <p className="text-xs text-[#8FA4BF] mt-0.5">
-                        Khusus untuk ikon WA, tombol Tanya Admin, tombol chat WA, pelatihan, dan formulir. Terpisah dari nomor WA Belanja.
+                        Khusus untuk ikon WA, tombol Tanya Admin, tombol chat WA, pelatihan, formulir, dan variabel otomatis pada templat. Terpisah dari nomor WA Belanja.
                       </p>
                     </div>
                     <button
@@ -477,7 +773,7 @@ export function WaAndCheckoutPage({
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-[#17243D] mb-1.5">
-                        Nama Admin / CS
+                        Nama Admin / Usaha (Variabel {'{{nama_usaha}}'})
                       </label>
                       <input
                         type="text"
@@ -487,6 +783,19 @@ export function WaAndCheckoutPage({
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#17243D] mb-1.5">
+                      Informasi Singkat Usaha (Variabel {'{{info_usaha}}'})
+                    </label>
+                    <input
+                      type="text"
+                      value={waCenter.businessInfo || ''}
+                      onChange={(e) => updateWaMain({ businessInfo: e.target.value })}
+                      placeholder="Contoh: Buka Senin–Minggu 08.00–21.00 WIB"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                    />
                   </div>
 
                   {syncNotice && (
@@ -736,6 +1045,522 @@ export function WaAndCheckoutPage({
                     })}
                   </div>
                 )}
+              </>
+            ) : activeTab === 'tautan' ? (
+              <>
+                <section className="bg-white rounded-2xl border border-[#DCE5EF] p-5 space-y-4">
+                  <div className="pb-3 border-b border-[#DCE5EF] flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-sm font-bold text-[#17243D]">
+                        Daftar Tautan WhatsApp Siap Pakai
+                      </h2>
+                      <p className="text-xs text-[#8FA4BF] mt-0.5">
+                        Buat tautan WhatsApp dengan templat pesan otomatis untuk bio, iklan, atau kampanye. Klik masing-masing kartu untuk pratinjau; rekap klik tampil di menu Analitik.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddWaLink}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#00C98A] hover:bg-[#00B37B] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Tambah Tautan</span>
+                    </button>
+                  </div>
+
+                  {waCenter.links.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FBFE] p-8 text-center space-y-2">
+                      <Link2 className="w-6 h-6 text-[#8FA4BF] mx-auto" />
+                      <div className="text-xs font-bold text-[#17243D]">
+                        Belum ada tautan WhatsApp tersimpan
+                      </div>
+                      <p className="text-[11px] text-[#8FA4BF] max-w-md mx-auto">
+                        Klik &ldquo;Tambah Tautan&rdquo; untuk membuat tautan WA khusus yang dipasangkan dengan templat pesan.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {waCenter.links.map((lk) => {
+                        const isSelected = activePreviewLink?.id === lk.id;
+                        const chosenTpl =
+                          waCenter.templates.find((t) => t.id === lk.templateId) ||
+                          waCenter.templates.find(
+                            (t) => t.id === waCenter.defaultTemplateByType[lk.functionType]
+                          );
+                        const previewText = renderWhatsappTemplate(
+                          lk.customMessage?.trim() || chosenTpl?.body || '',
+                          sampleContext,
+                          { useSampleFallback: true }
+                        );
+                        const previewUrl = buildWaMeUrl(lk.phone || waCenter.mainPhone, previewText);
+
+                        return (
+                          <div
+                            key={lk.id}
+                            onClick={() => setSelectedLinkId(lk.id)}
+                            className={`p-4 rounded-xl border transition-colors space-y-3 cursor-pointer ${
+                              isSelected
+                                ? 'border-[#00C98A] bg-[#ECFDF6]/30 ring-2 ring-[#00C98A]/15'
+                                : 'border-[#DCE5EF] bg-[#FAFBFD] hover:border-[#8FA4BF]'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Link2 className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
+                                <span className="text-xs font-bold text-[#17243D] truncate">
+                                  {lk.name}
+                                </span>
+                              </div>
+                              <div
+                                className="flex items-center gap-1.5 shrink-0"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyWaLinkUrl(lk.id, previewUrl)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] text-[11px] font-semibold text-[#17243D] cursor-pointer"
+                                >
+                                  {copiedLinkId === lk.id ? (
+                                    <Check className="w-3 h-3 text-[#00A873]" />
+                                  ) : (
+                                    <Copy className="w-3 h-3 text-[#51637D]" />
+                                  )}
+                                  <span>{copiedLinkId === lk.id ? 'Tersalin' : 'Salin Link'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateWaLink(lk.id, { active: !lk.active })}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${
+                                    lk.active
+                                      ? 'bg-[#ECFDF6] border-[#00C98A]/40 text-[#059669]'
+                                      : 'bg-white border-[#DCE5EF] text-[#51637D]'
+                                  }`}
+                                >
+                                  {lk.active ? 'Aktif' : 'Tidak Aktif'}
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Duplikat tautan"
+                                  onClick={() => handleDuplicateWaLink(lk)}
+                                  className="p-1.5 rounded-lg border border-[#DCE5EF] bg-white text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                                >
+                                  <Copy className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Hapus tautan"
+                                  onClick={() => handleDeleteWaLink(lk.id)}
+                                  className="p-1.5 rounded-lg border border-red-200 bg-white text-red-500 hover:bg-red-50 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div
+                              className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div>
+                                <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                                  Nama Tautan
+                                </label>
+                                <input
+                                  type="text"
+                                  value={lk.name}
+                                  onChange={(e) =>
+                                    handleUpdateWaLink(lk.id, { name: e.target.value })
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-white text-xs text-[#17243D] outline-none focus:border-[#00C98A]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                                  Fungsi
+                                </label>
+                                <select
+                                  value={lk.functionType}
+                                  onChange={(e) =>
+                                    handleUpdateWaLink(lk.id, {
+                                      functionType: e.target.value as WhatsappTemplateType,
+                                    })
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-white text-xs text-[#17243D] outline-none focus:border-[#00C98A]"
+                                >
+                                  {TEMPLATE_TYPES.map((t) => (
+                                    <option key={t} value={t}>
+                                      {WHATSAPP_TEMPLATE_TYPE_LABELS[t]}
+                                    </option>
+                                  ))}
+                                  {lk.functionType === 'checkout_keranjang' && (
+                                    <option value="checkout_keranjang">
+                                      {WHATSAPP_TEMPLATE_TYPE_LABELS.checkout_keranjang}
+                                    </option>
+                                  )}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                                  Nomor Tujuan (WA)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={lk.phone}
+                                  placeholder={
+                                    waCenter.mainPhone
+                                      ? `Ikut WA Konsultasi (${waCenter.mainPhone})`
+                                      : '6281234567890'
+                                  }
+                                  onChange={(e) =>
+                                    handleUpdateWaLink(lk.id, { phone: e.target.value })
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-white text-xs font-mono text-[#17243D] outline-none focus:border-[#00C98A]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                                  Templat Pesan
+                                </label>
+                                <select
+                                  value={lk.templateId || ''}
+                                  onChange={(e) =>
+                                    handleUpdateWaLink(lk.id, {
+                                      templateId: e.target.value || undefined,
+                                    })
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-white text-xs text-[#17243D] outline-none focus:border-[#00C98A]"
+                                >
+                                  <option value="">Ikuti Bawaan Fungsi</option>
+                                  {waCenter.templates.map((tpl) => (
+                                    <option key={tpl.id} value={tpl.id}>
+                                      {tpl.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </>
+            ) : activeTab === 'templat' ? (
+              <>
+                <section className="bg-white rounded-2xl border border-[#DCE5EF] p-5 space-y-4">
+                  <div className="pb-3 border-b border-[#DCE5EF] flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-sm font-bold text-[#17243D]">
+                        Pembuat Templat Pesan WhatsApp
+                      </h2>
+                      <p className="text-xs text-[#8FA4BF] mt-0.5">
+                        Susun format pesan otomatis lengkap dengan sintaks WhatsApp dan variabel dinamis untuk formulir serta daftar tautan.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddTemplate}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#00C98A] hover:bg-[#00B37B] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Templat Baru</span>
+                    </button>
+                  </div>
+
+                  {/* Template Selector Pills */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {waCenter.templates.map((tpl) => {
+                      const isSel = activeTemplate?.id === tpl.id;
+                      return (
+                        <div
+                          key={tpl.id}
+                          onClick={() => setSelectedTemplateId(tpl.id)}
+                          className={`p-3 rounded-xl border cursor-pointer transition-colors flex items-center justify-between gap-2 ${
+                            isSel
+                              ? 'border-[#00C98A] bg-[#ECFDF6]/70 ring-2 ring-[#00C98A]/15'
+                              : 'border-[#DCE5EF] bg-[#FAFBFD] hover:bg-white'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-[#17243D] truncate">
+                              {tpl.name}
+                            </div>
+                            <div className="text-[10.5px] text-[#51637D] mt-0.5">
+                              {WHATSAPP_TEMPLATE_TYPE_LABELS[tpl.type]}
+                            </div>
+                          </div>
+                          <div
+                            className="flex items-center gap-1 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              title="Duplikat templat"
+                              onClick={() => handleDuplicateTemplate(tpl)}
+                              className="p-1.5 rounded-lg hover:bg-white text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                            </button>
+                            {waCenter.templates.length > 1 && (
+                              <button
+                                type="button"
+                                title="Hapus templat"
+                                onClick={() => handleDeleteTemplate(tpl.id)}
+                                className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {activeTemplate && (
+                    <div className="pt-3 border-t border-[#DCE5EF] space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-[#17243D] mb-1">
+                            Nama Templat
+                          </label>
+                          <input
+                            type="text"
+                            value={activeTemplate.name}
+                            onChange={(e) =>
+                              handleUpdateTemplate(activeTemplate.id, { name: e.target.value })
+                            }
+                            className="w-full px-3 py-2 rounded-xl border border-[#DCE5EF] bg-white text-xs text-[#17243D] outline-none focus:border-[#00C98A]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#17243D] mb-1">
+                            Jenis Templat
+                          </label>
+                          <select
+                            value={activeTemplate.type}
+                            onChange={(e) =>
+                              handleUpdateTemplate(activeTemplate.id, {
+                                type: e.target.value as WhatsappTemplateType,
+                              })
+                            }
+                            className="w-full px-3 py-2 rounded-xl border border-[#DCE5EF] bg-white text-xs text-[#17243D] outline-none focus:border-[#00C98A]"
+                          >
+                            {TEMPLATE_TYPES.map((t) => (
+                              <option key={t} value={t}>
+                                {WHATSAPP_TEMPLATE_TYPE_LABELS[t]}
+                              </option>
+                            ))}
+                            {activeTemplate.type === 'checkout_keranjang' && (
+                              <option value="checkout_keranjang">
+                                {WHATSAPP_TEMPLATE_TYPE_LABELS.checkout_keranjang}
+                              </option>
+                            )}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Formatting Toolbar */}
+                      <div className="rounded-xl border border-[#DCE5EF] overflow-hidden bg-white">
+                        <div className="px-2.5 py-1.5 bg-[#F8FAFC] border-b border-[#DCE5EF] flex flex-wrap items-center gap-1">
+                          <button
+                            type="button"
+                            title="Tebal (*teks*)"
+                            onClick={() => applyFormatToActiveTemplate('bold')}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white border border-transparent hover:border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] cursor-pointer"
+                          >
+                            <Bold className="w-3.5 h-3.5" />
+                            <span>Tebal</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Miring (_teks_)"
+                            onClick={() => applyFormatToActiveTemplate('italic')}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white border border-transparent hover:border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] cursor-pointer"
+                          >
+                            <Italic className="w-3.5 h-3.5" />
+                            <span>Miring</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Coret (~teks~)"
+                            onClick={() => applyFormatToActiveTemplate('strike')}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white border border-transparent hover:border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] cursor-pointer"
+                          >
+                            <Strikethrough className="w-3.5 h-3.5" />
+                            <span>Coret</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Monospace (```teks```)"
+                            onClick={() => applyFormatToActiveTemplate('monospace')}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white border border-transparent hover:border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] cursor-pointer"
+                          >
+                            <Code className="w-3.5 h-3.5" />
+                            <span>Monospace</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Daftar Poin"
+                            onClick={() => applyFormatToActiveTemplate('bullet_list')}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white border border-transparent hover:border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] cursor-pointer"
+                          >
+                            <List className="w-3.5 h-3.5" />
+                            <span>Poin</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Daftar Nomor"
+                            onClick={() => applyFormatToActiveTemplate('numbered_list')}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white border border-transparent hover:border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] cursor-pointer"
+                          >
+                            <ListOrdered className="w-3.5 h-3.5" />
+                            <span>Nomor</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Baris Baru"
+                            onClick={() => applyFormatToActiveTemplate('newline')}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white border border-transparent hover:border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] cursor-pointer"
+                          >
+                            <CornerDownLeft className="w-3.5 h-3.5" />
+                            <span>Baris</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Garis Pemisah"
+                            onClick={() => applyFormatToActiveTemplate('divider')}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white border border-transparent hover:border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] cursor-pointer"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                            <span>Pemisah</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Sisipkan Emoji"
+                            onClick={() => setShowEmojiPicker((v) => !v)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white border border-transparent hover:border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] cursor-pointer"
+                          >
+                            <Smile className="w-3.5 h-3.5" />
+                            <span>Emoji</span>
+                          </button>
+                        </div>
+
+                        {showEmojiPicker && (
+                          <div className="px-2.5 py-2 bg-[#FAFBFD] border-b border-[#DCE5EF] flex flex-wrap gap-1.5">
+                            {WHATSAPP_EMOJI_SHORTCUTS.map((em) => (
+                              <button
+                                key={em}
+                                type="button"
+                                onClick={() => {
+                                  insertSnippetIntoActiveTemplate(em);
+                                  setShowEmojiPicker(false);
+                                }}
+                                className="w-7 h-7 rounded-lg bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-sm cursor-pointer"
+                              >
+                                {em}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        <textarea
+                          ref={templateTextareaRef}
+                          rows={6}
+                          value={activeTemplate.body}
+                          onChange={(e) =>
+                            handleUpdateTemplate(activeTemplate.id, { body: e.target.value })
+                          }
+                          placeholder="Tulis templat pesan WhatsApp di sini..."
+                          className="w-full p-3 text-xs font-mono text-[#17243D] outline-none resize-y leading-relaxed"
+                        />
+                      </div>
+
+                      {/* Dynamic Variable Picker */}
+                      <div className="p-3 rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-[#17243D]">
+                            Sisipkan Variabel Dinamis
+                          </span>
+                          <div className="flex flex-wrap gap-1">
+                            {WHATSAPP_VARIABLE_GROUPS.map((grp) => (
+                              <button
+                                key={grp.id}
+                                type="button"
+                                onClick={() => setSelectedVarGroup(grp.id)}
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer ${
+                                  selectedVarGroup === grp.id
+                                    ? 'bg-[#17243D] text-white'
+                                    : 'bg-white border border-[#DCE5EF] text-[#51637D] hover:text-[#17243D]'
+                                }`}
+                              >
+                                {grp.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeVarGroupObj.items.map((item) => (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => insertSnippetIntoActiveTemplate(item.token)}
+                              className="px-2 py-1 rounded-lg bg-white border border-[#DCE5EF] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[11px] font-medium text-[#17243D] cursor-pointer"
+                              title={`Sisipkan ${item.token}`}
+                            >
+                              + {item.label}{' '}
+                              <span className="font-mono text-[10px] text-[#059669]">
+                                {item.token}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                {/* Pengaturan Templat Bawaan per Fungsi (pelengkap dari Pengaturan Global — tanpa Checkout Keranjang agar tidak bentrok) */}
+                <section className="bg-white rounded-2xl border border-[#DCE5EF] p-5 space-y-3">
+                  <div className="pb-2.5 border-b border-[#DCE5EF]">
+                    <h3 className="text-sm font-bold text-[#17243D]">
+                      Templat Bawaan Berdasarkan Fungsi
+                    </h3>
+                    <p className="text-xs text-[#8FA4BF] mt-0.5">
+                      Dipakai otomatis oleh Formulir WA atau Daftar Tautan bila belum memilih templat khusus. (Pesan Checkout Keranjang diatur terpisah di tab Belanja &amp; Keranjang.)
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {DEFAULT_MAPPING_TYPES.map((fnType) => (
+                      <div key={fnType}>
+                        <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
+                          {WHATSAPP_TEMPLATE_TYPE_LABELS[fnType]}
+                        </label>
+                        <select
+                          value={waCenter.defaultTemplateByType[fnType] || ''}
+                          onChange={(e) =>
+                            updateWaCenter((prev) => ({
+                              ...prev,
+                              defaultTemplateByType: {
+                                ...prev.defaultTemplateByType,
+                                [fnType]: e.target.value || undefined,
+                              },
+                            }))
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-[#DCE5EF] bg-white text-xs text-[#17243D] outline-none focus:border-[#00C98A]"
+                        >
+                          <option value="">Pilih Templat</option>
+                          {waCenter.templates.map((tpl) => (
+                            <option key={tpl.id} value={tpl.id}>
+                              {tpl.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                </section>
               </>
             ) : (
               <>
@@ -1664,7 +2489,11 @@ export function WaAndCheckoutPage({
                 </>
               ) : (
                 <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#17243D] text-white">
-                  Simulasi Konsultasi WA
+                  {activeTab === 'tautan'
+                    ? 'Simulasi Tautan WA'
+                    : activeTab === 'templat'
+                    ? 'Simulasi Templat WA'
+                    : 'Simulasi Konsultasi WA'}
                 </span>
               )}
             </div>
@@ -1930,6 +2759,10 @@ export function WaAndCheckoutPage({
                         +
                         {activeTab === 'checkout'
                           ? normalizeWhatsappNumber(checkoutEffectivePhone)
+                          : activeTab === 'tautan'
+                          ? activeLinkPreviewData?.phone || normalizeWhatsappNumber(waCenter.mainPhone)
+                          : activeTab === 'templat'
+                          ? normalizeWhatsappNumber(waCenter.mainPhone)
                           : itemWaPreview?.phone || normalizeWhatsappNumber(waCenter.mainPhone)}
                       </div>
                     </div>
@@ -1939,6 +2772,16 @@ export function WaAndCheckoutPage({
                     <div className="mt-auto self-center text-[10px] font-semibold text-[#51637D] bg-white/80 px-2.5 py-0.5 rounded-md">
                       {activeTab === 'checkout'
                         ? 'Simulasi Pesan Checkout'
+                        : activeTab === 'tautan'
+                        ? activeLinkPreviewData
+                          ? `${activeLinkPreviewData.link.name} · ${
+                              WHATSAPP_TEMPLATE_TYPE_LABELS[activeLinkPreviewData.link.functionType]
+                            }`
+                          : 'Simulasi Tautan WhatsApp'
+                        : activeTab === 'templat'
+                        ? activeTemplate
+                          ? `Templat: ${activeTemplate.name}`
+                          : 'Simulasi Templat WhatsApp'
                         : activePreviewWaEntry
                         ? `${activePreviewWaEntry.itemName} · ${activePreviewWaEntry.waKindLabel}`
                         : 'Simulasi Chat WhatsApp'}
@@ -1946,6 +2789,12 @@ export function WaAndCheckoutPage({
                     <div className="self-end max-w-[92%] bg-[#DCF8C6] text-[#111827] rounded-2xl rounded-tr-xs px-3 py-2.5 shadow-xs text-[11px] leading-relaxed whitespace-pre-wrap break-words">
                       {activeTab === 'checkout'
                         ? checkoutPreviewWaMessage
+                        : activeTab === 'tautan'
+                        ? activeLinkPreviewData?.message ||
+                          'Pilih atau tambah tautan di sebelah kiri untuk melihat simulasi pesan.'
+                        : activeTab === 'templat'
+                        ? renderedActiveTemplatePreview ||
+                          'Tulis isi templat di sebelah kiri untuk melihat pratinjau langsung.'
                         : itemWaPreview?.message ||
                           'Pilih salah satu item di sebelah kiri untuk melihat simulasi pesan WhatsApp.'}
                       <div className="text-[9.5px] text-[#64748B] text-right mt-1">19:45 ✓✓</div>
@@ -1960,6 +2809,10 @@ export function WaAndCheckoutPage({
                       href={
                         activeTab === 'checkout'
                           ? buildWaMeUrl(checkoutEffectivePhone, checkoutPreviewWaMessage)
+                          : activeTab === 'tautan'
+                          ? activeLinkPreviewData?.url || buildWaMeUrl(waCenter.mainPhone)
+                          : activeTab === 'templat'
+                          ? buildWaMeUrl(waCenter.mainPhone, renderedActiveTemplatePreview)
                           : itemWaPreview?.url || buildWaMeUrl(waCenter.mainPhone)
                       }
                       target="_blank"

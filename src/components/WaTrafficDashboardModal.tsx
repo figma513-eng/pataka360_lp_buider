@@ -23,6 +23,10 @@ import {
 import { formatRupiah } from '../utils/cartHelpers';
 import { AD_CHANNEL_META, resolveProjectPublishing } from '../utils/publishingHelpers';
 import { downloadTextFile } from '../utils/projectStorage';
+import {
+  WHATSAPP_TEMPLATE_TYPE_LABELS,
+  resolveWhatsappCenter,
+} from '../utils/whatsappBuilder';
 
 type TimeRange = 'today' | '7d' | '30d' | 'all';
 type AnalyticsViewTab = 'ringkasan' | 'whatsapp' | 'produk_formulir';
@@ -214,6 +218,73 @@ export function WaTrafficDashboardModal({
       byProduct: Array.from(byProduct.values()).sort((a, b) => b.clicks - a.clicks),
     };
   }, [filteredEvents, projects]);
+
+  // Rekap WhatsApp (pindahan dari Pusat WhatsApp & Pembuat Pesan)
+  const waLinksRecap = useMemo(() => {
+    const scopedProjects =
+      selectedProjectFilter === 'all'
+        ? projects
+        : projects.filter((p) => p.id === selectedProjectFilter);
+
+    const clicksByProjectLink = new Map<string, number>();
+    let totalClicks = 0;
+    for (const ev of filteredEvents) {
+      if (ev.eventType !== 'wa_click') continue;
+      totalClicks += 1;
+      if (ev.waLinkId) {
+        const key = `${ev.projectId}::${ev.waLinkId}`;
+        clicksByProjectLink.set(key, (clicksByProjectLink.get(key) || 0) + 1);
+      }
+    }
+
+    const rows: {
+      key: string;
+      projectId: string;
+      projectTitle: string;
+      id: string;
+      name: string;
+      active: boolean;
+      functionLabel: string;
+      phone: string;
+      templateName: string;
+      clicks: number;
+    }[] = [];
+
+    let activeLinks = 0;
+    let inactiveLinks = 0;
+
+    for (const rec of scopedProjects) {
+      const center = resolveWhatsappCenter(rec.project);
+      for (const lk of center.links) {
+        if (lk.active) activeLinks += 1;
+        else inactiveLinks += 1;
+        const tplName =
+          center.templates.find((t) => t.id === lk.templateId)?.name || 'Templat Bawaan';
+        rows.push({
+          key: `${rec.id}::${lk.id}`,
+          projectId: rec.id,
+          projectTitle: rec.project.title || 'Unit Usaha',
+          id: lk.id,
+          name: lk.name,
+          active: lk.active,
+          functionLabel: WHATSAPP_TEMPLATE_TYPE_LABELS[lk.functionType] || lk.functionType,
+          phone: lk.phone || center.mainPhone || 'Belum diisi',
+          templateName: tplName,
+          clicks: clicksByProjectLink.get(`${rec.id}::${lk.id}`) || 0,
+        });
+      }
+    }
+
+    rows.sort((a, b) => b.clicks - a.clicks || Number(b.active) - Number(a.active));
+
+    return {
+      totalLinks: rows.length,
+      activeLinks,
+      inactiveLinks,
+      totalClicks,
+      rows,
+    };
+  }, [projects, selectedProjectFilter, filteredEvents]);
 
   const filteredFormSubmissions = useMemo(() => {
     return formSubmissions.filter((sub) => {
@@ -552,7 +623,10 @@ export function WaTrafficDashboardModal({
           {(
             [
               { id: 'ringkasan', label: 'Ringkasan & Sumber Trafik' },
-              { id: 'whatsapp', label: 'Per Tautan, Tombol & Templat WA' },
+              {
+                id: 'whatsapp',
+                label: `Rekap & Performa WhatsApp (${waLinksRecap.totalLinks})`,
+              },
               {
                 id: 'produk_formulir',
                 label: `Produk & Formulir (${filteredFormSubmissions.length})`,
@@ -628,70 +702,156 @@ export function WaTrafficDashboardModal({
           </div>
 
           {activeViewTab === 'whatsapp' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="bg-white rounded-xl border border-[#DCE5EF] overflow-hidden">
-                <div className="px-4 py-3 border-b border-[#DCE5EF]">
-                  <h3 className="text-xs font-bold text-[#17243D]">Statistik per Tautan WhatsApp</h3>
-                  <p className="text-[11px] text-[#5B708B] mt-0.5">Performa masing-masing tautan dari Pusat WhatsApp</p>
+            <div className="space-y-4">
+              {/* Rekap WhatsApp KPI Cards (pindahan dari Pusat WhatsApp) */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-white rounded-xl border border-[#DCE5EF] p-3.5">
+                  <div className="text-[11px] font-medium text-[#5B708B]">Total Tautan WA</div>
+                  <div className="text-xl font-bold text-[#17243D] mt-0.5 tabular-nums">
+                    {waLinksRecap.totalLinks}
+                  </div>
                 </div>
-                <div className="divide-y divide-[#EEF3F8] text-xs max-h-80 overflow-y-auto">
-                  {waBreakdownStats.byLink.length === 0 ? (
-                    <div className="p-5 text-center text-[#8FA4BF]">Belum ada data klik tautan WA.</div>
-                  ) : (
-                    waBreakdownStats.byLink.map((row) => (
-                      <div key={row.id} className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[#F0F5FA]/50 transition-colors">
-                        <span className="font-semibold text-[#17243D] truncate">{row.label}</span>
-                        <span className="font-mono font-bold text-[#008F63] tabular-nums shrink-0">
-                          {row.clicks} klik
-                        </span>
-                      </div>
-                    ))
-                  )}
+                <div className="bg-[#ECFDF6]/70 rounded-xl border border-[#00C98A]/35 p-3.5">
+                  <div className="text-[11px] font-medium text-[#059669]">Total Klik WhatsApp</div>
+                  <div className="text-xl font-bold text-[#059669] mt-0.5 tabular-nums">
+                    {waLinksRecap.totalClicks}
+                  </div>
+                </div>
+                <div className="bg-white rounded-xl border border-[#DCE5EF] p-3.5">
+                  <div className="text-[11px] font-medium text-[#5B708B]">Tautan Aktif</div>
+                  <div className="text-xl font-bold text-[#17243D] mt-0.5 tabular-nums">
+                    {waLinksRecap.activeLinks}
+                  </div>
+                </div>
+                <div className="bg-white rounded-xl border border-[#DCE5EF] p-3.5">
+                  <div className="text-[11px] font-medium text-[#5B708B]">Tidak Aktif</div>
+                  <div className="text-xl font-bold text-[#8FA4BF] mt-0.5 tabular-nums">
+                    {waLinksRecap.inactiveLinks}
+                  </div>
                 </div>
               </div>
 
+              {/* Ringkasan Penggunaan Tautan & Templat (Data Aktual) */}
               <div className="bg-white rounded-xl border border-[#DCE5EF] overflow-hidden">
-                <div className="px-4 py-3 border-b border-[#DCE5EF]">
-                  <h3 className="text-xs font-bold text-[#17243D]">Statistik per Tombol &amp; Komponen</h3>
-                  <p className="text-[11px] text-[#5B708B] mt-0.5">Elemen yang paling sering diklik pengunjung</p>
+                <div className="px-4 py-3 border-b border-[#DCE5EF] flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold text-[#17243D]">
+                      Rekap Tautan &amp; Templat WhatsApp (Data Aktual)
+                    </h3>
+                    <p className="text-[11px] text-[#5B708B] mt-0.5">
+                      Daftar tautan dari Pusat WA &amp; Keranjang beserta status aktif dan jumlah klik aktual.
+                    </p>
+                  </div>
                 </div>
                 <div className="divide-y divide-[#EEF3F8] text-xs max-h-80 overflow-y-auto">
-                  {waBreakdownStats.byComponent.length === 0 ? (
-                    <div className="p-5 text-center text-[#8FA4BF]">Belum ada data klik komponen.</div>
+                  {waLinksRecap.rows.length === 0 ? (
+                    <div className="p-5 text-center text-[#8FA4BF]">
+                      Belum ada tautan WhatsApp. Tambahkan di menu WA &amp; Keranjang → Daftar Tautan.
+                    </div>
                   ) : (
-                    waBreakdownStats.byComponent.map((row) => (
-                      <div key={row.id} className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[#F0F5FA]/50 transition-colors">
+                    waLinksRecap.rows.map((row) => (
+                      <div
+                        key={row.key}
+                        className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-[#F0F5FA]/50 transition-colors"
+                      >
                         <div className="min-w-0">
-                          <div className="font-semibold text-[#17243D] truncate">{row.label}</div>
-                          <div className="text-[10px] font-mono text-[#8FA4BF]">{row.type}</div>
+                          <div className="font-semibold text-[#17243D] flex flex-wrap items-center gap-2">
+                            <span className="truncate">{row.name}</span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                                row.active
+                                  ? 'bg-[#ECFDF6] text-[#059669]'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {row.active ? 'Aktif' : 'Tidak Aktif'}
+                            </span>
+                            {selectedProjectFilter === 'all' && projects.length > 1 && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F0F5FA] text-[#5B708B] font-medium">
+                                {row.projectTitle}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[#5B708B] mt-0.5 truncate">
+                            {row.functionLabel} · {row.phone} · Templat: {row.templateName}
+                          </div>
                         </div>
-                        <span className="font-mono font-bold text-[#008F63] tabular-nums shrink-0">
-                          {row.clicks} klik
-                        </span>
+                        <div className="text-right tabular-nums shrink-0">
+                          <span className="text-xs font-mono font-bold text-[#008F63]">
+                            {row.clicks} klik
+                          </span>
+                        </div>
                       </div>
                     ))
                   )}
                 </div>
               </div>
 
-              <div className="bg-white rounded-xl border border-[#DCE5EF] overflow-hidden">
-                <div className="px-4 py-3 border-b border-[#DCE5EF]">
-                  <h3 className="text-xs font-bold text-[#17243D]">Statistik per Templat WhatsApp</h3>
-                  <p className="text-[11px] text-[#5B708B] mt-0.5">Templat pesan yang paling sering dipakai</p>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div className="bg-white rounded-xl border border-[#DCE5EF] overflow-hidden">
+                  <div className="px-4 py-3 border-b border-[#DCE5EF]">
+                    <h3 className="text-xs font-bold text-[#17243D]">Statistik per Tautan WhatsApp</h3>
+                    <p className="text-[11px] text-[#5B708B] mt-0.5">Performa masing-masing tautan dari Pusat WA &amp; Keranjang</p>
+                  </div>
+                  <div className="divide-y divide-[#EEF3F8] text-xs max-h-80 overflow-y-auto">
+                    {waBreakdownStats.byLink.length === 0 ? (
+                      <div className="p-5 text-center text-[#8FA4BF]">Belum ada data klik tautan WA.</div>
+                    ) : (
+                      waBreakdownStats.byLink.map((row) => (
+                        <div key={row.id} className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[#F0F5FA]/50 transition-colors">
+                          <span className="font-semibold text-[#17243D] truncate">{row.label}</span>
+                          <span className="font-mono font-bold text-[#008F63] tabular-nums shrink-0">
+                            {row.clicks} klik
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
-                <div className="divide-y divide-[#EEF3F8] text-xs max-h-80 overflow-y-auto">
-                  {waBreakdownStats.byTemplate.length === 0 ? (
-                    <div className="p-5 text-center text-[#8FA4BF]">Belum ada data penggunaan templat.</div>
-                  ) : (
-                    waBreakdownStats.byTemplate.map((row) => (
-                      <div key={row.id} className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[#F0F5FA]/50 transition-colors">
-                        <span className="font-semibold text-[#17243D] truncate">{row.label}</span>
-                        <span className="font-mono font-bold text-[#008F63] tabular-nums shrink-0">
-                          {row.clicks} klik
-                        </span>
-                      </div>
-                    ))
-                  )}
+
+                <div className="bg-white rounded-xl border border-[#DCE5EF] overflow-hidden">
+                  <div className="px-4 py-3 border-b border-[#DCE5EF]">
+                    <h3 className="text-xs font-bold text-[#17243D]">Statistik per Tombol &amp; Komponen</h3>
+                    <p className="text-[11px] text-[#5B708B] mt-0.5">Elemen yang paling sering diklik pengunjung</p>
+                  </div>
+                  <div className="divide-y divide-[#EEF3F8] text-xs max-h-80 overflow-y-auto">
+                    {waBreakdownStats.byComponent.length === 0 ? (
+                      <div className="p-5 text-center text-[#8FA4BF]">Belum ada data klik komponen.</div>
+                    ) : (
+                      waBreakdownStats.byComponent.map((row) => (
+                        <div key={row.id} className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[#F0F5FA]/50 transition-colors">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[#17243D] truncate">{row.label}</div>
+                            <div className="text-[10px] font-mono text-[#8FA4BF]">{row.type}</div>
+                          </div>
+                          <span className="font-mono font-bold text-[#008F63] tabular-nums shrink-0">
+                            {row.clicks} klik
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-xl border border-[#DCE5EF] overflow-hidden">
+                  <div className="px-4 py-3 border-b border-[#DCE5EF]">
+                    <h3 className="text-xs font-bold text-[#17243D]">Statistik per Templat WhatsApp</h3>
+                    <p className="text-[11px] text-[#5B708B] mt-0.5">Templat pesan yang paling sering dipakai</p>
+                  </div>
+                  <div className="divide-y divide-[#EEF3F8] text-xs max-h-80 overflow-y-auto">
+                    {waBreakdownStats.byTemplate.length === 0 ? (
+                      <div className="p-5 text-center text-[#8FA4BF]">Belum ada data penggunaan templat.</div>
+                    ) : (
+                      waBreakdownStats.byTemplate.map((row) => (
+                        <div key={row.id} className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[#F0F5FA]/50 transition-colors">
+                          <span className="font-semibold text-[#17243D] truncate">{row.label}</span>
+                          <span className="font-mono font-bold text-[#008F63] tabular-nums shrink-0">
+                            {row.clicks} klik
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

@@ -35,9 +35,7 @@ import {
 } from '../utils/publishingHelpers';
 import { copyTextToClipboard } from '../utils/clipboardHelpers';
 import { uploadCompressedImageOrFallback } from '../utils/imageHelpers';
-import { resolveWhatsappCenter } from '../utils/whatsappBuilder';
 import { ToggleSwitch } from './inspector/InspectorPrimitives';
-import { WhatsAppCenterPanel } from './WhatsAppCenterPanel';
 
 interface BusinessSettingsPageProps {
   activeRecord: ProjectRecord;
@@ -72,9 +70,6 @@ export function BusinessSettingsPage({
   const [title, setTitle] = useState(activeRecord.project.title);
   const [pub, setPub] = useState<ProjectPublishingConfig>(() =>
     resolveProjectPublishing(activeRecord.project)
-  );
-  const [waCenter, setWaCenter] = useState<WhatsappCenterConfig>(() =>
-    resolveWhatsappCenter(activeRecord.project)
   );
   const [saving, setSaving] = useState(false);
   const [uploadingOgImage, setUploadingOgImage] = useState(false);
@@ -113,7 +108,6 @@ export function BusinessSettingsPage({
     if (switched || !isDirtyRef.current) {
       setTitle(activeRecord.project.title);
       setPub(resolveProjectPublishing(activeRecord.project));
-      setWaCenter(resolveWhatsappCenter(activeRecord.project));
     }
   }, [activeRecord.id, activeRecord.revision, activeRecord.lastSavedAt, activeRecord.project]);
 
@@ -255,7 +249,6 @@ export function BusinessSettingsPage({
     const res = await onSaveBusinessSettings({
       title: title.trim(),
       nextPublishing: nextPub,
-      nextWhatsappCenter: waCenter,
       publishNow,
     });
     setSaving(false);
@@ -301,7 +294,7 @@ export function BusinessSettingsPage({
                 </span>
               </div>
               <p className="text-xs text-[#8FA4BF] mt-0.5 truncate">
-                Mengatur identitas, tampilan tautan berbagi, Pusat WhatsApp, URL publik, domain, dan aksi cepat unit usaha aktif.
+                Mengatur identitas, URL publik, domain kustom, tampilan tautan berbagi, dan aksi cepat unit usaha aktif.
               </p>
             </div>
           </div>
@@ -343,9 +336,11 @@ export function BusinessSettingsPage({
         {/* Section 1: Identitas & Status Publikasi */}
         <div className="bg-white rounded-2xl border border-[#DCE5EF] p-5 space-y-4">
           <div className="pb-2.5 border-b border-[#DCE5EF]">
-            <h2 className="text-sm font-bold text-[#17243D]">Identitas &amp; URL Publik</h2>
+            <h2 className="text-sm font-bold text-[#17243D]">
+              Identitas, URL Publik &amp; Domain Kustom
+            </h2>
             <p className="text-xs text-[#8FA4BF] mt-0.5">
-              Nama usaha, tautan slug, dan status tayang untuk pengunjung.
+              Nama usaha, tautan slug, status tayang, dan pengaturan domain kustom untuk pengunjung.
             </p>
           </div>
 
@@ -423,6 +418,79 @@ export function BusinessSettingsPage({
               </div>
             </div>
           </div>
+
+          {/* Domain Kustom (tergabung dengan Identitas & URL Publik) */}
+          <div className="pt-4 border-t border-[#DCE5EF] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold text-[#17243D]">Domain Kustom</h3>
+                <p className="text-[11px] text-[#8FA4BF] mt-0.5">
+                  Arahkan domain atau subdomain milik usaha ini langsung ke halaman /{cleanSlug}.
+                </p>
+              </div>
+              <ToggleSwitch
+                checked={pub.useCustomDomain}
+                onChange={(checked) =>
+                  editPub((prev) => ({ ...prev, useCustomDomain: checked }))
+                }
+                label="Gunakan Domain Kustom"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#17243D] mb-1.5">
+                Nama Domain / Subdomain
+              </label>
+              <input
+                type="text"
+                value={pub.customDomain}
+                disabled={!permissions.publishing}
+                onChange={(e) => editPub((prev) => ({ ...prev, customDomain: e.target.value }))}
+                placeholder="promo.usahamu.id"
+                className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A] disabled:opacity-60"
+              />
+              {pub.useCustomDomain && pub.customDomain && !domainValid && (
+                <p className="text-[11px] text-red-600 mt-1">
+                  Format domain belum valid. Contoh: tokokopi.id atau order.tokokopi.id
+                </p>
+              )}
+            </div>
+
+            {pub.useCustomDomain && (
+              <div className="p-3 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] text-[11px] text-[#51637D] leading-relaxed">
+                <strong className="text-[#17243D]">Panduan DNS:</strong> Tambahkan record{' '}
+                <code className="px-1 py-0.5 rounded bg-white border border-[#DCE5EF] font-mono">
+                  CNAME
+                </code>{' '}
+                di panel domain Anda menuju host server aplikasi ini, lalu aktifkan HTTPS proxy.
+              </div>
+            )}
+          </div>
+
+          {canEditIdentity && (
+            <div className="pt-3 border-t border-[#DCE5EF] flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSave(false)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] text-xs font-semibold text-[#17243D] disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Simpan Perubahan</span>
+              </button>
+              {permissions.publishing && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSave(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#17243D] hover:bg-[#223456] text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                >
+                  <Globe className="w-3.5 h-3.5 text-[#00C98A]" />
+                  <span>{saving ? 'Menyimpan...' : 'Simpan & Tayangkan'}</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Section 2: Tampilan Tautan Berbagi (WhatsApp & Media Sosial) */}
@@ -784,92 +852,7 @@ export function BusinessSettingsPage({
           )}
         </div>
 
-        {/* Section 3: Domain Kustom */}
-        <div className="bg-white rounded-2xl border border-[#DCE5EF] p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#DCE5EF]">
-            <div>
-              <h2 className="text-sm font-bold text-[#17243D]">Domain Kustom</h2>
-              <p className="text-xs text-[#8FA4BF] mt-0.5">
-                Arahkan domain atau subdomain milik usaha ini langsung ke halaman /{cleanSlug}.
-              </p>
-            </div>
-            <ToggleSwitch
-              checked={pub.useCustomDomain}
-              onChange={(checked) =>
-                editPub((prev) => ({ ...prev, useCustomDomain: checked }))
-              }
-              label="Gunakan Domain Kustom"
-            />
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1.5">
-                Nama Domain / Subdomain
-              </label>
-              <input
-                type="text"
-                value={pub.customDomain}
-                disabled={!permissions.publishing}
-                onChange={(e) => editPub((prev) => ({ ...prev, customDomain: e.target.value }))}
-                placeholder="promo.usahamu.id"
-                className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A] disabled:opacity-60"
-              />
-              {pub.useCustomDomain && pub.customDomain && !domainValid && (
-                <p className="text-[11px] text-red-600 mt-1">
-                  Format domain belum valid. Contoh: tokokopi.id atau order.tokokopi.id
-                </p>
-              )}
-            </div>
-
-            {pub.useCustomDomain && (
-              <div className="p-3 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] text-[11px] text-[#51637D] leading-relaxed">
-                <strong className="text-[#17243D]">Panduan DNS:</strong> Tambahkan record{' '}
-                <code className="px-1 py-0.5 rounded bg-white border border-[#DCE5EF] font-mono">
-                  CNAME
-                </code>{' '}
-                di panel domain Anda menuju host server aplikasi ini, lalu aktifkan HTTPS proxy.
-              </div>
-            )}
-          </div>
-
-          {canEditIdentity && (
-            <div className="pt-2 border-t border-[#DCE5EF] flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSave(false)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] text-xs font-semibold text-[#17243D] disabled:opacity-50 cursor-pointer"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>Simpan Perubahan</span>
-              </button>
-              {permissions.publishing && (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSave(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#17243D] hover:bg-[#223456] text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-                >
-                  <Globe className="w-3.5 h-3.5 text-[#00C98A]" />
-                  <span>{saving ? 'Menyimpan...' : 'Simpan & Tayangkan'}</span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Section 3B: Pusat WhatsApp & Pembuat Pesan (Section I & J) */}
-        <WhatsAppCenterPanel
-          projectId={activeRecord.id}
-          config={waCenter}
-          canEdit={canEditIdentity}
-          saving={saving}
-          onChange={setWaCenter}
-          onSave={() => void handleSave(false)}
-        />
-
-        {/* Section 4: Aksi Cepat Usaha */}
+        {/* Section 3: Aksi Cepat Usaha */}
         <div className="bg-white rounded-2xl border border-[#DCE5EF] p-5 space-y-3">
           <div className="pb-2 border-b border-[#DCE5EF]">
             <h2 className="text-sm font-bold text-[#17243D]">Aksi Cepat Usaha Ini</h2>
