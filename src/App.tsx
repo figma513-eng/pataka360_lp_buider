@@ -2885,10 +2885,10 @@ export default function App() {
             setSyncState('server_saved');
             setSyncError(null);
           }
-          if (evt.eventType === 'published' && evt.updatedBy.id !== authUserRef.current?.id) {
+          if (evt.updatedBy.id !== authUserRef.current?.id) {
             showSaveToast(
               'ok',
-              `${evt.updatedBy.name} menayangkan "${normalizedSrv.project.title}".`
+              `${evt.updatedBy.name} ${evt.eventType === 'published' ? 'menayangkan' : 'menyimpan'} "${normalizedSrv.project.title}".`
             );
           }
         }

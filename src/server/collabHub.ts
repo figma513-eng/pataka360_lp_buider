@@ -127,9 +127,6 @@ interface LiveRoomState {
   updatedAt: number;
   updatedBy: CollabActorSummary;
   dirty: boolean;
-  persistTimer: ReturnType<typeof setTimeout> | null;
-  persistInFlight: boolean;
-  pendingPersistAfterFlight: boolean;
 }
 
 export interface CollabHubDeps {
@@ -137,11 +134,6 @@ export interface CollabHubDeps {
   canAccessProject: (user: StoredUserRecord, projectId: string) => Promise<boolean>;
   canEditProject?: (user: StoredUserRecord, projectId: string) => Promise<boolean>;
   sanitizeProject?: (project: BuilderProject) => BuilderProject;
-  persistLiveProject?: (
-    projectId: string,
-    project: BuilderProject,
-    actor: CollabActorSummary
-  ) => Promise<ProjectRecord | null>;
 }
 
 const PEER_PALETTE = [
@@ -154,7 +146,6 @@ const PEER_PALETTE = [
   '#D97706',
 ];
 
-const LIVE_PERSIST_DEBOUNCE_MS = 750;
 const MAX_WS_PAYLOAD_BYTES = 16 * 1024 * 1024; // 16MB for rich collaborative canvas payloads
 
 function pickPeerColor(userId: string): string {
@@ -372,7 +363,7 @@ export class CollabHub {
             this.broadcastCursorUpdate(prevProjectId, client, null);
           }
           this.broadcastPresence(prevProjectId);
-          this.flushRoomIfEmpty(prevProjectId);
+          this.cleanupRoomIfEmpty(prevProjectId);
         }
       };
 
@@ -397,7 +388,7 @@ export class CollabHub {
               this.broadcastCursorUpdate(prevProjectId, client, null);
             }
             this.broadcastPresence(prevProjectId);
-            this.flushRoomIfEmpty(prevProjectId);
+            this.cleanupRoomIfEmpty(prevProjectId);
           }
           continue;
         }
@@ -490,7 +481,7 @@ export class CollabHub {
         if (prev) {
           if (hadCursor) this.broadcastCursorUpdate(prev, client, null);
           this.broadcastPresence(prev);
-          this.flushRoomIfEmpty(prev);
+          this.cleanupRoomIfEmpty(prev);
         }
         return;
       }
@@ -515,13 +506,13 @@ export class CollabHub {
         client.cursor = null;
         if (hadCursor) this.broadcastCursorUpdate(prevProjectId, client, null);
         this.broadcastPresence(prevProjectId);
-        this.flushRoomIfEmpty(prevProjectId);
+        this.cleanupRoomIfEmpty(prevProjectId);
       }
       this.broadcastPresence(projectId);
 
-      // Immediately sync live in-memory canvas state to newly joined/reconnected client
+      // Immediately sync active unsaved collaborative canvas state to newly joined/reconnected peer
       const existingRoom = this.roomStates.get(projectId);
-      if (existingRoom) {
+      if (existingRoom && existingRoom.dirty) {
         sendJson(client.ws, {
           type: 'canvas:synced',
           projectId,
@@ -646,9 +637,6 @@ export class CollabHub {
           updatedAt: now,
           updatedBy: actor,
           dirty: true,
-          persistTimer: null,
-          persistInFlight: false,
-          pendingPersistAfterFlight: false,
         };
         this.roomStates.set(projectId, room);
       } else {
@@ -683,80 +671,16 @@ export class CollabHub {
           sendJson(peer.ws, syncPayload);
         }
       }
-
-      this.scheduleRoomPersist(room);
+      // Manual Save mode: live edits sync in-memory between active peers only;
+      // persistence to DB occurs strictly on explicit Save/Publish.
     }
   }
 
-  private scheduleRoomPersist(room: LiveRoomState): void {
-    if (!this.deps?.persistLiveProject) return;
-    if (room.persistTimer) {
-      clearTimeout(room.persistTimer);
-      room.persistTimer = null;
-    }
-    room.persistTimer = setTimeout(() => {
-      room.persistTimer = null;
-      void this.flushRoomPersist(room.projectId);
-    }, LIVE_PERSIST_DEBOUNCE_MS);
-    if (typeof room.persistTimer.unref === 'function') {
-      room.persistTimer.unref();
-    }
-  }
-
-  private flushRoomIfEmpty(projectId: string): void {
+  private cleanupRoomIfEmpty(projectId: string): void {
     const hasPeers = this.getRoomPeers(projectId).length > 0;
     if (hasPeers) return;
-    const room = this.roomStates.get(projectId);
-    if (!room) return;
-    if (room.persistTimer) {
-      clearTimeout(room.persistTimer);
-      room.persistTimer = null;
-    }
-    if (room.dirty) {
-      void this.flushRoomPersist(projectId);
-    }
-  }
-
-  async flushRoomPersist(projectId: string): Promise<ProjectRecord | null> {
-    const room = this.roomStates.get(projectId);
-    if (!room || !room.dirty || !this.deps?.persistLiveProject) return null;
-
-    if (room.persistInFlight) {
-      room.pendingPersistAfterFlight = true;
-      return null;
-    }
-
-    room.persistInFlight = true;
-    const snapshotVersion = room.liveVersion;
-    const snapshotProject = room.project;
-    const snapshotActor = room.updatedBy;
-
-    try {
-      const savedRecord = await this.deps.persistLiveProject(
-        projectId,
-        snapshotProject,
-        snapshotActor
-      );
-      if (savedRecord) {
-        room.revision = savedRecord.revision;
-        if (room.liveVersion === snapshotVersion) {
-          room.dirty = false;
-        }
-      }
-      return savedRecord;
-    } catch {
-      return null;
-    } finally {
-      room.persistInFlight = false;
-      if (room.pendingPersistAfterFlight || room.dirty) {
-        room.pendingPersistAfterFlight = false;
-        if (room.dirty) {
-          this.scheduleRoomPersist(room);
-        }
-      } else if (this.getRoomPeers(projectId).length === 0) {
-        this.roomStates.delete(projectId);
-      }
-    }
+    // Discard unsaved in-memory room draft when all peers leave without saving
+    this.roomStates.delete(projectId);
   }
 
   syncPersistedRoomRecord(record: ProjectRecord, actor: CollabActorSummary): number {
@@ -770,9 +694,6 @@ export class CollabHub {
         updatedAt: record.updatedAt || Date.now(),
         updatedBy: actor,
         dirty: false,
-        persistTimer: null,
-        persistInFlight: false,
-        pendingPersistAfterFlight: false,
       };
       if (this.getRoomPeers(record.id).length > 0) {
         this.roomStates.set(record.id, room);
@@ -780,10 +701,6 @@ export class CollabHub {
       return room.liveVersion;
     }
 
-    if (room.persistTimer) {
-      clearTimeout(room.persistTimer);
-      room.persistTimer = null;
-    }
     room.project = record.project;
     room.liveVersion += 1;
     room.revision = record.revision;
@@ -881,10 +798,6 @@ export class CollabHub {
   }
 
   broadcastProjectDeleted(projectId: string, actor: CollabActorSummary): void {
-    const room = this.roomStates.get(projectId);
-    if (room?.persistTimer) {
-      clearTimeout(room.persistTimer);
-    }
     this.roomStates.delete(projectId);
 
     const payload: CollabServerMessage = {
@@ -980,12 +893,6 @@ export class CollabHub {
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
-    }
-    for (const room of this.roomStates.values()) {
-      if (room.persistTimer) {
-        clearTimeout(room.persistTimer);
-        room.persistTimer = null;
-      }
     }
     this.roomStates.clear();
     for (const client of this.clients) {

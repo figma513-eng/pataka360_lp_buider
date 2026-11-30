@@ -74,7 +74,9 @@ import {
   BottomNavbarItemAction,
   BuilderBlock,
   BuilderSubPage,
+  FullscreenButtonPosition,
   MenuIconSheetPosition,
+  MobileFitMode,
   PageTheme,
   SavedWebTemplate,
   ShadowPreset,
@@ -641,6 +643,11 @@ export function HomePageSettings({
 
   const pageTopPadding =
     typeof advanceOptions.pageTopPadding === 'number' ? advanceOptions.pageTopPadding : 16;
+  const mobileFitMode: MobileFitMode = advanceOptions.mobileFitMode ?? 'auto';
+  const mobileFitScale =
+    typeof advanceOptions.mobileFitScale === 'number' ? advanceOptions.mobileFitScale : 90;
+  const fullscreenButtonPosition: FullscreenButtonPosition =
+    advanceOptions.fullscreenButtonPosition ?? 'top_auto_hide';
 
   // --- Navbar helpers ---
   const navItems = bottomNavbar.items;
@@ -2473,6 +2480,94 @@ export function HomePageSettings({
               Pilih Blok Teratas ({blocks[0].label || label(`komponen.type.${blocks[0].type}`, BLOCK_TYPE_NAMES[blocks[0].type])})
             </button>
           )}
+
+          {/* Penyesuaian Layar HP (Auto-Fit CSS / Viewport) */}
+          <div className="pt-2.5 mt-2 border-t border-[#DCE5EF] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-bold text-[#17243D]">
+                Penyesuaian Layar HP (Auto-Fit)
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-[#ECFDF6] text-[#059669] text-[10px] font-bold">
+                {mobileFitMode === 'auto'
+                  ? 'Auto 440px'
+                  : mobileFitMode === 'compact'
+                  ? 'Ramping 480px'
+                  : mobileFitMode === 'custom'
+                  ? `${mobileFitScale}%`
+                  : 'Asli'}
+              </span>
+            </div>
+            <p className="text-[10.5px] text-[#51637D] leading-snug">
+              Menyesuaikan skala tampilan secara proporsional di HP agar tidak terlihat kebesaran atau terpotong.
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  { id: 'auto', label: 'Auto-Fit (440px)' },
+                  { id: 'compact', label: 'Ramping (480px)' },
+                  { id: 'custom', label: 'Skala Kustom %' },
+                  { id: 'normal', label: 'Ukuran Asli HP' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onUpdateAdvanceOptions({ mobileFitMode: opt.id })}
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    mobileFitMode === opt.id
+                      ? 'bg-[#17243D] text-white border-[#17243D]'
+                      : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {mobileFitMode === 'custom' && (
+              <SliderRow
+                label="Skala Tampilan di HP"
+                value={`${mobileFitScale}%`}
+                min={75}
+                max={100}
+                step={1}
+                current={mobileFitScale}
+                onChange={(val) => onUpdateAdvanceOptions({ mobileFitScale: val })}
+              />
+            )}
+          </div>
+
+          {/* Posisi Tombol Lihat Penuh */}
+          <div className="pt-2.5 mt-2 border-t border-[#DCE5EF] space-y-2">
+            <div className="text-[11.5px] font-bold text-[#17243D]">
+              Posisi Tombol &ldquo;Lihat Penuh&rdquo;
+            </div>
+            <p className="text-[10.5px] text-[#51637D] leading-snug">
+              Default otomatis sembunyi saat halaman di-scroll agar tidak menutupi menu kategori di atas.
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  { id: 'top_auto_hide', label: 'Atas (Auto-Sembunyi)' },
+                  { id: 'bottom_right', label: 'Bawah Kanan' },
+                  { id: 'bottom_left', label: 'Bawah Kiri' },
+                  { id: 'hidden', label: 'Sembunyikan' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onUpdateAdvanceOptions({ fullscreenButtonPosition: opt.id })}
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    fullscreenButtonPosition === opt.id
+                      ? 'bg-[#17243D] text-white border-[#17243D]'
+                      : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </AccordionSection>
       )}

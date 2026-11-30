@@ -735,9 +735,40 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
       heroCoverTitleColor: c.heroCoverTitleColor
         ? sanitizeCssColor(c.heroCoverTitleColor, '#FFFFFF')
         : c.heroCoverTitleColor,
+      heroTextAlign:
+        c.heroTextAlign === 'left' || c.heroTextAlign === 'center' || c.heroTextAlign === 'right'
+          ? c.heroTextAlign
+          : undefined,
       heroStatusColor: c.heroStatusColor
         ? sanitizeCssColor(c.heroStatusColor, '#16A34A')
         : c.heroStatusColor,
+      heroStatusTextColor: c.heroStatusTextColor
+        ? sanitizeCssColor(c.heroStatusTextColor, '#16A34A')
+        : c.heroStatusTextColor,
+      heroStatusBgColor:
+        c.heroStatusBgColor === 'transparent' || c.heroStatusBgColor === ''
+          ? c.heroStatusBgColor
+          : c.heroStatusBgColor
+          ? sanitizeCssColor(c.heroStatusBgColor, '#DCFCE7')
+          : c.heroStatusBgColor,
+      heroStatusFontSize:
+        typeof c.heroStatusFontSize === 'number' && Number.isFinite(c.heroStatusFontSize)
+          ? Math.max(9, Math.min(22, Math.round(c.heroStatusFontSize)))
+          : c.heroStatusFontSize,
+      heroStatusShowDot:
+        typeof c.heroStatusShowDot === 'boolean' ? c.heroStatusShowDot : c.heroStatusShowDot,
+      heroStatusFontStyle:
+        c.heroStatusFontStyle === 'bold' ||
+        c.heroStatusFontStyle === 'normal' ||
+        c.heroStatusFontStyle === 'italic-bold'
+          ? c.heroStatusFontStyle
+          : undefined,
+      heroStatusRadius:
+        typeof c.heroStatusRadius === 'number' && Number.isFinite(c.heroStatusRadius)
+          ? c.heroStatusRadius >= 24
+            ? 9999
+            : Math.max(0, Math.round(c.heroStatusRadius))
+          : c.heroStatusRadius,
       heroLogoBg: c.heroLogoBg ? sanitizeCssColor(c.heroLogoBg, '#FFEDD5') : c.heroLogoBg,
       heroLogoColor: c.heroLogoColor
         ? sanitizeCssColor(c.heroLogoColor, '#C2410C')
@@ -1811,10 +1842,34 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
       }
     : undefined;
 
+  const rawAdv = raw.advanceOptions ?? { showUnitSold: true, blockLayout: 'stacked' as const };
+  const safeAdvanceOptions = {
+    ...rawAdv,
+    fullscreenButtonPosition:
+      rawAdv.fullscreenButtonPosition === 'top_auto_hide' ||
+      rawAdv.fullscreenButtonPosition === 'bottom_right' ||
+      rawAdv.fullscreenButtonPosition === 'bottom_left' ||
+      rawAdv.fullscreenButtonPosition === 'hidden'
+        ? rawAdv.fullscreenButtonPosition
+        : rawAdv.fullscreenButtonPosition,
+    mobileFitMode:
+      rawAdv.mobileFitMode === 'auto' ||
+      rawAdv.mobileFitMode === 'compact' ||
+      rawAdv.mobileFitMode === 'normal' ||
+      rawAdv.mobileFitMode === 'custom'
+        ? rawAdv.mobileFitMode
+        : rawAdv.mobileFitMode,
+    mobileFitScale:
+      typeof rawAdv.mobileFitScale === 'number' && Number.isFinite(rawAdv.mobileFitScale)
+        ? Math.max(75, Math.min(100, Math.round(rawAdv.mobileFitScale)))
+        : rawAdv.mobileFitScale,
+  };
+
   return {
     ...raw,
     title: String(raw.title || 'Halaman Usaha').slice(0, 120),
     theme: sanitizeTheme(raw.theme),
+    advanceOptions: safeAdvanceOptions,
     blocks: safeBlocks,
     pages: safePages,
     bottomNavbar: safeNav,

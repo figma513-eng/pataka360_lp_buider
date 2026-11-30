@@ -500,10 +500,19 @@ export interface CatalogItem {
   unitSold: number;
 }
 
+export type FullscreenButtonPosition = 'top_auto_hide' | 'bottom_right' | 'bottom_left' | 'hidden';
+export type MobileFitMode = 'auto' | 'compact' | 'normal' | 'custom';
+
 export interface AdvanceOptions {
   showUnitSold: boolean;
   blockLayout: BlockLayoutMode;
   pageTopPadding?: number;
+  /** Posisi tombol "Lihat Penuh" agar tidak menutupi menu kategori sticky */
+  fullscreenButtonPosition?: FullscreenButtonPosition;
+  /** Penyesuaian skala tampilan website saat dibuka di HP */
+  mobileFitMode?: MobileFitMode;
+  /** Skala kustom layar HP (75 - 100%, aktif saat mobileFitMode = 'custom') */
+  mobileFitScale?: number;
 }
 
 export type BottomNavbarItemAction = 'sheet' | 'scroll_top' | 'link';
@@ -891,9 +900,16 @@ export interface BlockContent {
   sheetIconSize?: number;
   // Hero Profil (Compact & Banner Cover)
   heroVariant?: HeroProfileVariant;
+  heroTextAlign?: 'left' | 'center' | 'right';
   heroStatusEnabled?: boolean;
   heroStatusText?: string;
   heroStatusColor?: string;
+  heroStatusTextColor?: string;
+  heroStatusBgColor?: string;
+  heroStatusFontSize?: number;
+  heroStatusShowDot?: boolean;
+  heroStatusFontStyle?: 'bold' | 'normal' | 'italic-bold';
+  heroStatusRadius?: number;
   heroLogoImage?: string;
   heroLogoMonogram?: string;
   heroLogoBg?: string;

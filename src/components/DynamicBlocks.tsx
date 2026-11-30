@@ -41,7 +41,25 @@ export function HeroProfileCard({
   const subtitleSize = Math.max(11, Math.min(22, c.heroSubtitleSize ?? 13));
   const infoSize = Math.max(10, Math.min(18, c.heroInfoSize ?? 12));
   const cardRadius = Math.max(0, Math.min(36, c.heroCardRadius ?? (variant === 'banner' ? 24 : s.borderRadius)));
+  const heroAlign: 'left' | 'center' | 'right' =
+    c.heroTextAlign === 'center' || c.heroTextAlign === 'right' ? c.heroTextAlign : 'left';
+  const coverTitleAlign: 'left' | 'center' | 'right' =
+    c.heroTextAlign === 'left' || c.heroTextAlign === 'center' || c.heroTextAlign === 'right'
+      ? c.heroTextAlign
+      : 'center';
   const statusColor = c.heroStatusColor || '#16A34A';
+  const statusTextColor = c.heroStatusTextColor || statusColor;
+  const statusBgColor =
+    c.heroStatusBgColor === 'transparent'
+      ? 'transparent'
+      : c.heroStatusBgColor || `${statusColor}16`;
+  const statusFontSize = Math.max(9, Math.min(22, c.heroStatusFontSize ?? 11));
+  const statusShowDot = c.heroStatusShowDot !== false;
+  const statusDotSize = Math.max(6, Math.min(12, Math.round(statusFontSize * 0.65)));
+  const statusFontWeight = c.heroStatusFontStyle === 'normal' ? 400 : 700;
+  const statusFontStyleCss: React.CSSProperties['fontStyle'] =
+    c.heroStatusFontStyle === 'italic-bold' ? 'italic' : 'normal';
+  const statusRadius = typeof c.heroStatusRadius === 'number' ? c.heroStatusRadius : 9999;
   const logoBg = c.heroLogoBg || '#FFEDD5';
   const logoColor = c.heroLogoColor || '#C2410C';
   const monogram =
@@ -61,6 +79,33 @@ export function HeroProfileCard({
     typeof c.heroCoverZoom === 'number' && Number.isFinite(c.heroCoverZoom)
       ? Math.max(50, Math.min(250, c.heroCoverZoom))
       : 100;
+
+  const renderStatusBadge = (text: string) => (
+    <div
+      style={{
+        backgroundColor: statusBgColor,
+        color: statusTextColor,
+        fontSize: `${statusFontSize}px`,
+        fontWeight: statusFontWeight,
+        fontStyle: statusFontStyleCss,
+        borderRadius: `${statusRadius}px`,
+        padding: statusBgColor === 'transparent' ? '0px' : '2px 10px',
+      }}
+      className="inline-flex items-center gap-1.5 leading-snug"
+    >
+      {statusShowDot && (
+        <span
+          style={{
+            backgroundColor: statusColor,
+            width: `${statusDotSize}px`,
+            height: `${statusDotSize}px`,
+          }}
+          className="rounded-full shrink-0"
+        />
+      )}
+      <span>{text}</span>
+    </div>
+  );
 
   const renderAvatar = (withShadow = false) => (
     <div
@@ -177,11 +222,18 @@ export function HeroProfileCard({
                 paddingBottom: hasOnCoverChildren
                   ? '8px'
                   : `${Math.max(14, overlapPx * 0.65)}px`,
+                textAlign: coverTitleAlign,
               }}
               className={
                 hasOnCoverChildren
-                  ? 'relative z-10 px-4 text-center pointer-events-none'
-                  : 'absolute inset-x-4 inset-y-0 z-10 flex items-center justify-center text-center pointer-events-none'
+                  ? 'relative z-10 px-4 pointer-events-none'
+                  : `absolute inset-x-4 inset-y-0 z-10 flex items-center pointer-events-none ${
+                      coverTitleAlign === 'left'
+                        ? 'justify-start'
+                        : coverTitleAlign === 'right'
+                        ? 'justify-end'
+                        : 'justify-center'
+                    }`
               }
             >
               <span
@@ -214,38 +266,42 @@ export function HeroProfileCard({
             className="relative z-20 p-4 sm:p-5"
           >
             {!hideDefault && (
-              <div className="flex items-start gap-3.5">
+              <div
+                className={
+                  heroAlign === 'center'
+                    ? 'flex flex-col items-center gap-2.5 text-center'
+                    : heroAlign === 'right'
+                    ? 'flex flex-row-reverse items-start gap-3.5 text-right'
+                    : 'flex items-start gap-3.5 text-left'
+                }
+              >
                 {renderAvatar(true)}
-                <div className="min-w-0 flex-1 text-left space-y-1.5">
-                  {c.heroStatusEnabled && (c.heroStatusText || '').trim() && (
-                    <div
-                      style={{
-                        backgroundColor: `${statusColor}16`,
-                        color: statusColor,
-                      }}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold"
-                    >
-                      <span
-                        style={{ backgroundColor: statusColor }}
-                        className="w-2 h-2 rounded-full shrink-0"
-                      />
-                      <span>{c.heroStatusText}</span>
-                    </div>
-                  )}
+                <div
+                  className={`min-w-0 flex-1 space-y-1.5 flex flex-col ${
+                    heroAlign === 'center'
+                      ? 'items-center text-center w-full'
+                      : heroAlign === 'right'
+                      ? 'items-end text-right'
+                      : 'items-start text-left'
+                  }`}
+                >
+                  {c.heroStatusEnabled &&
+                    (c.heroStatusText || '').trim() &&
+                    renderStatusBadge(c.heroStatusText || '')}
                   <h1
                     style={{
                       fontSize: `${titleSize}px`,
                       lineHeight: 1.2,
                       fontWeight: s.fontWeightCss ? Number(s.fontWeightCss) : 800,
                     }}
-                    className="m-0 tracking-tight break-words"
+                    className="m-0 tracking-tight break-words w-full"
                   >
                     {c.heroTitle || 'Warung Barokah'}
                   </h1>
                   {(c.heroSubtitle || '').trim() && (
                     <p
                       style={{ fontSize: `${subtitleSize}px`, lineHeight: 1.4 }}
-                      className="m-0 opacity-80 break-words"
+                      className="m-0 opacity-80 break-words w-full"
                     >
                       {c.heroSubtitle}
                     </p>
@@ -253,7 +309,13 @@ export function HeroProfileCard({
                   {((c.heroRating || '').trim() || (c.heroHours || '').trim()) && (
                     <div
                       style={{ fontSize: `${infoSize}px` }}
-                      className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 opacity-85 font-medium tabular-nums"
+                      className={`flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 opacity-85 font-medium tabular-nums ${
+                        heroAlign === 'center'
+                          ? 'justify-center'
+                          : heroAlign === 'right'
+                          ? 'justify-end'
+                          : 'justify-start'
+                      }`}
                     >
                       {(c.heroRating || '').trim() && (
                         <span className="inline-flex items-center gap-1">
@@ -272,7 +334,13 @@ export function HeroProfileCard({
                   {(c.heroLocation || '').trim() && (
                     <div
                       style={{ fontSize: `${infoSize}px`, lineHeight: 1.4 }}
-                      className="flex items-start gap-1.5 opacity-80"
+                      className={`flex items-start gap-1.5 opacity-80 ${
+                        heroAlign === 'center'
+                          ? 'justify-center'
+                          : heroAlign === 'right'
+                          ? 'justify-end'
+                          : 'justify-start'
+                      }`}
                     >
                       <MapPin className="w-3.5 h-3.5 opacity-70 shrink-0 mt-0.5" />
                       <span className="break-words">{c.heroLocation}</span>
@@ -315,47 +383,49 @@ export function HeroProfileCard({
   return (
     <div
       data-jump-title={(c.heroTitle || '').trim().toLowerCase() || undefined}
-      style={{ fontFamily: blockFont, color: resolvedTextColor }}
-      className="p-4 text-left"
+      style={{ fontFamily: blockFont, color: resolvedTextColor, textAlign: heroAlign }}
+      className="p-4"
     >
       {!hideDefault && (
-        <div className="flex items-center gap-3.5">
+        <div
+          className={
+            heroAlign === 'center'
+              ? 'flex flex-col items-center gap-2.5 text-center'
+              : heroAlign === 'right'
+              ? 'flex flex-row-reverse items-center gap-3.5 text-right'
+              : 'flex items-center gap-3.5 text-left'
+          }
+        >
           <div data-canvas-sublayer="hero_avatar" className="shrink-0 rounded-full">
             {renderAvatar(false)}
           </div>
           <div
             data-canvas-sublayer="hero_profile_card"
-            className="min-w-0 flex-1 space-y-1 rounded-lg"
+            className={`min-w-0 flex-1 space-y-1 rounded-lg flex flex-col ${
+              heroAlign === 'center'
+                ? 'items-center text-center w-full'
+                : heroAlign === 'right'
+                ? 'items-end text-right'
+                : 'items-start text-left'
+            }`}
           >
-            {c.heroStatusEnabled !== false && (c.heroStatusText || 'Buka sekarang').trim() && (
-              <div
-                style={{
-                  backgroundColor: `${statusColor}16`,
-                  color: statusColor,
-                }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold"
-              >
-                <span
-                  style={{ backgroundColor: statusColor }}
-                  className="w-2 h-2 rounded-full shrink-0"
-                />
-                <span>{c.heroStatusText || 'Buka sekarang'}</span>
-              </div>
-            )}
+            {c.heroStatusEnabled !== false &&
+              (c.heroStatusText || 'Buka sekarang').trim() &&
+              renderStatusBadge(c.heroStatusText || 'Buka sekarang')}
             <h1
               style={{
                 fontSize: `${titleSize}px`,
                 lineHeight: 1.2,
                 fontWeight: s.fontWeightCss ? Number(s.fontWeightCss) : 800,
               }}
-              className="m-0 tracking-tight break-words"
+              className="m-0 tracking-tight break-words w-full"
             >
               {c.heroTitle || 'Warung Barokah Demo'}
             </h1>
             {(c.heroSubtitle || '').trim() && (
               <p
                 style={{ fontSize: `${subtitleSize}px`, lineHeight: 1.4 }}
-                className="m-0 opacity-80 break-words"
+                className="m-0 opacity-80 break-words w-full"
               >
                 {c.heroSubtitle}
               </p>
@@ -363,7 +433,13 @@ export function HeroProfileCard({
             {((c.heroLocation || '').trim() || (c.heroHours || '').trim()) && (
               <div
                 style={{ fontSize: `${infoSize}px` }}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 opacity-75 tabular-nums"
+                className={`flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 opacity-75 tabular-nums ${
+                  heroAlign === 'center'
+                    ? 'justify-center'
+                    : heroAlign === 'right'
+                    ? 'justify-end'
+                    : 'justify-start'
+                }`}
               >
                 {(c.heroLocation || '').trim() && (
                   <span className="inline-flex items-center gap-1">

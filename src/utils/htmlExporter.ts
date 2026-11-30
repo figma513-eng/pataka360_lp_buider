@@ -505,11 +505,38 @@ ${backBarHtml}${
     })
     .join('\n');
 
+  const fsBtnPos = project.advanceOptions.fullscreenButtonPosition ?? 'top_auto_hide';
+  const mobileFitMode = project.advanceOptions.mobileFitMode ?? 'auto';
+  const mobileFitScale = Math.max(
+    75,
+    Math.min(100, project.advanceOptions.mobileFitScale ?? 90)
+  );
+  const targetMobileWidth =
+    mobileFitMode === 'normal'
+      ? null
+      : mobileFitMode === 'compact'
+      ? 480
+      : mobileFitMode === 'custom'
+      ? Math.max(390, Math.min(560, Math.round(390 / (mobileFitScale / 100))))
+      : 440;
+  const viewportMetaContent = targetMobileWidth
+    ? `width=${targetMobileWidth}, viewport-fit=cover`
+    : 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+  const fsBottomOffset = showBottomNavbar ? navReservedHeight + 14 : 16;
+  const fsBtnPosCss =
+    fsBtnPos === 'bottom_right'
+      ? `bottom: ${fsBottomOffset}px; right: max(12px, calc((100vw - 576px) / 2 + 12px)); top: auto;`
+      : fsBtnPos === 'bottom_left'
+      ? `bottom: ${fsBottomOffset}px; left: max(12px, calc((100vw - 576px) / 2 + 12px)); top: auto; right: auto;`
+      : `top: 10px; right: max(10px, calc((100vw - 576px) / 2 + 10px));`;
+  const fsBtnMobilePosCss =
+    fsBtnPos === 'bottom_left' ? 'left: 12px; right: auto;' : 'right: 10px;';
+
   return `<!doctype html>
-<html lang="id">
+<html lang="id" data-mobile-fit-width="${targetMobileWidth ?? ''}">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="${viewportMetaContent}" />
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(pageDescription)}" />${canonicalTag}
   <meta property="og:type" content="website" />
@@ -550,37 +577,41 @@ ${backBarHtml}${
     }
     #lynk-fullscreen-btn {
       position: fixed;
-      top: 12px;
-      right: max(12px, calc((100vw - 576px) / 2 + 12px));
+      ${fsBtnPosCss}
       z-index: 8850;
       display: none;
       align-items: center;
-      gap: 6px;
-      padding: 7px 12px;
+      gap: 5px;
+      padding: 6px 10px;
       border-radius: 9999px;
       border: 1px solid rgba(255, 255, 255, 0.22);
-      background: rgba(15, 23, 42, 0.74);
+      background: rgba(15, 23, 42, 0.72);
       color: #FFFFFF;
       font-family: inherit;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       line-height: 1;
       cursor: pointer;
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
-      transition: transform 0.16s ease, background-color 0.16s ease, opacity 0.16s ease;
+      transition: transform 0.2s ease, background-color 0.16s ease, opacity 0.2s ease;
     }
     #lynk-fullscreen-btn:hover {
       background: rgba(15, 23, 42, 0.9);
       transform: translateY(-1px);
+    }
+    #lynk-fullscreen-btn.is-scroll-hidden {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translateY(-12px) !important;
     }
     #lynk-fullscreen-btn[hidden] {
       display: none !important;
     }
     @media (max-width: 440px) {
       #lynk-fullscreen-btn {
-        right: 12px;
+        ${fsBtnMobilePosCss}
       }
     }
     body {
@@ -955,8 +986,8 @@ ${backBarHtml}${
   </style>
 </head>
 <body>
-  <button type="button" id="lynk-fullscreen-btn" hidden style="display: none;" aria-label="Lihat Penuh">
-    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+  <button type="button" id="lynk-fullscreen-btn" data-fs-pos="${fsBtnPos}" hidden style="display: none;" aria-label="Lihat Penuh">
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
     <span>Lihat Penuh</span>
   </button>
   <div class="app-container">
@@ -4575,13 +4606,32 @@ ${bodyBlocks}
           }
         }
 
+        var fsPosMode =
+          (fsBtn && fsBtn.getAttribute && fsBtn.getAttribute('data-fs-pos')) || 'top_auto_hide';
+
+        function syncFsScrollVisibility() {
+          if (!fsBtn || fsPosMode !== 'top_auto_hide' || !fsBtn.classList) return;
+          var y =
+            (typeof window !== 'undefined' && typeof window.scrollY === 'number'
+              ? window.scrollY
+              : 0) ||
+            (document && document.documentElement && document.documentElement.scrollTop) ||
+            0;
+          if (y > 40) {
+            fsBtn.classList.add('is-scroll-hidden');
+          } else {
+            fsBtn.classList.remove('is-scroll-hidden');
+          }
+        }
+
         function syncFsButton() {
           if (!fsBtn) return;
-          var shouldShow = isFsSupported() && !getActiveFsEl();
+          var shouldShow = fsPosMode !== 'hidden' && isFsSupported() && !getActiveFsEl();
           if (shouldShow) {
             fsBtn.hidden = false;
             if (fsBtn.removeAttribute) fsBtn.removeAttribute('hidden');
             if (fsBtn.style) fsBtn.style.display = 'inline-flex';
+            syncFsScrollVisibility();
           } else {
             fsBtn.hidden = true;
             if (fsBtn.setAttribute) fsBtn.setAttribute('hidden', '');
@@ -4620,6 +4670,10 @@ ${bodyBlocks}
           });
         }
 
+        if (fsPosMode === 'top_auto_hide' && window && window.addEventListener) {
+          window.addEventListener('scroll', syncFsScrollVisibility, { passive: true });
+        }
+
         ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(
           function (evName) {
             if (document && document.addEventListener) {
@@ -4638,6 +4692,32 @@ ${bodyBlocks}
           var initPath = typeof location !== 'undefined' && location ? location.pathname : '';
           if (isFullPathname(initPath)) {
             requestFsDirectly();
+          }
+        }
+
+        // Progressive fallback mobile auto-fit for narrow iframes/desktop windows
+        // (Mobile browsers natively scale via <meta name="viewport" content="width=...">)
+        var targetFitWidth = Number(
+          (document &&
+            document.documentElement &&
+            document.documentElement.getAttribute &&
+            document.documentElement.getAttribute('data-mobile-fit-width')) ||
+            0
+        );
+        function applyMobileFitFallback() {
+          if (!targetFitWidth || !document || !document.documentElement || !document.documentElement.style) return;
+          var vw = typeof window !== 'undefined' && typeof window.innerWidth === 'number' ? window.innerWidth : targetFitWidth;
+          if (vw > 0 && vw < targetFitWidth) {
+            var ratio = Math.max(0.72, Math.min(1, vw / targetFitWidth));
+            document.documentElement.style.zoom = ratio.toFixed(4);
+          } else if (document.documentElement.style.zoom) {
+            document.documentElement.style.zoom = '';
+          }
+        }
+        if (targetFitWidth > 0) {
+          applyMobileFitFallback();
+          if (window && window.addEventListener) {
+            window.addEventListener('resize', applyMobileFitFallback, { passive: true });
           }
         }
       })();

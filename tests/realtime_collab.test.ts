@@ -395,11 +395,13 @@ describe('Real-Time Multi-User WebSocket Collaboration Suite', () => {
     assert.equal(cursorEvt.cursor?.xRatio, 0.42);
     assert.equal(cursorEvt.cursor?.yPx, 260);
 
-    // User 1 sends live canvas edit -> User 2 immediately receives canvas:synced + both receive auto-persisted project:updated
+    // User 1 sends live canvas edit -> User 2 immediately receives canvas:synced, WITHOUT auto-saving to DB
     const liveEditedProject = {
       ...v2Record.project,
       title: 'Kopi Senja Live Realtime',
     };
+    const msgCountBeforePatchU1 = wsUser1.messages.length;
+    const msgCountBeforePatchU2 = wsUser2.messages.length;
     wsUser1.sendJson({
       type: 'canvas:patch',
       projectId,
@@ -421,35 +423,18 @@ describe('Real-Time Multi-User WebSocket Collaboration Suite', () => {
     );
     assert.equal(syncedOnUser2.project.title, 'Kopi Senja Live Realtime');
 
-    // Auto-persist flushes live canvas to DB and broadcasts unified saved revision to both users
-    const [autoSavedU1, autoSavedU2] = await Promise.all([
-      wsUser1.waitForMessage<{
-        type: 'project:updated';
-        projectId: string;
-        record: { revision: number; project: { title: string } };
-      }>(
-        (m) =>
-          m.type === 'project:updated' &&
-          m.projectId === projectId &&
-          (m.record as { project?: { title?: string } })?.project?.title ===
-            'Kopi Senja Live Realtime'
-      ),
-      wsUser2.waitForMessage<{
-        type: 'project:updated';
-        projectId: string;
-        record: { revision: number; project: { title: string } };
-      }>(
-        (m) =>
-          m.type === 'project:updated' &&
-          m.projectId === projectId &&
-          (m.record as { project?: { title?: string } })?.project?.title ===
-            'Kopi Senja Live Realtime'
-      ),
-    ]);
-    assert.equal(autoSavedU1.record.revision, autoSavedU2.record.revision);
-    assert.ok(autoSavedU1.record.revision >= 3);
+    // Manual Save mode: typing / canvas:patch MUST NOT auto-save to DB or broadcast project:updated
+    await new Promise((r) => setTimeout(r, 950));
+    const autoSavedOnU1 = wsUser1.messages
+      .slice(msgCountBeforePatchU1)
+      .some((m) => m.type === 'project:updated' && m.projectId === projectId);
+    const autoSavedOnU2 = wsUser2.messages
+      .slice(msgCountBeforePatchU2)
+      .some((m) => m.type === 'project:updated' && m.projectId === projectId);
+    assert.equal(autoSavedOnU1, false, 'Typing must not trigger automatic server save on User 1');
+    assert.equal(autoSavedOnU2, false, 'Typing must not trigger automatic server save on User 2');
 
-    // User 2 saves with liveSync: true even if passing an older baseRevision -> no 409 conflict!
+    // User 2 clicks manual Save with liveSync: true even if passing an older baseRevision -> no 409 conflict!
     const liveSaveByU2 = await editorJar.request(baseUrl, `/api/projects/${projectId}/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -469,7 +454,35 @@ describe('Real-Time Multi-User WebSocket Collaboration Suite', () => {
     assert.equal(liveSaveByU2.status, 200);
     const liveSaveMeta = (await liveSaveByU2.json()) as { ok: boolean; revision: number };
     assert.equal(liveSaveMeta.ok, true);
-    assert.equal(liveSaveMeta.revision, autoSavedU1.record.revision + 1);
+    assert.equal(liveSaveMeta.revision, 3);
+
+    // Explicit manual Save broadcasts unified saved revision to both users
+    const [manualSavedU1, manualSavedU2] = await Promise.all([
+      wsUser1.waitForMessage<{
+        type: 'project:updated';
+        projectId: string;
+        record: { revision: number; project: { title: string } };
+      }>(
+        (m) =>
+          m.type === 'project:updated' &&
+          m.projectId === projectId &&
+          (m.record as { project?: { title?: string } })?.project?.title ===
+            'Kopi Senja Simpan Bersama'
+      ),
+      wsUser2.waitForMessage<{
+        type: 'project:updated';
+        projectId: string;
+        record: { revision: number; project: { title: string } };
+      }>(
+        (m) =>
+          m.type === 'project:updated' &&
+          m.projectId === projectId &&
+          (m.record as { project?: { title?: string } })?.project?.title ===
+            'Kopi Senja Simpan Bersama'
+      ),
+    ]);
+    assert.equal(manualSavedU1.record.revision, 3);
+    assert.equal(manualSavedU2.record.revision, 3);
 
     // Confirm restricted user never received cursor/canvas/project updates for out-of-scope project
     await new Promise((r) => setTimeout(r, 80));

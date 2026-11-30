@@ -2771,7 +2771,40 @@ ${indent}</div>`;
         0,
         Math.min(36, c.heroCardRadius ?? (variant === 'banner' ? 24 : s.borderRadius))
       );
-      const statusColor = c.heroStatusColor || '#16A34A';
+      const heroAlign: 'left' | 'center' | 'right' =
+        c.heroTextAlign === 'center' || c.heroTextAlign === 'right' ? c.heroTextAlign : 'left';
+      const coverTitleAlign: 'left' | 'center' | 'right' =
+        c.heroTextAlign === 'left' || c.heroTextAlign === 'center' || c.heroTextAlign === 'right'
+          ? c.heroTextAlign
+          : 'center';
+      const heroJustify =
+        heroAlign === 'center' ? 'center' : heroAlign === 'right' ? 'flex-end' : 'flex-start';
+      const heroAlignItems =
+        heroAlign === 'center' ? 'center' : heroAlign === 'right' ? 'flex-end' : 'flex-start';
+      const coverTitleJustify =
+        coverTitleAlign === 'left'
+          ? 'flex-start'
+          : coverTitleAlign === 'right'
+          ? 'flex-end'
+          : 'center';
+
+      const statusColor = sanitizeCssColor(c.heroStatusColor, '#16A34A');
+      const statusTextColor = c.heroStatusTextColor
+        ? sanitizeCssColor(c.heroStatusTextColor, statusColor)
+        : statusColor;
+      const statusBgColor =
+        c.heroStatusBgColor === 'transparent'
+          ? 'transparent'
+          : c.heroStatusBgColor
+          ? sanitizeCssColor(c.heroStatusBgColor, `${statusColor}16`)
+          : `${statusColor}16`;
+      const statusFontSize = Math.max(9, Math.min(22, c.heroStatusFontSize ?? 11));
+      const statusShowDot = c.heroStatusShowDot !== false;
+      const statusDotSize = Math.max(6, Math.min(12, Math.round(statusFontSize * 0.65)));
+      const statusFontWeight = c.heroStatusFontStyle === 'normal' ? '400' : '700';
+      const statusFontStyleCss = c.heroStatusFontStyle === 'italic-bold' ? 'italic' : 'normal';
+      const statusRadius = typeof c.heroStatusRadius === 'number' ? c.heroStatusRadius : 9999;
+      const statusPadding = statusBgColor === 'transparent' ? '0' : '2px 10px';
       const logoBg = c.heroLogoBg || '#FFEDD5';
       const logoColor = c.heroLogoColor || '#C2410C';
       const monogram =
@@ -2818,9 +2851,11 @@ ${indent}</div>`;
       const statusHtml =
         (variant === 'compact' ? c.heroStatusEnabled !== false : Boolean(c.heroStatusEnabled)) &&
         (c.heroStatusText || (variant === 'compact' ? 'Buka sekarang' : '')).trim()
-          ? `<div style="display:inline-flex; align-items:center; gap:6px; padding:2px 10px; border-radius:9999px; background:${statusColor}16; color:${statusColor}; font-size:11px; font-weight:700; width:fit-content;"><span style="width:8px; height:8px; border-radius:9999px; background:${statusColor}; flex-shrink:0;"></span><span>${escapeHtml(
-              c.heroStatusText || 'Buka sekarang'
-            )}</span></div>`
+          ? `<div style="display:inline-flex; align-items:center; gap:6px; padding:${statusPadding}; border-radius:${statusRadius}px; background:${statusBgColor}; color:${statusTextColor}; font-size:${statusFontSize}px; font-weight:${statusFontWeight}; font-style:${statusFontStyleCss}; line-height:1.3; width:fit-content;">${
+              statusShowDot
+                ? `<span style="width:${statusDotSize}px; height:${statusDotSize}px; border-radius:9999px; background:${statusColor}; flex-shrink:0;"></span>`
+                : ''
+            }<span>${escapeHtml(c.heroStatusText || 'Buka sekarang')}</span></div>`
           : '';
 
       const hideDefault = Boolean(c.heroHideDefaultContent);
@@ -2871,12 +2906,12 @@ ${indent}</div>`;
 
         const coverTitleHtml = showCoverTitle
           ? hasOnCoverChildren
-            ? `<div style="position:relative; z-index:2; padding:0 16px 8px 16px; text-align:center; pointer-events:none; ${
+            ? `<div style="position:relative; z-index:2; padding:0 16px 8px 16px; text-align:${coverTitleAlign}; pointer-events:none; ${
                 coverFontStack ? `font-family:${coverFontStack};` : ''
               }"><span style="color:${coverTitleColor}; font-size:${coverTitleSize}px; font-weight:700; line-height:1.18; text-shadow:0 2px 10px rgba(0,0,0,0.65);">${escapeHtml(
                 c.heroCoverTitle || ''
               )}</span></div>`
-            : `<div style="position:absolute; inset:0 16px; z-index:2; display:flex; align-items:center; justify-content:center; text-align:center; padding-bottom:${Math.max(
+            : `<div style="position:absolute; inset:0 16px; z-index:2; display:flex; align-items:center; justify-content:${coverTitleJustify}; text-align:${coverTitleAlign}; padding-bottom:${Math.max(
                 14,
                 Math.round(overlapPx * 0.65)
               )}px; pointer-events:none; ${
@@ -2887,7 +2922,7 @@ ${indent}</div>`;
           : '';
         const metaRow =
           (c.heroRating || '').trim() || (c.heroHours || '').trim()
-            ? `<div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding-top:2px; font-size:${infoSize}px; font-weight:500; opacity:0.85; font-variant-numeric:tabular-nums;">${
+            ? `<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:${heroJustify}; gap:4px 12px; padding-top:2px; font-size:${infoSize}px; font-weight:500; opacity:0.85; font-variant-numeric:tabular-nums;">${
                 (c.heroRating || '').trim()
                   ? `<span style="display:inline-flex; align-items:center; gap:4px;">${starSvg}<span>${escapeHtml(
                       c.heroRating || ''
@@ -2902,7 +2937,7 @@ ${indent}</div>`;
               }</div>`
             : '';
         const locRow = (c.heroLocation || '').trim()
-          ? `<div style="display:flex; align-items:flex-start; gap:6px; font-size:${infoSize}px; line-height:1.4; opacity:0.8;">${pinSvg.replace(
+          ? `<div style="display:flex; align-items:flex-start; justify-content:${heroJustify}; gap:6px; font-size:${infoSize}px; line-height:1.4; opacity:0.8;">${pinSvg.replace(
               'style="flex-shrink:0;"',
               'style="flex-shrink:0; margin-top:2px;"'
             )}<span>${escapeHtml(c.heroLocation || '')}</span></div>`
@@ -2920,17 +2955,24 @@ ${indent}</div>`;
             }px; overflow:hidden; background:#0F172A; display:flex; flex-direction:column; justify-content:center; box-sizing:border-box;`
           : `position:relative; width:100%; height:${coverHeight}px; overflow:hidden; background:#0F172A;`;
 
+        const bannerRowStyle =
+          heroAlign === 'center'
+            ? 'display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center;'
+            : heroAlign === 'right'
+            ? 'display:flex; flex-direction:row-reverse; align-items:flex-start; gap:14px; text-align:right;'
+            : 'display:flex; align-items:flex-start; gap:14px; text-align:left;';
+
         const defaultProfileRowHtml = !hideDefault
-          ? `${indent}    <div style="display:flex; align-items:flex-start; gap:14px; text-align:left;">
+          ? `${indent}    <div style="${bannerRowStyle}">
 ${indent}      ${renderAvatar(true)}
-${indent}      <div style="min-width:0; flex:1; display:flex; flex-direction:column; gap:6px;">
+${indent}      <div style="min-width:0; flex:1; width:100%; display:flex; flex-direction:column; align-items:${heroAlignItems}; gap:6px; text-align:${heroAlign};">
 ${indent}        ${statusHtml}
-${indent}        <h1 style="margin:0; font-size:${titleSize}px; line-height:1.2; font-weight:${titleWeight}; letter-spacing:-0.02em;">${escapeHtml(
+${indent}        <h1 style="margin:0; width:100%; font-size:${titleSize}px; line-height:1.2; font-weight:${titleWeight}; letter-spacing:-0.02em;">${escapeHtml(
               heroTitle
             )}</h1>
 ${indent}        ${
               (c.heroSubtitle || '').trim()
-                ? `<p style="margin:0; font-size:${subtitleSize}px; line-height:1.4; opacity:0.8;">${escapeHtml(
+                ? `<p style="margin:0; width:100%; font-size:${subtitleSize}px; line-height:1.4; opacity:0.8;">${escapeHtml(
                     c.heroSubtitle || ''
                   )}</p>`
                 : ''
@@ -2953,7 +2995,7 @@ ${indent}    </div>`
         const mainCardHtml = showMainCard
           ? `\n${indent}  <div style="position:relative; z-index:3; margin:-${overlapPx}px ${hMargin} 0 ${hMargin}; padding:18px; border-radius:${cardRadius}px; border:${cardBorderWidth}px solid ${cardBorderColor}; box-shadow:${cardShadow}; background-color:${cardBgColor};${
               cardGrad ? ` background-image:${cardGrad};` : ''
-            } color:${resolvedTextColor}; text-align:left;">\n${defaultProfileRowHtml}${insideCardChildrenHtml}\n${indent}  </div>`
+            } color:${resolvedTextColor}; text-align:${heroAlign};">\n${defaultProfileRowHtml}${insideCardChildrenHtml}\n${indent}  </div>`
           : '';
 
         const belowCardChildrenHtml =
@@ -2978,7 +3020,7 @@ ${indent}</div>`;
 
       const compactLocRow =
         (c.heroLocation || '').trim() || (c.heroHours || '').trim()
-          ? `<div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding-top:2px; font-size:${infoSize}px; opacity:0.75; font-variant-numeric:tabular-nums;">${
+          ? `<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:${heroJustify}; gap:4px 12px; padding-top:2px; font-size:${infoSize}px; opacity:0.75; font-variant-numeric:tabular-nums;">${
               (c.heroLocation || '').trim()
                 ? `<span style="display:inline-flex; align-items:center; gap:4px;">${pinSvg}<span>${escapeHtml(
                     c.heroLocation || ''
@@ -2993,17 +3035,24 @@ ${indent}</div>`;
             }</div>`
           : '';
 
+      const compactRowStyle =
+        heroAlign === 'center'
+          ? 'display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center;'
+          : heroAlign === 'right'
+          ? 'display:flex; flex-direction:row-reverse; align-items:center; gap:14px; text-align:right;'
+          : 'display:flex; align-items:center; gap:14px; text-align:left;';
+
       const compactDefaultHtml = !hideDefault
-        ? `${indent}  <div style="display:flex; align-items:center; gap:14px; text-align:left;">
+        ? `${indent}  <div style="${compactRowStyle}">
 ${indent}    ${renderAvatar(false)}
-${indent}    <div style="min-width:0; flex:1; display:flex; flex-direction:column; gap:4px;">
+${indent}    <div style="min-width:0; flex:1; width:100%; display:flex; flex-direction:column; align-items:${heroAlignItems}; gap:4px; text-align:${heroAlign};">
 ${indent}      ${statusHtml}
-${indent}      <h1 style="margin:0; font-size:${titleSize}px; line-height:1.2; font-weight:${titleWeight}; letter-spacing:-0.02em;">${escapeHtml(
+${indent}      <h1 style="margin:0; width:100%; font-size:${titleSize}px; line-height:1.2; font-weight:${titleWeight}; letter-spacing:-0.02em;">${escapeHtml(
             heroTitle
           )}</h1>
 ${indent}      ${
             (c.heroSubtitle || '').trim()
-              ? `<p style="margin:0; font-size:${subtitleSize}px; line-height:1.4; opacity:0.8;">${escapeHtml(
+              ? `<p style="margin:0; width:100%; font-size:${subtitleSize}px; line-height:1.4; opacity:0.8;">${escapeHtml(
                   c.heroSubtitle || ''
                 )}</p>`
               : ''
@@ -3023,7 +3072,7 @@ ${indent}  </div>`
 
       return `${indent}<div${hoverCls} data-jump-title="${escapeHtml(
         heroTitle.trim().toLowerCase()
-      )}" style="${css}; border-radius:${cardRadius}px; padding:16px; text-align:left;">
+      )}" style="${css}; border-radius:${cardRadius}px; padding:16px; text-align:${heroAlign};">
 ${compactDefaultHtml}${compactChildrenHtml}
 ${indent}</div>`;
     }

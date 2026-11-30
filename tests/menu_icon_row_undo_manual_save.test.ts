@@ -136,10 +136,15 @@ test('C. Undo button placed after Mobile 440 & Mobile 576 with spacing, wired in
   assert.ok(appSrc.includes('canUndo={canUndo}') && appSrc.includes('onUndo={handleUndo}'), 'App.tsx must pass Undo props to MobileCanvas');
 });
 
-test('D. Manual Save Only: debounced autosave and automatic pagehide/online saves are disabled', () => {
+test('D. Manual Save Only: debounced autosave and automatic pagehide/online/collab saves are disabled', () => {
   const appSrc = readSrc('src/App.tsx');
   assert.ok(!appSrc.includes('Debounced autosave (450ms online)'), 'Debounced autosave must be removed');
   assert.ok(!appSrc.includes('flushUnsavedIfPossible'), 'Automatic pagehide/visibilitychange flush must be removed');
   assert.ok(appSrc.includes('Manual Save mode'), 'Manual Save mode guard should be active');
   assert.ok(appSrc.includes('handleSaveProject'), 'Explicit Save button handler must remain intact');
+
+  const collabSrc = readSrc('src/server/collabHub.ts');
+  assert.ok(!collabSrc.includes('scheduleRoomPersist'), 'CollabHub must not schedule automatic DB persistence on typing');
+  assert.ok(!collabSrc.includes('LIVE_PERSIST_DEBOUNCE_MS'), 'CollabHub must not debounce auto-save writes');
+  assert.ok(!collabSrc.includes('persistLiveProject'), 'CollabHub must not auto-persist live patches');
 });

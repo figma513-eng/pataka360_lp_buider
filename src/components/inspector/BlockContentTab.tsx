@@ -12198,7 +12198,11 @@ export function BlockContentTab({
           </div>
         );
 
-      case 'hero_profile':
+      case 'hero_profile': {
+        const isCompactHero = (c.heroVariant ?? 'compact') === 'compact';
+        const statusActive = isCompactHero
+          ? c.heroStatusEnabled !== false
+          : Boolean(c.heroStatusEnabled);
         return (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -12206,24 +12210,116 @@ export function BlockContentTab({
                 Tampilkan Badge Status Buka/Tutup
               </span>
               <ToggleSwitch
-                checked={Boolean(c.heroStatusEnabled)}
+                checked={statusActive}
                 onChange={(val) => updateContent({ heroStatusEnabled: val })}
                 label="Tampilkan Badge Status"
               />
             </div>
-            {c.heroStatusEnabled && (
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  value={c.heroStatusText ?? 'Buka sekarang'}
-                  onChange={(e) => updateContent({ heroStatusText: e.target.value })}
-                  className="col-span-2 px-2 py-1 text-xs rounded border border-[#DCE5EF] bg-white"
+            {statusActive && (
+              <div className="p-2.5 rounded-lg bg-[#F0F5FA]/70 border border-[#DCE5EF] space-y-2.5">
+                <div>
+                  <label className="block text-[10.5px] font-medium text-[#5B708B] mb-1">
+                    Teks Status
+                  </label>
+                  <input
+                    type="text"
+                    value={c.heroStatusText ?? 'Buka sekarang'}
+                    onChange={(e) => updateContent({ heroStatusText: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                  />
+                </div>
+                <SliderRow
+                  label="Ukuran Teks Status"
+                  value={`${c.heroStatusFontSize ?? 11}px`}
+                  min={9}
+                  max={22}
+                  current={c.heroStatusFontSize ?? 11}
+                  onChange={(val) => updateContent({ heroStatusFontSize: val })}
                 />
-                <input
-                  type="color"
-                  value={c.heroStatusColor ?? '#16A34A'}
-                  onChange={(e) => updateContent({ heroStatusColor: e.target.value })}
-                  className="w-full h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                <div className="grid grid-cols-3 gap-1.5">
+                  <div>
+                    <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
+                      Warna Teks
+                    </label>
+                    <input
+                      type="color"
+                      value={c.heroStatusTextColor || c.heroStatusColor || '#16A34A'}
+                      onChange={(e) => updateContent({ heroStatusTextColor: e.target.value })}
+                      className="w-full h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
+                      Warna Titik
+                    </label>
+                    <input
+                      type="color"
+                      value={c.heroStatusColor ?? '#16A34A'}
+                      onChange={(e) => updateContent({ heroStatusColor: e.target.value })}
+                      className="w-full h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
+                      Warna Latar
+                    </label>
+                    <input
+                      type="color"
+                      value={
+                        c.heroStatusBgColor &&
+                        c.heroStatusBgColor !== 'transparent' &&
+                        c.heroStatusBgColor.startsWith('#')
+                          ? c.heroStatusBgColor
+                          : '#DCFCE7'
+                      }
+                      onChange={(e) => updateContent({ heroStatusBgColor: e.target.value })}
+                      className="w-full h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => updateContent({ heroStatusBgColor: '' })}
+                    className={`flex-1 py-1 px-2 rounded text-[10.5px] font-semibold border cursor-pointer transition-colors ${
+                      !c.heroStatusBgColor
+                        ? 'bg-[#17243D] text-white border-[#17243D]'
+                        : 'bg-white text-[#5B708B] border-[#DCE5EF] hover:bg-[#F0F5FA]'
+                    }`}
+                  >
+                    Latar Otomatis
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateContent({ heroStatusBgColor: 'transparent' })}
+                    className={`flex-1 py-1 px-2 rounded text-[10.5px] font-semibold border cursor-pointer transition-colors ${
+                      c.heroStatusBgColor === 'transparent'
+                        ? 'bg-[#17243D] text-white border-[#17243D]'
+                        : 'bg-white text-[#5B708B] border-[#DCE5EF] hover:bg-[#F0F5FA]'
+                    }`}
+                  >
+                    Tanpa Latar
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#17243D]">
+                    Tampilkan Titik (•)
+                  </span>
+                  <ToggleSwitch
+                    checked={c.heroStatusShowDot !== false}
+                    onChange={(val) => updateContent({ heroStatusShowDot: val })}
+                    label="Tampilkan titik indikator status"
+                  />
+                </div>
+                <SegmentedControl<'bold' | 'normal' | 'italic-bold'>
+                  columns={3}
+                  value={c.heroStatusFontStyle ?? 'bold'}
+                  onChange={(st) => updateContent({ heroStatusFontStyle: st })}
+                  options={[
+                    { id: 'bold', label: 'Bold' },
+                    { id: 'normal', label: 'Normal' },
+                    { id: 'italic-bold', label: 'Italic Bold' },
+                  ]}
                 />
               </div>
             )}
@@ -12264,6 +12360,7 @@ export function BlockContentTab({
             )}
           </div>
         );
+      }
 
       case 'social_feed': {
         const platform = c.socialFeedPlatform ?? 'instagram';
