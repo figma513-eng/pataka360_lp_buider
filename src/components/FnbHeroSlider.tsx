@@ -308,10 +308,9 @@ export function FnbHeroSlider({
 
   const activeVariants = parseVariantsList(activeItem.variants);
   const currentVariant = selectedVariantByItem[activeItem.id] || activeVariants[0] || '';
-  const activeQty =
-    cartQtyMap[`${activeItem.id}::${currentVariant}`] ??
-    cartQtyMap[activeItem.id] ??
-    0;
+  const activeQty = currentVariant
+    ? cartQtyMap[`${activeItem.id}::${currentVariant}`] ?? 0
+    : cartQtyMap[`${activeItem.id}::`] ?? cartQtyMap[activeItem.id] ?? 0;
   const computedCartBadge =
     typeof totalCartCount === 'number'
       ? totalCartCount

@@ -373,10 +373,112 @@ describe('Real-Time Multi-User WebSocket Collaboration Suite', () => {
     assert.equal(liveUpdate.updatedBy.email, 'user1@tim.local');
     assert.equal(liveUpdate.record.project.title, 'Kopi Senja Edisi Live Update');
 
-    // Give small window to confirm restricted user never received project:updated for shared project
+    // User 1 moves cursor -> User 2 immediately receives cursor:update (and restricted user never does)
+    wsUser1.sendJson({
+      type: 'cursor:move',
+      projectId,
+      xRatio: 0.42,
+      yPx: 260,
+      subPageId: null,
+    });
+    const cursorEvt = await wsUser2.waitForMessage<{
+      type: 'cursor:update';
+      projectId: string;
+      name: string;
+      cursor: { xRatio: number; yPx: number; subPageId: string | null } | null;
+    }>(
+      (m) =>
+        m.type === 'cursor:update' &&
+        m.projectId === projectId &&
+        Boolean((m.cursor as { yPx?: number } | null)?.yPx === 260)
+    );
+    assert.equal(cursorEvt.cursor?.xRatio, 0.42);
+    assert.equal(cursorEvt.cursor?.yPx, 260);
+
+    // User 1 sends live canvas edit -> User 2 immediately receives canvas:synced + both receive auto-persisted project:updated
+    const liveEditedProject = {
+      ...v2Record.project,
+      title: 'Kopi Senja Live Realtime',
+    };
+    wsUser1.sendJson({
+      type: 'canvas:patch',
+      projectId,
+      project: liveEditedProject,
+      baseLiveVersion: 1,
+      touchedBlockId: null,
+    });
+
+    const syncedOnUser2 = await wsUser2.waitForMessage<{
+      type: 'canvas:synced';
+      projectId: string;
+      liveVersion: number;
+      project: { title: string };
+    }>(
+      (m) =>
+        m.type === 'canvas:synced' &&
+        m.projectId === projectId &&
+        (m.project as { title?: string })?.title === 'Kopi Senja Live Realtime'
+    );
+    assert.equal(syncedOnUser2.project.title, 'Kopi Senja Live Realtime');
+
+    // Auto-persist flushes live canvas to DB and broadcasts unified saved revision to both users
+    const [autoSavedU1, autoSavedU2] = await Promise.all([
+      wsUser1.waitForMessage<{
+        type: 'project:updated';
+        projectId: string;
+        record: { revision: number; project: { title: string } };
+      }>(
+        (m) =>
+          m.type === 'project:updated' &&
+          m.projectId === projectId &&
+          (m.record as { project?: { title?: string } })?.project?.title ===
+            'Kopi Senja Live Realtime'
+      ),
+      wsUser2.waitForMessage<{
+        type: 'project:updated';
+        projectId: string;
+        record: { revision: number; project: { title: string } };
+      }>(
+        (m) =>
+          m.type === 'project:updated' &&
+          m.projectId === projectId &&
+          (m.record as { project?: { title?: string } })?.project?.title ===
+            'Kopi Senja Live Realtime'
+      ),
+    ]);
+    assert.equal(autoSavedU1.record.revision, autoSavedU2.record.revision);
+    assert.ok(autoSavedU1.record.revision >= 3);
+
+    // User 2 saves with liveSync: true even if passing an older baseRevision -> no 409 conflict!
+    const liveSaveByU2 = await editorJar.request(baseUrl, `/api/projects/${projectId}/save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        record: {
+          ...v2Record,
+          revision: 1,
+          project: {
+            ...liveEditedProject,
+            title: 'Kopi Senja Simpan Bersama',
+          },
+        },
+        baseRevision: 1,
+        liveSync: true,
+      }),
+    });
+    assert.equal(liveSaveByU2.status, 200);
+    const liveSaveMeta = (await liveSaveByU2.json()) as { ok: boolean; revision: number };
+    assert.equal(liveSaveMeta.ok, true);
+    assert.equal(liveSaveMeta.revision, autoSavedU1.record.revision + 1);
+
+    // Confirm restricted user never received cursor/canvas/project updates for out-of-scope project
     await new Promise((r) => setTimeout(r, 80));
     const leaked = wsRestricted.messages.some(
-      (m) => m.type === 'project:updated' && m.projectId === projectId
+      (m) =>
+        (m.type === 'project:updated' ||
+          m.type === 'canvas:synced' ||
+          m.type === 'cursor:update') &&
+        m.projectId === projectId
     );
     assert.equal(leaked, false, 'Restricted user must not receive out-of-scope project updates');
 

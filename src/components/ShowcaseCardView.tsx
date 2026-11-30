@@ -840,6 +840,7 @@ export function ShowcaseCardView({
                   e.stopPropagation();
                 }}
                 onClick={(e) => {
+                  e.preventDefault();
                   e.stopPropagation();
                 }}
               >
@@ -852,6 +853,7 @@ export function ShowcaseCardView({
                     <button
                       type="button"
                       onClick={(e) => {
+                        e.preventDefault();
                         e.stopPropagation();
                         onDecCart?.();
                       }}
@@ -870,6 +872,7 @@ export function ShowcaseCardView({
                     <button
                       type="button"
                       onClick={(e) => {
+                        e.preventDefault();
                         e.stopPropagation();
                         onIncCart?.();
                       }}
@@ -883,6 +886,7 @@ export function ShowcaseCardView({
                   <button
                     type="button"
                     onClick={(e) => {
+                      e.preventDefault();
                       e.stopPropagation();
                       onAddCart?.();
                     }}

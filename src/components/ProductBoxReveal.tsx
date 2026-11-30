@@ -263,7 +263,11 @@ export function ProductBoxReveal({
       : variantList[0] || ''
     : '';
 
-  const currentQty = currentItem ? cartQtyMap[currentItem.id] ?? 0 : 0;
+  const currentQty = currentItem
+    ? activeVariant
+      ? cartQtyMap[`${currentItem.id}::${activeVariant}`] ?? 0
+      : cartQtyMap[`${currentItem.id}::`] ?? cartQtyMap[currentItem.id] ?? 0
+    : 0;
 
   const clearScheduled = () => {
     if (openTimerRef.current !== null) {

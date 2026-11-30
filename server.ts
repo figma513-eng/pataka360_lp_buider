@@ -1393,6 +1393,7 @@ export async function createApp(options?: {
         record?: ProjectRecord;
         renderedHtml?: string;
         baseRevision?: number;
+        liveSync?: boolean;
       };
       if (!projectId || !body?.record?.project) {
         return res.status(400).json({ error: 'Payload proyek tidak valid' });
@@ -1499,14 +1500,15 @@ export async function createApp(options?: {
         publicOrigin: resolveRequestPublicOrigin(req),
       });
 
-      const expectedRevision =
-        typeof body.baseRevision === 'number'
-          ? body.baseRevision
-          : typeof body.record.revision === 'number'
-          ? body.record.revision
-          : existingEntry
-          ? existingEntry.record.revision ?? 1
-          : undefined;
+      const expectedRevision = body.liveSync
+        ? undefined
+        : typeof body.baseRevision === 'number'
+        ? body.baseRevision
+        : typeof body.record.revision === 'number'
+        ? body.record.revision
+        : existingEntry
+        ? existingEntry.record.revision ?? 1
+        : undefined;
 
       const savedEntry = await upsertProjectEntry(
         {
@@ -1536,10 +1538,13 @@ export async function createApp(options?: {
         savedAt,
       });
 
+      const actorSummary = { id: actor.id, name: actor.name, email: actor.email };
+      const syncedLiveVersion = collabHub.syncPersistedRoomRecord(savedEntry.record, actorSummary);
       collabHub.broadcastProjectUpdated(
         savedEntry.record,
-        { id: actor.id, name: actor.name, email: actor.email },
-        'saved'
+        actorSummary,
+        'saved',
+        syncedLiveVersion
       );
 
       return res.json({
@@ -1561,6 +1566,7 @@ export async function createApp(options?: {
         record?: ProjectRecord;
         renderedHtml?: string;
         baseRevision?: number;
+        liveSync?: boolean;
       };
       if (!projectId || !body?.record?.project) {
         return res.status(400).json({ error: 'Payload publikasi tidak valid' });
@@ -1658,14 +1664,15 @@ export async function createApp(options?: {
         projectId,
         publicOrigin: resolveRequestPublicOrigin(req),
       });
-      const expectedRevision =
-        typeof body.baseRevision === 'number'
-          ? body.baseRevision
-          : typeof body.record.revision === 'number'
-          ? body.record.revision
-          : existingEntry
-          ? existingEntry.record.revision ?? 1
-          : undefined;
+      const expectedRevision = body.liveSync
+        ? undefined
+        : typeof body.baseRevision === 'number'
+        ? body.baseRevision
+        : typeof body.record.revision === 'number'
+        ? body.record.revision
+        : existingEntry
+        ? existingEntry.record.revision ?? 1
+        : undefined;
 
       const savedEntry = await upsertProjectEntry(
         {
@@ -1694,10 +1701,13 @@ export async function createApp(options?: {
         publishedAt: now,
       });
 
+      const actorSummary = { id: actor.id, name: actor.name, email: actor.email };
+      const syncedLiveVersion = collabHub.syncPersistedRoomRecord(savedEntry.record, actorSummary);
       collabHub.broadcastProjectUpdated(
         savedEntry.record,
-        { id: actor.id, name: actor.name, email: actor.email },
-        'published'
+        actorSummary,
+        'published',
+        syncedLiveVersion
       );
 
       return res.json({
@@ -3536,6 +3546,117 @@ export function attachCollabToServer(
           canUserAccessProjectId(user, projectId) ||
           Boolean(user.permissions?.projects))
       );
+    },
+    canEditProject: async (user, projectId) => {
+      if (!user.isActive) return false;
+      const hasEditorPerm = user.role === 'super_admin' || Boolean(user.permissions?.editor);
+      if (!hasEditorPerm) return false;
+      const existing = await getProjectEntryById(projectId);
+      if (existing) {
+        return canUserAccessExistingProject(user, existing);
+      }
+      return (
+        user.role === 'super_admin' ||
+        user.unitScope === 'all' ||
+        canUserAccessProjectId(user, projectId) ||
+        Boolean(user.permissions?.projects)
+      );
+    },
+    sanitizeProject: (incomingProject) => sanitizeBuilderProject(incomingProject),
+    persistLiveProject: async (projectId, incomingProject, actor) => {
+      const [existingEntry, entries, api] = await Promise.all([
+        getProjectEntryById(projectId),
+        listProjectEntries(),
+        getApiSettings(),
+      ]);
+
+      const sanitized = sanitizeBuilderProject(incomingProject);
+      const existingSlug = existingEntry
+        ? normalizeServerSlug(
+            existingEntry.record.project.publishing?.slug ||
+              existingEntry.record.project.title ||
+              projectId,
+            'unit-usaha'
+          )
+        : null;
+      let resolvedSlug = normalizeServerSlug(
+        sanitized.publishing?.slug || sanitized.title || projectId,
+        'unit-usaha'
+      );
+
+      const slugTakenByOther = entries.some(
+        (entry) =>
+          entry.record.id !== projectId &&
+          normalizeServerSlug(
+            entry.record.project.publishing?.slug ||
+              entry.record.project.title ||
+              entry.record.id,
+            'unit-usaha'
+          ) === resolvedSlug
+      );
+      if (isReservedPublicSlug(resolvedSlug) || slugTakenByOther) {
+        resolvedSlug = existingSlug || `${resolvedSlug}-${projectId.slice(-4).toLowerCase()}`;
+      }
+
+      const savedAt = Date.now();
+      const wasPublished = Boolean(
+        existingEntry?.record.project.publishing?.isPublished || sanitized.publishing?.isPublished
+      );
+      const isPublishedNow = wasPublished || api.autoPublishOnSave;
+
+      const updatedRecord: ProjectRecord = {
+        id: projectId,
+        revision: existingEntry?.record.revision ?? 1,
+        updatedAt: savedAt,
+        lastSavedAt: savedAt,
+        project: {
+          ...sanitized,
+          publishing: {
+            slug: resolvedSlug,
+            customDomain: normalizeHostHeader(sanitized.publishing?.customDomain),
+            useCustomDomain: Boolean(sanitized.publishing?.useCustomDomain),
+            isPublished: isPublishedNow,
+            publishedAt:
+              sanitized.publishing?.publishedAt ||
+              existingEntry?.record.project.publishing?.publishedAt ||
+              (isPublishedNow ? savedAt : undefined),
+            seoTitle: sanitized.publishing?.seoTitle,
+            seoDescription: sanitized.publishing?.seoDescription,
+            seoImage: sanitized.publishing?.seoImage,
+            seoImageAlt: sanitized.publishing?.seoImageAlt,
+            seoSiteName: sanitized.publishing?.seoSiteName,
+            seoShareText: sanitized.publishing?.seoShareText,
+          },
+        },
+      };
+
+      const authoritativeHtml = generateProjectHtml(updatedRecord.project, {
+        projectId,
+      });
+
+      const savedEntry = await upsertProjectEntry(
+        {
+          record: updatedRecord,
+          renderedHtml: authoritativeHtml,
+          savedAt,
+          ownerUserId: existingEntry?.ownerUserId || actor.id,
+        },
+        { expectedRevision: undefined }
+      );
+
+      publicPageCache.invalidateProject(projectId, [
+        existingEntry?.record.project.publishing?.slug,
+        resolvedSlug,
+      ]);
+
+      collabHub.broadcastProjectUpdated(
+        savedEntry.record,
+        actor,
+        'saved',
+        collabHub.getRoomLiveVersion(projectId)
+      );
+
+      return savedEntry.record;
     },
   });
   return collabHub;

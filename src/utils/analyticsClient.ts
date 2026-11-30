@@ -51,7 +51,7 @@ export async function saveProjectToServer(
   record: ProjectRecord,
   renderedHtml: string,
   publishNow = false,
-  options?: { keepalive?: boolean }
+  options?: { keepalive?: boolean; liveSync?: boolean }
 ): Promise<SaveProjectResponse> {
   const endpoint = publishNow
     ? `/api/projects/${encodeURIComponent(record.id)}/publish`
@@ -66,6 +66,7 @@ export async function saveProjectToServer(
         record,
         renderedHtml,
         baseRevision: record.revision,
+        liveSync: Boolean(options?.liveSync),
       }),
     });
     const data = (await resp.json().catch(() => ({}))) as Partial<SaveProjectResponse> & {

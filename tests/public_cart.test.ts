@@ -30,6 +30,13 @@ class MockClassList {
   contains(token: string) {
     return this.set.has(token);
   }
+  toggle(token: string, force?: boolean) {
+    const shouldAdd = force === undefined ? !this.set.has(token) : Boolean(force);
+    if (shouldAdd) this.set.add(token);
+    else this.set.delete(token);
+    this.el._attrs.set('class', [...this.set].join(' '));
+    return shouldAdd;
+  }
 }
 
 class MockElement {
@@ -62,6 +69,29 @@ class MockElement {
   set id(v: string) {
     this._attrs.set('id', String(v));
   }
+
+  get dataset(): Record<string, string> {
+    const el = this;
+    return new Proxy<Record<string, string>>(
+      {},
+      {
+        get(_t, prop) {
+          if (typeof prop !== 'string') return undefined;
+          const attr = 'data-' + prop.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
+          return el._attrs.get(attr);
+        },
+        set(_t, prop, value) {
+          if (typeof prop === 'string') {
+            const attr = 'data-' + prop.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
+            el.setAttribute(attr, String(value));
+          }
+          return true;
+        },
+      }
+    );
+  }
+
+  focus() {}
 
   get href(): string {
     return this._attrs.get('href') || '';
@@ -229,6 +259,9 @@ class MockElement {
 
   scrollIntoView() {}
   scrollTo() {}
+  getBoundingClientRect() {
+    return { width: 375, height: 600, top: 0, left: 0, right: 375, bottom: 600 };
+  }
 }
 
 function parseStyleString(raw: string, out: Record<string, string>) {
@@ -452,6 +485,14 @@ function mountPublicHtmlRuntime(html: string) {
     decodeURIComponent,
     setTimeout,
     clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    requestAnimationFrame: (cb: (t: number) => void) => {
+      cb(0);
+      return 0;
+    },
+    cancelAnimationFrame: () => {},
+    performance: { now: () => Date.now() },
     console,
     Math,
     Number,
@@ -466,6 +507,9 @@ function mountPublicHtmlRuntime(html: string) {
     isNaN,
   };
   (windowObj as Record<string, unknown>).window = windowObj;
+  (windowObj as Record<string, unknown>).requestAnimationFrame = sandbox.requestAnimationFrame;
+  (windowObj as Record<string, unknown>).cancelAnimationFrame = sandbox.cancelAnimationFrame;
+  (windowObj as Record<string, unknown>).performance = sandbox.performance;
 
   const scripts = [...html.matchAll(/<script(?![^>]*src)([^>]*)>([\s\S]*?)<\/script>/gi)].filter(
     (m) => !/type=["']application\/(?:ld\+)?json["']/i.test(m[1])
@@ -565,17 +609,17 @@ describe('Public URL /p/:slug Shopping Cart Runtime & Markup Suite', () => {
       assert.ok(quickBtn, `Expected quick-add button in ${layout}`);
       quickBtn.click();
 
-      const cartBar = documentObj.getElementById('lynk-cart-bar');
-      assert.ok(cartBar);
-      assert.equal(cartBar.style.display, 'block', `Cart bar must be visible in ${layout}`);
+      const floatBar = documentObj.getElementById('lynk-fnb-float-bar');
+      assert.ok(floatBar);
+      assert.equal(floatBar.style.display, 'flex', `Floating cart bar must be visible in ${layout}`);
       assert.equal(
-        documentObj.getElementById('lynk-cart-bar-count')?.textContent,
-        '1 item di keranjang'
+        documentObj.getElementById('lynk-fnb-float-count')?.textContent,
+        '1 item'
       );
-      assert.match(documentObj.getElementById('lynk-cart-bar-total')?.textContent || '', /25\.000/);
+      assert.match(documentObj.getElementById('lynk-fnb-float-total')?.textContent || '', /25\.000/);
 
       // Open cart sub-page via floating bar button
-      const openCartBtn = documentObj.getElementById('lynk-open-cart-btn');
+      const openCartBtn = documentObj.getElementById('lynk-fnb-float-btn');
       assert.ok(openCartBtn);
       openCartBtn.click();
 
@@ -662,10 +706,10 @@ describe('Public URL /p/:slug Shopping Cart Runtime & Markup Suite', () => {
       );
 
       quickBtn.click();
-      assert.equal(documentObj.getElementById('lynk-cart-bar')?.style.display, 'block');
+      assert.equal(documentObj.getElementById('lynk-fnb-float-bar')?.style.display, 'flex');
       assert.equal(
-        documentObj.getElementById('lynk-cart-bar-count')?.textContent,
-        '1 item di keranjang'
+        documentObj.getElementById('lynk-fnb-float-count')?.textContent,
+        '1 item'
       );
     }
   });
@@ -789,11 +833,11 @@ describe('Public URL /p/:slug Shopping Cart Runtime & Markup Suite', () => {
     documentObj.querySelector('[data-quick-add="cat_s1::p1"]')?.click();
     documentObj.querySelector('[data-quick-add="cat_s2::p2"]')?.click();
     assert.equal(
-      documentObj.getElementById('lynk-cart-bar-count')?.textContent,
-      '2 item di keranjang'
+      documentObj.getElementById('lynk-fnb-float-count')?.textContent,
+      '2 item'
     );
 
-    documentObj.getElementById('lynk-open-cart-btn')?.click();
+    documentObj.getElementById('lynk-fnb-float-btn')?.click();
     const cartView = documentObj.getElementById('lynk-subpage-cart');
     assert.ok(cartView);
     assert.equal(cartView.querySelectorAll('[data-cart-wa-grp]').length, 2);
@@ -813,6 +857,409 @@ describe('Public URL /p/:slug Shopping Cart Runtime & Markup Suite', () => {
     assert.match(decoded0, /Produk Satu/);
     assert.match(decoded0, /Konfirmasi Checklist:/);
     assert.match(decoded0, /\[✓\]/);
+  });
+
+  it('supports showcase_card (popout_product wrapped in link & store_card), cart_button, and universalCartEnabled', () => {
+    const theme = THEMES[0];
+
+    const popoutCard = createBlock('showcase_card', theme);
+    popoutCard.id = 'sc_pop_1';
+    popoutCard.content.cardVariant = 'popout_product';
+    popoutCard.content.cardTitle = 'Alpha Savage';
+    popoutCard.content.cardPrice = 'Rp 1.499.000';
+    popoutCard.content.cardActionUrl = 'https://toko.example.com/alpha';
+    popoutCard.content.cardEnableCart = true;
+    popoutCard.content.cardWhatsappNumber = '081234567890';
+
+    const storeCard = createBlock('showcase_card', theme);
+    storeCard.id = 'sc_store_1';
+    storeCard.content.cardVariant = 'store_card';
+    storeCard.content.cardTitle = 'Sneaker Pro';
+    storeCard.content.cardPrice = 'Rp 500.000';
+    storeCard.content.cardEnableCart = true;
+    storeCard.content.universalCartEnabled = true;
+    storeCard.content.universalCartName = 'Sneaker Pro Universal';
+    storeCard.content.universalCartPrice = 'Rp 500.000';
+    storeCard.content.universalCartWhatsappNumber = '081234567890';
+
+    const cartBtnBlock = createBlock('cart_button', theme);
+    cartBtnBlock.id = 'cb_1';
+    cartBtnBlock.content.cartProductName = 'Kaos Polos';
+    cartBtnBlock.content.cartProductPrice = 'Rp 95.000';
+    cartBtnBlock.content.cartWhatsappNumber = '081234567890';
+
+    const proj = sanitizeBuilderProject({
+      title: 'Toko Lengkap',
+      theme,
+      advanceOptions: { blockLayout: 'default', showUnitSold: true },
+      publishing: { slug: 'toko-lengkap', isPublished: true, customDomain: '', useCustomDomain: false },
+      blocks: [popoutCard, storeCard, cartBtnBlock],
+    });
+    const html = generateProjectHtml(proj, { projectId: 'proj_cards' });
+    const { documentObj } = mountPublicHtmlRuntime(html);
+
+    // Popout product cart button must NOT have inline onclick stopPropagation that blocks delegated click
+    const popAdd = documentObj.querySelector('[data-fnb-add="sc_pop_1::sc_sc_pop_1"]');
+    assert.ok(popAdd, 'Expected popout_product add button');
+    assert.equal(popAdd.getAttribute('onclick'), null, 'Inline onclick must not kill delegated cart click');
+    popAdd.click();
+    assert.equal(documentObj.querySelector('[data-fnb-qty="sc_pop_1::sc_sc_pop_1"]')?.textContent, '1');
+    documentObj.querySelector('[data-fnb-inc="sc_pop_1::sc_sc_pop_1"]')?.click();
+    assert.equal(documentObj.querySelector('[data-fnb-qty="sc_pop_1::sc_sc_pop_1"]')?.textContent, '2');
+    documentObj.querySelector('[data-fnb-dec="sc_pop_1::sc_sc_pop_1"]')?.click();
+    assert.equal(documentObj.querySelector('[data-fnb-qty="sc_pop_1::sc_sc_pop_1"]')?.textContent, '1');
+
+    // store_card with universalCartEnabled must not render duplicate sc_store_1::sc_sc_store_1 button
+    assert.equal(
+      documentObj.querySelector('[data-fnb-add="sc_store_1::sc_sc_store_1"]'),
+      null,
+      'store_card must not duplicate cart button when universalCartEnabled is active'
+    );
+    const ucAdd = documentObj.querySelector('[data-fnb-add="sc_store_1::uc_sc_store_1"]');
+    assert.ok(ucAdd, 'Expected universal cart add button');
+    ucAdd.click();
+    assert.equal(documentObj.querySelector('[data-fnb-qty="sc_store_1::uc_sc_store_1"]')?.textContent, '1');
+
+    // cart_button block
+    const cbAdd = documentObj.querySelector('[data-fnb-add="cb_1::cb_cb_1"]');
+    assert.ok(cbAdd, 'Expected cart_button add button');
+    cbAdd.click();
+    assert.equal(documentObj.querySelector('[data-fnb-qty="cb_1::cb_cb_1"]')?.textContent, '1');
+
+    // Total 3 items in cart -> check WA output
+    assert.equal(documentObj.getElementById('lynk-fnb-float-count')?.textContent, '3 item');
+    documentObj.getElementById('lynk-fnb-float-btn')?.click();
+    const waBtn = documentObj.getElementById('lynk-cart-wa-btn');
+    assert.ok(waBtn);
+    const decoded = decodeURIComponent(waBtn.href.split('?text=')[1] || '');
+    assert.match(decoded, /Alpha Savage/);
+    assert.match(decoded, /Sneaker Pro Universal/);
+    assert.match(decoded, /Kaos Polos/);
+  });
+
+  it('supports interactive_box_showcase persistent bag button with live badge & repeat add', () => {
+    const theme = THEMES[0];
+    const boxBlock = createBlock('interactive_box_showcase', theme);
+    boxBlock.id = 'ibs_1';
+    boxBlock.content.boxShowcaseShowCartButton = true;
+    boxBlock.content.boxShowcaseWhatsappNumber = '081234567890';
+    boxBlock.content.boxShowcaseItems = [
+      {
+        id: 'ibs_item_1',
+        title: 'Hampers Cokelat',
+        category: 'Gift Box',
+        price: 'Rp 120.000',
+        image: '/assets/box1.png',
+        description: 'Isi 12 praline',
+      },
+    ];
+
+    const proj = sanitizeBuilderProject({
+      title: 'Box Showcase Test',
+      theme,
+      advanceOptions: { blockLayout: 'default', showUnitSold: false },
+      publishing: { slug: 'box-showcase', isPublished: true, customDomain: '', useCustomDomain: false },
+      blocks: [boxBlock],
+    });
+    const html = generateProjectHtml(proj, { projectId: 'proj_ibs' });
+    const { documentObj } = mountPublicHtmlRuntime(html);
+
+    const bagBtn = documentObj.querySelector('[data-ibs-bag]');
+    assert.ok(bagBtn, 'Expected interactive_box_showcase bag button');
+    assert.equal(bagBtn.getAttribute('data-fnb-keep-visible'), '1');
+
+    bagBtn.click();
+    assert.notEqual(bagBtn.style.display, 'none', 'Bag button must stay visible after first click');
+    const badge = documentObj.querySelector('[data-ibs-bag-badge]');
+    assert.ok(badge);
+    assert.equal(badge.textContent, '1');
+
+    // Second click must increment to 2
+    bagBtn.click();
+    assert.equal(badge.textContent, '2');
+  });
+
+  it('supports per-variant cart qty, header badge sync & openCart across sliders and product_box_reveal', () => {
+    const theme = THEMES[0];
+
+    const heroSlider = createBlock('fnb_hero_slider', theme);
+    heroSlider.id = 'fhs_1';
+    heroSlider.content.fnbSliderEnableCart = true;
+    heroSlider.content.fnbSliderWhatsappNumber = '081234567890';
+    heroSlider.content.fnbSliderItems = [
+      {
+        id: 'fhs_item_1',
+        title: 'Es Kopi Gula Aren',
+        subtitle: 'Segar',
+        price: 'Rp 22.000',
+        image: '/assets/kopi.png',
+        variants: 'Regular, Large',
+        gradientFrom: '#FF9A7B',
+        gradientTo: '#FFB778',
+      },
+    ];
+
+    const revealBlock = createBlock('product_box_reveal', theme);
+    revealBlock.id = 'pbr_1';
+    revealBlock.content.boxRevealShowCartButton = true;
+    revealBlock.content.boxRevealWhatsappNumber = '081234567890';
+    revealBlock.content.boxRevealItems = [
+      {
+        id: 'pbr_item_1',
+        title: 'Lapis Legit Box',
+        price: 'Rp 150.000',
+        image: '/assets/lapis.png',
+        variants: 'Original, Keju',
+      },
+    ];
+
+    const proj = sanitizeBuilderProject({
+      title: 'Slider & Box Reveal Test',
+      theme,
+      advanceOptions: { blockLayout: 'default', showUnitSold: false },
+      publishing: { slug: 'slider-reveal', isPublished: true, customDomain: '', useCustomDomain: false },
+      blocks: [heroSlider, revealBlock],
+    });
+    const html = generateProjectHtml(proj, { projectId: 'proj_sliders' });
+    const { documentObj } = mountPublicHtmlRuntime(html);
+
+    // Hero slider: tap center slot to open detail panel (which mounts variant pills & cart actions)
+    const centerSlot = documentObj.querySelector('[data-fhs-slot-pool="0"]');
+    assert.ok(centerSlot, 'Expected hero slider center product slot');
+    centerSlot.click();
+
+    const getFhsAdd = () => documentObj.querySelector('[data-fnb-add="fhs_1::fhs_item_1"]');
+    const getFhsQty = () => documentObj.querySelector('[data-fnb-qty="fhs_1::fhs_item_1"]');
+    const fhsBadge = documentObj.querySelector('[data-fhs-cart-badge]');
+    assert.ok(getFhsAdd() && getFhsQty() && fhsBadge);
+    assert.equal(getFhsAdd()?.getAttribute('data-fnb-variant'), 'Regular');
+
+    getFhsAdd()?.click();
+    assert.equal(getFhsQty()?.textContent, '1');
+    assert.equal(fhsBadge.textContent, '1');
+
+    // Switch variant to Large -> qty must reset to 0 for Large
+    const fhsVarBtns = documentObj.querySelectorAll('[data-fhs-var]');
+    assert.equal(fhsVarBtns.length, 2);
+    fhsVarBtns[1].click();
+    assert.equal(getFhsAdd()?.getAttribute('data-fnb-variant'), 'Large');
+    assert.equal(getFhsQty()?.textContent, '0');
+    assert.notEqual(getFhsAdd()?.style.display, 'none');
+
+    // Add Large variant -> total cart count becomes 2
+    getFhsAdd()?.click();
+    assert.equal(getFhsQty()?.textContent, '1');
+    assert.equal(fhsBadge.textContent, '2');
+
+    // Switch back to Regular -> qty must still be 1
+    documentObj.querySelectorAll('[data-fhs-var]')[0]?.click();
+    assert.equal(getFhsQty()?.textContent, '1');
+
+    // Product Box Reveal: add Original, switch to Keju, verify independent qty
+    const pbrAdd = documentObj.querySelector('[data-pbr-add]');
+    const pbrQty = documentObj.querySelector('[data-pbr-qty]');
+    assert.ok(pbrAdd && pbrQty);
+    assert.equal(pbrAdd.getAttribute('data-fnb-variant'), 'Original');
+    pbrAdd.click();
+    assert.equal(pbrQty.textContent, '1');
+    assert.equal(fhsBadge.textContent, '3');
+
+    const pbrVars = documentObj.querySelectorAll('[data-pbr-variant-btn]');
+    assert.equal(pbrVars.length, 2);
+    pbrVars[1].click();
+    assert.equal(pbrAdd.getAttribute('data-fnb-variant'), 'Keju');
+    assert.equal(pbrQty.textContent, '0');
+    pbrAdd.click();
+    assert.equal(pbrQty.textContent, '1');
+    assert.equal(fhsBadge.textContent, '4');
+
+    // Click slider header cart button -> opens cart with all 4 variant entries
+    const headerCartBtn = documentObj.querySelector('[data-fhs-open-cart]');
+    assert.ok(headerCartBtn);
+    headerCartBtn.click();
+    assert.equal(documentObj.getElementById('lynk-subpage-cart')?.style.display, 'block');
+    const waBtn = documentObj.getElementById('lynk-cart-wa-btn');
+    assert.ok(waBtn);
+    const decoded = decodeURIComponent(waBtn.href.split('?text=')[1] || '');
+    assert.match(decoded, /Es Kopi Gula Aren \(Regular\)/);
+    assert.match(decoded, /Es Kopi Gula Aren \(Large\)/);
+    assert.match(decoded, /Lapis Legit Box \(Original\)/);
+    assert.match(decoded, /Lapis Legit Box \(Keju\)/);
+  });
+
+  it('supports mix_rasa and slide_mix_rasa dynamic cart additions via __lynkAddCartItem', () => {
+    const theme = THEMES[0];
+    const mixBlock = createBlock('mix_rasa', theme);
+    mixBlock.id = 'mr_1';
+    mixBlock.content.mixRasaWaNumber = '081234567890';
+    mixBlock.content.mixRasaStoreName = 'Martabak Mix';
+
+    const slideMixBlock = createBlock('slide_mix_rasa', theme);
+    slideMixBlock.id = 'smr_1';
+    slideMixBlock.content.slideMixWaNumber = '081234567890';
+    slideMixBlock.content.slideMixStoreName = 'Martabak Mix';
+
+    const proj = sanitizeBuilderProject({
+      title: 'Mix Rasa Test',
+      theme,
+      advanceOptions: { blockLayout: 'default', showUnitSold: false },
+      publishing: { slug: 'mix-rasa-test', isPublished: true, customDomain: '', useCustomDomain: false },
+      blocks: [mixBlock, slideMixBlock],
+    });
+    const html = generateProjectHtml(proj, { projectId: 'proj_mix' });
+    const { documentObj } = mountPublicHtmlRuntime(html);
+
+    const mrBtn = documentObj.querySelector('[data-mr-add-cart]');
+    const smrBtn = documentObj.querySelector('[data-smr-add-cart]');
+    assert.ok(mrBtn, 'Expected mix_rasa add-to-cart button');
+    assert.ok(smrBtn, 'Expected slide_mix_rasa add-to-cart button');
+
+    mrBtn.click();
+    smrBtn.click();
+
+    assert.equal(documentObj.getElementById('lynk-fnb-float-count')?.textContent, '2 item');
+    documentObj.getElementById('lynk-fnb-float-btn')?.click();
+    const waBtn = documentObj.getElementById('lynk-cart-wa-btn');
+    assert.ok(waBtn && waBtn.href.startsWith('https://wa.me/6281234567890?text='));
+  });
+
+  it('does NOT leak ghost catalogs or floating cart bar from disabled bottomNavbar', () => {
+    const theme = THEMES[0];
+    const ghostCatalog = createBlock('catalog', theme);
+    ghostCatalog.id = 'cat_ghost';
+    const textOnly = createBlock('text', theme);
+    textOnly.id = 'txt_1';
+    textOnly.content.text = 'Halaman Info Saja';
+
+    const proj = sanitizeBuilderProject({
+      title: 'No Cart Page',
+      theme,
+      advanceOptions: { blockLayout: 'default', showUnitSold: false },
+      bottomNavbar: {
+        enabled: false,
+        floating: true,
+        centerStyle: 'inline',
+        barBg: '#FFFFFF',
+        textColor: '#334155',
+        accentColor: '#059669',
+        borderColor: '#E2E8F0',
+        items: [
+          {
+            id: 'nav_shop',
+            label: 'Belanja',
+            icon: 'shopping-bag',
+            action: 'sheet',
+            enabled: true,
+            sheetTitle: 'Belanja',
+            children: [ghostCatalog],
+          },
+        ],
+      },
+      publishing: { slug: 'no-cart', isPublished: true, customDomain: '', useCustomDomain: false },
+      blocks: [textOnly],
+    });
+
+    const html = generateProjectHtml(proj, { projectId: 'proj_no_cart' });
+    assert.equal(html.includes('cat_ghost'), false, 'Disabled bottomNavbar must not emit ghost catalog data');
+    assert.match(html, /"fnbFloatConfig":null/, 'Disabled bottomNavbar must not activate fnbFloatConfig');
+    assert.match(html, /"catalogs":\{\}/, 'Disabled bottomNavbar must not emit ghost catalogs');
+    const { documentObj } = mountPublicHtmlRuntime(html);
+    assert.equal(documentObj.getElementById('lynk-fnb-float-bar')?.style.display, 'none');
+  });
+
+  it('enforces globalCartCheckout custom shipping section, multi-notes, multi-checklist, and required validation', () => {
+    const proj = buildCatalogProject({ layout: 'default', detailEnabled: false });
+    proj.cartCheckout = {
+      enabled: true,
+      whatsappNumber: '089911223344',
+      storeName: 'Dapur Pusat WA',
+      whatsappIntro: 'Halo Dapur Pusat, saya order:',
+      askCustomerInfo: true,
+      customerFields: [
+        { id: 'cf_name', label: 'Nama Pemesan', placeholder: 'Nama...', type: 'text', required: true },
+      ],
+      shippingEnabled: true,
+      shippingSectionTitle: 'Pilih Cara Pengambilan',
+      shippingOptions: [
+        {
+          id: 'custom_dine_in',
+          label: 'Makan di Teras',
+          enabled: true,
+          askArrivalTime: true,
+          arrivalTimeLabel: 'Jam Datang',
+          askGuestCount: false,
+          checklistEnabled: true,
+          checklistItems: ['Sudah baca estimasi', 'Siap DP 50%'],
+          notes: [
+            { id: 'note_1', title: 'Estimasi:', items: ['Durasi masak ± 30 menit'] },
+            { id: 'note_2', title: 'Parkir:', items: ['Gratis depan teras'] },
+          ],
+        },
+      ],
+      checkoutButtonLabel: 'Checkout Sekarang',
+      checkoutAccentColor: '#D97706',
+      floatingCartEnabled: true,
+      floatingCartAlwaysShow: true,
+      floatingCartLabel: 'Buka Troli',
+      floatingCartBg: '#D97706',
+    };
+
+    const html = generateProjectHtml(proj, { projectId: 'proj_global_checkout' });
+    const { documentObj } = mountPublicHtmlRuntime(html);
+
+    // Always-show floating capsule is visible before adding any item
+    const floatBar = documentObj.getElementById('lynk-fnb-float-bar');
+    assert.ok(floatBar);
+    assert.equal(floatBar.style.display, 'flex');
+
+    documentObj.querySelector('[data-quick-add="cat_pub_1::item_a"]')?.click();
+    documentObj.getElementById('lynk-fnb-float-btn')?.click();
+
+    const cartView = documentObj.getElementById('lynk-subpage-cart');
+    assert.ok(cartView);
+    assert.match(cartView.innerHTML, /Pilih Cara Pengambilan/);
+    assert.match(cartView.innerHTML, /Durasi masak ± 30 menit/);
+    assert.match(cartView.innerHTML, /Gratis depan teras/);
+    assert.match(cartView.innerHTML, /Checkout Sekarang/);
+
+    // Clicking WA checkout without filling required customer field must show error
+    const waBtn = documentObj.getElementById('lynk-cart-wa-btn');
+    assert.ok(waBtn);
+    waBtn.click();
+    const errBox = documentObj.getElementById('lynk-cart-error');
+    assert.ok(errBox && errBox.style.display === 'block', 'Validation error must appear for empty required field');
+
+    // Fill required name & check both checklist items
+    const nameInput = cartView.querySelector('[data-cust-field="cf_name"]');
+    assert.ok(nameInput);
+    nameInput.value = 'Siti Aminah';
+    nameInput.dispatchEvent({ type: 'input', target: nameInput });
+
+    const chk0 = cartView.querySelector('[data-ship-chk="0"]');
+    const chk1 = cartView.querySelector('[data-ship-chk="1"]');
+    assert.ok(chk0 && chk1);
+    chk0.checked = true;
+    chk0.dispatchEvent({ type: 'change', target: chk0 });
+    chk1.checked = true;
+    chk1.dispatchEvent({ type: 'change', target: chk1 });
+
+    assert.match(waBtn.href, /^https:\/\/wa\.me\/6289911223344\?text=/);
+    const decoded = decodeURIComponent(waBtn.href.split('?text=')[1] || '');
+    assert.match(decoded, /Halo Dapur Pusat, saya order:/);
+    assert.match(decoded, /Siti Aminah/);
+    assert.match(decoded, /Makan di Teras/);
+    assert.match(decoded, /Sudah baca estimasi/);
+    assert.match(decoded, /Siap DP 50%/);
+    assert.match(decoded, /Durasi masak ± 30 menit/);
+    assert.match(decoded, /Gratis depan teras/);
+
+    // Also verify fallback standard bottom cart bar when floatingCartEnabled is false
+    proj.cartCheckout.floatingCartEnabled = false;
+    const htmlFallback = generateProjectHtml(proj, { projectId: 'proj_fallback_bar' });
+    const fb = mountPublicHtmlRuntime(htmlFallback);
+    fb.documentObj.querySelector('[data-quick-add="cat_pub_1::item_a"]')?.click();
+    assert.equal(fb.documentObj.getElementById('lynk-cart-bar')?.style.display, 'block');
+    assert.equal(fb.documentObj.getElementById('lynk-fnb-float-bar')?.style.display, 'none');
   });
 
   describe('Live Server GET /p/:slug Integration', () => {
@@ -933,8 +1380,8 @@ describe('Public URL /p/:slug Shopping Cart Runtime & Markup Suite', () => {
       assert.equal(quickBtn.closest('a'), null);
       quickBtn.click();
 
-      assert.equal(documentObj.getElementById('lynk-cart-bar')?.style.display, 'block');
-      documentObj.getElementById('lynk-open-cart-btn')?.click();
+      assert.equal(documentObj.getElementById('lynk-fnb-float-bar')?.style.display, 'flex');
+      documentObj.getElementById('lynk-fnb-float-btn')?.click();
       assert.equal(documentObj.getElementById('lynk-subpage-cart')?.style.display, 'block');
       const waBtn = documentObj.getElementById('lynk-cart-wa-btn');
       assert.ok(waBtn && waBtn.href.includes('Kopi%20Susu%20Arena'));

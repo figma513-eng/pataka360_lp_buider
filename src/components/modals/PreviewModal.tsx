@@ -113,7 +113,6 @@ import { TrainingCatalogCard } from '../TrainingCatalogCard';
 import {
   buildAdminCtaWhatsappUrl,
   buildLineClampStyle,
-  isTopFloatingCartPosition,
   resolveBlockAction,
   resolveProjectFloatingCartConfig,
   resolveUniversalCartMeta,
@@ -173,17 +172,15 @@ function findFirstCatalogBlock(
 ): BuilderBlock | null {
   for (const blk of blocks) {
     if (
-      blk.type === 'catalog' ||
+      (blk.type === 'catalog' && blk.content.catalogCartEnabled !== false) ||
       blk.type === 'fnb_catalog' ||
       (blk.type === 'fnb_hero_slider' && blk.content.fnbSliderEnableCart !== false) ||
       (blk.type === 'culinary_spin_slider' && blk.content.culinaryShowCartButton !== false) ||
       (blk.type === 'floating_product_studio' && blk.content.studioShowCartButton !== false) ||
       (blk.type === 'interactive_box_showcase' && blk.content.boxShowcaseShowCartButton !== false) ||
-      (blk.type === 'product_box_reveal' &&
-        blk.content.boxRevealShowCartButton !== false &&
-        blk.content.boxRevealFloatingCartEnabled !== false) ||
-      (blk.type === 'mix_rasa' && blk.content.mixRasaFloatingCartEnabled !== false) ||
-      (blk.type === 'slide_mix_rasa' && blk.content.slideMixFloatingCartEnabled !== false) ||
+      (blk.type === 'product_box_reveal' && blk.content.boxRevealShowCartButton !== false) ||
+      blk.type === 'mix_rasa' ||
+      blk.type === 'slide_mix_rasa' ||
       blk.type === 'cart_button' ||
       (blk.type === 'showcase_card' &&
         (blk.content.cardVariant === 'store_card' ||
@@ -219,6 +216,101 @@ function findFirstCatalogBlock(
     }
   }
   return null;
+}
+
+function resolveBlockCartMeta(
+  blk: BuilderBlock | null | undefined,
+  fallbackTitle: string
+): { phone?: string; storeName: string; intro?: string } {
+  const c = blk?.content;
+  if (!blk || !c) {
+    return { phone: undefined, storeName: fallbackTitle, intro: undefined };
+  }
+  if (blk.type === 'fnb_hero_slider') {
+    return {
+      phone: c.fnbSliderWhatsappNumber?.trim() || c.catalogWhatsappNumber?.trim() || undefined,
+      storeName: c.fnbSliderStoreName?.trim() || fallbackTitle,
+      intro: c.catalogWhatsappIntro,
+    };
+  }
+  if (blk.type === 'culinary_spin_slider') {
+    return {
+      phone: c.culinaryWhatsappNumber?.trim() || c.catalogWhatsappNumber?.trim() || undefined,
+      storeName: c.culinaryStoreName?.trim() || fallbackTitle,
+      intro: c.catalogWhatsappIntro,
+    };
+  }
+  if (blk.type === 'floating_product_studio') {
+    return {
+      phone: c.studioWhatsappNumber?.trim() || c.catalogWhatsappNumber?.trim() || undefined,
+      storeName: c.studioStoreName?.trim() || fallbackTitle,
+      intro: c.catalogWhatsappIntro,
+    };
+  }
+  if (blk.type === 'interactive_box_showcase') {
+    return {
+      phone: c.boxShowcaseWhatsappNumber?.trim() || c.catalogWhatsappNumber?.trim() || undefined,
+      storeName: c.boxShowcaseStoreName?.trim() || fallbackTitle,
+      intro: c.catalogWhatsappIntro,
+    };
+  }
+  if (blk.type === 'product_box_reveal') {
+    return {
+      phone: c.boxRevealWhatsappNumber?.trim() || c.catalogWhatsappNumber?.trim() || undefined,
+      storeName: c.boxRevealStoreName?.trim() || fallbackTitle,
+      intro: c.catalogWhatsappIntro,
+    };
+  }
+  if (blk.type === 'mix_rasa') {
+    return {
+      phone: c.mixRasaWaNumber?.trim() || c.catalogWhatsappNumber?.trim() || undefined,
+      storeName: c.mixRasaStoreName?.trim() || fallbackTitle,
+      intro: c.mixRasaWaIntro || c.catalogWhatsappIntro,
+    };
+  }
+  if (blk.type === 'slide_mix_rasa') {
+    return {
+      phone: c.slideMixWaNumber?.trim() || c.catalogWhatsappNumber?.trim() || undefined,
+      storeName: c.slideMixStoreName?.trim() || fallbackTitle,
+      intro: c.slideMixWaIntro || c.catalogWhatsappIntro,
+    };
+  }
+  if (blk.type === 'cart_button') {
+    return {
+      phone: c.cartWhatsappNumber?.trim() || c.catalogWhatsappNumber?.trim() || undefined,
+      storeName: c.cartStoreName?.trim() || fallbackTitle,
+      intro: c.catalogWhatsappIntro,
+    };
+  }
+  if (blk.type === 'showcase_card') {
+    return {
+      phone:
+        c.cardWhatsappNumber?.trim() ||
+        c.universalCartWhatsappNumber?.trim() ||
+        c.catalogWhatsappNumber?.trim() ||
+        undefined,
+      storeName:
+        c.cardHeaderTitle?.trim() ||
+        c.universalCartStoreName?.trim() ||
+        c.catalogStoreName?.trim() ||
+        fallbackTitle,
+      intro: c.catalogWhatsappIntro,
+    };
+  }
+  return {
+    phone:
+      c.catalogWhatsappNumber?.trim() ||
+      c.universalCartWhatsappNumber?.trim() ||
+      c.cartWhatsappNumber?.trim() ||
+      c.cardWhatsappNumber?.trim() ||
+      undefined,
+    storeName:
+      c.catalogStoreName?.trim() ||
+      c.universalCartStoreName?.trim() ||
+      c.cartStoreName?.trim() ||
+      fallbackTitle,
+    intro: c.catalogWhatsappIntro,
+  };
 }
 
 
@@ -617,10 +709,15 @@ export function PreviewModal({
     [cart]
   );
 
-  const firstCatalog = useMemo(
-    () => findFirstCatalogBlock(project.blocks, bottomNavbar.items, projectPages),
-    [project.blocks, bottomNavbar.items, projectPages]
+  const activeNavSheetItems = useMemo(
+    () => (bottomNavbar.enabled ? enabledNavItems.filter((it) => it.action === 'sheet') : []),
+    [bottomNavbar.enabled, enabledNavItems]
   );
+  const firstCatalog = useMemo(
+    () => findFirstCatalogBlock(project.blocks, activeNavSheetItems, projectPages),
+    [project.blocks, activeNavSheetItems, projectPages]
+  );
+  const hasCartFeature = Boolean(firstCatalog);
   const globalCartCheckout = useMemo(
     () => resolveGlobalCartCheckout(project),
     [project]
@@ -628,11 +725,12 @@ export function PreviewModal({
   const floatingCartConfig = useMemo(() => {
     const resolved = resolveProjectFloatingCartConfig(
       project.blocks,
-      bottomNavbar.items,
+      activeNavSheetItems,
       projectPages
     );
     if (globalCartCheckout.enabled) {
       if (globalCartCheckout.floatingCartEnabled === false) return null;
+      if (!resolved && !hasCartFeature && cart.length === 0) return null;
       if (!resolved && !globalCartCheckout.floatingCartAlwaysShow && cart.length === 0) {
         return null;
       }
@@ -658,26 +756,18 @@ export function PreviewModal({
     };
   }, [
     project.blocks,
-    bottomNavbar.items,
+    activeNavSheetItems,
     projectPages,
     project.theme.accentColor,
     globalCartCheckout,
+    hasCartFeature,
     cart.length,
   ]);
-  const hasCartFeature = Boolean(
-    firstCatalog &&
-      (firstCatalog.type === 'cart_button' ||
-        firstCatalog.type === 'showcase_card' ||
-        Boolean(firstCatalog.content.universalCartEnabled) ||
-        (firstCatalog.content.catalogCartEnabled ?? true))
-  );
-  const fnbCartQtyMap = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const entry of cart) {
-      map[entry.itemId] = (map[entry.itemId] ?? 0) + entry.qty;
-    }
-    return map;
-  }, [cart]);
+  const previewNavReservedHeight = useMemo(() => {
+    if (!bottomNavbar.enabled || enabledNavItems.length === 0) return 0;
+    const nm = resolveNavbarMetrics(bottomNavbar);
+    return nm.bottomOffset + nm.barPaddingY * 2 + nm.iconSize + nm.labelSize + 24;
+  }, [bottomNavbar, enabledNavItems.length]);
 
   const toCatalogLikeItem = (item: FnbMenuItem): CatalogItem => ({
     id: item.id,
@@ -789,10 +879,16 @@ export function PreviewModal({
 
     if (!action && !uc) return node;
 
-    const ucQty = uc ? fnbCartQtyMap[uc.compositeKey] ?? 0 : 0;
+    const ucQty = uc
+      ? cart.reduce(
+          (sum, entry) =>
+            entry.blockId === block.id && entry.itemId === uc.itemId ? sum + entry.qty : sum,
+          0
+        )
+      : 0;
     const ucCatalogItem: CatalogItem | null = uc
       ? {
-          id: uc.compositeKey,
+          id: uc.itemId,
           title: uc.name,
           subtitle: '',
           description: '',
@@ -837,7 +933,7 @@ export function PreviewModal({
               >
                 <button
                   type="button"
-                  onClick={() => updateCartQty(`${block.id}::${uc.compositeKey}::`, -1)}
+                  onClick={() => updateCartQty(`${block.id}::${uc.itemId}::`, -1)}
                   className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"
                 >
                   <Minus className="w-3 h-3" />
@@ -2833,12 +2929,18 @@ export function PreviewModal({
     }
 
     if (block.type === 'fnb_catalog') {
+      const fnbBlockQtyMap: Record<string, number> = {};
+      for (const entry of cart) {
+        if (entry.blockId === block.id) {
+          fnbBlockQtyMap[entry.itemId] = (fnbBlockQtyMap[entry.itemId] ?? 0) + entry.qty;
+        }
+      }
       return (
         <div key={block.id} style={style}>
           <FnbCatalogCard
             block={block}
             theme={project.theme}
-            cartQtyLookup={fnbCartQtyMap}
+            cartQtyLookup={fnbBlockQtyMap}
             renderChildNode={(ch) => renderPreviewBlock(ch, depth + 1, resolvedTextColor)}
             onAddItem={(item: FnbMenuItem) => {
               addToCart(block.id, toCatalogLikeItem(item), '', 1);
@@ -3048,6 +3150,10 @@ export function PreviewModal({
       const revealQtyMap: Record<string, number> = {};
       for (const entry of cart) {
         if (entry.blockId === block.id) {
+          if (entry.variant) {
+            const varKey = `${entry.itemId}::${entry.variant}`;
+            revealQtyMap[varKey] = (revealQtyMap[varKey] ?? 0) + entry.qty;
+          }
           revealQtyMap[entry.itemId] = (revealQtyMap[entry.itemId] ?? 0) + entry.qty;
         }
       }
@@ -3185,7 +3291,11 @@ export function PreviewModal({
 
     if (block.type === 'cart_button') {
       const itemId = `cb_${block.id}`;
-      const qty = fnbCartQtyMap[itemId] ?? 0;
+      const qty = cart.reduce(
+        (sum, entry) =>
+          entry.blockId === block.id && entry.itemId === itemId ? sum + entry.qty : sum,
+        0
+      );
       const accent = block.content.cartAccentColor || project.theme.accentColor;
       const showInfo = block.content.cartShowProductInfo !== false;
       const prodName = block.content.cartProductName?.trim() || 'Produk Pilihan';
@@ -3280,7 +3390,11 @@ export function PreviewModal({
 
     if (block.type === 'showcase_card') {
       const cardItemId = `sc_${block.id}`;
-      const cardQty = fnbCartQtyMap[cardItemId] ?? 0;
+      const cardQty = cart.reduce(
+        (sum, entry) =>
+          entry.blockId === block.id && entry.itemId === cardItemId ? sum + entry.qty : sum,
+        0
+      );
       const cardVariant = block.content.cardVariant ?? 'news_banner';
       const cardItemObj: CatalogItem = {
         id: cardItemId,
@@ -3408,19 +3522,15 @@ export function PreviewModal({
   }, [subPage, cart, project.blocks, bottomNavbar.items, projectPages, firstCatalog]);
 
   const useGlobalCheckout = globalCartCheckout.enabled;
+  const hasExplicitGlobalPhone = Boolean(
+    project.cartCheckout?.whatsappNumber?.trim() ||
+      project.whatsappCenter?.mainPhone?.trim()
+  );
+  const hasExplicitGlobalStore = Boolean(project.cartCheckout?.storeName?.trim());
   const globalWaFallback =
     globalCartCheckout.whatsappNumber?.trim() ||
     resolveWhatsappCenter(project).mainPhone?.trim() ||
     '';
-  const activeWaPhone = useGlobalCheckout
-    ? globalWaFallback || activeCartBlock?.content.catalogWhatsappNumber
-    : activeCartBlock?.content.catalogWhatsappNumber;
-  const activeStoreName = useGlobalCheckout
-    ? globalCartCheckout.storeName?.trim() || project.title
-    : activeCartBlock?.content.catalogStoreName?.trim() || project.title;
-  const activeWaIntro = useGlobalCheckout
-    ? globalCartCheckout.whatsappIntro
-    : activeCartBlock?.content.catalogWhatsappIntro;
   const activeAskCustomerInfo = useGlobalCheckout
     ? globalCartCheckout.askCustomerInfo ?? true
     : activeCartBlock?.content.catalogAskCustomerInfo ?? true;
@@ -3488,16 +3598,12 @@ export function PreviewModal({
 
     for (const entry of cart) {
       const blk = findBlockById(project.blocks, entry.blockId, bottomNavbar.items, projectPages) ?? firstCatalog;
+      const blkMeta = resolveBlockCartMeta(blk, project.title);
       const rawPhone = useGlobalCheckout
-        ? globalWaFallback ||
-          blk?.content.catalogWhatsappNumber ||
-          blk?.content.cartWhatsappNumber ||
-          blk?.content.cardWhatsappNumber ||
-          blk?.content.universalCartWhatsappNumber
-        : blk?.content.catalogWhatsappNumber ||
-          blk?.content.cartWhatsappNumber ||
-          blk?.content.cardWhatsappNumber ||
-          blk?.content.universalCartWhatsappNumber;
+        ? hasExplicitGlobalPhone
+          ? globalWaFallback || blkMeta.phone
+          : blkMeta.phone || globalWaFallback
+        : blkMeta.phone;
       const normalizedPhone = normalizeWhatsappNumber(rawPhone);
       const existing = groupsMap.get(normalizedPhone);
       if (existing) {
@@ -3507,14 +3613,15 @@ export function PreviewModal({
           normalizedPhone,
           rawPhone,
           storeName: useGlobalCheckout
-            ? globalCartCheckout.storeName?.trim() || project.title
-            : blk?.content.catalogStoreName?.trim() ||
-              blk?.content.cartStoreName?.trim() ||
-              blk?.content.universalCartStoreName?.trim() ||
-              project.title,
+            ? hasExplicitGlobalStore
+              ? globalCartCheckout.storeName?.trim() || blkMeta.storeName
+              : blkMeta.storeName || globalCartCheckout.storeName?.trim() || project.title
+            : blkMeta.storeName,
           intro: useGlobalCheckout
-            ? globalCartCheckout.whatsappIntro
-            : blk?.content.catalogWhatsappIntro,
+            ? project.cartCheckout?.whatsappIntro
+              ? globalCartCheckout.whatsappIntro
+              : blkMeta.intro || globalCartCheckout.whatsappIntro
+            : blkMeta.intro,
           askCustomerInfo: useGlobalCheckout
             ? globalCartCheckout.askCustomerInfo ?? true
             : blk?.content.catalogAskCustomerInfo ?? true,
@@ -3611,8 +3718,17 @@ export function PreviewModal({
     cart,
     project.blocks,
     bottomNavbar.items,
+    projectPages,
     project.title,
     firstCatalog,
+    useGlobalCheckout,
+    hasExplicitGlobalPhone,
+    hasExplicitGlobalStore,
+    globalWaFallback,
+    globalCartCheckout,
+    project.cartCheckout?.whatsappIntro,
+    activeCustomerFields,
+    resolvedShippingOptions,
     customer,
     customFieldValues,
     checklistCheckedMap,
@@ -3778,27 +3894,16 @@ export function PreviewModal({
                 : '24px',
           }}
         >
-          {subPage.type === 'home' &&
-            floatingCartConfig &&
-            isTopFloatingCartPosition(floatingCartConfig.position) &&
-            (totalCartCount > 0 || floatingCartConfig.alwaysShowWhenEmpty) && (
-              <FnbFloatingCartCapsule
-                count={totalCartCount}
-                totalAmount={totalCartAmount}
-                position={floatingCartConfig.position}
-                offsetY={floatingCartConfig.offsetY}
-                bgColor={floatingCartConfig.bgColor}
-                actionLabel={floatingCartConfig.actionLabel}
-                alwaysShowWhenEmpty={floatingCartConfig.alwaysShowWhenEmpty}
-                onClick={() => openCartPage()}
-              />
-            )}
-
           {subPage.type === 'home' && (
             <div
               className={`app-container w-full mx-auto box-border ${
                 previewSize.width >= 768 ? 'max-w-full' : 'max-w-[576px]'
-              } ${totalCartCount > 0 && hasCartFeature ? 'pb-16' : ''}`}
+              } ${
+                (totalCartCount > 0 || floatingCartConfig?.alwaysShowWhenEmpty) &&
+                (hasCartFeature || Boolean(floatingCartConfig))
+                  ? 'pb-20'
+                  : ''
+              }`}
             >
               {currentCustomPage && currentCustomPage.showBackButton !== false && (
                 <div className="px-4 py-2.5 mb-2 border-b border-black/10 flex items-center justify-between gap-2 bg-white/85 backdrop-blur-xs sticky top-0 z-10">
@@ -3911,22 +4016,6 @@ export function PreviewModal({
             </div>
           )}
 
-          {subPage.type === 'home' &&
-            floatingCartConfig &&
-            !isTopFloatingCartPosition(floatingCartConfig.position) &&
-            (totalCartCount > 0 || floatingCartConfig.alwaysShowWhenEmpty) && (
-              <FnbFloatingCartCapsule
-                count={totalCartCount}
-                totalAmount={totalCartAmount}
-                position={floatingCartConfig.position}
-                offsetY={floatingCartConfig.offsetY}
-                bgColor={floatingCartConfig.bgColor}
-                actionLabel={floatingCartConfig.actionLabel}
-                alwaysShowWhenEmpty={floatingCartConfig.alwaysShowWhenEmpty}
-                onClick={() => openCartPage()}
-              />
-            )}
-
           {subPage.type === 'detail' && detailContext && (() => {
             const { block, item } = detailContext;
             const cartEnabled = block.content.catalogCartEnabled ?? true;
@@ -3943,10 +4032,23 @@ export function PreviewModal({
               detailQty,
               blockProductType
             );
+            const detailMeta = resolveBlockCartMeta(block, project.title);
             const directWaUrl = buildWhatsappOrderUrl({
-              phone: block.content.catalogWhatsappNumber,
-              storeName: block.content.catalogStoreName?.trim() || project.title,
-              intro: block.content.catalogWhatsappIntro,
+              phone: useGlobalCheckout
+                ? hasExplicitGlobalPhone
+                  ? globalWaFallback || detailMeta.phone
+                  : detailMeta.phone || globalWaFallback
+                : detailMeta.phone,
+              storeName: useGlobalCheckout
+                ? hasExplicitGlobalStore
+                  ? globalCartCheckout.storeName?.trim() || detailMeta.storeName
+                  : detailMeta.storeName || globalCartCheckout.storeName?.trim() || project.title
+                : detailMeta.storeName,
+              intro: useGlobalCheckout
+                ? project.cartCheckout?.whatsappIntro
+                  ? globalCartCheckout.whatsappIntro
+                  : detailMeta.intro || globalCartCheckout.whatsappIntro
+                : detailMeta.intro,
               items: [singleEntry],
             });
 
@@ -4730,7 +4832,12 @@ export function PreviewModal({
                                     grpTotal
                                   );
                                 }}
-                                className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
+                                style={
+                                  useGlobalCheckout && globalCartCheckout.checkoutAccentColor
+                                    ? { backgroundColor: globalCartCheckout.checkoutAccentColor }
+                                    : undefined
+                                }
+                                className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:opacity-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
                               >
                                 <MessageCircle className="w-4 h-4 shrink-0" />
                                 <span className="truncate">
@@ -4970,6 +5077,23 @@ export function PreviewModal({
               </div>
             );
           })()}
+          {/* Floating Cart Capsule (Viewport-anchored, above Bottom Sheets & Bottom Navbar) */}
+          {subPage.type !== 'cart' &&
+            floatingCartConfig &&
+            (totalCartCount > 0 || floatingCartConfig.alwaysShowWhenEmpty) && (
+              <FnbFloatingCartCapsule
+                count={totalCartCount}
+                totalAmount={totalCartAmount}
+                position={floatingCartConfig.position}
+                offsetY={floatingCartConfig.offsetY}
+                extraBottomOffset={activeSheetContent ? 0 : previewNavReservedHeight}
+                positioning="absolute"
+                bgColor={floatingCartConfig.bgColor}
+                actionLabel={floatingCartConfig.actionLabel}
+                alwaysShowWhenEmpty={floatingCartConfig.alwaysShowWhenEmpty}
+                onClick={() => openCartPage()}
+              />
+            )}
         </div>
 
         {/* Floating Add-On WA Meta */}
@@ -5009,11 +5133,11 @@ export function PreviewModal({
           </div>
         )}
 
-        {/* Floating Keranjang Bar (Standard catalog, hidden if F&B Floating Capsule handles it on home) */}
+        {/* Floating Keranjang Bar (Standard catalog, hidden when Floating Cart Capsule is active) */}
         {subPage.type !== 'cart' &&
           hasCartFeature &&
           totalCartCount > 0 &&
-          !(subPage.type === 'home' && Boolean(floatingCartConfig)) && (
+          !floatingCartConfig && (
             <div className="px-4 py-2.5 border-t border-slate-200 bg-white flex items-center justify-between gap-3 shrink-0 shadow-sm">
               <div className="min-w-0">
                 <div className="text-[11px] font-semibold text-slate-500 tabular-nums">

@@ -1,8 +1,16 @@
 import type {
   AccessRole,
+  BuilderProject,
   ProjectRecord,
   UiAppearanceSettingsConfig,
 } from '../types/builder';
+
+export interface CollabCursorPosition {
+  xRatio: number;
+  yPx: number;
+  subPageId: string | null;
+  updatedAt: number;
+}
 
 export interface CollabPeer {
   connectionId: string;
@@ -13,12 +21,21 @@ export interface CollabPeer {
   color: string;
   projectId: string | null;
   selectedBlockId: string | null;
+  cursor?: CollabCursorPosition | null;
 }
 
 export interface CollabActorSummary {
   id: string;
   name: string;
   email: string;
+}
+
+export interface RemoteCursorEntry {
+  connectionId: string;
+  userId: string;
+  name: string;
+  color: string;
+  cursor: CollabCursorPosition;
 }
 
 export type IncomingCollabEvent =
@@ -39,12 +56,38 @@ export type IncomingCollabEvent =
       peers: CollabPeer[];
     }
   | {
+      type: 'cursor:update';
+      projectId: string;
+      connectionId: string;
+      userId: string;
+      name: string;
+      color: string;
+      cursor: CollabCursorPosition | null;
+    }
+  | {
+      type: 'canvas:synced';
+      projectId: string;
+      project: BuilderProject;
+      liveVersion: number;
+      revision?: number;
+      updatedAt: number;
+      updatedBy: CollabActorSummary;
+      sourceConnectionId?: string;
+    }
+  | {
+      type: 'canvas:ack';
+      projectId: string;
+      liveVersion: number;
+      updatedAt: number;
+    }
+  | {
       type: 'project:updated';
       projectId: string;
       record: ProjectRecord;
       eventType: 'saved' | 'published';
       updatedBy: CollabActorSummary;
       timestamp: number;
+      liveVersion?: number;
     }
   | {
       type: 'project:deleted';
@@ -71,11 +114,21 @@ export type IncomingCollabEvent =
 export interface CollabClientHandlers {
   onSelfConnected?: (connectionId: string) => void;
   onPresenceUpdate?: (projectId: string, peers: CollabPeer[]) => void;
+  onCursorUpdate?: (event: Extract<IncomingCollabEvent, { type: 'cursor:update' }>) => void;
+  onCanvasSynced?: (event: Extract<IncomingCollabEvent, { type: 'canvas:synced' }>) => void;
+  onCanvasAck?: (event: Extract<IncomingCollabEvent, { type: 'canvas:ack' }>) => void;
   onProjectUpdated?: (event: Extract<IncomingCollabEvent, { type: 'project:updated' }>) => void;
   onProjectDeleted?: (event: Extract<IncomingCollabEvent, { type: 'project:deleted' }>) => void;
   onAccessUpdated?: () => void;
   onAppearanceUpdated?: (settings: UiAppearanceSettingsConfig) => void;
   onReconnected?: () => void;
+}
+
+interface QueuedCanvasPatch {
+  projectId: string;
+  project: BuilderProject;
+  baseLiveVersion?: number;
+  touchedBlockId?: string | null;
 }
 
 export class CollabSocketClient {
@@ -86,6 +139,7 @@ export class CollabSocketClient {
   private hasConnectedOnce = false;
   private activeProjectId: string | null = null;
   private activeBlockId: string | null = null;
+  private pendingPatch: QueuedCanvasPatch | null = null;
   private handlers: CollabClientHandlers;
 
   constructor(handlers: CollabClientHandlers) {
@@ -94,6 +148,10 @@ export class CollabSocketClient {
 
   updateHandlers(handlers: CollabClientHandlers): void {
     this.handlers = handlers;
+  }
+
+  isConnected(): boolean {
+    return Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
   }
 
   connect(): void {
@@ -124,6 +182,17 @@ export class CollabSocketClient {
             selectedBlockId: this.activeBlockId,
           });
         }
+        if (this.pendingPatch && this.pendingPatch.projectId === this.activeProjectId) {
+          const queued = this.pendingPatch;
+          this.pendingPatch = null;
+          this.sendRaw({
+            type: 'canvas:patch',
+            projectId: queued.projectId,
+            project: queued.project,
+            baseLiveVersion: queued.baseLiveVersion,
+            touchedBlockId: queued.touchedBlockId ?? null,
+          });
+        }
         if (wasReconnect) {
           this.handlers.onReconnected?.();
         }
@@ -145,6 +214,15 @@ export class CollabSocketClient {
             break;
           case 'presence:update':
             this.handlers.onPresenceUpdate?.(parsed.projectId, parsed.peers);
+            break;
+          case 'cursor:update':
+            this.handlers.onCursorUpdate?.(parsed);
+            break;
+          case 'canvas:synced':
+            this.handlers.onCanvasSynced?.(parsed);
+            break;
+          case 'canvas:ack':
+            this.handlers.onCanvasAck?.(parsed);
             break;
           case 'project:updated':
             this.handlers.onProjectUpdated?.(parsed);
@@ -192,16 +270,20 @@ export class CollabSocketClient {
     }, delay);
   }
 
-  private sendRaw(payload: Record<string, unknown>): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+  private sendRaw(payload: Record<string, unknown>): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     try {
       this.ws.send(JSON.stringify(payload));
+      return true;
     } catch {
-      // ignore send failure
+      return false;
     }
   }
 
   joinProjectRoom(projectId: string | null, selectedBlockId: string | null): void {
+    if (this.activeProjectId !== projectId) {
+      this.pendingPatch = null;
+    }
     this.activeProjectId = projectId;
     this.activeBlockId = selectedBlockId;
     this.sendRaw({
@@ -222,8 +304,57 @@ export class CollabSocketClient {
     });
   }
 
+  sendCursorMove(
+    projectId: string | null,
+    cursor: { xRatio: number; yPx: number; subPageId: string | null }
+  ): void {
+    if (!projectId || this.activeProjectId !== projectId) return;
+    this.sendRaw({
+      type: 'cursor:move',
+      projectId,
+      xRatio: cursor.xRatio,
+      yPx: cursor.yPx,
+      subPageId: cursor.subPageId,
+    });
+  }
+
+  sendCursorLeave(projectId: string | null): void {
+    if (!projectId || this.activeProjectId !== projectId) return;
+    this.sendRaw({
+      type: 'cursor:leave',
+      projectId,
+    });
+  }
+
+  sendCanvasPatch(
+    projectId: string | null,
+    project: BuilderProject,
+    meta?: { baseLiveVersion?: number; touchedBlockId?: string | null }
+  ): boolean {
+    if (!projectId || this.activeProjectId !== projectId) return false;
+    const sent = this.sendRaw({
+      type: 'canvas:patch',
+      projectId,
+      project,
+      baseLiveVersion: meta?.baseLiveVersion,
+      touchedBlockId: meta?.touchedBlockId ?? null,
+    });
+    if (!sent) {
+      this.pendingPatch = {
+        projectId,
+        project,
+        baseLiveVersion: meta?.baseLiveVersion,
+        touchedBlockId: meta?.touchedBlockId ?? null,
+      };
+    } else {
+      this.pendingPatch = null;
+    }
+    return sent;
+  }
+
   dispose(): void {
     this.disposed = true;
+    this.pendingPatch = null;
     if (this.reconnectTimer !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

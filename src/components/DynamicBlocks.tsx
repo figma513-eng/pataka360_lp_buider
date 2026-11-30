@@ -965,6 +965,8 @@ export function FnbFloatingCartCapsule({
   totalAmount,
   position = 'bottom-floating',
   offsetY = 16,
+  extraBottomOffset = 0,
+  positioning = 'sticky',
   bgColor = '#EA580C',
   actionLabel = 'Lanjut',
   alwaysShowWhenEmpty = false,
@@ -974,6 +976,8 @@ export function FnbFloatingCartCapsule({
   totalAmount: number;
   position?: FloatingCartPosition;
   offsetY?: number;
+  extraBottomOffset?: number;
+  positioning?: 'sticky' | 'absolute';
   bgColor?: string;
   actionLabel?: string;
   alwaysShowWhenEmpty?: boolean;
@@ -987,11 +991,14 @@ export function FnbFloatingCartCapsule({
   const isLeft = position === 'bottom-left' || position === 'top-left';
   const isRight = position === 'bottom-right' || position === 'top-right';
   const safeOffset = Math.max(0, Math.min(120, offsetY));
+  const safeExtraBottom = Math.max(0, Math.round(extraBottomOffset));
+  const resolvedBottom = isDocked ? safeExtraBottom : safeExtraBottom + safeOffset;
 
   const wrapperStyle: React.CSSProperties = {
-    position: 'sticky',
-    zIndex: 30,
-    ...(isTop ? { top: `${safeOffset}px` } : { bottom: `${isDocked ? 0 : safeOffset}px` }),
+    position: positioning,
+    ...(positioning === 'absolute' ? { left: 0, right: 0 } : {}),
+    zIndex: positioning === 'absolute' ? 35 : 30,
+    ...(isTop ? { top: `${safeOffset}px` } : { bottom: `${resolvedBottom}px` }),
     display: 'flex',
     justifyContent: isLeft ? 'flex-start' : isRight ? 'flex-end' : 'center',
     paddingLeft: isDocked ? 0 : '14px',

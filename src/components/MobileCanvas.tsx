@@ -98,7 +98,7 @@ import { SocialFollowerList } from './SocialFollowerList';
 import { SocialGlyph } from './SocialIcon';
 import { ShowcaseCardView } from './ShowcaseCardView';
 import { TrainingCatalogCard } from './TrainingCatalogCard';
-import { CollabPeer } from '../utils/collabClient';
+import { CollabPeer, RemoteCursorEntry } from '../utils/collabClient';
 import { buildSectionDReactStyle } from '../utils/blockStyleCss';
 import {
   DYNAMIC_FORM_FIELD_TYPE_LABELS,
@@ -125,6 +125,9 @@ interface MobileCanvasProps {
   onChangeInteractionMode?: (mode: 'pointer' | 'drag') => void;
   canvasScrollNonce?: number;
   remotePeersByBlock?: Record<string, CollabPeer[]>;
+  remoteCursors?: RemoteCursorEntry[];
+  onCursorMove?: (pos: { xRatio: number; yPx: number; subPageId: string | null }) => void;
+  onCursorLeave?: () => void;
   canUndo?: boolean;
   onUndo?: () => void;
   canRedo?: boolean;
@@ -186,6 +189,9 @@ export function MobileCanvas({
   onChangeInteractionMode,
   canvasScrollNonce = 0,
   remotePeersByBlock = {},
+  remoteCursors = [],
+  onCursorMove,
+  onCursorLeave,
   canUndo = false,
   onUndo,
   canRedo = false,
@@ -223,6 +229,7 @@ export function MobileCanvas({
   const [zoom, setZoom] = useState<number>(1);
   const [measuredFrameHeight, setMeasuredFrameHeight] = useState<number>(844);
   const [dragOverRoot, setDragOverRoot] = useState(false);
+  const lastCursorEmitRef = useRef<number>(0);
   const [dragState, setDragState] = useState<{
     draggedId: string | null;
     targetId: string | null;
@@ -4173,6 +4180,25 @@ export function MobileCanvas({
             return (
               <div
                 ref={canvasRootRef}
+                onPointerMove={(e) => {
+                  if (!onCursorMove || !canvasRootRef.current) return;
+                  const now = performance.now();
+                  if (now - lastCursorEmitRef.current < 35) return;
+                  lastCursorEmitRef.current = now;
+                  const rect = canvasRootRef.current.getBoundingClientRect();
+                  if (rect.width <= 0) return;
+                  const xRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  const yPx = Math.max(0, Math.round((e.clientY - rect.top) / Math.max(0.1, zoom)));
+                  onCursorMove({
+                    xRatio,
+                    yPx,
+                    subPageId: activeSubPageId ?? null,
+                  });
+                }}
+                onPointerLeave={() => {
+                  setHoveredBlockId(null);
+                  onCursorLeave?.();
+                }}
                 onMouseLeave={() => setHoveredBlockId(null)}
                 style={{
                   backgroundColor: theme.canvasBg,
@@ -4445,6 +4471,59 @@ export function MobileCanvas({
                     </nav>
                   </div>
                 )}
+
+                {/* Live Remote Collaborator Cursors */}
+                {remoteCursors.length > 0 && (() => {
+                  const visibleCursors = remoteCursors.filter(
+                    (entry) => (entry.cursor.subPageId ?? null) === (activeSubPageId ?? null)
+                  );
+                  if (visibleCursors.length === 0) return null;
+                  return (
+                    <div
+                      data-collab-cursor-layer="1"
+                      className="pointer-events-none absolute inset-0 z-[65] overflow-visible"
+                    >
+                      {visibleCursors.map((entry) => {
+                        const leftPct = Math.max(0, Math.min(100, entry.cursor.xRatio * 100));
+                        const topPx = Math.max(0, entry.cursor.yPx);
+                        return (
+                          <div
+                            key={entry.connectionId}
+                            data-collab-cursor={entry.userId}
+                            style={{
+                              left: `${leftPct}%`,
+                              top: `${topPx}px`,
+                              transition: 'left 65ms linear, top 65ms linear',
+                            }}
+                            className="absolute will-change-[left,top]"
+                          >
+                            <svg
+                              width="18"
+                              height="18"
+                              viewBox="0 0 18 18"
+                              fill="none"
+                              className="drop-shadow-[0_2px_4px_rgba(15,23,42,0.35)] -translate-x-[2px] -translate-y-[2px]"
+                            >
+                              <path
+                                d="M2.5 2L14.8 8.3L9.4 9.9L7.4 15.2L2.5 2Z"
+                                fill={entry.color}
+                                stroke="#FFFFFF"
+                                strokeWidth="1.5"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                            <div
+                              style={{ backgroundColor: entry.color }}
+                              className="ml-3 -mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-white text-[10px] font-bold shadow-md border border-white/80 whitespace-nowrap max-w-[140px]"
+                            >
+                              <span className="truncate">{entry.name}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })()}

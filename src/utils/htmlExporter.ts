@@ -195,11 +195,13 @@ export function generateProjectHtml(
 
   const catalogMap: Record<string, ExportedCatalogConfig> = {};
   collectCatalogData(project.blocks, catalogMap);
-  bottomNavbar.items.forEach((navItem) => {
-    if (navItem.children?.length) {
-      collectCatalogData(navItem.children, catalogMap);
-    }
-  });
+  if (showBottomNavbar) {
+    enabledNavItems.forEach((navItem) => {
+      if (navItem.action === 'sheet' && navItem.children?.length) {
+        collectCatalogData(navItem.children, catalogMap);
+      }
+    });
+  }
   const subPages = Array.isArray(project.pages) ? project.pages : [];
   subPages.forEach((pg) => {
     if (pg.blocks?.length) {
@@ -210,6 +212,11 @@ export function generateProjectHtml(
   const resolvedWaCenter = resolveWhatsappCenter(project);
   const globalCartCheckout = resolveGlobalCartCheckout(project);
   if (globalCartCheckout.enabled) {
+    const hasExplicitGlobalPhone = Boolean(
+      project.cartCheckout?.whatsappNumber?.trim() ||
+        project.whatsappCenter?.mainPhone?.trim()
+    );
+    const hasExplicitGlobalStore = Boolean(project.cartCheckout?.storeName?.trim());
     const unifiedPhone =
       globalCartCheckout.whatsappNumber?.trim() || resolvedWaCenter.mainPhone?.trim() || '';
     const unifiedStore = globalCartCheckout.storeName?.trim() || project.title;
@@ -227,9 +234,15 @@ export function generateProjectHtml(
       const existing = catalogMap[key];
       catalogMap[key] = {
         ...existing,
-        whatsappNumber: unifiedPhone || existing.whatsappNumber,
-        storeName: unifiedStore,
-        whatsappIntro: unifiedIntro,
+        whatsappNumber: hasExplicitGlobalPhone
+          ? unifiedPhone || existing.whatsappNumber
+          : existing.whatsappNumber || unifiedPhone,
+        storeName: hasExplicitGlobalStore
+          ? unifiedStore
+          : existing.storeName || unifiedStore,
+        whatsappIntro: project.cartCheckout?.whatsappIntro
+          ? unifiedIntro
+          : existing.whatsappIntro || unifiedIntro,
         askCustomerInfo: unifiedAskInfo,
         customerFields: unifiedFields.length > 0 ? unifiedFields : existing.customerFields,
         shippingEnabled: unifiedShipOn,
@@ -339,9 +352,12 @@ ${enabledNavItems
   </nav>`
     : '';
 
+  const activeNavSheetItems = showBottomNavbar
+    ? enabledNavItems.filter((it) => it.action === 'sheet')
+    : [];
   const resolvedProjectFloat = resolveProjectFloatingCartConfig(
     project.blocks,
-    bottomNavbar.items,
+    activeNavSheetItems,
     subPages
   );
   const fnbFloatConfig = globalCartCheckout.enabled
@@ -2599,23 +2615,45 @@ ${bodyBlocks}
           }
           function syncFnbUi(totals) {
             var qtyMap = {};
+            var qtyVarMap = {};
             cart.forEach(function (c) {
               var k = c.blockId + '::' + c.itemId;
               qtyMap[k] = (qtyMap[k] || 0) + c.qty;
+              var vk = k + '::' + (c.variant || '');
+              qtyVarMap[vk] = (qtyVarMap[vk] || 0) + c.qty;
             });
+            function readElQty(el, key) {
+              if (!key) return 0;
+              if (el.hasAttribute('data-fnb-variant')) {
+                var v = el.getAttribute('data-fnb-variant') || '';
+                return qtyVarMap[key + '::' + v] || 0;
+              }
+              return qtyMap[key] || 0;
+            }
             document.querySelectorAll('[data-fnb-add]').forEach(function (btn) {
+              if (btn.getAttribute('data-fnb-keep-visible') === '1') return;
               var key = btn.getAttribute('data-fnb-add') || '';
-              var q = qtyMap[key] || 0;
+              var q = readElQty(btn, key);
               btn.style.display = q > 0 ? 'none' : (btn.getAttribute('data-add-display') || 'inline-block');
             });
             document.querySelectorAll('[data-fnb-stepper]').forEach(function (st) {
               var key = st.getAttribute('data-fnb-stepper') || '';
-              var q = qtyMap[key] || 0;
+              var q = readElQty(st, key);
               st.style.display = q > 0 ? 'inline-flex' : 'none';
             });
             document.querySelectorAll('[data-fnb-qty]').forEach(function (el) {
               var key = el.getAttribute('data-fnb-qty') || '';
-              el.textContent = String(qtyMap[key] || 0);
+              el.textContent = String(readElQty(el, key));
+            });
+            document.querySelectorAll('[data-fnb-badge]').forEach(function (el) {
+              var key = el.getAttribute('data-fnb-badge') || '';
+              var q = readElQty(el, key);
+              el.textContent = String(q);
+              el.style.display = q > 0 ? 'inline-flex' : 'none';
+            });
+            document.querySelectorAll('[data-fhs-cart-badge], [data-css-cart-badge], [data-fps-cart-badge]').forEach(function (bEl) {
+              bEl.textContent = String(totals.count);
+              bEl.style.display = totals.count > 0 ? 'flex' : 'none';
             });
 
             var sheetOpen = Boolean(document.querySelector('[data-bottom-sheet].is-open'));
@@ -2676,6 +2714,7 @@ ${bodyBlocks}
             if (waFloatBtn) waFloatBtn.style.bottom = (rawNavH > 0 ? (rawNavH + (hasAnyFloat ? 82 : 16)) : (hasAnyFloat ? 82 : 18)) + 'px';
           }
           window.__lynkSyncCart = syncCartBar;
+          window.__lynkGetCartTotalCount = function () { return getCartTotals().count; };
           function addCartItem(blockId, item, variant, qty) {
             var cfg = catalogs[blockId];
             var v = variant || '';
@@ -2817,7 +2856,7 @@ ${bodyBlocks}
             syncDirectWa();
 
             var detHome = detailView.querySelector('[data-nav-home]');
-            if (detHome) detHome.addEventListener('click', goHome);
+            if (detHome) detHome.addEventListener('click', returnFromSubView);
             var navCart = detailView.querySelector('[data-nav-cart]');
             if (navCart) navCart.addEventListener('click', openCart);
 
@@ -2886,7 +2925,7 @@ ${bodyBlocks}
                     '<button type="button" data-nav-home style="padding:9px 16px; border:0; border-radius:12px; background:' + esc(theme.accentColor) + '; color:#FFFFFF; font-size:12px; font-weight:600; cursor:pointer;">Lihat Katalog Produk</button>' +
                   '</div>' +
                 '</div>';
-              cartView.querySelectorAll('[data-nav-home]').forEach(function (b) { b.addEventListener('click', goHome); });
+              cartView.querySelectorAll('[data-nav-home]').forEach(function (b) { b.addEventListener('click', returnFromSubView); });
               return;
             }
 
@@ -3217,7 +3256,7 @@ ${bodyBlocks}
               });
             });
 
-            cartView.querySelectorAll('[data-nav-home]').forEach(function (b) { b.addEventListener('click', goHome); });
+            cartView.querySelectorAll('[data-nav-home]').forEach(function (b) { b.addEventListener('click', returnFromSubView); });
             var clearBtn = document.getElementById('lynk-cart-clear');
             if (clearBtn) clearBtn.addEventListener('click', function () { cart = []; syncCartBar(); renderCartPage(); });
 
@@ -3382,9 +3421,18 @@ ${bodyBlocks}
           window.__lynkGoHome = goHome;
           window.__lynkOpenPage = openCustomPage;
           window.__lynkBackPage = goBackCustomPage;
+          function returnFromSubView() {
+            var activePg = pageHistory[pageHistory.length - 1] || 'home';
+            if (activePg && activePg !== 'home' && findCustomPageEl(activePg)) {
+              applyView({ type: 'page', pageId: activePg, blockId: '', itemId: '' }, true);
+            } else {
+              goHome();
+            }
+          }
           function openCart() {
             applyView({ type: 'cart', blockId: '', itemId: '' }, true);
           }
+          window.__lynkOpenCart = openCart;
           function syncFromHash() {
             var h = location.hash || '';
             if (h === '#keranjang') {
@@ -3455,7 +3503,8 @@ ${bodyBlocks}
               if (!faParts) return;
               var faFound = findItem(faParts[0], faParts[1]);
               if (!faFound) return;
-              addCartItem(faParts[0], faFound.item, '', 1);
+              var faVar = fnbAddBtn.getAttribute('data-fnb-variant') || '';
+              addCartItem(faParts[0], faFound.item, faVar, 1);
               return;
             }
 
@@ -3465,17 +3514,24 @@ ${bodyBlocks}
               e.stopPropagation();
               var fiParts = parsePairAttr(fnbIncBtn.getAttribute('data-fnb-inc'));
               if (!fiParts) return;
-              var targetIncKey = fiParts[0] + '::' + fiParts[1] + '::';
+              var fiHasVar = fnbIncBtn.hasAttribute('data-fnb-variant');
+              var fiVar = fiHasVar ? (fnbIncBtn.getAttribute('data-fnb-variant') || '') : '';
+              var targetIncKey = fiParts[0] + '::' + fiParts[1] + '::' + fiVar;
               var foundIncCart = null;
               for (var i = 0; i < cart.length; i++) {
                 if (cart[i].key === targetIncKey) { foundIncCart = cart[i]; break; }
+              }
+              if (!foundIncCart && !fiHasVar) {
+                for (var j = 0; j < cart.length; j++) {
+                  if (cart[j].blockId === fiParts[0] && cart[j].itemId === fiParts[1]) { foundIncCart = cart[j]; break; }
+                }
               }
               if (foundIncCart) {
                 foundIncCart.qty += 1;
                 syncCartBar();
               } else {
                 var fiFound = findItem(fiParts[0], fiParts[1]);
-                if (fiFound) addCartItem(fiParts[0], fiFound.item, '', 1);
+                if (fiFound) addCartItem(fiParts[0], fiFound.item, fiVar, 1);
               }
               return;
             }
@@ -3486,9 +3542,26 @@ ${bodyBlocks}
               e.stopPropagation();
               var fdParts = parsePairAttr(fnbDecBtn.getAttribute('data-fnb-dec'));
               if (!fdParts) return;
-              var targetDecKey = fdParts[0] + '::' + fdParts[1] + '::';
+              var fdHasVar = fnbDecBtn.hasAttribute('data-fnb-variant');
+              var fdVar = fdHasVar ? (fnbDecBtn.getAttribute('data-fnb-variant') || '') : '';
+              var targetDecKey = fdParts[0] + '::' + fdParts[1] + '::' + fdVar;
+              var matchedExact = cart.some(function (c) { return c.key === targetDecKey; });
+              if (!matchedExact && !fdHasVar) {
+                for (var dj = 0; dj < cart.length; dj++) {
+                  if (cart[dj].blockId === fdParts[0] && cart[dj].itemId === fdParts[1]) {
+                    targetDecKey = cart[dj].key;
+                    break;
+                  }
+                }
+              }
               cart = cart.map(function (c) { return c.key === targetDecKey ? Object.assign({}, c, { qty: c.qty - 1 }) : c; }).filter(function (c) { return c.qty > 0; });
               syncCartBar();
+              return;
+            }
+
+            if (target.closest('[data-cart-stop-link]')) {
+              e.preventDefault();
+              e.stopPropagation();
               return;
             }
 
@@ -4751,11 +4824,7 @@ ${bodyBlocks}
 
           function syncHeaderCartBadge() {
             if (!cartBadgeEl) return;
-            var totalQty = 0;
-            document.querySelectorAll('[data-fnb-qty]').forEach(function (qEl) {
-              var n = parseInt(qEl.textContent || '0', 10);
-              if (!isNaN(n) && n > 0) totalQty += n;
-            });
+            var totalQty = typeof window.__lynkGetCartTotalCount === 'function' ? window.__lynkGetCartTotalCount() : 0;
             if (totalQty > 0) {
               cartBadgeEl.textContent = String(totalQty);
               cartBadgeEl.style.display = 'flex';
@@ -4955,13 +5024,17 @@ ${bodyBlocks}
                 }
                 if (cartActionsEl && enableCart) {
                   var pairKey = blockId + '::' + cur.id;
+                  var curVar = selectedVariants[cur.id] || '';
+                  var escVar = curVar.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                  var varAttr = vars.length ? ' data-fnb-variant="' + escVar + '"' : '';
                   cartActionsEl.innerHTML =
-                    '<button type="button" data-fnb-add="' + pairKey + '" style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; border-radius:9999px; border:0; background:#FFFFFF; color:' + cur.gradientFrom + '; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 6px 16px rgba(15,23,42,0.18);">+ Tambah ke Keranjang</button>' +
-                    '<div data-fnb-stepper="' + pairKey + '" style="display:none; align-items:center; gap:12px; padding:6px 12px; border-radius:9999px; background:#FFFFFF; color:#0F172A; box-shadow:0 6px 16px rgba(15,23,42,0.18);">' +
-                      '<button type="button" data-fnb-dec="' + pairKey + '" style="width:28px; height:28px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:800; cursor:pointer;">-</button>' +
-                      '<span data-fnb-qty="' + pairKey + '" style="min-width:20px; text-align:center; font-size:13px; font-weight:800;">0</span>' +
-                      '<button type="button" data-fnb-inc="' + pairKey + '" style="width:28px; height:28px; border-radius:9999px; border:0; background:' + cur.gradientFrom + '; color:#FFFFFF; font-weight:800; cursor:pointer;">+</button>' +
+                    '<button type="button" data-fnb-add="' + pairKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; border-radius:9999px; border:0; background:#FFFFFF; color:' + cur.gradientFrom + '; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 6px 16px rgba(15,23,42,0.18);">+ Tambah ke Keranjang</button>' +
+                    '<div data-fnb-stepper="' + pairKey + '"' + varAttr + ' style="display:none; align-items:center; gap:12px; padding:6px 12px; border-radius:9999px; background:#FFFFFF; color:#0F172A; box-shadow:0 6px 16px rgba(15,23,42,0.18);">' +
+                      '<button type="button" data-fnb-dec="' + pairKey + '"' + varAttr + ' style="width:28px; height:28px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:800; cursor:pointer;">-</button>' +
+                      '<span data-fnb-qty="' + pairKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800;">0</span>' +
+                      '<button type="button" data-fnb-inc="' + pairKey + '"' + varAttr + ' style="width:28px; height:28px; border-radius:9999px; border:0; background:' + cur.gradientFrom + '; color:#FFFFFF; font-weight:800; cursor:pointer;">+</button>' +
                     '</div>';
+                  if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
                 }
               }
               if (typeof window.__lynkSyncAdminWa === 'function') {
@@ -5117,15 +5190,12 @@ ${bodyBlocks}
           if (openCartHeaderBtn) {
             openCartHeaderBtn.addEventListener('click', function (e) {
               e.stopPropagation();
+              if (typeof window.__lynkOpenCart === 'function') {
+                window.__lynkOpenCart();
+                return;
+              }
               var floatBtn = document.getElementById('lynk-fnb-float-btn') || document.getElementById('lynk-open-cart-btn');
               if (floatBtn) floatBtn.click();
-              else if (enableDetail && !detailOpen) {
-                pos = Math.round(pos);
-                detailOpen = true;
-                detailTransitionUntil = performance.now() + 460;
-                lastRenderedUiKey = '';
-                renderFrame();
-              }
             });
           }
 
@@ -5290,11 +5360,7 @@ ${bodyBlocks}
 
           function syncHeaderCartBadge() {
             if (!cartBadgeEl) return;
-            var totalQty = 0;
-            document.querySelectorAll('[data-fnb-qty]').forEach(function (qEl) {
-              var n = parseInt(qEl.textContent || '0', 10);
-              if (!isNaN(n) && n > 0) totalQty += n;
-            });
+            var totalQty = typeof window.__lynkGetCartTotalCount === 'function' ? window.__lynkGetCartTotalCount() : 0;
             cartBadgeEl.textContent = String(totalQty);
             cartBadgeEl.style.display = totalQty > 0 ? 'flex' : 'none';
           }
@@ -5334,13 +5400,16 @@ ${bodyBlocks}
             }
             if (cartActionsEl && showCartBtn) {
               var fnbKey = blockId + '::' + active.id;
+              var escVar = String(activeVar || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+              var varAttr = activeVar ? ' data-fnb-variant="' + escVar + '"' : '';
               cartActionsEl.innerHTML =
-                '<button type="button" data-fnb-add="' + fnbKey + '" data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 20px; border-radius:9999px; border:0; background:' + accentColor + '; color:#FFFFFF; font-size:12.5px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 8px 18px rgba(15,23,42,0.16);">+ Tambah ke Keranjang</button>' +
-                '<div data-fnb-stepper="' + fnbKey + '" style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; border:1px solid ' + accentColor + '33; box-shadow:0 4px 12px rgba(15,23,42,0.08);">' +
-                '  <button type="button" data-fnb-dec="' + fnbKey + '" style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
-                '  <span data-fnb-qty="' + fnbKey + '" style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
-                '  <button type="button" data-fnb-inc="' + fnbKey + '" style="width:26px; height:26px; border-radius:9999px; border:0; background:' + accentColor + '; color:#FFFFFF; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
+                '<button type="button" data-fnb-add="' + fnbKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 20px; border-radius:9999px; border:0; background:' + accentColor + '; color:#FFFFFF; font-size:12.5px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 8px 18px rgba(15,23,42,0.16);">+ Tambah ke Keranjang</button>' +
+                '<div data-fnb-stepper="' + fnbKey + '"' + varAttr + ' style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; border:1px solid ' + accentColor + '33; box-shadow:0 4px 12px rgba(15,23,42,0.08);">' +
+                '  <button type="button" data-fnb-dec="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
+                '  <span data-fnb-qty="' + fnbKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
+                '  <button type="button" data-fnb-inc="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:' + accentColor + '; color:#FFFFFF; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
                 '</div>';
+              if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
             }
 
             if (dotsOverlay && dotsMode === 'overlay') {
@@ -5710,6 +5779,10 @@ ${bodyBlocks}
           if (openCartHeaderBtn) {
             openCartHeaderBtn.addEventListener('click', function (e) {
               e.stopPropagation();
+              if (typeof window.__lynkOpenCart === 'function') {
+                window.__lynkOpenCart();
+                return;
+              }
               var floatBtn = document.getElementById('lynk-fnb-float-btn') || document.getElementById('lynk-open-cart-btn');
               if (floatBtn) floatBtn.click();
             });
@@ -5871,11 +5944,7 @@ ${bodyBlocks}
 
           function syncHeaderCartBadge() {
             if (!cartBadgeEl) return;
-            var totalQty = 0;
-            document.querySelectorAll('[data-fnb-qty]').forEach(function (qEl) {
-              var n = parseInt(qEl.textContent || '0', 10);
-              if (!isNaN(n) && n > 0) totalQty += n;
-            });
+            var totalQty = typeof window.__lynkGetCartTotalCount === 'function' ? window.__lynkGetCartTotalCount() : 0;
             cartBadgeEl.textContent = String(totalQty);
             cartBadgeEl.style.display = totalQty > 0 ? 'flex' : 'none';
           }
@@ -5924,13 +5993,16 @@ ${bodyBlocks}
             }
             if (cartActionsEl && showCartBtn) {
               var fnbKey = blockId + '::' + active.id;
+              var escVar = String(activeVar || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+              var varAttr = activeVar ? ' data-fnb-variant="' + escVar + '"' : '';
               cartActionsEl.innerHTML =
-                '<button type="button" data-fnb-add="' + fnbKey + '" data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 20px; border-radius:9999px; border:0; background:#FFFFFF; color:#0F172A; font-size:12.5px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 10px 22px rgba(0,0,0,0.22);">+ Tambah ke Keranjang</button>' +
-                '<div data-fnb-stepper="' + fnbKey + '" style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; box-shadow:0 8px 20px rgba(0,0,0,0.22);">' +
-                '  <button type="button" data-fnb-dec="' + fnbKey + '" style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
-                '  <span data-fnb-qty="' + fnbKey + '" style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
-                '  <button type="button" data-fnb-inc="' + fnbKey + '" style="width:26px; height:26px; border-radius:9999px; border:0; background:#0F172A; color:#FFFFFF; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
+                '<button type="button" data-fnb-add="' + fnbKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 20px; border-radius:9999px; border:0; background:#FFFFFF; color:#0F172A; font-size:12.5px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 10px 22px rgba(0,0,0,0.22);">+ Tambah ke Keranjang</button>' +
+                '<div data-fnb-stepper="' + fnbKey + '"' + varAttr + ' style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; box-shadow:0 8px 20px rgba(0,0,0,0.22);">' +
+                '  <button type="button" data-fnb-dec="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
+                '  <span data-fnb-qty="' + fnbKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
+                '  <button type="button" data-fnb-inc="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#0F172A; color:#FFFFFF; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
                 '</div>';
+              if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
             }
             if (typeof window.__lynkSyncAdminWa === 'function') {
               window.__lynkSyncAdminWa(root, active.title, active.price);
@@ -6222,6 +6294,10 @@ ${bodyBlocks}
           if (openCartHeaderBtn) {
             openCartHeaderBtn.addEventListener('click', function (e) {
               e.stopPropagation();
+              if (typeof window.__lynkOpenCart === 'function') {
+                window.__lynkOpenCart();
+                return;
+              }
               var floatBtn = document.getElementById('lynk-fnb-float-btn') || document.getElementById('lynk-open-cart-btn');
               if (floatBtn) floatBtn.click();
             });
@@ -6478,7 +6554,13 @@ ${bodyBlocks}
                 ratingVal.textContent = activeItem.rating || '';
                 ratingWrap.style.display = activeItem.rating ? 'inline-flex' : 'none';
               }
-              if (bagBtn) bagBtn.setAttribute('data-fnb-add', blockId + '::' + activeItem.id);
+              if (bagBtn) {
+                var ibsKey = blockId + '::' + activeItem.id;
+                bagBtn.setAttribute('data-fnb-add', ibsKey);
+                var ibsBadge = bagBtn.querySelector('[data-ibs-bag-badge]');
+                if (ibsBadge) ibsBadge.setAttribute('data-fnb-badge', ibsKey);
+                if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+              }
               if (typeof window.__lynkSyncAdminWa === 'function') {
                 window.__lynkSyncAdminWa(root, activeItem.title, activeItem.price);
               }
@@ -6782,6 +6864,28 @@ ${bodyBlocks}
             }
           }
 
+          function syncPbrCartAttrs(it, col) {
+            if (!it) return;
+            var itemKey = blockId + '::' + it.id;
+            var vList = parseVars(it.variants);
+            var activeV = vList.length ? (selectedVariants[it.id] || vList[0] || '') : '';
+            var targets = [addBtn, stepperEl, decBtn, qtyEl, incBtn];
+            if (addBtn) addBtn.setAttribute('data-fnb-add', itemKey);
+            if (stepperEl) stepperEl.setAttribute('data-fnb-stepper', itemKey);
+            if (decBtn) decBtn.setAttribute('data-fnb-dec', itemKey);
+            if (qtyEl) qtyEl.setAttribute('data-fnb-qty', itemKey);
+            if (incBtn) {
+              incBtn.setAttribute('data-fnb-inc', itemKey);
+              if (col) incBtn.style.background = col;
+            }
+            targets.forEach(function (el) {
+              if (!el) return;
+              if (vList.length) el.setAttribute('data-fnb-variant', activeV);
+              else el.removeAttribute('data-fnb-variant');
+            });
+            if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+          }
+
           function renderVariants(it, col) {
             if (!variantsEl) return;
             var list = parseVars(it.variants);
@@ -6799,6 +6903,7 @@ ${bodyBlocks}
             list.forEach(function (v) {
               var b = document.createElement('button');
               b.type = 'button';
+              b.setAttribute('data-pbr-variant-btn', v);
               b.textContent = v;
               var isSel = v === activeV;
               b.style.cssText = 'padding:4px 10px; border-radius:9999px; font-size:11px; font-weight:600; cursor:pointer; background:' + (isSel ? col : 'rgba(255,255,255,0.86)') + '; color:' + (isSel ? '#FFFFFF' : '#4A3D36') + '; border:1px solid ' + (isSel ? col : 'rgba(92,54,38,0.16)') + ';';
@@ -6806,6 +6911,7 @@ ${bodyBlocks}
                 ev.stopPropagation();
                 selectedVariants[it.id] = v;
                 renderVariants(it, col);
+                syncPbrCartAttrs(it, col);
                 if (typeof window.__lynkSyncAdminWa === 'function') {
                   window.__lynkSyncAdminWa(root, it.title + ' (' + v + ')', it.price);
                 }
@@ -6868,16 +6974,7 @@ ${bodyBlocks}
               }
             }
             renderVariants(it, col);
-            var itemKey = blockId + '::' + it.id;
-            if (addBtn) addBtn.setAttribute('data-fnb-add', itemKey);
-            if (stepperEl) stepperEl.setAttribute('data-fnb-stepper', itemKey);
-            if (decBtn) decBtn.setAttribute('data-fnb-dec', itemKey);
-            if (qtyEl) qtyEl.setAttribute('data-fnb-qty', itemKey);
-            if (incBtn) {
-              incBtn.setAttribute('data-fnb-inc', itemKey);
-              incBtn.style.background = col;
-            }
-            if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+            syncPbrCartAttrs(it, col);
             if (typeof window.__lynkSyncAdminWa === 'function') {
               var selV = selectedVariants[it.id];
               window.__lynkSyncAdminWa(root, selV ? it.title + ' (' + selV + ')' : it.title, it.price);
@@ -6988,6 +7085,7 @@ ${bodyBlocks}
           }
 
           renderVariants(items[0], items[0].boxColor || defaultColor);
+          syncPbrCartAttrs(items[0], items[0].boxColor || defaultColor);
 
           if (typeof IntersectionObserver !== 'undefined') {
             var io = new IntersectionObserver(function (entries) {

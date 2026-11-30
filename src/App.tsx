@@ -128,7 +128,11 @@ import {
   logoutUser,
 } from './utils/authClient';
 import { copyTextToClipboard } from './utils/clipboardHelpers';
-import { CollabPeer, CollabSocketClient } from './utils/collabClient';
+import {
+  CollabPeer,
+  CollabSocketClient,
+  RemoteCursorEntry,
+} from './utils/collabClient';
 import { UiLabelsProvider } from './contexts/UiLabelsContext';
 
 function mergeServerAndLocalWorkspace(
@@ -410,12 +414,22 @@ export default function App() {
   const lastBackgroundSyncAtRef = useRef(0);
   const backgroundSyncInFlightRef = useRef(false);
   const collabClientRef = useRef<CollabSocketClient | null>(null);
+  const collabSelfConnIdRef = useRef<string | null>(null);
+  const liveVersionByProjectRef = useRef<Record<string, number>>({});
+  const lastLocalPatchSentAtRef = useRef<Record<string, number>>({});
+  const livePatchTimerRef = useRef<number | null>(null);
+  const pendingLivePatchRef = useRef<{
+    projectId: string;
+    project: BuilderProject;
+    touchedBlockId?: string | null;
+  } | null>(null);
   const activeRecordIdRef = useRef<string | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   const authUserRef = useRef<AuthUser | null>(null);
   const workspaceRef = useRef<WorkspaceBundle>(workspace);
   const [collabSelfConnId, setCollabSelfConnId] = useState<string | null>(null);
   const [roomPeers, setRoomPeers] = useState<CollabPeer[]>([]);
+  const [remoteCursors, setRemoteCursors] = useState<Record<string, RemoteCursorEntry>>({});
   const [remoteUpdatePrompt, setRemoteUpdatePrompt] = useState<{
     record: ProjectRecord;
     updatedByName: string;
@@ -535,6 +549,63 @@ export default function App() {
     }
     return map;
   }, [remotePeers]);
+
+  const remoteCursorList = useMemo(
+    () =>
+      Object.values(remoteCursors).filter(
+        (entry) => entry.connectionId !== collabSelfConnId
+      ),
+    [remoteCursors, collabSelfConnId]
+  );
+
+  const flushPendingLiveCanvasPatch = useCallback(() => {
+    if (livePatchTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(livePatchTimerRef.current);
+      livePatchTimerRef.current = null;
+    }
+    const pending = pendingLivePatchRef.current;
+    if (!pending) return;
+    pendingLivePatchRef.current = null;
+    const client = collabClientRef.current;
+    if (!client) return;
+    lastLocalPatchSentAtRef.current[pending.projectId] = Date.now();
+    client.sendCanvasPatch(pending.projectId, pending.project, {
+      baseLiveVersion: liveVersionByProjectRef.current[pending.projectId],
+      touchedBlockId: pending.touchedBlockId ?? null,
+    });
+  }, []);
+
+  const scheduleLiveCanvasPatch = useCallback(
+    (projectId: string, nextProj: BuilderProject, touchedBlockId?: string | null) => {
+      if (!authUserRef.current || !collabClientRef.current) return;
+      pendingLivePatchRef.current = {
+        projectId,
+        project: nextProj,
+        touchedBlockId: touchedBlockId ?? null,
+      };
+      if (livePatchTimerRef.current !== null) return;
+      livePatchTimerRef.current = window.setTimeout(() => {
+        livePatchTimerRef.current = null;
+        flushPendingLiveCanvasPatch();
+      }, 50);
+    },
+    [flushPendingLiveCanvasPatch]
+  );
+
+  const handleCanvasCursorMove = useCallback(
+    (pos: { xRatio: number; yPx: number; subPageId: string | null }) => {
+      const pid = activeRecordIdRef.current;
+      if (!pid || !collabClientRef.current) return;
+      collabClientRef.current.sendCursorMove(pid, pos);
+    },
+    []
+  );
+
+  const handleCanvasCursorLeave = useCallback(() => {
+    const pid = activeRecordIdRef.current;
+    if (!pid || !collabClientRef.current) return;
+    collabClientRef.current.sendCursorLeave(pid);
+  }, []);
 
   const showSaveToast = useCallback((type: 'ok' | 'warn', text: string) => {
     setSaveToast({ type, text });
@@ -713,7 +784,10 @@ export default function App() {
     }
   };
 
-  const commitProject = (updater: (prev: BuilderProject) => BuilderProject) => {
+  const commitProject = (
+    updater: (prev: BuilderProject) => BuilderProject,
+    touchedBlockId?: string | null
+  ) => {
     if (!activeRecord) return;
     if (!effectivePermissions.editor) {
       showSaveToast('warn', 'Mode baca saja: akun Anda tidak memiliki izin edit kanvas.');
@@ -722,11 +796,11 @@ export default function App() {
     if (!isHydratedRef.current) {
       hasUserMutatedBeforeHydrationRef.current = true;
     }
+    const pid = activeRecord.id;
     const currentSnapshot = workspaceRef.current.projects.find(
-      (p) => p.id === activeRecord.id
+      (p) => p.id === pid
     )?.project;
     if (currentSnapshot) {
-      const pid = activeRecord.id;
       setUndoStackByProject((prev) => {
         const stack = prev[pid] ?? [];
         const nextStack = [...stack.slice(-59), currentSnapshot];
@@ -735,30 +809,28 @@ export default function App() {
       setRedoStackByProject((prev) => (prev[pid]?.length ? { ...prev, [pid]: [] } : prev));
     }
     const editedAt = Date.now();
-    latestProjectUpdatedAtRef.current[activeRecord.id] = editedAt;
+    latestProjectUpdatedAtRef.current[pid] = editedAt;
     retryBackoffRef.current = 5000;
     if (syncState !== 'conflict' && syncState !== 'syncing') {
       setSyncState('pending');
       setSyncError(null);
     }
-    setWorkspace((prev) => {
-      const idx = prev.projects.findIndex((p) => p.id === activeRecord.id);
-      if (idx < 0) return prev;
-      const currentProj = prev.projects[idx].project;
-      const nextProj = updater(currentProj);
-
-      const nextProjects = [...prev.projects];
-      nextProjects[idx] = {
-        ...nextProjects[idx],
-        project: nextProj,
-        updatedAt: editedAt,
-      };
-
-      return {
-        ...prev,
-        projects: nextProjects,
-      };
-    });
+    const idxNow = workspaceRef.current.projects.findIndex((p) => p.id === pid);
+    if (idxNow < 0) return;
+    const nextProj = updater(workspaceRef.current.projects[idxNow].project);
+    const nextProjectsSync = [...workspaceRef.current.projects];
+    nextProjectsSync[idxNow] = {
+      ...nextProjectsSync[idxNow],
+      project: nextProj,
+      updatedAt: editedAt,
+    };
+    const nextWsSync: WorkspaceBundle = {
+      ...workspaceRef.current,
+      projects: nextProjectsSync,
+    };
+    workspaceRef.current = nextWsSync;
+    setWorkspace(nextWsSync);
+    scheduleLiveCanvasPatch(pid, nextProj, touchedBlockId ?? null);
   };
 
   const handleUndo = useCallback(() => {
@@ -801,6 +873,7 @@ export default function App() {
           : p
       ),
     }));
+    scheduleLiveCanvasPatch(pid, previousProject, null);
 
     if (selectedIdRef.current) {
       const targetSel = selectedIdRef.current;
@@ -813,7 +886,14 @@ export default function App() {
         setSelectedId(previousProject.blocks[0]?.id ?? null);
       }
     }
-  }, [activeRecord, effectivePermissions.editor, showSaveToast, syncState, undoStackByProject]);
+  }, [
+    activeRecord,
+    effectivePermissions.editor,
+    scheduleLiveCanvasPatch,
+    showSaveToast,
+    syncState,
+    undoStackByProject,
+  ]);
 
   const handleRedo = useCallback(() => {
     if (!activeRecord) return;
@@ -855,7 +935,15 @@ export default function App() {
           : p
       ),
     }));
-  }, [activeRecord, effectivePermissions.editor, redoStackByProject, showSaveToast, syncState]);
+    scheduleLiveCanvasPatch(pid, nextProject, null);
+  }, [
+    activeRecord,
+    effectivePermissions.editor,
+    redoStackByProject,
+    scheduleLiveCanvasPatch,
+    showSaveToast,
+    syncState,
+  ]);
 
   const handleCopyBlock = useCallback(
     (id?: string | null) => {
@@ -2185,7 +2273,7 @@ export default function App() {
             }
           : curNav,
       };
-    });
+    }, id);
   };
 
   const handleMoveBlock = (id: string, dir: 'up' | 'down') => {
@@ -2376,8 +2464,16 @@ export default function App() {
           ? { ...targetRecord, revision: overrideRevision }
           : targetRecord;
 
+      if (pendingLivePatchRef.current?.projectId === targetRecord.id) {
+        if (livePatchTimerRef.current !== null && typeof window !== 'undefined') {
+          window.clearTimeout(livePatchTimerRef.current);
+          livePatchTimerRef.current = null;
+        }
+        pendingLivePatchRef.current = null;
+      }
+
       const html = generateProjectHtml(recordToSend.project, { projectId: recordToSend.id });
-      const res = await saveProjectToServer(recordToSend, html, publishNow);
+      const res = await saveProjectToServer(recordToSend, html, publishNow, { liveSync: true });
 
       if (res.conflict) {
         setIsSaving(false);
@@ -2569,24 +2665,128 @@ export default function App() {
   const syncFromServerQuietlyRef = useRef(syncFromServerQuietly);
   syncFromServerQuietlyRef.current = syncFromServerQuietly;
 
-  // Real-time WebSocket collaboration connection & room presence
+  // Real-time WebSocket collaboration connection, live cursors, live canvas sync & unified saving
   useEffect(() => {
     if (!authUser) {
       collabClientRef.current?.dispose();
       collabClientRef.current = null;
+      collabSelfConnIdRef.current = null;
       setCollabSelfConnId(null);
       setRoomPeers([]);
+      setRemoteCursors({});
       setRemoteUpdatePrompt(null);
       return;
     }
 
     const client = new CollabSocketClient({
       onSelfConnected: (connId) => {
+        collabSelfConnIdRef.current = connId;
         setCollabSelfConnId(connId);
       },
       onPresenceUpdate: (projectId, peers) => {
-        if (projectId === activeRecordIdRef.current) {
-          setRoomPeers(peers);
+        if (projectId !== activeRecordIdRef.current) return;
+        setRoomPeers(peers);
+        setRemoteCursors((prev) => {
+          const activeConnIds = new Set(peers.map((p) => p.connectionId));
+          const next: Record<string, RemoteCursorEntry> = {};
+          for (const peer of peers) {
+            if (peer.connectionId === collabSelfConnIdRef.current) continue;
+            if (peer.cursor) {
+              next[peer.connectionId] = {
+                connectionId: peer.connectionId,
+                userId: peer.userId,
+                name: peer.name,
+                color: peer.color,
+                cursor: peer.cursor,
+              };
+            } else if (prev[peer.connectionId]) {
+              next[peer.connectionId] = prev[peer.connectionId];
+            }
+          }
+          for (const key of Object.keys(next)) {
+            if (!activeConnIds.has(key)) delete next[key];
+          }
+          return next;
+        });
+      },
+      onCursorUpdate: (evt) => {
+        if (evt.projectId !== activeRecordIdRef.current) return;
+        if (evt.connectionId === collabSelfConnIdRef.current) return;
+        setRemoteCursors((prev) => {
+          if (!evt.cursor) {
+            if (!(evt.connectionId in prev)) return prev;
+            const next = { ...prev };
+            delete next[evt.connectionId];
+            return next;
+          }
+          return {
+            ...prev,
+            [evt.connectionId]: {
+              connectionId: evt.connectionId,
+              userId: evt.userId,
+              name: evt.name,
+              color: evt.color,
+              cursor: evt.cursor,
+            },
+          };
+        });
+      },
+      onCanvasAck: (evt) => {
+        const prevVer = liveVersionByProjectRef.current[evt.projectId] ?? 0;
+        if (evt.liveVersion >= prevVer) {
+          liveVersionByProjectRef.current[evt.projectId] = evt.liveVersion;
+        }
+      },
+      onCanvasSynced: (evt) => {
+        if (!evt.projectId || !evt.project) return;
+        const prevVer = liveVersionByProjectRef.current[evt.projectId] ?? 0;
+        if (evt.liveVersion < prevVer) return;
+        liveVersionByProjectRef.current[evt.projectId] = evt.liveVersion;
+
+        // Skip self echo unless server merged a concurrent edit (sourceConnectionId omitted)
+        if (evt.sourceConnectionId && evt.sourceConnectionId === collabSelfConnIdRef.current) {
+          return;
+        }
+
+        const normalizedLive = normalizeProject(evt.project);
+        const syncedAt = typeof evt.updatedAt === 'number' ? evt.updatedAt : Date.now();
+        latestProjectUpdatedAtRef.current[evt.projectId] = Math.max(
+          latestProjectUpdatedAtRef.current[evt.projectId] ?? 0,
+          syncedAt
+        );
+
+        setWorkspace((prev) => {
+          const exists = prev.projects.some((p) => p.id === evt.projectId);
+          if (!exists) return prev;
+          return {
+            ...prev,
+            projects: prev.projects.map((p) =>
+              p.id === evt.projectId
+                ? {
+                    ...p,
+                    revision: typeof evt.revision === 'number' ? evt.revision : p.revision,
+                    project: normalizedLive,
+                    updatedAt: syncedAt,
+                  }
+                : p
+            ),
+          };
+        });
+
+        if (evt.projectId === activeRecordIdRef.current) {
+          setConflictState((prev) => (prev?.localRecord.id === evt.projectId ? null : prev));
+          setRemoteUpdatePrompt((prev) => (prev?.record.id === evt.projectId ? null : prev));
+          if (selectedIdRef.current) {
+            const targetSel = selectedIdRef.current;
+            const liveNav = resolveBottomNavbar(normalizedLive);
+            const stillExists =
+              Boolean(findBlockById(normalizedLive.blocks, targetSel)) ||
+              (normalizedLive.pages ?? []).some((pg) => Boolean(findBlockById(pg.blocks, targetSel))) ||
+              liveNav.items.some((it) => Boolean(findBlockById(it.children, targetSel)));
+            if (!stillExists) {
+              setSelectedId(normalizedLive.blocks[0]?.id ?? null);
+            }
+          }
         }
       },
       onProjectUpdated: (evt) => {
@@ -2602,6 +2802,13 @@ export default function App() {
               ? srvRec.lastSavedAt
               : srvRec.updatedAt || Date.now(),
         };
+
+        if (typeof evt.liveVersion === 'number') {
+          liveVersionByProjectRef.current[normalizedSrv.id] = Math.max(
+            liveVersionByProjectRef.current[normalizedSrv.id] ?? 0,
+            evt.liveVersion
+          );
+        }
 
         const currentWs = workspaceRef.current;
         const existingLocal = currentWs.projects.find((p) => p.id === normalizedSrv.id);
@@ -2633,54 +2840,63 @@ export default function App() {
           return;
         }
 
-        const localDirty = existingLocal.updatedAt > (existingLocal.lastSavedAt ?? 0);
-        if (localDirty) {
-          if (normalizedSrv.id === activeRecordIdRef.current) {
-            setRemoteUpdatePrompt({
-              record: normalizedSrv,
-              updatedByName: evt.updatedBy.name,
-            });
-          }
-          return;
-        }
+        const hasUnsentLocalPatch =
+          pendingLivePatchRef.current?.projectId === normalizedSrv.id;
+        const localLiveVer = liveVersionByProjectRef.current[normalizedSrv.id] ?? 0;
+        const serverCoversLiveState =
+          !hasUnsentLocalPatch &&
+          (typeof evt.liveVersion !== 'number' || evt.liveVersion >= localLiveVer);
 
-        const localRev = existingLocal.revision ?? 0;
-        const srvRev = normalizedSrv.revision ?? 1;
-        if (
-          srvRev === localRev &&
-          (normalizedSrv.lastSavedAt ?? 0) <= (existingLocal.lastSavedAt ?? 0)
-        ) {
-          return;
-        }
+        setWorkspace((prev) => {
+          const nextWs = {
+            ...prev,
+            projects: prev.projects.map((p) => {
+              if (p.id !== normalizedSrv.id) return p;
+              if (!serverCoversLiveState) {
+                return {
+                  ...p,
+                  revision: Math.max(p.revision ?? 1, normalizedSrv.revision ?? 1),
+                  lastSavedAt: Math.max(p.lastSavedAt ?? 0, normalizedSrv.lastSavedAt ?? 0),
+                  project: {
+                    ...p.project,
+                    publishing: normalizedSrv.project.publishing ?? p.project.publishing,
+                  },
+                };
+              }
+              return {
+                ...normalizedSrv,
+                updatedAt: normalizedSrv.lastSavedAt ?? normalizedSrv.updatedAt,
+              };
+            }),
+          };
+          void saveWorkspaceScoped(nextWs, authUserRef.current?.id);
+          return nextWs;
+        });
 
-        setWorkspace((prev) => ({
-          ...prev,
-          projects: prev.projects.map((p) => {
-            if (p.id !== normalizedSrv.id) return p;
-            if (p.updatedAt > (p.lastSavedAt ?? 0)) return p;
-            return normalizedSrv;
-          }),
-        }));
         setConflictState((prev) =>
           prev?.localRecord.id === normalizedSrv.id ? null : prev
         );
         setRemoteUpdatePrompt((prev) =>
           prev?.record.id === normalizedSrv.id ? null : prev
         );
-        if (
-          normalizedSrv.id === activeRecordIdRef.current &&
-          evt.updatedBy.id !== authUserRef.current?.id
-        ) {
-          setSyncState('server_saved');
-          showSaveToast(
-            'ok',
-            `${evt.updatedBy.name} ${evt.eventType === 'published' ? 'menayangkan' : 'memperbarui'} "${normalizedSrv.project.title}".`
-          );
+
+        if (normalizedSrv.id === activeRecordIdRef.current) {
+          if (serverCoversLiveState) {
+            setSyncState('server_saved');
+            setSyncError(null);
+          }
+          if (evt.eventType === 'published' && evt.updatedBy.id !== authUserRef.current?.id) {
+            showSaveToast(
+              'ok',
+              `${evt.updatedBy.name} menayangkan "${normalizedSrv.project.title}".`
+            );
+          }
         }
       },
       onProjectDeleted: (evt) => {
         const wasActive = evt.projectId === activeRecordIdRef.current;
         delete latestProjectUpdatedAtRef.current[evt.projectId];
+        delete liveVersionByProjectRef.current[evt.projectId];
         setWorkspace((prev) => {
           if (!prev.projects.some((p) => p.id === evt.projectId)) return prev;
           const remaining = prev.projects.filter((p) => p.id !== evt.projectId);
@@ -2714,27 +2930,52 @@ export default function App() {
     client.joinProjectRoom(activeRecordIdRef.current, selectedIdRef.current);
 
     return () => {
+      flushPendingLiveCanvasPatch();
       client.dispose();
       if (collabClientRef.current === client) {
         collabClientRef.current = null;
       }
+      collabSelfConnIdRef.current = null;
       setRoomPeers([]);
+      setRemoteCursors({});
     };
-  }, [authUser?.id, showSaveToast]);
+  }, [authUser?.id, flushPendingLiveCanvasPatch, showSaveToast]);
 
   useEffect(() => {
     const client = collabClientRef.current;
     if (!client || !authUser?.id) return;
+    flushPendingLiveCanvasPatch();
     setRoomPeers([]);
+    setRemoteCursors({});
     setRemoteUpdatePrompt((prev) => (prev?.record.id === activeRecord?.id ? prev : null));
     client.joinProjectRoom(activeRecord?.id ?? null, selectedIdRef.current);
-  }, [authUser?.id, activeRecord?.id]);
+  }, [authUser?.id, activeRecord?.id, flushPendingLiveCanvasPatch]);
 
   useEffect(() => {
     const client = collabClientRef.current;
     if (!client || !authUser?.id || !activeRecord?.id) return;
     client.selectBlock(activeRecord.id, selectedId);
   }, [authUser?.id, activeRecord?.id, selectedId]);
+
+  // Periodically clear idle remote cursors (>15s without movement)
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setRemoteCursors((prev) => {
+        let changed = false;
+        const next: Record<string, RemoteCursorEntry> = {};
+        for (const [key, entry] of Object.entries(prev)) {
+          if (now - entry.cursor.updatedAt <= 15_000) {
+            next[key] = entry;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Manual Save mode: mark pending state when edits exist, never auto-save to server.
   useEffect(() => {
@@ -3458,6 +3699,9 @@ export default function App() {
           onChangeInteractionMode={setCanvasInteractionMode}
           canvasScrollNonce={canvasScrollNonce}
           remotePeersByBlock={remotePeersByBlock}
+          remoteCursors={remoteCursorList}
+          onCursorMove={handleCanvasCursorMove}
+          onCursorLeave={handleCanvasCursorLeave}
           canUndo={canUndo}
           onUndo={handleUndo}
           canRedo={canRedo}
