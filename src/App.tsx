@@ -3690,6 +3690,9 @@ export default function App() {
           theme={project.theme}
           advanceOptions={project.advanceOptions}
           bottomNavbar={bottomNavbar}
+          cartCheckout={project.cartCheckout}
+          projectTitle={project.title}
+          fallbackWaNumber={project.whatsappCenter?.mainPhone}
           inspectorMode={inspectorMode}
           selectedId={selectedId}
           selectedSubLayerId={selectedSubLayer?.id ?? null}

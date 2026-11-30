@@ -25,7 +25,11 @@ import {
 } from './exporterBlocks.ts';
 import { resolveProjectFloatingCartConfig } from './universalLayerHelpers.ts';
 import { resolveWhatsappCenter } from './whatsappBuilder.ts';
-import { resolveGlobalCartCheckout } from './cartCheckoutCenter.ts';
+import {
+  resolveGlobalCartCheckout,
+  resolveGlobalCombinedCenter,
+  resolveGlobalConsultCenter,
+} from './cartCheckoutCenter.ts';
 import { buildResponsiveBlockCssRules } from './responsiveStyle.ts';
 
 export { extractYouTubeId, resolveBlockTextColor, resolveShadowSizePx, shadowToCss };
@@ -290,7 +294,59 @@ ${inner || `        <div style="padding: 28px 0; text-align: center; font-size: 
     : '';
 
   const bottomNavbarHtml = showBottomNavbar
-    ? `
+    ? navMetrics.layoutStyle === 'icon_tiles'
+      ? `
+  <nav class="lynk-bottom-nav lynk-bottom-nav-tiles" aria-label="Navigasi Bawah" style="left: 50%; transform: translateX(-50%); bottom: ${
+        navMetrics.bottomOffset
+      }px; padding: 0 8px env(safe-area-inset-bottom, 0px) 8px; background: transparent; border: 0; box-shadow: none; width: auto; max-width: 576px; pointer-events: none;">
+    <div style="display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: ${
+      navMetrics.tileGap
+    }px;">
+${enabledNavItems
+  .map((item) => {
+    const safeId = item.id.replace(/[^a-zA-Z0-9_-]/g, '');
+    const sheetId = `sheet_nav_${safeId}`;
+    const isHome = item.action === 'scroll_top' || item.id === 'nav_home';
+    const iconId = resolveButtonIcon(item.icon, item.label);
+    const glyphId = iconId === 'none' ? 'info' : iconId;
+    const iconSvg =
+      renderButtonIconSvgString(glyphId, navMetrics.iconSize, item.iconUrl) ||
+      `<svg viewBox="0 0 24 24" width="${navMetrics.iconSize}" height="${navMetrics.iconSize}" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>`;
+    const itemColor = isHome ? bottomNavbar.accentColor : bottomNavbar.textColor;
+    const tileStyle = `pointer-events: auto; min-width: ${navMetrics.tileSize}px; min-height: ${
+      navMetrics.tileSize
+    }px; padding: ${navMetrics.showLabels ? '6px 10px' : '0px'}; border-radius: ${
+      navMetrics.borderRadius
+    }px; background-color: ${bottomNavbar.barBg}; color: ${itemColor}; border: 1px solid ${
+      bottomNavbar.borderColor
+    }; box-shadow: ${
+      navMetrics.shadowCss
+    }; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; text-decoration: none; font-family: inherit; box-sizing: border-box;`;
+    const labelHtml = navMetrics.showLabels
+      ? `\n        <span style="font-size: ${navMetrics.labelSize}px; font-weight: 600; line-height: 1.15; max-width: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(
+          item.label || 'Menu'
+        )}</span>`
+      : '';
+    if (item.action === 'link') {
+      const safeHref = escapeHtml(sanitizeExternalUrl(item.linkUrl, '#'));
+      return `      <a href="${safeHref}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+        item.label || 'Menu'
+      )}" title="${escapeHtml(item.label || 'Menu')}" style="${tileStyle}">
+        ${iconSvg}${labelHtml}
+      </a>`;
+    }
+    const triggerAttr =
+      item.action === 'scroll_top' ? 'data-nav-home="1"' : `data-sheet-open="${sheetId}"`;
+    return `      <button type="button" ${triggerAttr} aria-label="${escapeHtml(
+      item.label || 'Menu'
+    )}" title="${escapeHtml(item.label || 'Menu')}" style="${tileStyle}">
+        ${iconSvg}${labelHtml}
+      </button>`;
+  })
+  .join('\n')}
+    </div>
+  </nav>`
+      : `
   <nav class="lynk-bottom-nav" aria-label="Navigasi Bawah" style="width: min(${
       navMetrics.barWidthPercent
     }%, ${Math.round((576 * navMetrics.barWidthPercent) / 100)}px); left: 50%; transform: translateX(-50%); bottom: ${
@@ -329,22 +385,25 @@ ${enabledNavItems
     const labelColorStyle = isCenterHome
       ? `style="font-size: ${navMetrics.labelSize}px; color: ${bottomNavbar.accentColor}; font-weight: 700;"`
       : `style="font-size: ${navMetrics.labelSize}px;"`;
+    const labelSpanHtml = navMetrics.showLabels
+      ? `\n        <span class="lynk-bottom-nav-label" ${labelColorStyle}>${escapeHtml(
+          item.label || 'Menu'
+        )}</span>`
+      : '';
     if (item.action === 'link') {
       const safeHref = escapeHtml(sanitizeExternalUrl(item.linkUrl, '#'));
-      return `      <a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="lynk-bottom-nav-btn" style="text-decoration: none;">
-        ${iconWrapHtml}
-        <span class="lynk-bottom-nav-label" ${labelColorStyle}>${escapeHtml(
+      return `      <a href="${safeHref}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
         item.label || 'Menu'
-      )}</span>
+      )}" title="${escapeHtml(item.label || 'Menu')}" class="lynk-bottom-nav-btn" style="text-decoration: none;">
+        ${iconWrapHtml}${labelSpanHtml}
       </a>`;
     }
     const triggerAttr =
       item.action === 'scroll_top' ? 'data-nav-home="1"' : `data-sheet-open="${sheetId}"`;
-    return `      <button type="button" class="lynk-bottom-nav-btn" ${triggerAttr}>
-        ${iconWrapHtml}
-        <span class="lynk-bottom-nav-label" ${labelColorStyle}>${escapeHtml(
+    return `      <button type="button" class="lynk-bottom-nav-btn" aria-label="${escapeHtml(
       item.label || 'Menu'
-    )}</span>
+    )}" title="${escapeHtml(item.label || 'Menu')}" ${triggerAttr}>
+        ${iconWrapHtml}${labelSpanHtml}
       </button>`;
   })
   .join('\n')}
@@ -434,36 +493,197 @@ ${enabledNavItems
     return null;
   })();
 
-  const consultFloatHtml = (() => {
-    if (!consultFloatBlock) return '';
-    const safeId = consultFloatBlock.id.replace(/[^a-zA-Z0-9_-]/g, '');
-    const sheetId = `sheet_consult_${safeId}`;
-    const label = escapeHtml(
-      consultFloatBlock.content.consultFloatingLabel?.trim() ||
-        consultFloatBlock.content.consultButtonLabel?.trim() ||
-        'Konsultasi / Tanya Admin'
+  const globalConsultCenter = resolveGlobalConsultCenter(project);
+  const globalCombinedCenter = resolveGlobalCombinedCenter(project);
+  const hasConsultFeature =
+    globalConsultCenter.enabled &&
+    globalConsultCenter.floatingEnabled &&
+    (Boolean(consultFloatBlock) || globalConsultCenter.floatingAlwaysShow);
+  const useCombinedExportFloat =
+    globalCombinedCenter.mode === 'always' ||
+    (globalCombinedCenter.mode !== 'off' && Boolean(fnbFloatConfig) && hasConsultFeature);
+
+  const safeColor = (val: string | undefined, fb: string) =>
+    val && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(val.trim()) ? val.trim() : fb;
+
+  const consultSubpageHtml = (() => {
+    const accent = safeColor(globalConsultCenter.accentColor, project.theme.accentColor || '#059669');
+    const title = escapeHtml(globalConsultCenter.pageTitle || 'Konsultasi & Tanya Admin');
+    const subtitle = escapeHtml(globalConsultCenter.pageSubtitle || '');
+    const backLbl = escapeHtml(
+      useCombinedExportFloat
+        ? globalCombinedCenter.backButtonLabel || 'Kembali'
+        : globalConsultCenter.backButtonLabel || 'Kembali'
     );
-    const bgRaw =
-      consultFloatBlock.content.consultFloatingBg?.trim() ||
-      consultFloatBlock.content.consultAccentColor?.trim() ||
-      project.theme.accentColor ||
-      '#059669';
-    const bg = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(bgRaw) ? bgRaw : '#059669';
-    const pos = consultFloatBlock.content.consultFloatingPosition ?? 'bottom-right';
+    const sendLbl = escapeHtml(
+      useCombinedExportFloat
+        ? globalCombinedCenter.combinedSendLabel || 'Kirim Pesanan & Konsultasi via WhatsApp'
+        : globalConsultCenter.sendButtonLabel || 'Kirim ke WhatsApp'
+    );
+    const waNum = normalizeWhatsappNumber(
+      globalConsultCenter.whatsappNumber || resolvedWaCenter.mainPhone || '6281234567890'
+    );
+    const waIntro = escapeHtml(
+      globalConsultCenter.whatsappIntro || `Halo Admin ${project.title}, saya ingin berkonsultasi:`
+    );
+    const qHtml = (globalConsultCenter.questions || [])
+      .filter((q) => q.text.trim())
+      .map(
+        (q) =>
+          `<button type="button" data-consult-q="${escapeHtml(q.text)}" data-consult-accent="${accent}" style="width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border-radius:12px; border:1px solid #E2E8F0; background:#F8FAFC; color:#0F172A; font-size:12px; font-weight:600; text-align:left; cursor:pointer; font-family:inherit;"><span>${escapeHtml(q.text)}</span><span data-consult-q-check style="width:18px; height:18px; border-radius:9999px; border:1.5px solid #CBD5E1; background:#FFFFFF; display:inline-flex; align-items:center; justify-content:center; font-size:10px; color:#FFFFFF; flex-shrink:0;"></span></button>`
+      )
+      .join('');
+    const fHtml = (globalConsultCenter.formFields || [])
+      .filter((f) => f.label.trim())
+      .map((f) => {
+        const reqAttr = f.required ? ' data-consult-required="1"' : '';
+        const reqMark = f.required ? ' <span style="color:#E11D48;">*</span>' : '';
+        if (f.type === 'textarea') {
+          return `<label style="display:block; margin-bottom:10px;"><span style="display:block; font-size:11px; font-weight:700; color:#334155; margin-bottom:4px;">${escapeHtml(f.label)}${reqMark}</span><textarea rows="3" data-consult-field-label="${escapeHtml(f.label)}"${reqAttr} placeholder="${escapeHtml(f.placeholder || '')}" style="width:100%; padding:9px 12px; border-radius:12px; border:1px solid #E2E8F0; font-size:12px; font-family:inherit; box-sizing:border-box; resize:vertical;"></textarea></label>`;
+        }
+        return `<label style="display:block; margin-bottom:10px;"><span style="display:block; font-size:11px; font-weight:700; color:#334155; margin-bottom:4px;">${escapeHtml(f.label)}${reqMark}</span><input type="${f.type === 'tel' ? 'tel' : 'text'}" data-consult-field-label="${escapeHtml(f.label)}"${reqAttr} placeholder="${escapeHtml(f.placeholder || '')}" style="width:100%; padding:9px 12px; border-radius:12px; border:1px solid #E2E8F0; font-size:12px; font-family:inherit; box-sizing:border-box;" /></label>`;
+      })
+      .join('');
+    const extraHtml =
+      globalConsultCenter.extraInfoTitle?.trim() || globalConsultCenter.extraInfoText?.trim()
+        ? `<div style="padding:12px; border-radius:12px; background:#F8FAFC; border:1px solid #E2E8F0; color:#334155; font-size:11.5px; line-height:1.5; white-space:pre-line;">${
+            globalConsultCenter.extraInfoTitle?.trim()
+              ? `<div style="font-weight:700; color:#0F172A; margin-bottom:3px;">${escapeHtml(globalConsultCenter.extraInfoTitle.trim())}</div>`
+              : ''
+          }${escapeHtml(globalConsultCenter.extraInfoText || '')}</div>`
+        : '';
+
+    return `
+    <section id="lynk-subpage-consult" class="page-pad" data-consult-modal="1" style="display: none; padding-top: 12px; padding-bottom: 100px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px;">
+        <button type="button" id="lynk-consult-back-btn" style="display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:9999px; border:1px solid rgba(16,185,129,0.28); background:#FFFFFF; color:#0F172A; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 1px 4px rgba(15,23,42,0.06);">&#8592; <span>${backLbl}</span></button>
+      </div>
+      <div id="lynk-combined-shop-card" style="display:none; background:#FFFFFF; color:#0F172A; border-radius:18px; border:1px solid rgba(16,185,129,0.22); box-shadow:0 4px 16px rgba(15,23,42,0.05); margin-bottom:12px; overflow:hidden;">
+        <div style="padding:12px 16px; border-bottom:1px solid #F1F5F9; display:flex; align-items:center; justify-content:space-between; font-size:13px; font-weight:800;">
+          <span>${escapeHtml(globalCombinedCenter.shopSectionTitle || 'Ringkasan Belanja')}</span>
+          <button type="button" id="lynk-combined-open-cart" style="border:0; background:transparent; color:${accent}; font-size:11.5px; font-weight:700; cursor:pointer; font-family:inherit;">Atur Keranjang &rarr;</button>
+        </div>
+        <div id="lynk-combined-shop-body" style="padding:14px 16px; font-size:12px; color:#475569;">Keranjang masih kosong.</div>
+      </div>
+      <div style="background:#FFFFFF; color:#0F172A; border-radius:18px; border:1px solid rgba(16,185,129,0.22); box-shadow:0 4px 16px rgba(15,23,42,0.05); overflow:hidden;">
+        <div style="padding:16px; border-bottom:1px solid #F1F5F9; display:flex; align-items:center; gap:12px;">
+          <span style="width:42px; height:42px; border-radius:14px; background:${accent}18; color:${accent}; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>
+          <div style="min-width:0;">
+            <div style="font-size:14px; font-weight:800; line-height:1.25;">${title}</div>
+            ${subtitle ? `<div style="font-size:11.5px; color:#64748B; margin-top:2px;">${subtitle}</div>` : ''}
+          </div>
+        </div>
+        <div style="padding:16px; display:flex; flex-direction:column; gap:14px; text-align:left;">
+          ${qHtml ? `<div><div style="font-size:11px; font-weight:800; color:#1E293B; margin-bottom:8px;">Pilih Pertanyaan</div><div style="display:flex; flex-direction:column; gap:6px;">${qHtml}</div></div>` : ''}
+          ${fHtml ? `<div><div style="font-size:11px; font-weight:800; color:#1E293B; margin-bottom:8px;">Formulir Konsultasi</div>${fHtml}</div>` : ''}
+          ${extraHtml}
+          <div data-consult-error style="display:none; padding:8px 12px; border-radius:10px; background:#FEF2F2; color:#B91C1C; font-size:11.5px; font-weight:600;"></div>
+          <button type="button" data-consult-send data-wa-num="${escapeHtml(waNum)}" data-wa-intro="${waIntro}" style="width:100%; display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 16px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:12.5px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 4px 12px rgba(15,23,42,0.12);">${sendLbl}</button>
+        </div>
+      </div>
+    </section>`;
+  })();
+
+  const consultFloatHtml = (() => {
+    if (useCombinedExportFloat) {
+      const pos = globalCombinedCenter.position || 'bottom-floating';
+      const isTop = pos === 'top-floating' || pos === 'top-left' || pos === 'top-right';
+      const isDocked = pos === 'bottom-docked';
+      const alignJustify =
+        pos === 'bottom-left' || pos === 'top-left'
+          ? 'flex-start'
+          : pos === 'bottom-right' || pos === 'top-right'
+          ? 'flex-end'
+          : 'center';
+      const offY = Math.max(0, Math.min(120, globalCombinedCenter.offsetY ?? 16));
+      const bottomPx = (showBottomNavbar ? navReservedHeight : 0) + (isDocked ? 0 : offY);
+      const posStyle = isTop ? `top: ${offY}px;` : `bottom: ${bottomPx}px;`;
+      const shopBg = safeColor(globalCombinedCenter.shopBg, '#EF4444');
+      const shopFg = safeColor(globalCombinedCenter.shopTextColor, '#FFFFFF');
+      const conBg = safeColor(globalCombinedCenter.consultBg, '#059669');
+      const conFg = safeColor(globalCombinedCenter.consultTextColor, '#FFFFFF');
+      return `
+  <div id="lynk-combined-float-bar" style="position: fixed; left: 50%; transform: translateX(-50%); width: 100%; max-width: 576px; ${posStyle} z-index: 9665; display: flex; justify-content: ${alignJustify}; padding: 0 ${isDocked ? '0' : '14px'}; pointer-events: none; box-sizing: border-box;">
+    <div style="pointer-events: auto; width: 100%; max-width: ${isDocked ? '100%' : '400px'}; border-radius: ${isDocked ? '0px' : '22px'}; overflow: hidden; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.24); display: flex; flex-direction: column;">
+      <button type="button" data-consult-open="combined" style="width:100%; border:0; background:${shopBg}; color:${shopFg}; padding:10px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; font-family:inherit;">
+        <span style="display:flex; align-items:center; gap:10px; min-width:0; text-align:left;">
+          <span style="width:32px; height:32px; border-radius:9999px; background:rgba(255,255,255,0.2); display:flex; align-items:center; justify-content:center; flex-shrink:0;"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span>
+          <span style="min-width:0;">
+            <span id="lynk-combined-shop-count" style="display:block; font-size:11px; font-weight:600; opacity:0.9; line-height:1.2;">${escapeHtml(globalCombinedCenter.shopEmptySubtitle || 'Keranjang Belanja')}</span>
+            <span id="lynk-combined-shop-total" style="display:block; font-size:14px; font-weight:800; line-height:1.25;">${escapeHtml(globalCombinedCenter.shopEmptyTitle || 'Belum ada pesanan')}</span>
+          </span>
+        </span>
+        <span style="display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:800; flex-shrink:0;"><span>${escapeHtml(globalCombinedCenter.shopActionLabel || 'Lihat Pesanan')}</span><span>&#10003;</span></span>
+      </button>
+      <button type="button" data-consult-open="combined" style="width:100%; border:0; border-top:1px solid rgba(255,255,255,0.2); background:${conBg}; color:${conFg}; padding:10px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; font-family:inherit;">
+        <span style="display:flex; align-items:center; gap:10px; min-width:0; text-align:left;">
+          <span style="width:32px; height:32px; border-radius:9999px; background:rgba(255,255,255,0.2); display:flex; align-items:center; justify-content:center; flex-shrink:0;"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>
+          <span style="min-width:0;">
+            <span style="display:block; font-size:11px; font-weight:600; opacity:0.9; line-height:1.2;">${escapeHtml(globalCombinedCenter.consultSubtitle || 'Butuh bantuan?')}</span>
+            <span style="display:block; font-size:14px; font-weight:800; line-height:1.25;">${escapeHtml(globalCombinedCenter.consultTitle || 'Tanya Admin')}</span>
+          </span>
+        </span>
+        <span style="display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:800; flex-shrink:0;"><span>${escapeHtml(globalCombinedCenter.consultActionLabel || 'Lihat Konsultasi')}</span><span>&#10003;</span></span>
+      </button>
+    </div>
+  </div>`;
+    }
+    if (!hasConsultFeature) return '';
+    const label = escapeHtml(
+      globalConsultCenter.floatingTitle ||
+        consultFloatBlock?.content.consultFloatingLabel?.trim() ||
+        'Tanya Admin'
+    );
+    const sub = escapeHtml(
+      globalConsultCenter.floatingSubtitle ||
+        consultFloatBlock?.content.consultFloatingSubtitle?.trim() ||
+        'Konsultasi cepat'
+    );
+    const actLbl = escapeHtml(
+      globalConsultCenter.floatingActionLabel ||
+        consultFloatBlock?.content.consultFloatingActionLabel?.trim() ||
+        'Lihat Konsultasi'
+    );
+    const bg = safeColor(
+      globalConsultCenter.floatingBg || consultFloatBlock?.content.consultFloatingBg,
+      '#059669'
+    );
+    const fg = safeColor(
+      globalConsultCenter.floatingTextColor || consultFloatBlock?.content.consultFloatingTextColor,
+      '#FFFFFF'
+    );
+    const pos =
+      globalConsultCenter.floatingPosition ||
+      consultFloatBlock?.content.consultFloatingPosition ||
+      'bottom-floating';
     const isTop = pos === 'top-floating' || pos === 'top-left' || pos === 'top-right';
+    const isDocked = pos === 'bottom-docked';
     const alignJustify =
       pos === 'bottom-left' || pos === 'top-left'
         ? 'flex-start'
         : pos === 'bottom-right' || pos === 'top-right'
         ? 'flex-end'
         : 'center';
-    const bottomPx = (showBottomNavbar ? navReservedHeight + 14 : 16) + (fnbFloatConfig ? 62 : 0);
-    const posStyle = isTop ? 'top: 14px;' : `bottom: ${bottomPx}px;`;
+    const offY = Math.max(0, Math.min(120, globalConsultCenter.floatingOffsetY ?? 16));
+    const bottomPx =
+      (showBottomNavbar ? navReservedHeight : 0) + (isDocked ? 0 : offY) + (fnbFloatConfig ? 64 : 0);
+    const posStyle = isTop ? `top: ${offY}px;` : `bottom: ${bottomPx}px;`;
     return `
-  <div id="lynk-consult-float-bar" style="position: fixed; left: 50%; transform: translateX(-50%); width: 100%; max-width: 576px; ${posStyle} z-index: 9655; display: flex; justify-content: ${alignJustify}; padding: 0 14px; pointer-events: none; box-sizing: border-box;">
-    <button type="button" data-sheet-open="${sheetId}" style="pointer-events: auto; border: 0; border-radius: 9999px; background: ${bg}; color: #FFFFFF; padding: 10px 16px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-family: inherit; font-size: 12.5px; font-weight: 800; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.24);">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
-      <span>${label}</span>
+  <div id="lynk-consult-float-bar" style="position: fixed; left: 50%; transform: translateX(-50%); width: 100%; max-width: 576px; ${posStyle} z-index: 9655; display: flex; justify-content: ${alignJustify}; padding: 0 ${isDocked ? '0' : '14px'}; pointer-events: none; box-sizing: border-box;">
+    <button type="button" data-consult-open="consult" style="width: 100%; max-width: ${isDocked ? '100%' : '400px'}; pointer-events: auto; border: 0; border-radius: ${isDocked ? '0px' : '9999px'}; background: ${bg}; color: ${fg}; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; font-family: inherit; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.22);">
+      <span style="display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left;">
+        <span style="width: 32px; height: 32px; border-radius: 9999px; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+        </span>
+        <span style="min-width: 0;">
+          <span style="display: block; font-size: 11px; font-weight: 600; opacity: 0.9; line-height: 1.2;">${sub}</span>
+          <span style="display: block; font-size: 14px; font-weight: 800; line-height: 1.25;">${label}</span>
+        </span>
+      </span>
+      <span style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; flex-shrink: 0;">
+        <span>${actLbl}</span>
+        <span>&#10003;</span>
+      </span>
     </button>
   </div>`;
   })();
@@ -1066,7 +1286,7 @@ ${backBarHtml}${
 ${bodyBlocks}
     </main>${subPagesHtml ? '\n' + subPagesHtml : ''}
     <section id="lynk-subpage-detail" class="page-pad" style="display: none; padding-bottom: 108px;"></section>
-    <section id="lynk-subpage-cart" class="page-pad" style="display: none; padding-bottom: 100px;"></section>
+    <section id="lynk-subpage-cart" class="page-pad" style="display: none; padding-bottom: 100px;"></section>${consultSubpageHtml}
   </div>${waAddonHtml}${bottomNavbarHtml}${bottomNavbarSheetsHtml ? '\n' + bottomNavbarSheetsHtml : ''}
   <div id="lynk-cart-bar" style="display: none; position: fixed; left: 50%; transform: translateX(-50%); width: 100%; max-width: 576px; bottom: ${
       showBottomNavbar ? `${navReservedHeight + 2}px` : '0'
@@ -1887,6 +2107,54 @@ ${bodyBlocks}
           }
         });
       });
+      (function initConsultFullPage() {
+        var consultView = document.getElementById('lynk-subpage-consult');
+        var mainViewEl = document.getElementById('lynk-main-view');
+        var detailViewEl = document.getElementById('lynk-subpage-detail');
+        var cartViewEl = document.getElementById('lynk-subpage-cart');
+        var combinedShopCard = document.getElementById('lynk-combined-shop-card');
+        var floatCon = document.getElementById('lynk-consult-float-bar');
+        var floatComb = document.getElementById('lynk-combined-float-bar');
+        var floatFnb = document.getElementById('lynk-fnb-float-bar');
+        if (floatComb && floatFnb) {
+          floatFnb.style.display = 'none';
+        }
+        var openConsultSubpage = function (mode) {
+          if (!consultView) return;
+          if (mainViewEl) mainViewEl.style.display = 'none';
+          if (detailViewEl) detailViewEl.style.display = 'none';
+          if (cartViewEl) cartViewEl.style.display = 'none';
+          consultView.style.display = 'block';
+          if (combinedShopCard) {
+            combinedShopCard.style.display = mode === 'combined' ? 'block' : 'none';
+          }
+          if (floatCon) floatCon.style.display = 'none';
+          if (floatComb) floatComb.style.display = 'none';
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+        var closeConsultSubpage = function () {
+          if (consultView) consultView.style.display = 'none';
+          if (mainViewEl) mainViewEl.style.display = 'block';
+          if (floatCon) floatCon.style.display = 'flex';
+          if (floatComb) floatComb.style.display = 'flex';
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+        document.querySelectorAll('[data-consult-open]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            openConsultSubpage(btn.getAttribute('data-consult-open') || 'consult');
+          });
+        });
+        var backBtn = document.getElementById('lynk-consult-back-btn');
+        if (backBtn) backBtn.addEventListener('click', closeConsultSubpage);
+        var openCartFromComb = document.getElementById('lynk-combined-open-cart');
+        if (openCartFromComb) {
+          openCartFromComb.addEventListener('click', function () {
+            if (consultView) consultView.style.display = 'none';
+            var cartTrigger = document.getElementById('lynk-open-cart-btn') || document.getElementById('lynk-fnb-float-btn');
+            if (cartTrigger) cartTrigger.click();
+          });
+        }
+      })();
       document.querySelectorAll('[data-consult-modal="1"]').forEach(function (modal) {
         modal.querySelectorAll('[data-consult-q]').forEach(function (qBtn) {
           qBtn.addEventListener('click', function () {
@@ -1960,6 +2228,62 @@ ${bodyBlocks}
           });
         }
       });
+      (function initHeroBrandBars() {
+        var secBars = document.querySelectorAll('[data-secondary-hero-bar="1"]');
+        if (secBars.length > 0) {
+          var onScrollSec = function () {
+            var y = window.scrollY || document.documentElement.scrollTop || 0;
+            secBars.forEach(function (bar) {
+              var th = parseInt(bar.getAttribute('data-scroll-threshold') || '120', 10) || 120;
+              if (y >= th) {
+                bar.style.opacity = '1';
+                bar.style.transform = 'translate(-50%, 0)';
+                bar.style.pointerEvents = 'auto';
+              } else {
+                bar.style.opacity = '0';
+                bar.style.transform = 'translate(-50%, -120%)';
+                bar.style.pointerEvents = 'none';
+              }
+            });
+          };
+          window.addEventListener('scroll', onScrollSec, { passive: true });
+          onScrollSec();
+        }
+        document.querySelectorAll('[data-hero-bar-cart-btn="1"]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var openBtn = document.getElementById('lynk-open-cart-btn') || document.getElementById('lynk-fnb-float-btn');
+            if (openBtn) openBtn.click();
+          });
+        });
+        var syncHeroBarCart = function () {
+          var countEl = document.getElementById('lynk-fnb-float-count') || document.getElementById('lynk-cart-bar-count');
+          var rawTxt = countEl ? countEl.textContent || '' : '';
+          var m = rawTxt.match(/\\d+/);
+          var qty = m ? parseInt(m[0], 10) || 0 : 0;
+          document.querySelectorAll('[data-hero-bar-right-wrap="1"]').forEach(function (wrap) {
+            var mode = wrap.getAttribute('data-hero-bar-right-mode') || 'auto';
+            var onlyActive = wrap.getAttribute('data-hero-bar-only-active') === '1';
+            var waBtn = wrap.querySelector('[data-hero-bar-wa-btn="1"]');
+            var cartBtn = wrap.querySelector('[data-hero-bar-cart-btn="1"]');
+            var badge = wrap.querySelector('[data-hero-bar-cart-count="1"]');
+            if (onlyActive) {
+              wrap.style.display = qty > 0 ? 'flex' : 'none';
+            }
+            if (mode === 'auto') {
+              if (waBtn) waBtn.style.display = qty > 0 ? 'none' : 'inline-flex';
+              if (cartBtn) cartBtn.style.display = qty > 0 ? 'inline-flex' : 'none';
+            }
+            if (badge) {
+              badge.textContent = String(qty);
+              badge.style.display = qty > 0 ? 'inline-flex' : 'none';
+            }
+          });
+        };
+        document.addEventListener('click', function () {
+          setTimeout(syncHeroBarCart, 60);
+        });
+        setTimeout(syncHeroBarCart, 120);
+      })();
       document.querySelectorAll('[data-action-url]').forEach(function (el) {
         el.addEventListener('click', function (e) {
           if (isInnerInteractiveClick(el, e.target)) return;
@@ -2831,9 +3155,31 @@ ${bodyBlocks}
               bEl.style.display = totals.count > 0 ? 'flex' : 'none';
             });
 
+            var combinedBar = document.getElementById('lynk-combined-float-bar');
+            var combinedShopCount = document.getElementById('lynk-combined-shop-count');
+            var combinedShopTotal = document.getElementById('lynk-combined-shop-total');
+            var combinedShopBody = document.getElementById('lynk-combined-shop-body');
+            if (combinedShopCount) combinedShopCount.textContent = totals.count + ' item';
+            if (combinedShopTotal) combinedShopTotal.textContent = totals.sum > 0 ? formatRp(totals.sum) : (totals.count === 0 ? 'Rp 0' : 'Siap pesan');
+            if (combinedShopBody) {
+              if (cart.length === 0) {
+                combinedShopBody.innerHTML = 'Keranjang masih kosong. Anda tetap dapat langsung mengirim konsultasi di bawah atau memilih produk terlebih dahulu.';
+              } else {
+                var rowsHtml = cart.map(function (c) {
+                  var unitP = Number(c.unitPrice || 0);
+                  var sub = unitP * Number(c.qty || 1);
+                  return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #F1F5F9;">' +
+                    '<div style="min-width:0;"><div style="font-size:12px;font-weight:700;color:#0F172A;">' + String(c.title || 'Produk').replace(/</g, '&lt;') + '</div>' +
+                    '<div style="font-size:11px;color:#64748B;">' + Number(c.qty || 1) + 'x' + (unitP > 0 ? ' · ' + formatRp(unitP) : '') + '</div></div>' +
+                    '<div style="font-size:12px;font-weight:800;color:#0F172A;white-space:nowrap;">' + (sub > 0 ? formatRp(sub) : '-') + '</div></div>';
+                }).join('');
+                rowsHtml += '<div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;font-size:13px;font-weight:800;color:#0F172A;"><span>Total Estimasi</span><span>' + (totals.sum > 0 ? formatRp(totals.sum) : 'Rp 0') + '</span></div>';
+                combinedShopBody.innerHTML = rowsHtml;
+              }
+            }
             var sheetOpen = Boolean(document.querySelector('[data-bottom-sheet].is-open'));
             var floatCfg = storeData.fnbFloatConfig;
-            var useFnbCapsule = Boolean(fnbFloatBar && floatCfg && (totals.count > 0 || floatCfg.alwaysShowWhenEmpty) && activeRoute.type !== 'cart');
+            var useFnbCapsule = Boolean(!combinedBar && fnbFloatBar && floatCfg && (totals.count > 0 || floatCfg.alwaysShowWhenEmpty) && activeRoute.type !== 'cart');
             if (fnbFloatBar) {
               if (!useFnbCapsule) {
                 fnbFloatBar.style.display = 'none';
@@ -2867,7 +3213,7 @@ ${bodyBlocks}
                 if (fnbFloatLabel) fnbFloatLabel.textContent = floatCfg.actionLabel || 'Lanjut';
               }
             }
-            return useFnbCapsule;
+            return useFnbCapsule || Boolean(combinedBar);
           }
           function syncCartBar() {
             var totals = getCartTotals();

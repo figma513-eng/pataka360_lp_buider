@@ -117,7 +117,11 @@ export type MenuIconAction = 'sheet' | 'card' | 'page' | 'url' | 'back';
 export type MenuIconSheetPosition = 'bottom' | 'right' | 'left' | 'top';
 export type UniversalActionType = 'none' | 'url' | 'sheet' | 'page' | 'card' | 'back';
 
-export type HeroProfileVariant = 'compact' | 'banner';
+export type HeroProfileVariant = 'compact' | 'banner' | 'brand_bar';
+export type HeroBarRole = 'primary' | 'secondary';
+export type HeroBrandDisplay = 'logo_text' | 'image_only' | 'text_only';
+export type HeroBarRightAction = 'auto' | 'cart' | 'wa' | 'consult' | 'both' | 'none';
+export type BottomNavbarLayoutStyle = 'bar' | 'icon_tiles';
 export type FloatingCartPosition =
   | 'bottom-floating'
   | 'bottom-docked'
@@ -394,6 +398,7 @@ export interface WhatsappTemplate {
   id: string;
   name: string;
   type: WhatsappTemplateType;
+  purpose?: 'belanja' | 'konsultasi';
   body: string;
   isDefault?: boolean;
   updatedAt: number;
@@ -403,6 +408,7 @@ export interface WhatsappLinkItem {
   id: string;
   name: string;
   functionType: WhatsappTemplateType;
+  purpose?: 'belanja' | 'konsultasi';
   phone: string;
   templateId?: string;
   customMessage?: string;
@@ -552,6 +558,10 @@ export interface BottomNavbarConfig {
   accentColor: string;
   borderColor: string;
   centerStyle: 'elevated' | 'inline';
+  layoutStyle?: BottomNavbarLayoutStyle;
+  showLabels?: boolean;
+  tileSize?: number;
+  tileGap?: number;
   iconSize?: number;
   labelSize?: number;
   barPaddingY?: number;
@@ -953,6 +963,23 @@ export interface BlockContent {
   heroCardRadius?: number;
   heroHideDefaultContent?: boolean;
   heroChildrenPosition?: 'on_cover' | 'inside_card' | 'below_card' | 'overlap_cover';
+  // Hero Brand Bar (Primary & Secondary/Scroll)
+  heroBarRole?: HeroBarRole;
+  heroBarScrollThreshold?: number;
+  heroBarSticky?: boolean;
+  heroBrandDisplay?: HeroBrandDisplay;
+  heroBarBg?: string;
+  heroBarTextColor?: string;
+  heroBarIconColor?: string;
+  heroBarBadgeBg?: string;
+  heroBarPaddingY?: number;
+  heroBarPaddingX?: number;
+  heroBarGap?: number;
+  heroBarTopOffset?: number;
+  heroBarRightAction?: HeroBarRightAction;
+  heroBarRightOnlyWhenActive?: boolean;
+  heroBarWaNumber?: string;
+  heroBarWaMessage?: string;
   // Katalog F&B
   fnbItems?: FnbMenuItem[];
   fnbShowSearch?: boolean;
@@ -1062,8 +1089,12 @@ export interface BlockContent {
   consultImage?: string;
   consultFloatingEnabled?: boolean;
   consultFloatingLabel?: string;
+  consultFloatingSubtitle?: string;
+  consultFloatingActionLabel?: string;
   consultFloatingBg?: string;
+  consultFloatingTextColor?: string;
   consultFloatingPosition?: FloatingCartPosition;
+  consultFloatingOffsetY?: number;
   consultModalTitle?: string;
   consultModalSubtitle?: string;
   consultQuestions?: ConsultQuestionItem[];
@@ -1474,6 +1505,52 @@ export interface BuilderSubPage {
   blocks: BuilderBlock[];
 }
 
+export interface GlobalConsultCenterConfig {
+  enabled: boolean;
+  floatingEnabled: boolean;
+  floatingAlwaysShow: boolean;
+  floatingTitle: string;
+  floatingSubtitle: string;
+  floatingActionLabel: string;
+  floatingBg: string;
+  floatingTextColor: string;
+  floatingPosition: FloatingCartPosition;
+  floatingOffsetY: number;
+  pageTitle: string;
+  pageSubtitle: string;
+  backButtonLabel: string;
+  accentColor: string;
+  whatsappNumber: string;
+  whatsappIntro: string;
+  sendButtonLabel: string;
+  questions: ConsultQuestionItem[];
+  formFields: ConsultFormField[];
+  extraInfoTitle: string;
+  extraInfoText: string;
+}
+
+export interface GlobalCombinedCenterConfig {
+  mode: 'auto' | 'always' | 'off';
+  position: FloatingCartPosition;
+  offsetY: number;
+  shopBg: string;
+  shopTextColor: string;
+  shopActionLabel: string;
+  shopEmptySubtitle: string;
+  shopEmptyTitle: string;
+  consultBg: string;
+  consultTextColor: string;
+  consultSubtitle: string;
+  consultTitle: string;
+  consultActionLabel: string;
+  backButtonLabel: string;
+  pageTitle: string;
+  shopSectionTitle: string;
+  consultSectionTitle: string;
+  combinedSendLabel: string;
+  accentColor: string;
+}
+
 export interface GlobalCartCheckoutConfig {
   enabled: boolean;
   whatsappNumber?: string;
@@ -1493,6 +1570,8 @@ export interface GlobalCartCheckoutConfig {
   floatingCartAlwaysShow?: boolean;
   checkoutAccentColor?: string;
   checkoutButtonLabel?: string;
+  consultCenter?: GlobalConsultCenterConfig;
+  combinedCenter?: GlobalCombinedCenterConfig;
   updatedAt?: number;
 }
 

@@ -3,7 +3,11 @@ import type {
   BlockType,
   BuilderBlock,
   BuilderProject,
+  ConsultFormField,
+  ConsultQuestionItem,
   GlobalCartCheckoutConfig,
+  GlobalCombinedCenterConfig,
+  GlobalConsultCenterConfig,
 } from '../types/builder.ts';
 import {
   DEFAULT_SHIPPING_NOTE,
@@ -297,7 +301,222 @@ export function resolveGlobalCartCheckout(
       typeof existing.checkoutButtonLabel === 'string' && existing.checkoutButtonLabel.trim()
         ? existing.checkoutButtonLabel
         : defaults.checkoutButtonLabel,
+    consultCenter: existing.consultCenter,
+    combinedCenter: existing.combinedCenter,
     updatedAt: typeof existing.updatedAt === 'number' ? existing.updatedAt : Date.now(),
+  };
+}
+
+export const DEFAULT_GLOBAL_CONSULT_QUESTIONS: ConsultQuestionItem[] = [
+  { id: 'cq_1', text: 'Tanya harga & daftar paket', tag: 'Harga' },
+  { id: 'cq_2', text: 'Cek ketersediaan / jadwal', tag: 'Jadwal' },
+  { id: 'cq_3', text: 'Konsultasi kebutuhan saya', tag: 'Konsultasi' },
+  { id: 'cq_4', text: 'Cara pemesanan & pengiriman', tag: 'Pesan' },
+];
+
+export const DEFAULT_GLOBAL_CONSULT_FIELDS: ConsultFormField[] = [
+  { id: 'cf_name', label: 'Nama Lengkap', placeholder: 'Masukkan nama Anda', type: 'text', required: true },
+  { id: 'cf_phone', label: 'Nomor WhatsApp', placeholder: 'Contoh: 0812xxxx', type: 'tel', required: false },
+  {
+    id: 'cf_note',
+    label: 'Pertanyaan / Catatan Tambahan',
+    placeholder: 'Tulis detail kebutuhan atau pertanyaan Anda...',
+    type: 'textarea',
+    required: false,
+  },
+];
+
+function findFirstConsultBlock(project?: Partial<BuilderProject>): BuilderBlock | null {
+  let found: BuilderBlock | null = null;
+  const walk = (list?: BuilderBlock[]) => {
+    if (!Array.isArray(list) || found) return;
+    for (const blk of list) {
+      if (blk.type === 'consult_button') {
+        found = blk;
+        return;
+      }
+      if (blk.children?.length) walk(blk.children);
+      if (blk.content?.cardFooterBlocks?.length) walk(blk.content.cardFooterBlocks);
+      if (blk.content?.actionSheetBlocks?.length) walk(blk.content.actionSheetBlocks);
+    }
+  };
+  walk(project?.blocks);
+  if (!found && project?.pages) {
+    for (const pg of project.pages) {
+      walk(pg.blocks);
+      if (found) break;
+    }
+  }
+  if (!found && project?.bottomNavbar?.enabled) {
+    for (const nav of project.bottomNavbar.items ?? []) {
+      if (nav.enabled !== false && nav.action === 'sheet') walk(nav.children);
+      if (found) break;
+    }
+  }
+  return found;
+}
+
+export function createDefaultGlobalConsultCenter(
+  project?: Partial<BuilderProject>
+): GlobalConsultCenterConfig {
+  const waCenter = resolveWhatsappCenter(project);
+  const firstConsult = findFirstConsultBlock(project);
+  const c = firstConsult?.content ?? {};
+  const questions =
+    Array.isArray(c.consultQuestions) && c.consultQuestions.length > 0
+      ? c.consultQuestions.map((q) => ({ ...q }))
+      : DEFAULT_GLOBAL_CONSULT_QUESTIONS.map((q) => ({ ...q }));
+  const formFields =
+    Array.isArray(c.consultFormFields) && c.consultFormFields.length > 0
+      ? c.consultFormFields.map((f) => ({ ...f }))
+      : DEFAULT_GLOBAL_CONSULT_FIELDS.map((f) => ({ ...f }));
+  const qCount = questions.filter((q) => q.text.trim()).length;
+
+  return {
+    enabled: true,
+    floatingEnabled: c.consultFloatingEnabled !== false,
+    floatingAlwaysShow: false,
+    floatingTitle: c.consultFloatingLabel?.trim() || c.consultButtonLabel?.trim() || 'Tanya Admin',
+    floatingSubtitle:
+      c.consultFloatingSubtitle?.trim() ||
+      (qCount > 0 ? `${qCount} topik siap tanya` : 'Butuh bantuan cepat?'),
+    floatingActionLabel: c.consultFloatingActionLabel?.trim() || 'Lihat Konsultasi',
+    floatingBg: c.consultFloatingBg || c.consultAccentColor || '#059669',
+    floatingTextColor: c.consultFloatingTextColor || '#FFFFFF',
+    floatingPosition: c.consultFloatingPosition || 'bottom-floating',
+    floatingOffsetY: c.consultFloatingOffsetY ?? 16,
+    pageTitle: c.consultModalTitle?.trim() || c.consultTitle?.trim() || 'Konsultasi & Tanya Admin',
+    pageSubtitle:
+      c.consultModalSubtitle?.trim() ||
+      'Pilih pertanyaan atau isi formulir di bawah lalu kirim ke WhatsApp.',
+    backButtonLabel: 'Kembali',
+    accentColor: c.consultAccentColor || '#059669',
+    whatsappNumber: c.consultWaNumber?.trim() || waCenter.mainPhone || '',
+    whatsappIntro:
+      c.consultWaIntro?.trim() ||
+      `Halo Admin${project?.title ? ` ${project.title}` : ''}, saya ingin berkonsultasi:`,
+    sendButtonLabel: c.consultSendButtonLabel?.trim() || 'Kirim ke WhatsApp',
+    questions,
+    formFields,
+    extraInfoTitle: c.consultExtraInfoTitle?.trim() || 'Jam Layanan Admin',
+    extraInfoText:
+      c.consultExtraInfoText?.trim() || 'Senin - Sabtu, 08.00 - 20.00 WIB. Respon cepat via WhatsApp.',
+  };
+}
+
+export function resolveGlobalConsultCenter(
+  project?: Partial<BuilderProject>
+): GlobalConsultCenterConfig {
+  const defaults = createDefaultGlobalConsultCenter(project);
+  const existing = project?.cartCheckout?.consultCenter;
+  if (!existing) return defaults;
+  return {
+    ...defaults,
+    ...existing,
+    enabled: existing.enabled !== false,
+    floatingEnabled: existing.floatingEnabled !== false,
+    floatingAlwaysShow: Boolean(existing.floatingAlwaysShow),
+    floatingTitle: existing.floatingTitle?.trim() || defaults.floatingTitle,
+    floatingSubtitle:
+      typeof existing.floatingSubtitle === 'string'
+        ? existing.floatingSubtitle
+        : defaults.floatingSubtitle,
+    floatingActionLabel: existing.floatingActionLabel?.trim() || defaults.floatingActionLabel,
+    floatingBg: existing.floatingBg || defaults.floatingBg,
+    floatingTextColor: existing.floatingTextColor || defaults.floatingTextColor,
+    floatingPosition: existing.floatingPosition || defaults.floatingPosition,
+    floatingOffsetY:
+      typeof existing.floatingOffsetY === 'number'
+        ? Math.max(0, Math.min(120, existing.floatingOffsetY))
+        : defaults.floatingOffsetY,
+    pageTitle: existing.pageTitle?.trim() || defaults.pageTitle,
+    pageSubtitle:
+      typeof existing.pageSubtitle === 'string' ? existing.pageSubtitle : defaults.pageSubtitle,
+    backButtonLabel: existing.backButtonLabel?.trim() || defaults.backButtonLabel,
+    accentColor: existing.accentColor || defaults.accentColor,
+    whatsappNumber:
+      typeof existing.whatsappNumber === 'string'
+        ? existing.whatsappNumber
+        : defaults.whatsappNumber,
+    whatsappIntro:
+      typeof existing.whatsappIntro === 'string' ? existing.whatsappIntro : defaults.whatsappIntro,
+    sendButtonLabel: existing.sendButtonLabel?.trim() || defaults.sendButtonLabel,
+    questions: Array.isArray(existing.questions) ? existing.questions : defaults.questions,
+    formFields: Array.isArray(existing.formFields) ? existing.formFields : defaults.formFields,
+    extraInfoTitle:
+      typeof existing.extraInfoTitle === 'string'
+        ? existing.extraInfoTitle
+        : defaults.extraInfoTitle,
+    extraInfoText:
+      typeof existing.extraInfoText === 'string' ? existing.extraInfoText : defaults.extraInfoText,
+  };
+}
+
+export function createDefaultGlobalCombinedCenter(
+  project?: Partial<BuilderProject>
+): GlobalCombinedCenterConfig {
+  const cartCfg = resolveGlobalCartCheckout(project);
+  const consultCfg = resolveGlobalConsultCenter(project);
+  return {
+    mode: 'auto',
+    position: cartCfg.floatingCartPosition || 'bottom-floating',
+    offsetY: cartCfg.floatingCartOffsetY ?? 16,
+    shopBg: cartCfg.floatingCartBg || '#EF4444',
+    shopTextColor: '#FFFFFF',
+    shopActionLabel: cartCfg.floatingCartLabel || 'Lihat Pesanan',
+    shopEmptySubtitle: 'Keranjang Belanja',
+    shopEmptyTitle: 'Belum ada pesanan',
+    consultBg: consultCfg.floatingBg || '#059669',
+    consultTextColor: consultCfg.floatingTextColor || '#FFFFFF',
+    consultSubtitle: consultCfg.floatingSubtitle || 'Butuh bantuan?',
+    consultTitle: consultCfg.floatingTitle || 'Tanya Admin',
+    consultActionLabel: consultCfg.floatingActionLabel || 'Lihat Konsultasi',
+    backButtonLabel: 'Kembali',
+    pageTitle: 'Pesanan & Konsultasi',
+    shopSectionTitle: 'Ringkasan Belanja',
+    consultSectionTitle: 'Konsultasi & Tanya Admin',
+    combinedSendLabel: 'Kirim Pesanan & Konsultasi via WhatsApp',
+    accentColor: cartCfg.checkoutAccentColor || '#059669',
+  };
+}
+
+export function resolveGlobalCombinedCenter(
+  project?: Partial<BuilderProject>
+): GlobalCombinedCenterConfig {
+  const defaults = createDefaultGlobalCombinedCenter(project);
+  const existing = project?.cartCheckout?.combinedCenter;
+  if (!existing) return defaults;
+  return {
+    ...defaults,
+    ...existing,
+    mode:
+      existing.mode === 'always' || existing.mode === 'off' || existing.mode === 'auto'
+        ? existing.mode
+        : defaults.mode,
+    position: existing.position || defaults.position,
+    offsetY:
+      typeof existing.offsetY === 'number'
+        ? Math.max(0, Math.min(120, existing.offsetY))
+        : defaults.offsetY,
+    shopBg: existing.shopBg || defaults.shopBg,
+    shopTextColor: existing.shopTextColor || defaults.shopTextColor,
+    shopActionLabel: existing.shopActionLabel?.trim() || defaults.shopActionLabel,
+    shopEmptySubtitle: existing.shopEmptySubtitle?.trim() || defaults.shopEmptySubtitle,
+    shopEmptyTitle: existing.shopEmptyTitle?.trim() || defaults.shopEmptyTitle,
+    consultBg: existing.consultBg || defaults.consultBg,
+    consultTextColor: existing.consultTextColor || defaults.consultTextColor,
+    consultSubtitle:
+      typeof existing.consultSubtitle === 'string'
+        ? existing.consultSubtitle
+        : defaults.consultSubtitle,
+    consultTitle: existing.consultTitle?.trim() || defaults.consultTitle,
+    consultActionLabel: existing.consultActionLabel?.trim() || defaults.consultActionLabel,
+    backButtonLabel: existing.backButtonLabel?.trim() || defaults.backButtonLabel,
+    pageTitle: existing.pageTitle?.trim() || defaults.pageTitle,
+    shopSectionTitle: existing.shopSectionTitle?.trim() || defaults.shopSectionTitle,
+    consultSectionTitle: existing.consultSectionTitle?.trim() || defaults.consultSectionTitle,
+    combinedSendLabel: existing.combinedSendLabel?.trim() || defaults.combinedSendLabel,
+    accentColor: existing.accentColor || defaults.accentColor,
   };
 }
 
@@ -601,6 +820,33 @@ export function extractCanvasWaItems(project: BuilderProject): CanvasWaItemEntry
           defaultMessage: 'Halo Admin, saya ingin mendaftar / konsultasi pelatihan ini.',
           sampleProduct: firstProgram?.title || c.trainingHeading?.trim() || 'Program Pelatihan',
           samplePrice: firstProgram?.price || '',
+          supportsPlaceholder: false,
+        });
+      }
+
+      // 7b. Tombol Konsultasi / Tanya Admin (consult_button)
+      if (blk.type === 'consult_button') {
+        pushEntry({
+          entryId: `${blk.id}::consult_wa`,
+          blockId: blk.id,
+          blockType: blk.type,
+          blockTypeLabel: typeLabel,
+          locationLabel,
+          itemName: c.consultTitle?.trim() || c.consultButtonLabel?.trim() || baseName,
+          waCategory: 'konsultasi',
+          waKind: 'admin_cta',
+          waKindLabel: 'Konsultasi & Tanya Admin',
+          enabled: c.consultFloatingEnabled !== false,
+          enabledField: 'consultFloatingEnabled',
+          labelField: 'consultButtonLabel',
+          phoneField: 'consultWaNumber',
+          messageField: 'consultWaIntro',
+          label: c.consultButtonLabel?.trim() || 'Tanya Admin',
+          phone: c.consultWaNumber ?? '',
+          message: c.consultWaIntro ?? '',
+          defaultMessage: 'Halo Admin, saya ingin berkonsultasi:',
+          sampleProduct: c.consultTitle?.trim() || 'Konsultasi Admin',
+          samplePrice: '',
           supportsPlaceholder: false,
         });
       }

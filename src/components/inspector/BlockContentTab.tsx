@@ -1066,6 +1066,202 @@ export function BlockContentTab({
         const showHeroPhotoPanel = !subId || subId === 'hero_avatar' || subId === 'hero_profile_card';
         const showHeroInfoPanel = !subId || subId === 'hero_profile_card';
 
+        if (heroVariant === 'brand_bar') {
+          const barRole = c.heroBarRole ?? 'primary';
+          const brandDisplay = c.heroBrandDisplay ?? 'logo_text';
+          const rightAction = c.heroBarRightAction ?? 'auto';
+          const barLogoSize = Math.max(18, Math.min(72, c.heroLogoSize ?? 30));
+          return (
+            <div className="space-y-3">
+              {/* Peran Hero: Utama vs Sekunder (Muncul saat Scroll) */}
+              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
+                <div className="text-xs font-bold text-[#17243D]">Mode Hero Brand Bar</div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      { id: 'primary', label: 'Hero Utama' },
+                      { id: 'secondary', label: 'Hero Sekunder (Scroll)' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateContent({ heroBarRole: opt.id })}
+                      className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        barRole === opt.id
+                          ? 'bg-[#17243D] text-white border-[#17243D]'
+                          : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#E7EEF7]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                {barRole === 'primary' ? (
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#DCE5EF]">
+                    <span className="text-[11px] font-semibold text-[#17243D]">
+                      Tempel di Atas saat Scroll
+                    </span>
+                    <ToggleSwitch
+                      checked={Boolean(c.heroBarSticky)}
+                      onChange={(val) => updateContent({ heroBarSticky: val })}
+                      label="Sticky di atas"
+                    />
+                  </div>
+                ) : (
+                  <div className="pt-1 border-t border-[#DCE5EF]">
+                    <SliderRow
+                      label="Muncul Setelah Scroll"
+                      value={`${c.heroBarScrollThreshold ?? 120}px`}
+                      min={40}
+                      max={400}
+                      step={10}
+                      current={c.heroBarScrollThreshold ?? 120}
+                      onChange={(v) => updateContent({ heroBarScrollThreshold: v })}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Tampilan Brand: Logo + Teks / Gambar Saja / Teks Saja */}
+              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
+                <div className="text-xs font-bold text-[#17243D]">Logo &amp; Nama Usaha</div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: 'logo_text', label: 'Logo + Teks' },
+                      { id: 'image_only', label: 'Gambar' },
+                      { id: 'text_only', label: 'Teks' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateContent({ heroBrandDisplay: opt.id })}
+                      className={`py-1.5 px-1.5 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                        brandDisplay === opt.id
+                          ? 'bg-[#17243D] text-white border-[#17243D]'
+                          : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#E7EEF7]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                {brandDisplay !== 'text_only' && (
+                  <div className="space-y-2 pt-1 border-t border-[#DCE5EF]">
+                    <MediaSourceInput
+                      label={brandDisplay === 'image_only' ? 'Gambar Logo / Wordmark' : 'Logo Usaha'}
+                      value={c.heroLogoImage ?? ''}
+                      placeholder="https://contoh.com/logo.png"
+                      uploading={uploadingHeroPhoto}
+                      onChangeUrl={(url) => updateContent({ heroLogoImage: url })}
+                      onUploadFile={uploadHeroPhoto}
+                      onClear={
+                        c.heroLogoImage ? () => updateContent({ heroLogoImage: '' }) : undefined
+                      }
+                    />
+                    <SliderRow
+                      label={brandDisplay === 'image_only' ? 'Tinggi Gambar Logo' : 'Ukuran Logo'}
+                      value={`${barLogoSize}px`}
+                      min={18}
+                      max={72}
+                      current={barLogoSize}
+                      onChange={(v) => updateContent({ heroLogoSize: v })}
+                    />
+                  </div>
+                )}
+
+                {brandDisplay !== 'image_only' && (
+                  <div className="space-y-2 pt-1 border-t border-[#DCE5EF]">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                        Nama Usaha
+                      </label>
+                      <input
+                        type="text"
+                        value={c.heroTitle ?? ''}
+                        onChange={(e) => updateContent({ heroTitle: e.target.value })}
+                        placeholder="Contoh: Nama Usaha Anda"
+                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                      />
+                    </div>
+                    <SliderRow
+                      label="Ukuran Teks Nama"
+                      value={`${c.heroTitleSize ?? 20}px`}
+                      min={12}
+                      max={36}
+                      current={c.heroTitleSize ?? 20}
+                      onChange={(v) => updateContent({ heroTitleSize: v })}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Ikon Kanan: WA / Keranjang / Konsultasi */}
+              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
+                <div className="text-xs font-bold text-[#17243D]">Ikon Kanan (WA / Keranjang)</div>
+                <select
+                  value={rightAction}
+                  onChange={(e) =>
+                    updateContent({
+                      heroBarRightAction: e.target.value as
+                        | 'auto'
+                        | 'cart'
+                        | 'wa'
+                        | 'consult'
+                        | 'both'
+                        | 'none',
+                    })
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white font-semibold text-[#17243D] outline-none focus:border-[#00C98A]"
+                >
+                  <option value="auto">Otomatis (Keranjang saat terisi / WA)</option>
+                  <option value="cart">Ikon Keranjang</option>
+                  <option value="wa">Ikon WhatsApp</option>
+                  <option value="consult">Ikon Konsultasi</option>
+                  <option value="both">WA + Keranjang</option>
+                  <option value="none">Tanpa Ikon</option>
+                </select>
+
+                {rightAction !== 'none' && (
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#DCE5EF]">
+                    <span className="text-[11px] font-medium text-[#17243D]">
+                      Tampil hanya saat ada item dipilih
+                    </span>
+                    <ToggleSwitch
+                      checked={Boolean(c.heroBarRightOnlyWhenActive)}
+                      onChange={(val) => updateContent({ heroBarRightOnlyWhenActive: val })}
+                      label="Hanya saat keranjang terisi"
+                    />
+                  </div>
+                )}
+
+                {(rightAction === 'wa' || rightAction === 'both' || rightAction === 'auto') && (
+                  <div className="space-y-1.5 pt-1 border-t border-[#DCE5EF]">
+                    <input
+                      type="text"
+                      value={c.heroBarWaNumber ?? ''}
+                      onChange={(e) => updateContent({ heroBarWaNumber: e.target.value })}
+                      placeholder="No. WA (kosong = pakai WA Utama)"
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                    />
+                    <input
+                      type="text"
+                      value={c.heroBarWaMessage ?? ''}
+                      onChange={(e) => updateContent({ heroBarWaMessage: e.target.value })}
+                      placeholder="Pesan awal WA (opsional)"
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        }
+
         return (
           <div className="space-y-3">
             {/* PENGATURAN COVER (TERPISAH & INDEPENDEN) */}
@@ -3876,16 +4072,47 @@ export function BlockContentTab({
               </div>
               {c.consultFloatingEnabled !== false && (
                 <div className="space-y-2 pt-1.5 border-t border-[#DCE5EF]">
+                  <p data-guide-desc="true" className="text-[10.5px] text-[#51637D] leading-snug">
+                    Tampil sebagai pil melayang gaya keranjang. Pengaturan global juga tersedia di Pusat WA &amp; Keranjang.
+                  </p>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                        Nama Melayang
+                        Judul Bar
                       </label>
                       <input
                         type="text"
                         value={c.consultFloatingLabel ?? 'Tanya Admin'}
                         onChange={(e) => updateContent({ consultFloatingLabel: e.target.value })}
                         placeholder="Tanya Admin / Konsultasi"
+                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                        Subjudul Kecil
+                      </label>
+                      <input
+                        type="text"
+                        value={c.consultFloatingSubtitle ?? ''}
+                        onChange={(e) => updateContent({ consultFloatingSubtitle: e.target.value })}
+                        placeholder="4 topik siap tanya"
+                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                        Teks Tombol Kanan
+                      </label>
+                      <input
+                        type="text"
+                        value={c.consultFloatingActionLabel ?? 'Lihat Konsultasi'}
+                        onChange={(e) =>
+                          updateContent({ consultFloatingActionLabel: e.target.value })
+                        }
+                        placeholder="Lihat Konsultasi"
                         className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
                       />
                     </div>
@@ -3903,6 +4130,7 @@ export function BlockContentTab({
                         className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
                       >
                         <option value="bottom-floating">Bawah Tengah</option>
+                        <option value="bottom-docked">Bawah Penuh</option>
                         <option value="bottom-right">Bawah Kanan</option>
                         <option value="bottom-left">Bawah Kiri</option>
                         <option value="top-floating">Atas Tengah</option>
@@ -3911,26 +4139,39 @@ export function BlockContentTab({
                       </select>
                     </div>
                   </div>
-                  <ColorLibraryPicker
-                    label="Warna Bar Melayang"
-                    compact
-                    value={floatingBg}
-                    fallback="#059669"
-                    recommendedColors={[accent, theme.accentColor, '#17243D', '#059669']}
-                    onChange={(hex) => updateContent({ consultFloatingBg: hex })}
-                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <ColorLibraryPicker
+                      label="Warna Latar"
+                      compact
+                      value={floatingBg}
+                      fallback="#059669"
+                      recommendedColors={[accent, theme.accentColor, '#17243D', '#059669']}
+                      onChange={(hex) => updateContent({ consultFloatingBg: hex })}
+                    />
+                    <ColorLibraryPicker
+                      label="Warna Teks"
+                      compact
+                      value={c.consultFloatingTextColor || '#FFFFFF'}
+                      fallback="#FFFFFF"
+                      recommendedColors={['#FFFFFF', '#0F172A', '#FEF08A']}
+                      onChange={(hex) => updateContent({ consultFloatingTextColor: hex })}
+                    />
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* Tampilan Khusus Konsultasi: Header Modal */}
+            {/* Tampilan Halaman Penuh Konsultasi (Tanpa Pop-up) */}
             <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-              <div className="text-[11px] font-bold text-[#17243D]">Tampilan Modal Konsultasi</div>
+              <div className="text-[11px] font-bold text-[#17243D]">Halaman Konsultasi (Tanpa Pop-up)</div>
+              <p data-guide-desc="true" className="text-[10.5px] text-[#51637D] leading-snug">
+                Saat diklik, pengunjung masuk ke halaman konsultasi penuh dengan tombol Kembali.
+              </p>
               <input
                 type="text"
-                value={c.consultModalTitle ?? 'Pusat Konsultasi & Tanya Admin'}
+                value={c.consultModalTitle ?? 'Konsultasi & Tanya Admin'}
                 onChange={(e) => updateContent({ consultModalTitle: e.target.value })}
-                placeholder="Judul tampilan konsultasi"
+                placeholder="Judul halaman konsultasi"
                 className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
               />
               <input

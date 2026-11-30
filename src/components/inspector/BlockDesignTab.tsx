@@ -404,7 +404,7 @@ export function BlockDesignTab({
                     {label('desain.field.modelHero', 'Model Profil')}
                   </label>
                   <SegmentedControl<HeroProfileVariant>
-                    columns={2}
+                    columns={3}
                     value={heroVariant}
                     onChange={(opt) =>
                       updateContent({
@@ -415,6 +415,17 @@ export function BlockDesignTab({
                               heroCardRadius: c.heroCardRadius ?? 24,
                               heroLogoSize: c.heroLogoSize ?? 78,
                             }
+                          : opt === 'brand_bar'
+                          ? {
+                              heroBarRole: c.heroBarRole ?? 'primary',
+                              heroBrandDisplay: c.heroBrandDisplay ?? 'logo_text',
+                              heroBarBg: c.heroBarBg ?? '#000000',
+                              heroBarTextColor: c.heroBarTextColor ?? '#FFFFFF',
+                              heroBarIconColor: c.heroBarIconColor ?? '#FFFFFF',
+                              heroLogoSize: Math.min(44, c.heroLogoSize ?? 30),
+                              heroTitleSize: c.heroTitleSize ?? 20,
+                              heroCardRadius: c.heroCardRadius ?? 0,
+                            }
                           : {
                               heroStatusEnabled: true,
                               heroLogoSize: c.heroLogoSize ?? 72,
@@ -424,6 +435,7 @@ export function BlockDesignTab({
                     options={[
                       { id: 'compact', label: 'Kompak' },
                       { id: 'banner', label: 'Banner' },
+                      { id: 'brand_bar', label: 'Brand Bar' },
                     ]}
                   />
                 </div>
@@ -443,6 +455,86 @@ export function BlockDesignTab({
                     ]}
                   />
                 </div>
+
+                {heroVariant === 'brand_bar' && (
+                  <div className="space-y-2.5 p-2.5 rounded-xl bg-[#F0F5FA]/70 border border-[#DCE5EF]">
+                    <div className="text-[11px] font-bold text-[#17243D]">
+                      Warna &amp; Jarak Brand Bar
+                    </div>
+                    <ColorLibraryPicker
+                      label="Latar Bar"
+                      compact
+                      value={c.heroBarBg ?? '#000000'}
+                      fallback="#000000"
+                      onChange={(hex) => updateContent({ heroBarBg: hex })}
+                    />
+                    <ColorLibraryPicker
+                      label="Warna Teks"
+                      compact
+                      value={c.heroBarTextColor ?? '#FFFFFF'}
+                      fallback="#FFFFFF"
+                      onChange={(hex) => updateContent({ heroBarTextColor: hex })}
+                    />
+                    <ColorLibraryPicker
+                      label="Warna Ikon Kanan"
+                      compact
+                      value={c.heroBarIconColor ?? '#FFFFFF'}
+                      fallback="#FFFFFF"
+                      onChange={(hex) => updateContent({ heroBarIconColor: hex })}
+                    />
+                    <ColorLibraryPicker
+                      label="Warna Lencana Angka"
+                      compact
+                      value={c.heroBarBadgeBg ?? theme.accentColor ?? '#00C98A'}
+                      fallback="#00C98A"
+                      onChange={(hex) => updateContent({ heroBarBadgeBg: hex })}
+                    />
+                    <div className="pt-1.5 border-t border-[#DCE5EF] space-y-2">
+                      <SliderRow
+                        label="Jarak Atas & Bawah"
+                        value={`${c.heroBarPaddingY ?? 12}px`}
+                        min={4}
+                        max={36}
+                        current={c.heroBarPaddingY ?? 12}
+                        onChange={(val) => updateContent({ heroBarPaddingY: val })}
+                      />
+                      <SliderRow
+                        label="Jarak Kiri & Kanan"
+                        value={`${c.heroBarPaddingX ?? 16}px`}
+                        min={8}
+                        max={36}
+                        current={c.heroBarPaddingX ?? 16}
+                        onChange={(val) => updateContent({ heroBarPaddingX: val })}
+                      />
+                      <SliderRow
+                        label="Jarak Logo & Teks"
+                        value={`${c.heroBarGap ?? 10}px`}
+                        min={4}
+                        max={28}
+                        current={c.heroBarGap ?? 10}
+                        onChange={(val) => updateContent({ heroBarGap: val })}
+                      />
+                      <SliderRow
+                        label="Sudut Melengkung"
+                        value={`${c.heroCardRadius ?? 0}px`}
+                        min={0}
+                        max={32}
+                        current={c.heroCardRadius ?? 0}
+                        onChange={(val) => updateContent({ heroCardRadius: val })}
+                      />
+                      {(c.heroBarRole === 'secondary' || c.heroBarSticky) && (
+                        <SliderRow
+                          label="Jarak dari Atas Layar"
+                          value={`${c.heroBarTopOffset ?? 0}px`}
+                          min={0}
+                          max={24}
+                          current={c.heroBarTopOffset ?? 0}
+                          onChange={(val) => updateContent({ heroBarTopOffset: val })}
+                        />
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
                   <div>

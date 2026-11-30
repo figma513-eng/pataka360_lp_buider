@@ -2630,49 +2630,48 @@ export function HomePageSettings({
 
             <div>
               <div className="text-xs font-semibold text-[#17243D] mb-1.5">
-                {label('home.field.posisiNavbar', 'Posisi Navbar')}
+                Model Navbar Bawah
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {(
                   [
-                    { id: false, label: 'Menempel Bawah' },
-                    { id: true, label: 'Mengambang (Floating)' },
+                    { id: 'bar', label: 'Bar Standar' },
+                    { id: 'icon_tiles', label: 'Ikon Mengambang' },
                   ] as const
                 ).map((opt) => (
                   <button
-                    key={String(opt.id)}
+                    key={opt.id}
                     type="button"
                     onClick={() =>
                       onUpdateBottomNavbar((prev) =>
-                        opt.id
+                        opt.id === 'icon_tiles'
                           ? {
                               ...prev,
+                              layoutStyle: 'icon_tiles',
                               floating: true,
-                              barWidthPercent:
-                                prev.barWidthPercent === undefined || prev.barWidthPercent === 100
-                                  ? 94
-                                  : prev.barWidthPercent,
-                              bottomOffset:
-                                prev.bottomOffset === undefined || prev.bottomOffset === 0
-                                  ? 12
-                                  : prev.bottomOffset,
+                              showLabels: false,
+                              tileSize: prev.tileSize ?? 52,
+                              tileGap: prev.tileGap ?? 10,
+                              iconSize: Math.max(20, prev.iconSize ?? 22),
                               borderRadius:
                                 prev.borderRadius === undefined || prev.borderRadius === 0
-                                  ? 20
+                                  ? 18
                                   : prev.borderRadius,
+                              bottomOffset:
+                                prev.bottomOffset === undefined || prev.bottomOffset === 0
+                                  ? 14
+                                  : prev.bottomOffset,
                               barShadow: prev.barShadow ?? 'md',
                             }
                           : {
                               ...prev,
-                              floating: false,
-                              barWidthPercent: 100,
-                              bottomOffset: 0,
-                              borderRadius: 0,
+                              layoutStyle: 'bar',
+                              showLabels: true,
                             }
                       )
                     }
                     className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                      navMetrics.floating === opt.id
+                      navMetrics.layoutStyle === opt.id
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-[#F0F5FA] text-[#51637D] border-[#DCE5EF] hover:bg-[#DCE5EF]/50'
                     }`}
@@ -2683,34 +2682,109 @@ export function HomePageSettings({
               </div>
             </div>
 
-            <div>
-              <div className="text-xs font-semibold text-[#17243D] mb-1.5">
-                {label('home.field.gayaTombolTengah', 'Gaya Tombol Tengah (Home)')}
+            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#F0F5FA]/60 border border-[#DCE5EF]">
+              <div>
+                <div className="text-xs font-semibold text-[#17243D]">Tampilkan Teks Label</div>
+                <div className="text-[10px] text-[#8FA4BF]">
+                  Default nonaktif pada mode Ikon Mengambang
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(
-                  [
-                    { id: 'elevated', label: 'Menonjol (Bulat)' },
-                    { id: 'inline', label: 'Sejajar Rata' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateBottomNavbar((prev) => ({ ...prev, centerStyle: opt.id }))
-                    }
-                    className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                      bottomNavbar.centerStyle === opt.id
-                        ? 'bg-[#17243D] text-white border-[#17243D]'
-                        : 'bg-[#F0F5FA] text-[#51637D] border-[#DCE5EF] hover:bg-[#DCE5EF]/50'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              <ToggleSwitch
+                checked={navMetrics.showLabels}
+                onChange={(checked) =>
+                  onUpdateBottomNavbar((prev) => ({ ...prev, showLabels: checked }))
+                }
+                label="Tampilkan teks di bawah ikon"
+              />
             </div>
+
+            {navMetrics.layoutStyle === 'bar' && (
+              <>
+                <div>
+                  <div className="text-xs font-semibold text-[#17243D] mb-1.5">
+                    {label('home.field.posisiNavbar', 'Posisi Navbar')}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: false, label: 'Menempel Bawah' },
+                        { id: true, label: 'Mengambang (Floating)' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={String(opt.id)}
+                        type="button"
+                        onClick={() =>
+                          onUpdateBottomNavbar((prev) =>
+                            opt.id
+                              ? {
+                                  ...prev,
+                                  floating: true,
+                                  barWidthPercent:
+                                    prev.barWidthPercent === undefined || prev.barWidthPercent === 100
+                                      ? 94
+                                      : prev.barWidthPercent,
+                                  bottomOffset:
+                                    prev.bottomOffset === undefined || prev.bottomOffset === 0
+                                      ? 12
+                                      : prev.bottomOffset,
+                                  borderRadius:
+                                    prev.borderRadius === undefined || prev.borderRadius === 0
+                                      ? 20
+                                      : prev.borderRadius,
+                                  barShadow: prev.barShadow ?? 'md',
+                                }
+                              : {
+                                  ...prev,
+                                  floating: false,
+                                  barWidthPercent: 100,
+                                  bottomOffset: 0,
+                                  borderRadius: 0,
+                                }
+                          )
+                        }
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          navMetrics.floating === opt.id
+                            ? 'bg-[#17243D] text-white border-[#17243D]'
+                            : 'bg-[#F0F5FA] text-[#51637D] border-[#DCE5EF] hover:bg-[#DCE5EF]/50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-semibold text-[#17243D] mb-1.5">
+                    {label('home.field.gayaTombolTengah', 'Gaya Tombol Tengah (Home)')}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: 'elevated', label: 'Menonjol (Bulat)' },
+                        { id: 'inline', label: 'Sejajar Rata' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateBottomNavbar((prev) => ({ ...prev, centerStyle: opt.id }))
+                        }
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          bottomNavbar.centerStyle === opt.id
+                            ? 'bg-[#17243D] text-white border-[#17243D]'
+                            : 'bg-[#F0F5FA] text-[#51637D] border-[#DCE5EF] hover:bg-[#DCE5EF]/50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* Ukuran, Posisi Naik/Turun & Shadow */}
             <div className="p-2.5 rounded-xl bg-[#F0F5FA]/60 border border-[#DCE5EF] space-y-2.5">
@@ -2726,32 +2800,59 @@ export function HomePageSettings({
                 current={navMetrics.iconSize}
                 onChange={(val) => onUpdateBottomNavbar((prev) => ({ ...prev, iconSize: val }))}
               />
-              <SliderRow
-                label="Ukuran Teks"
-                value={`${navMetrics.labelSize}px`}
-                min={8}
-                max={16}
-                current={navMetrics.labelSize}
-                onChange={(val) => onUpdateBottomNavbar((prev) => ({ ...prev, labelSize: val }))}
-              />
-              <SliderRow
-                label="Tinggi / Tebal Navbar"
-                value={`${navMetrics.barPaddingY}px`}
-                min={2}
-                max={24}
-                current={navMetrics.barPaddingY}
-                onChange={(val) => onUpdateBottomNavbar((prev) => ({ ...prev, barPaddingY: val }))}
-              />
-              <SliderRow
-                label="Lebar Navbar"
-                value={`${navMetrics.barWidthPercent}%`}
-                min={70}
-                max={100}
-                current={navMetrics.barWidthPercent}
-                onChange={(val) =>
-                  onUpdateBottomNavbar((prev) => ({ ...prev, barWidthPercent: val }))
-                }
-              />
+              {navMetrics.showLabels && (
+                <SliderRow
+                  label="Ukuran Teks"
+                  value={`${navMetrics.labelSize}px`}
+                  min={8}
+                  max={16}
+                  current={navMetrics.labelSize}
+                  onChange={(val) => onUpdateBottomNavbar((prev) => ({ ...prev, labelSize: val }))}
+                />
+              )}
+              {navMetrics.layoutStyle === 'icon_tiles' ? (
+                <>
+                  <SliderRow
+                    label="Ukuran Kotak Ikon"
+                    value={`${navMetrics.tileSize}px`}
+                    min={38}
+                    max={72}
+                    current={navMetrics.tileSize}
+                    onChange={(val) => onUpdateBottomNavbar((prev) => ({ ...prev, tileSize: val }))}
+                  />
+                  <SliderRow
+                    label="Jarak Antar Kotak"
+                    value={`${navMetrics.tileGap}px`}
+                    min={4}
+                    max={24}
+                    current={navMetrics.tileGap}
+                    onChange={(val) => onUpdateBottomNavbar((prev) => ({ ...prev, tileGap: val }))}
+                  />
+                </>
+              ) : (
+                <>
+                  <SliderRow
+                    label="Tinggi / Tebal Navbar"
+                    value={`${navMetrics.barPaddingY}px`}
+                    min={2}
+                    max={24}
+                    current={navMetrics.barPaddingY}
+                    onChange={(val) =>
+                      onUpdateBottomNavbar((prev) => ({ ...prev, barPaddingY: val }))
+                    }
+                  />
+                  <SliderRow
+                    label="Lebar Navbar"
+                    value={`${navMetrics.barWidthPercent}%`}
+                    min={70}
+                    max={100}
+                    current={navMetrics.barWidthPercent}
+                    onChange={(val) =>
+                      onUpdateBottomNavbar((prev) => ({ ...prev, barWidthPercent: val }))
+                    }
+                  />
+                </>
+              )}
               <SliderRow
                 label="Naik / Turun dari Bawah"
                 value={`${navMetrics.bottomOffset}px`}
@@ -2808,26 +2909,45 @@ export function HomePageSettings({
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#17243D]">
                   {label('home.field.warnaNavbar', 'Warna Navbar')}
                 </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateBottomNavbar((prev) => ({
-                      ...prev,
-                      barBg: theme.cardBg,
-                      textColor: theme.textColor,
-                      accentColor: theme.accentColor,
-                      borderColor: theme.borderColor,
-                    }))
-                  }
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00A873] hover:underline cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Samakan Tema</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {navMetrics.layoutStyle === 'icon_tiles' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateBottomNavbar((prev) => ({
+                          ...prev,
+                          barBg: '#222222',
+                          textColor: '#FFFFFF',
+                          accentColor: '#FFFFFF',
+                          borderColor: '#3A3A3A',
+                        }))
+                      }
+                      className="text-[11px] font-semibold text-[#17243D] hover:underline cursor-pointer"
+                    >
+                      Gaya Gelap
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateBottomNavbar((prev) => ({
+                        ...prev,
+                        barBg: theme.cardBg,
+                        textColor: theme.textColor,
+                        accentColor: theme.accentColor,
+                        borderColor: theme.borderColor,
+                      }))
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00A873] hover:underline cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Samakan Tema</span>
+                  </button>
+                </div>
               </div>
               <div className="space-y-2">
                 {(

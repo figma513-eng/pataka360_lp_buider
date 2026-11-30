@@ -111,9 +111,11 @@ import { SocialGlyph } from '../SocialIcon';
 import { ShowcaseCardView } from '../ShowcaseCardView';
 import { TrainingCatalogCard } from '../TrainingCatalogCard';
 import {
+  CombinedFloatingCapsule,
+  CombinedFullPageView,
   ConsultButtonCard,
   ConsultFloatingCapsule,
-  ConsultModal,
+  ConsultFullPageView,
   resolveProjectFloatingConsultConfig,
 } from '../ConsultFloatingWidget';
 import {
@@ -126,7 +128,11 @@ import {
   supportsUniversalCart,
 } from '../../utils/universalLayerHelpers';
 import { resolveWhatsappCenter } from '../../utils/whatsappBuilder';
-import { resolveGlobalCartCheckout } from '../../utils/cartCheckoutCenter';
+import {
+  resolveGlobalCartCheckout,
+  resolveGlobalCombinedCenter,
+  resolveGlobalConsultCenter,
+} from '../../utils/cartCheckoutCenter';
 import { isSubLayerDeleted, isSubLayerHidden } from '../../utils/layerStructure';
 import { blockHasPopoutVisual, resolveImagePopoutMetrics } from '../../utils/popoutHelpers';
 import type { BuilderSubPage } from '../../types/builder';
@@ -134,7 +140,9 @@ import type { BuilderSubPage } from '../../types/builder';
 type PreviewSubPage =
   | { type: 'home' }
   | { type: 'detail'; blockId: string; itemId: string }
-  | { type: 'cart'; blockId?: string };
+  | { type: 'cart'; blockId?: string }
+  | { type: 'consult'; block?: BuilderBlock | null }
+  | { type: 'combined'; focus?: 'belanja' | 'konsultasi' };
 
 function findBlockById(
   blocks: BuilderBlock[],
@@ -372,7 +380,6 @@ export function PreviewModal({
   const [formFieldErrorsMap, setFormFieldErrorsMap] = useState<Record<string, Record<string, string>>>({});
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [cartCheckoutError, setCartCheckoutError] = useState<string>('');
-  const [activeConsultBlock, setActiveConsultBlock] = useState<BuilderBlock | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const sheetCloseTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -707,10 +714,31 @@ export function PreviewModal({
     setCart((prev) => prev.filter((c) => c.key !== key));
   };
 
+  const [previewScrollTop, setPreviewScrollTop] = useState(0);
   const totalCartCount = useMemo(
     () => cart.reduce((sum, entry) => sum + entry.qty, 0),
     [cart]
   );
+
+  const openHeroBarWa = (heroBlk: BuilderBlock) => {
+    const rawNum =
+      heroBlk.content.heroBarWaNumber?.trim() ||
+      resolveWhatsappCenter(project).mainPhone ||
+      '6281234567890';
+    const num = normalizeWhatsappNumber(rawNum);
+    const msg =
+      heroBlk.content.heroBarWaMessage?.trim() ||
+      `Halo ${heroBlk.content.heroTitle || project.title || 'Admin'}, saya ingin bertanya.`;
+    const href = `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
+    recordPreviewWaClick(`Hero Bar · ${heroBlk.content.heroTitle || 'WA'}`, href);
+    const a = document.createElement('a');
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
 
   const totalCartAmount = useMemo(
     () => cart.reduce((sum, entry) => sum + entry.unitPrice * entry.qty, 0),
@@ -730,6 +758,29 @@ export function PreviewModal({
     () => resolveGlobalCartCheckout(project),
     [project]
   );
+  const globalConsultCenter = useMemo(
+    () => resolveGlobalConsultCenter(project),
+    [project]
+  );
+  const globalCombinedCenter = useMemo(
+    () => resolveGlobalCombinedCenter(project),
+    [project]
+  );
+
+  const openFirstConsultOrWa = (heroBlk: BuilderBlock) => {
+    const consultCfg = resolveProjectFloatingConsultConfig(
+      project.blocks,
+      activeNavSheetItems,
+      projectPages,
+      globalConsultCenter
+    );
+    if (consultCfg) {
+      setSubPage({ type: 'consult', block: consultCfg.block });
+      scrollToTop();
+      return;
+    }
+    openHeroBarWa(heroBlk);
+  };
   const floatingCartConfig = useMemo(() => {
     const resolved = resolveProjectFloatingCartConfig(
       project.blocks,
@@ -929,18 +980,40 @@ export function PreviewModal({
     const headerLinkLabel = block.content.sectionHeaderLinkLabel?.trim() || '';
     const headerLinkHref = sanitizeExternalUrl(block.content.sectionHeaderLinkUrl, '');
 
+    const unifiedCardBg =
+      block.style.backgroundColor && block.style.backgroundColor !== 'transparent'
+        ? block.style.backgroundColor
+        : project.theme.cardBg || '#FFFFFF';
+    const unifiedCardRadius = Math.max(18, block.style.borderRadius || 20);
+    const shouldFrameUnifiedCard = hasSectionHeader;
+
     return (
       <div
         key={block.id}
         data-block-id={block.id}
         data-jump-title={jumpSearchText}
         onClick={action ? (e) => triggerUniversalBlockAction(block, e) : undefined}
+        style={
+          shouldFrameUnifiedCard
+            ? {
+                width: `${block.style.widthPercent}%`,
+                marginLeft: 'auto',
+                marginRight: 'auto',
+                marginTop: `${block.style.marginTop ?? 0}px`,
+                marginBottom: `${block.style.marginBottom ?? 12}px`,
+                backgroundColor: unifiedCardBg,
+                borderRadius: `${unifiedCardRadius}px`,
+                border: `1px solid ${project.theme.borderColor || 'rgba(15,23,42,0.08)'}`,
+                boxShadow: '0 6px 22px rgba(15, 23, 42, 0.06)',
+                overflow: 'hidden',
+              }
+            : undefined
+        }
         className={action ? 'cursor-pointer' : undefined}
       >
         {hasSectionHeader && (
           <div
-            style={{ width: `${block.style.widthPercent}%` }}
-            className={`mx-auto mb-2 flex items-center gap-2 ${
+            className={`px-4 pt-3.5 pb-2 flex items-center gap-2 ${
               headerAlign === 'center'
                 ? 'flex-col text-center'
                 : headerAlign === 'right'
@@ -983,8 +1056,10 @@ export function PreviewModal({
           <div
             data-universal-cart-box="1"
             onClick={(e) => e.stopPropagation()}
-            style={{ width: `${block.style.widthPercent}%` }}
-            className="mx-auto -mt-1 mb-2 px-2.5 py-2 rounded-b-xl border border-t-0 border-black/10 bg-white/95 text-[#0F172A] flex flex-wrap items-center justify-between gap-2 shadow-xs"
+            style={shouldFrameUnifiedCard ? undefined : { width: `${block.style.widthPercent}%` }}
+            className={`${
+              shouldFrameUnifiedCard ? 'px-3.5 py-2.5 border-t border-black/5' : 'mx-auto -mt-1 mb-2 px-2.5 py-2 rounded-b-xl border border-t-0 border-black/10 shadow-xs'
+            } bg-white/95 text-[#0F172A] flex flex-wrap items-center justify-between gap-2`}
           >
             <div className="min-w-0 text-left">
               <div className="text-xs font-extrabold tabular-nums" style={{ color: uc.accentColor }}>
@@ -1037,8 +1112,8 @@ export function PreviewModal({
           <div
             data-block-footer-tools="1"
             onClick={(e) => e.stopPropagation()}
-            style={{ width: `${block.style.widthPercent}%` }}
-            className="mx-auto mt-1.5 mb-2 space-y-2"
+            style={shouldFrameUnifiedCard ? undefined : { width: `${block.style.widthPercent}%` }}
+            className={shouldFrameUnifiedCard ? 'px-3 pb-3 pt-1 space-y-2' : 'mx-auto mt-1.5 mb-2 space-y-2'}
           >
             {standardFooterTools.map((footerChild) =>
               renderPreviewBlock(footerChild, depth + 1, inheritedTextColor)
@@ -2979,13 +3054,34 @@ export function PreviewModal({
             {heroChildren.map((ch) => renderPreviewBlock(ch, depth + 1, childInheritedColor))}
           </div>
         ) : undefined;
+      if (block.content.heroVariant === 'brand_bar' && block.content.heroBarRole === 'secondary') {
+        return null;
+      }
+      const isStickyPrimaryBar =
+        block.content.heroVariant === 'brand_bar' && Boolean(block.content.heroBarSticky);
       return (
-        <div key={block.id} style={style}>
+        <div
+          key={block.id}
+          style={{
+            ...style,
+            ...(isStickyPrimaryBar
+              ? {
+                  position: 'sticky',
+                  top: `${Math.max(0, block.content.heroBarTopOffset ?? 0)}px`,
+                  zIndex: 25,
+                }
+              : undefined),
+          }}
+        >
           <HeroProfileCard
             block={block}
             theme={project.theme}
             resolvedTextColor={resolvedTextColor}
             childrenSlot={heroChildrenSlot}
+            cartCount={totalCartCount}
+            onOpenCart={() => setSubPage({ type: 'cart' })}
+            onOpenWa={() => openHeroBarWa(block)}
+            onOpenConsult={() => openFirstConsultOrWa(block)}
           />
         </div>
       );
@@ -3476,7 +3572,10 @@ export function PreviewModal({
           <ConsultButtonCard
             block={block}
             accentFallback={project.theme.accentColor || '#059669'}
-            onOpenConsult={(blk) => setActiveConsultBlock(blk)}
+            onOpenConsult={(blk) => {
+              setSubPage({ type: 'consult', block: blk });
+              scrollToTop();
+            }}
           />
         </div>
       );
@@ -3865,6 +3964,10 @@ export function PreviewModal({
                 ? 'Detail Produk'
                 : subPage.type === 'cart'
                 ? 'Keranjang WA'
+                : subPage.type === 'consult'
+                ? globalConsultCenter.pageTitle || 'Konsultasi & Tanya Admin'
+                : subPage.type === 'combined'
+                ? globalCombinedCenter.pageTitle || 'Pesanan & Konsultasi'
                 : `Pratinjau · ${project.title}`}
             </div>
           </div>
@@ -3962,6 +4065,9 @@ export function PreviewModal({
                 'Tombol WhatsApp';
               recordPreviewWaClick(label, href);
             }}
+            onScroll={(e) => {
+              setPreviewScrollTop(e.currentTarget.scrollTop);
+            }}
             className="flex-1 overflow-y-auto relative"
           style={{
             backgroundColor: project.theme.canvasBg,
@@ -3988,6 +4094,41 @@ export function PreviewModal({
                 : '24px',
           }}
         >
+          {subPage.type === 'home' && (() => {
+            const rawBlocks = currentCustomPage ? currentCustomPage.blocks : project.blocks;
+            const secondaryHeroBar = rawBlocks.find(
+              (blk) =>
+                blk.type === 'hero_profile' &&
+                blk.content.heroVariant === 'brand_bar' &&
+                blk.content.heroBarRole === 'secondary'
+            );
+            if (!secondaryHeroBar) return null;
+            const threshold = Math.max(40, secondaryHeroBar.content.heroBarScrollThreshold ?? 120);
+            const visible = previewScrollTop >= threshold;
+            const topOff = Math.max(0, secondaryHeroBar.content.heroBarTopOffset ?? 0);
+            return (
+              <div
+                style={{
+                  top: `${topOff}px`,
+                  opacity: visible ? 1 : 0,
+                  transform: visible ? 'translateY(0)' : 'translateY(-110%)',
+                  pointerEvents: visible ? 'auto' : 'none',
+                  transition: 'opacity 220ms ease, transform 220ms ease',
+                }}
+                className="sticky z-30 w-full mx-auto max-w-[576px]"
+              >
+                <HeroProfileCard
+                  block={secondaryHeroBar}
+                  theme={project.theme}
+                  resolvedTextColor={secondaryHeroBar.content.heroBarTextColor || '#FFFFFF'}
+                  cartCount={totalCartCount}
+                  onOpenCart={() => setSubPage({ type: 'cart' })}
+                  onOpenWa={() => openHeroBarWa(secondaryHeroBar)}
+                  onOpenConsult={() => openFirstConsultOrWa(secondaryHeroBar)}
+                />
+              </div>
+            );
+          })()}
           {subPage.type === 'home' && (
             <div
               className={`app-container w-full mx-auto box-border ${
@@ -4381,6 +4522,49 @@ export function PreviewModal({
               </div>
             );
           })()}
+
+          {subPage.type === 'consult' && (
+            <div className={`app-container w-full max-w-[576px] mx-auto box-border ${containerPaddingClass} pb-10`}>
+              <ConsultFullPageView
+                block={subPage.block ?? null}
+                globalConsult={globalConsultCenter}
+                fallbackWaNumber={globalWaFallback || ads.waAddonNumber}
+                businessName={project.title}
+                onBack={() => {
+                  setSubPage({ type: 'home' });
+                  scrollToTop();
+                }}
+                onWaSent={(lbl, href) => recordPreviewWaClick(lbl, href)}
+              />
+            </div>
+          )}
+
+          {subPage.type === 'combined' && (
+            <div className={`app-container w-full max-w-[576px] mx-auto box-border ${containerPaddingClass} pb-10`}>
+              <CombinedFullPageView
+                cartItems={cart.map((entry) => ({
+                  key: entry.key,
+                  title: entry.title,
+                  variant: entry.variant,
+                  price: entry.unitPrice,
+                  qty: entry.qty,
+                  image: entry.image,
+                }))}
+                onUpdateQty={(key, delta) => updateCartQty(key, delta)}
+                onRemoveItem={(key) => removeFromCart(key)}
+                combinedConfig={globalCombinedCenter}
+                consultConfig={globalConsultCenter}
+                fallbackWaNumber={globalWaFallback || ads.waAddonNumber}
+                businessName={project.title}
+                shopIntro={globalCartCheckout.whatsappIntro}
+                onBack={() => {
+                  setSubPage({ type: 'home' });
+                  scrollToTop();
+                }}
+                onWaSent={(lbl, href) => recordPreviewWaClick(lbl, href)}
+              />
+            </div>
+          )}
 
           {subPage.type === 'cart' && (
             <div className={`app-container w-full max-w-[576px] mx-auto box-border ${containerPaddingClass} pb-8 space-y-4`}>
@@ -5039,95 +5223,49 @@ export function PreviewModal({
                 style={{ paddingBottom: `${navMetrics.bottomOffset}px` }}
                 className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center"
               >
-                <nav
-                  style={{
-                    width: `min(${navMetrics.barWidthPercent}%, ${Math.round((576 * navMetrics.barWidthPercent) / 100)}px)`,
-                    maxWidth: '576px',
-                    backgroundColor: bottomNavbar.barBg,
-                    color: bottomNavbar.textColor,
-                    paddingTop: `${navMetrics.barPaddingY}px`,
-                    paddingBottom: `${navMetrics.barPaddingY}px`,
-                    borderRadius: `${navMetrics.borderRadius}px`,
-                    boxShadow: navMetrics.shadowCss,
-                    ...(isRoundedOrFloating
-                      ? { border: `1px solid ${bottomNavbar.borderColor}` }
-                      : { borderTop: `1px solid ${bottomNavbar.borderColor}` }),
-                  }}
-                  className="pointer-events-auto px-1.5 transition-all"
-                >
-                  <div
-                    style={{
-                      gridTemplateColumns: `repeat(${enabledNavItems.length}, minmax(0, 1fr))`,
-                    }}
-                    className="grid items-end gap-0.5 max-w-[576px] mx-auto"
+                {navMetrics.layoutStyle === 'icon_tiles' ? (
+                  <nav
+                    style={{ gap: `${navMetrics.tileGap}px` }}
+                    className="pointer-events-none flex items-center justify-center flex-wrap px-2 max-w-[576px]"
                   >
                     {enabledNavItems.map((item) => {
-                      const isCenterHome =
-                        bottomNavbar.centerStyle === 'elevated' &&
-                        (item.action === 'scroll_top' || item.id === 'nav_home');
                       const isSheetOpen =
                         activeNavSheetId === item.id && item.action === 'sheet';
+                      const isHome = item.action === 'scroll_top' || item.id === 'nav_home';
                       const iconId = resolveButtonIcon(item.icon, item.label);
                       const displayIcon = iconId === 'none' ? 'info' : iconId;
-
-                      const innerContent = (
+                      const tileStyle: React.CSSProperties = {
+                        minWidth: `${navMetrics.tileSize}px`,
+                        minHeight: `${navMetrics.tileSize}px`,
+                        padding: navMetrics.showLabels ? '6px 10px' : '0px',
+                        borderRadius: `${navMetrics.borderRadius}px`,
+                        backgroundColor: bottomNavbar.barBg,
+                        color:
+                          isSheetOpen || isHome
+                            ? bottomNavbar.accentColor
+                            : bottomNavbar.textColor,
+                        border: `1px solid ${bottomNavbar.borderColor}`,
+                        boxShadow: navMetrics.shadowCss,
+                      };
+                      const tileInner = (
                         <>
-                          {isCenterHome ? (
+                          <ButtonGlyph
+                            icon={displayIcon}
+                            iconUrl={item.iconUrl}
+                            style={{
+                              width: `${navMetrics.iconSize}px`,
+                              height: `${navMetrics.iconSize}px`,
+                            }}
+                            className="shrink-0"
+                          />
+                          {navMetrics.showLabels && (
                             <span
-                              style={{
-                                backgroundColor: bottomNavbar.accentColor,
-                                borderColor: bottomNavbar.barBg,
-                                width: `${navMetrics.fabBoxSize}px`,
-                                height: `${navMetrics.fabBoxSize}px`,
-                                marginTop: `${navMetrics.fabMarginTop}px`,
-                              }}
-                              className="rounded-full border-4 text-white flex items-center justify-center shadow-md shrink-0"
+                              style={{ fontSize: `${navMetrics.labelSize}px` }}
+                              className="leading-tight font-semibold truncate max-w-[68px]"
                             >
-                              <ButtonGlyph
-                                icon={displayIcon}
-                                iconUrl={item.iconUrl}
-                                style={{
-                                  width: `${navMetrics.fabIconSize}px`,
-                                  height: `${navMetrics.fabIconSize}px`,
-                                }}
-                                className="shrink-0"
-                              />
-                            </span>
-                          ) : (
-                            <span
-                              style={{
-                                ...(isSheetOpen ? { color: bottomNavbar.accentColor } : undefined),
-                                width: `${Math.max(20, navMetrics.iconSize + 6)}px`,
-                                height: `${Math.max(20, navMetrics.iconSize + 6)}px`,
-                              }}
-                              className="flex items-center justify-center shrink-0"
-                            >
-                              <ButtonGlyph
-                                icon={displayIcon}
-                                iconUrl={item.iconUrl}
-                                style={{
-                                  width: `${navMetrics.iconSize}px`,
-                                  height: `${navMetrics.iconSize}px`,
-                                }}
-                                className="shrink-0"
-                              />
+                              {item.label || 'Menu'}
                             </span>
                           )}
-                          <span
-                            style={{
-                              ...(isSheetOpen || isCenterHome
-                                ? { color: bottomNavbar.accentColor }
-                                : undefined),
-                              fontSize: `${navMetrics.labelSize}px`,
-                            }}
-                            className={`leading-tight truncate max-w-full ${
-                              isSheetOpen || isCenterHome
-                                ? 'font-bold'
-                                : 'font-medium opacity-80'
-                            }`}
-                          >
-                            {item.label || 'Menu'}
-                          </span>
                         </>
                       );
 
@@ -5138,9 +5276,12 @@ export function PreviewModal({
                             href={sanitizeExternalUrl(item.linkUrl, '#')}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="flex flex-col items-center justify-end gap-0.5 py-0.5 px-1 rounded-xl cursor-pointer transition-opacity hover:opacity-90 min-w-0"
+                            title={item.label || 'Menu'}
+                            aria-label={item.label || 'Menu'}
+                            style={tileStyle}
+                            className="pointer-events-auto flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-transform hover:scale-[1.04] active:scale-95"
                           >
-                            {innerContent}
+                            {tileInner}
                           </a>
                         );
                       }
@@ -5149,6 +5290,9 @@ export function PreviewModal({
                         <button
                           key={item.id}
                           type="button"
+                          title={item.label || 'Menu'}
+                          aria-label={item.label || 'Menu'}
+                          style={tileStyle}
                           onClick={() => {
                             if (item.action === 'scroll_top') {
                               closeBottomSheet();
@@ -5160,72 +5304,227 @@ export function PreviewModal({
                               openNavBottomSheet(item.id);
                             }
                           }}
-                          className="flex flex-col items-center justify-end gap-0.5 py-0.5 px-1 rounded-xl cursor-pointer transition-opacity hover:opacity-90 min-w-0"
+                          className="pointer-events-auto flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-transform hover:scale-[1.04] active:scale-95"
                         >
-                          {innerContent}
+                          {tileInner}
                         </button>
                       );
                     })}
-                  </div>
-                </nav>
+                  </nav>
+                ) : (
+                  <nav
+                    style={{
+                      width: `min(${navMetrics.barWidthPercent}%, ${Math.round((576 * navMetrics.barWidthPercent) / 100)}px)`,
+                      maxWidth: '576px',
+                      backgroundColor: bottomNavbar.barBg,
+                      color: bottomNavbar.textColor,
+                      paddingTop: `${navMetrics.barPaddingY}px`,
+                      paddingBottom: `${navMetrics.barPaddingY}px`,
+                      borderRadius: `${navMetrics.borderRadius}px`,
+                      boxShadow: navMetrics.shadowCss,
+                      ...(isRoundedOrFloating
+                        ? { border: `1px solid ${bottomNavbar.borderColor}` }
+                        : { borderTop: `1px solid ${bottomNavbar.borderColor}` }),
+                    }}
+                    className="pointer-events-auto px-1.5 transition-all"
+                  >
+                    <div
+                      style={{
+                        gridTemplateColumns: `repeat(${enabledNavItems.length}, minmax(0, 1fr))`,
+                      }}
+                      className="grid items-end gap-0.5 max-w-[576px] mx-auto"
+                    >
+                      {enabledNavItems.map((item) => {
+                        const isCenterHome =
+                          bottomNavbar.centerStyle === 'elevated' &&
+                          (item.action === 'scroll_top' || item.id === 'nav_home');
+                        const isSheetOpen =
+                          activeNavSheetId === item.id && item.action === 'sheet';
+                        const iconId = resolveButtonIcon(item.icon, item.label);
+                        const displayIcon = iconId === 'none' ? 'info' : iconId;
+
+                        const innerContent = (
+                          <>
+                            {isCenterHome ? (
+                              <span
+                                style={{
+                                  backgroundColor: bottomNavbar.accentColor,
+                                  borderColor: bottomNavbar.barBg,
+                                  width: `${navMetrics.fabBoxSize}px`,
+                                  height: `${navMetrics.fabBoxSize}px`,
+                                  marginTop: `${navMetrics.fabMarginTop}px`,
+                                }}
+                                className="rounded-full border-4 text-white flex items-center justify-center shadow-md shrink-0"
+                              >
+                                <ButtonGlyph
+                                  icon={displayIcon}
+                                  iconUrl={item.iconUrl}
+                                  style={{
+                                    width: `${navMetrics.fabIconSize}px`,
+                                    height: `${navMetrics.fabIconSize}px`,
+                                  }}
+                                  className="shrink-0"
+                                />
+                              </span>
+                            ) : (
+                              <span
+                                style={{
+                                  ...(isSheetOpen ? { color: bottomNavbar.accentColor } : undefined),
+                                  width: `${Math.max(20, navMetrics.iconSize + 6)}px`,
+                                  height: `${Math.max(20, navMetrics.iconSize + 6)}px`,
+                                }}
+                                className="flex items-center justify-center shrink-0"
+                              >
+                                <ButtonGlyph
+                                  icon={displayIcon}
+                                  iconUrl={item.iconUrl}
+                                  style={{
+                                    width: `${navMetrics.iconSize}px`,
+                                    height: `${navMetrics.iconSize}px`,
+                                  }}
+                                  className="shrink-0"
+                                />
+                              </span>
+                            )}
+                            {navMetrics.showLabels && (
+                              <span
+                                style={{
+                                  ...(isSheetOpen || isCenterHome
+                                    ? { color: bottomNavbar.accentColor }
+                                    : undefined),
+                                  fontSize: `${navMetrics.labelSize}px`,
+                                }}
+                                className={`leading-tight truncate max-w-full ${
+                                  isSheetOpen || isCenterHome
+                                    ? 'font-bold'
+                                    : 'font-medium opacity-80'
+                                }`}
+                              >
+                                {item.label || 'Menu'}
+                              </span>
+                            )}
+                          </>
+                        );
+
+                        if (item.action === 'link') {
+                          return (
+                            <a
+                              key={item.id}
+                              href={sanitizeExternalUrl(item.linkUrl, '#')}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={item.label || 'Menu'}
+                              className="flex flex-col items-center justify-end gap-0.5 py-0.5 px-1 rounded-xl cursor-pointer transition-opacity hover:opacity-90 min-w-0"
+                            >
+                              {innerContent}
+                            </a>
+                          );
+                        }
+
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            title={item.label || 'Menu'}
+                            onClick={() => {
+                              if (item.action === 'scroll_top') {
+                                closeBottomSheet();
+                                setSubPage({ type: 'home' });
+                                setTimeout(scrollToTop, 10);
+                              } else if (activeNavSheetId === item.id) {
+                                closeBottomSheet();
+                              } else {
+                                openNavBottomSheet(item.id);
+                              }
+                            }}
+                            className="flex flex-col items-center justify-end gap-0.5 py-0.5 px-1 rounded-xl cursor-pointer transition-opacity hover:opacity-90 min-w-0"
+                          >
+                            {innerContent}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </nav>
+                )}
               </div>
             );
           })()}
-          {/* Floating Consultation Capsule (customizable label, dedicated modal) */}
-          {subPage.type !== 'cart' && (() => {
+          {/* Floating Capsules: Kombinasi (Atas Belanja + Bawah Konsultasi), atau Konsultasi (Gambar 2), atau Belanja */}
+          {subPage.type === 'home' && (() => {
             const consultFloat = resolveProjectFloatingConsultConfig(
               project.blocks,
               activeNavSheetItems,
-              projectPages
+              projectPages,
+              globalConsultCenter
             );
-            if (!consultFloat) return null;
-            const cartVisibleAtBottom =
+            const showShopFloat =
               Boolean(floatingCartConfig) &&
-              (totalCartCount > 0 || Boolean(floatingCartConfig?.alwaysShowWhenEmpty)) &&
-              !isTopFloatingCartPosition(floatingCartConfig?.position);
+              (totalCartCount > 0 || Boolean(floatingCartConfig?.alwaysShowWhenEmpty));
             const navPad = activeSheetContent ? 0 : previewNavReservedHeight;
-            const consultExtraBottom = navPad + (cartVisibleAtBottom ? 58 : 0);
+            const hasAnyShopFeature = Boolean(floatingCartConfig || hasCartFeature || totalCartCount > 0);
+            const useCombinedFloat =
+              globalCombinedCenter.mode === 'always' ||
+              (globalCombinedCenter.mode !== 'off' &&
+                Boolean(consultFloat) &&
+                (showShopFloat || hasAnyShopFeature));
+
+            if (useCombinedFloat) {
+              return (
+                <CombinedFloatingCapsule
+                  cartCount={totalCartCount}
+                  cartTotal={totalCartAmount}
+                  config={globalCombinedCenter}
+                  extraBottomOffset={navPad}
+                  positioning="absolute"
+                  onOpenCombined={(focus) => {
+                    setSubPage({ type: 'combined', focus });
+                    scrollToTop();
+                  }}
+                />
+              );
+            }
+
+            const cartVisibleAtBottom =
+              showShopFloat && !isTopFloatingCartPosition(floatingCartConfig?.position);
+            const consultExtraBottom = navPad + (cartVisibleAtBottom ? 64 : 0);
+
             return (
-              <ConsultFloatingCapsule
-                label={consultFloat.label}
-                bgColor={consultFloat.bgColor}
-                position={consultFloat.position}
-                questionCount={consultFloat.questionCount}
-                extraBottomOffset={consultExtraBottom}
-                positioning="absolute"
-                onClick={() => setActiveConsultBlock(consultFloat.block)}
-              />
+              <>
+                {consultFloat && (
+                  <ConsultFloatingCapsule
+                    label={consultFloat.label}
+                    subtitle={consultFloat.subtitle}
+                    actionLabel={consultFloat.actionLabel}
+                    bgColor={consultFloat.bgColor}
+                    textColor={consultFloat.textColor}
+                    position={consultFloat.position}
+                    offsetY={consultFloat.offsetY}
+                    questionCount={consultFloat.questionCount}
+                    extraBottomOffset={consultExtraBottom}
+                    positioning="absolute"
+                    onClick={() => {
+                      setSubPage({ type: 'consult', block: consultFloat.block });
+                      scrollToTop();
+                    }}
+                  />
+                )}
+                {showShopFloat && floatingCartConfig && (
+                  <FnbFloatingCartCapsule
+                    count={totalCartCount}
+                    totalAmount={totalCartAmount}
+                    position={floatingCartConfig.position}
+                    offsetY={floatingCartConfig.offsetY}
+                    extraBottomOffset={navPad}
+                    positioning="absolute"
+                    bgColor={floatingCartConfig.bgColor}
+                    actionLabel={floatingCartConfig.actionLabel}
+                    alwaysShowWhenEmpty={floatingCartConfig.alwaysShowWhenEmpty}
+                    onClick={() => openCartPage()}
+                  />
+                )}
+              </>
             );
           })()}
-
-          {/* Floating Cart Capsule (Viewport-anchored, above Bottom Sheets & Bottom Navbar) */}
-          {subPage.type !== 'cart' &&
-            floatingCartConfig &&
-            (totalCartCount > 0 || floatingCartConfig.alwaysShowWhenEmpty) && (
-              <FnbFloatingCartCapsule
-                count={totalCartCount}
-                totalAmount={totalCartAmount}
-                position={floatingCartConfig.position}
-                offsetY={floatingCartConfig.offsetY}
-                extraBottomOffset={activeSheetContent ? 0 : previewNavReservedHeight}
-                positioning="absolute"
-                bgColor={floatingCartConfig.bgColor}
-                actionLabel={floatingCartConfig.actionLabel}
-                alwaysShowWhenEmpty={floatingCartConfig.alwaysShowWhenEmpty}
-                onClick={() => openCartPage()}
-              />
-            )}
-
-          {/* Dedicated Consultation Modal (List Pertanyaan, Formulir, Info & Kirim WA) */}
-          {activeConsultBlock && (
-            <ConsultModal
-              block={activeConsultBlock}
-              fallbackWaNumber={globalWaFallback || ads.waAddonNumber}
-              businessName={project.title}
-              onClose={() => setActiveConsultBlock(null)}
-              onWaSent={(lbl, href) => recordPreviewWaClick(lbl, href)}
-            />
-          )}
         </div>
 
         {/* Floating Add-On WA Meta */}

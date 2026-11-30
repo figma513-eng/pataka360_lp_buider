@@ -1,5 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Clock, MapPin, Minus, Plus, Search, ShoppingBag, Star } from 'lucide-react';
+import {
+  Check,
+  Clock,
+  MapPin,
+  MessageCircle,
+  Minus,
+  Plus,
+  Search,
+  ShoppingBag,
+  ShoppingCart,
+  Star,
+} from 'lucide-react';
 import type {
   BuilderBlock,
   CategoryJumpItem,
@@ -23,11 +34,21 @@ export function HeroProfileCard({
   theme,
   resolvedTextColor,
   childrenSlot,
+  cartCount = 0,
+  onOpenCart,
+  onOpenWa,
+  onOpenConsult,
+  isEditorPreview = false,
 }: {
   block: BuilderBlock;
   theme: PageTheme;
   resolvedTextColor: string;
   childrenSlot?: React.ReactNode;
+  cartCount?: number;
+  onOpenCart?: () => void;
+  onOpenWa?: () => void;
+  onOpenConsult?: () => void;
+  isEditorPreview?: boolean;
 }) {
   const c = block.content;
   const s = block.style;
@@ -139,6 +160,230 @@ export function HeroProfileCard({
       )}
     </div>
   );
+
+  if (variant === 'brand_bar') {
+    const barBg = c.heroBarBg || (s.backgroundColor && s.backgroundColor !== 'transparent' ? s.backgroundColor : '#000000');
+    const barTextColor = c.heroBarTextColor || '#FFFFFF';
+    const barIconColor = c.heroBarIconColor || barTextColor;
+    const barBadgeBg = c.heroBarBadgeBg || theme.accentColor || '#00C98A';
+    const padY = Math.max(4, Math.min(36, c.heroBarPaddingY ?? 12));
+    const padX = Math.max(8, Math.min(36, c.heroBarPaddingX ?? 16));
+    const itemGap = Math.max(4, Math.min(28, c.heroBarGap ?? 10));
+    const brandLogoSize = Math.max(18, Math.min(72, c.heroLogoSize ?? 30));
+    const brandTitleSize = Math.max(12, Math.min(36, c.heroTitleSize ?? 20));
+    const barRadius = Math.max(0, Math.min(32, c.heroCardRadius ?? s.borderRadius ?? 0));
+    const displayMode = c.heroBrandDisplay ?? 'logo_text';
+    const rightAction = c.heroBarRightAction ?? 'auto';
+    const onlyWhenActive = Boolean(c.heroBarRightOnlyWhenActive);
+    const isSecondary = c.heroBarRole === 'secondary';
+    const barBgProps =
+      s.backgroundMode === 'gradient'
+        ? resolveBackgroundInlineProps(s)
+        : { backgroundColor: barBg };
+
+    const showCartBtn =
+      rightAction === 'cart' ||
+      rightAction === 'both' ||
+      (rightAction === 'auto' && cartCount > 0);
+    const showWaBtn =
+      rightAction === 'wa' ||
+      rightAction === 'both' ||
+      (rightAction === 'auto' && cartCount === 0);
+    const showConsultBtn = rightAction === 'consult';
+    const hideRightCompletely =
+      rightAction === 'none' || (onlyWhenActive && cartCount <= 0 && !isEditorPreview);
+    const dimRightPreview = onlyWhenActive && cartCount <= 0 && isEditorPreview;
+
+    const brandAlignClass =
+      heroAlign === 'center'
+        ? 'justify-center flex-1'
+        : heroAlign === 'right'
+        ? 'justify-end flex-1'
+        : 'justify-start flex-1';
+
+    return (
+      <div
+        data-jump-title={(c.heroTitle || '').trim().toLowerCase() || undefined}
+        style={{
+          ...barBgProps,
+          color: barTextColor,
+          fontFamily: blockFont,
+          padding: `${padY}px ${padX}px`,
+          borderRadius: `${barRadius}px`,
+          borderWidth: s.borderWidth > 0 ? `${s.borderWidth}px` : undefined,
+          borderStyle: s.borderWidth > 0 ? 'solid' : undefined,
+          borderColor: s.borderWidth > 0 ? s.borderColor || theme.borderColor : undefined,
+          boxShadow:
+            shadowToCss(s.shadow, s.shadowColor, s.shadowSize) !== 'none'
+              ? shadowToCss(s.shadow, s.shadowColor, s.shadowSize)
+              : isSecondary
+              ? '0 8px 24px rgba(0, 0, 0, 0.28)'
+              : undefined,
+        }}
+        className="w-full relative"
+      >
+        {isEditorPreview && isSecondary && (
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-[9.5px] font-bold uppercase tracking-wide opacity-75">
+            <span>Hero Sekunder · Muncul saat Scroll ({c.heroBarScrollThreshold ?? 120}px)</span>
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-3">
+          {/* Logo & Nama Usaha */}
+          <div
+            style={{ gap: `${itemGap}px` }}
+            className={`flex items-center min-w-0 ${brandAlignClass}`}
+          >
+            {displayMode === 'image_only' ? (
+              c.heroLogoImage ? (
+                <img
+                  src={c.heroLogoImage}
+                  alt={c.heroTitle || 'Logo Usaha'}
+                  referrerPolicy="no-referrer"
+                  style={{
+                    height: `${brandLogoSize}px`,
+                    maxWidth: '220px',
+                    transform: logoZoom !== 100 ? `scale(${logoZoom / 100})` : undefined,
+                  }}
+                  className="object-contain block shrink-0"
+                />
+              ) : (
+                <div className="flex items-center gap-2">
+                  <span
+                    style={{
+                      width: `${brandLogoSize}px`,
+                      height: `${brandLogoSize}px`,
+                      backgroundColor: c.heroLogoBg || '#FFFFFF',
+                      color: c.heroLogoColor || '#000000',
+                      fontSize: `${Math.max(10, Math.round(brandLogoSize * 0.42))}px`,
+                    }}
+                    className="rounded-full flex items-center justify-center font-black shrink-0"
+                  >
+                    {monogram}
+                  </span>
+                  <span
+                    style={{ fontSize: `${brandTitleSize}px`, color: barTextColor }}
+                    className="font-extrabold tracking-tight truncate"
+                  >
+                    {c.heroTitle || 'Nama Usaha'}
+                  </span>
+                </div>
+              )
+            ) : (
+              <>
+                {displayMode === 'logo_text' && (
+                  <div
+                    style={{
+                      width: `${brandLogoSize}px`,
+                      height: `${brandLogoSize}px`,
+                      backgroundColor: c.heroLogoImage ? 'transparent' : c.heroLogoBg || '#FFFFFF',
+                      color: c.heroLogoColor || '#000000',
+                    }}
+                    className="rounded-full shrink-0 overflow-hidden flex items-center justify-center font-black select-none"
+                  >
+                    {c.heroLogoImage ? (
+                      <img
+                        src={c.heroLogoImage}
+                        alt={c.heroTitle || 'Logo'}
+                        referrerPolicy="no-referrer"
+                        style={
+                          logoZoom !== 100
+                            ? { transform: `scale(${logoZoom / 100})`, transformOrigin: 'center' }
+                            : undefined
+                        }
+                        className="w-full h-full object-cover block"
+                      />
+                    ) : (
+                      <span style={{ fontSize: `${Math.max(10, Math.round(brandLogoSize * 0.44))}px` }}>
+                        {monogram}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <span
+                  style={{ fontSize: `${brandTitleSize}px`, color: barTextColor }}
+                  className="font-extrabold tracking-tight leading-tight truncate"
+                >
+                  {c.heroTitle || 'Nama Usaha'}
+                </span>
+              </>
+            )}
+          </div>
+
+          {/* Kanan: Ikon WA / Keranjang / Konsultasi */}
+          {!hideRightCompletely && (
+            <div
+              className={`flex items-center gap-2 shrink-0 ${
+                dimRightPreview ? 'opacity-45' : ''
+              }`}
+              title={
+                dimRightPreview
+                  ? 'Mode tampil hanya saat keranjang terisi (terlihat redup di editor)'
+                  : undefined
+              }
+            >
+              {showWaBtn && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    if (isEditorPreview) return;
+                    e.stopPropagation();
+                    onOpenWa?.();
+                  }}
+                  style={{ color: barIconColor }}
+                  className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label="WhatsApp Admin"
+                  title="WhatsApp Admin"
+                >
+                  <MessageCircle className="w-[18px] h-[18px]" />
+                </button>
+              )}
+              {showConsultBtn && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    if (isEditorPreview) return;
+                    e.stopPropagation();
+                    onOpenConsult?.();
+                  }}
+                  style={{ color: barIconColor }}
+                  className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label="Konsultasi"
+                  title="Konsultasi"
+                >
+                  <MessageCircle className="w-[18px] h-[18px]" />
+                </button>
+              )}
+              {showCartBtn && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    if (isEditorPreview) return;
+                    e.stopPropagation();
+                    onOpenCart?.();
+                  }}
+                  style={{ color: barIconColor }}
+                  className="relative w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label="Keranjang Belanja"
+                  title="Keranjang Belanja"
+                >
+                  <ShoppingCart className="w-[18px] h-[18px]" />
+                  {cartCount > 0 && (
+                    <span
+                      style={{ backgroundColor: barBadgeBg }}
+                      className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full text-[10px] font-extrabold text-white flex items-center justify-center leading-none shadow-xs"
+                    >
+                      {cartCount}
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {childrenSlot && <div className="mt-2">{childrenSlot}</div>}
+      </div>
+    );
+  }
 
   if (variant === 'banner') {
     const coverHeight = Math.max(100, Math.min(340, c.heroCoverHeight ?? 170));

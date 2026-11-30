@@ -773,6 +773,16 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
       heroLogoColor: c.heroLogoColor
         ? sanitizeCssColor(c.heroLogoColor, '#C2410C')
         : c.heroLogoColor,
+      heroBarBg: c.heroBarBg ? sanitizeCssColor(c.heroBarBg, '#000000') : c.heroBarBg,
+      heroBarTextColor: c.heroBarTextColor
+        ? sanitizeCssColor(c.heroBarTextColor, '#FFFFFF')
+        : c.heroBarTextColor,
+      heroBarIconColor: c.heroBarIconColor
+        ? sanitizeCssColor(c.heroBarIconColor, '#FFFFFF')
+        : c.heroBarIconColor,
+      heroBarBadgeBg: c.heroBarBadgeBg
+        ? sanitizeCssColor(c.heroBarBadgeBg, '#00C98A')
+        : c.heroBarBadgeBg,
       fnbAccentColor: c.fnbAccentColor
         ? sanitizeCssColor(c.fnbAccentColor, '#EA580C')
         : c.fnbAccentColor,
@@ -1612,6 +1622,9 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
       consultFloatingBg: c.consultFloatingBg
         ? sanitizeCssColor(c.consultFloatingBg, '#059669')
         : c.consultFloatingBg,
+      consultFloatingTextColor: c.consultFloatingTextColor
+        ? sanitizeCssColor(c.consultFloatingTextColor, '#FFFFFF')
+        : c.consultFloatingTextColor,
       sectionHeaderColor: c.sectionHeaderColor
         ? sanitizeCssColor(c.sectionHeaderColor, '#0F172A')
         : c.sectionHeaderColor,

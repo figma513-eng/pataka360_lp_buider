@@ -3287,6 +3287,13 @@ export function resolveBottomNavbar(project: BuilderProject): BottomNavbarConfig
     return createDefaultBottomNavbar(project.theme, Boolean(existing?.enabled));
   }
   const floating = Boolean(existing.floating);
+  const layoutStyle = existing.layoutStyle === 'icon_tiles' ? 'icon_tiles' : 'bar';
+  const showLabels =
+    typeof existing.showLabels === 'boolean'
+      ? existing.showLabels
+      : layoutStyle === 'icon_tiles'
+      ? false
+      : true;
   return {
     enabled: Boolean(existing.enabled),
     barBg: existing.barBg || project.theme.cardBg,
@@ -3294,16 +3301,26 @@ export function resolveBottomNavbar(project: BuilderProject): BottomNavbarConfig
     accentColor: existing.accentColor || project.theme.accentColor,
     borderColor: existing.borderColor || project.theme.borderColor,
     centerStyle: existing.centerStyle === 'inline' ? 'inline' : 'elevated',
-    iconSize: Math.max(12, Math.min(32, existing.iconSize ?? 18)),
+    layoutStyle,
+    showLabels,
+    tileSize: Math.max(38, Math.min(72, existing.tileSize ?? 52)),
+    tileGap: Math.max(4, Math.min(24, existing.tileGap ?? 10)),
+    iconSize: Math.max(12, Math.min(32, existing.iconSize ?? (layoutStyle === 'icon_tiles' ? 22 : 18))),
     labelSize: Math.max(8, Math.min(16, existing.labelSize ?? 10)),
     barPaddingY: Math.max(2, Math.min(24, existing.barPaddingY ?? 8)),
     barWidthPercent: Math.max(
       70,
       Math.min(100, existing.barWidthPercent ?? (floating ? 94 : 100))
     ),
-    floating,
-    bottomOffset: Math.max(0, Math.min(48, existing.bottomOffset ?? (floating ? 12 : 0))),
-    borderRadius: Math.max(0, Math.min(32, existing.borderRadius ?? (floating ? 20 : 0))),
+    floating: layoutStyle === 'icon_tiles' ? true : floating,
+    bottomOffset: Math.max(
+      0,
+      Math.min(48, existing.bottomOffset ?? (layoutStyle === 'icon_tiles' ? 14 : floating ? 12 : 0))
+    ),
+    borderRadius: Math.max(
+      0,
+      Math.min(32, existing.borderRadius ?? (layoutStyle === 'icon_tiles' ? 18 : floating ? 20 : 0))
+    ),
     barShadow: existing.barShadow ?? 'md',
     items: existing.items.map((it) => ({
       id: it.id || createId('nav'),
@@ -3325,6 +3342,10 @@ export function resolveBottomNavbar(project: BuilderProject): BottomNavbarConfig
 }
 
 export interface ResolvedNavbarMetrics {
+  layoutStyle: 'bar' | 'icon_tiles';
+  showLabels: boolean;
+  tileSize: number;
+  tileGap: number;
   iconSize: number;
   fabIconSize: number;
   fabBoxSize: number;
@@ -3340,19 +3361,34 @@ export interface ResolvedNavbarMetrics {
 }
 
 export function resolveNavbarMetrics(nav: BottomNavbarConfig): ResolvedNavbarMetrics {
-  const iconSize = Math.max(12, Math.min(32, nav.iconSize ?? 18));
+  const layoutStyle = nav.layoutStyle === 'icon_tiles' ? 'icon_tiles' : 'bar';
+  const showLabels =
+    typeof nav.showLabels === 'boolean'
+      ? nav.showLabels
+      : layoutStyle === 'icon_tiles'
+      ? false
+      : true;
+  const tileSize = Math.max(38, Math.min(72, nav.tileSize ?? 52));
+  const tileGap = Math.max(4, Math.min(24, nav.tileGap ?? 10));
+  const iconSize = Math.max(12, Math.min(32, nav.iconSize ?? (layoutStyle === 'icon_tiles' ? 22 : 18)));
   const fabIconSize = Math.min(34, Math.round(iconSize * 1.2));
   const fabBoxSize = Math.max(36, Math.round(iconSize * 2.15) + 6);
   const fabMarginTop = -Math.round(fabBoxSize * 0.45);
   const labelSize = Math.max(8, Math.min(16, nav.labelSize ?? 10));
   const barPaddingY = Math.max(2, Math.min(24, nav.barPaddingY ?? 8));
-  const floating = Boolean(nav.floating);
+  const floating = layoutStyle === 'icon_tiles' ? true : Boolean(nav.floating);
   const barWidthPercent = Math.max(
     70,
     Math.min(100, nav.barWidthPercent ?? (floating ? 94 : 100))
   );
-  const bottomOffset = Math.max(0, Math.min(48, nav.bottomOffset ?? (floating ? 12 : 0)));
-  const borderRadius = Math.max(0, Math.min(32, nav.borderRadius ?? (floating ? 20 : 0)));
+  const bottomOffset = Math.max(
+    0,
+    Math.min(48, nav.bottomOffset ?? (layoutStyle === 'icon_tiles' ? 14 : floating ? 12 : 0))
+  );
+  const borderRadius = Math.max(
+    0,
+    Math.min(32, nav.borderRadius ?? (layoutStyle === 'icon_tiles' ? 18 : floating ? 20 : 0))
+  );
   const barShadow = nav.barShadow ?? 'md';
 
   let shadowCss = 'none';
@@ -3364,16 +3400,20 @@ export function resolveNavbarMetrics(nav: BottomNavbarConfig): ResolvedNavbarMet
   } else if (barShadow === 'md') {
     shadowCss =
       floating || bottomOffset > 0
-        ? '0 10px 26px rgba(15, 23, 42, 0.14)'
+        ? '0 10px 26px rgba(15, 23, 42, 0.18)'
         : '0 -6px 20px rgba(15, 23, 42, 0.08)';
   } else if (barShadow === 'lg') {
     shadowCss =
       floating || bottomOffset > 0
-        ? '0 16px 38px rgba(15, 23, 42, 0.24)'
+        ? '0 16px 38px rgba(15, 23, 42, 0.28)'
         : '0 -10px 28px rgba(15, 23, 42, 0.15)';
   }
 
   return {
+    layoutStyle,
+    showLabels,
+    tileSize,
+    tileGap,
     iconSize,
     fabIconSize,
     fabBoxSize,
@@ -4248,6 +4288,104 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
             heroHours: '07:00 - 21:00',
             heroLocation: 'Jl. Contoh Alamat No. 10, Kota Anda',
             heroCardRadius: 24,
+          },
+        },
+      ];
+    },
+  },
+  {
+    id: 'hero-brand-bar-primary',
+    category: 'hero_profil',
+    title: 'Hero Bar Brand (Utama)',
+    description: 'Header bar logo & nama usaha (gambar/teks) dengan ikon WA / keranjang di kanan',
+    createBlocks: (theme) => {
+      const hero = createBlock('hero_profile', theme);
+      return [
+        {
+          ...hero,
+          label: 'Hero Bar Brand',
+          style: {
+            ...hero.style,
+            fullBleed: true,
+            widthPercent: 100,
+            borderRadius: 0,
+            marginBottom: 8,
+            backgroundMode: 'solid',
+            backgroundColor: '#000000',
+            textColor: '#FFFFFF',
+            borderWidth: 0,
+          },
+          content: {
+            ...hero.content,
+            heroVariant: 'brand_bar',
+            heroBarRole: 'primary',
+            heroBarSticky: false,
+            heroBrandDisplay: 'logo_text',
+            heroTitle: 'Nama Usaha',
+            heroTitleSize: 20,
+            heroLogoSize: 30,
+            heroLogoBg: '#FFFFFF',
+            heroLogoColor: '#000000',
+            heroBarBg: '#000000',
+            heroBarTextColor: '#FFFFFF',
+            heroBarIconColor: '#FFFFFF',
+            heroBarBadgeBg: '#00C98A',
+            heroBarPaddingY: 12,
+            heroBarPaddingX: 16,
+            heroBarGap: 10,
+            heroBarTopOffset: 0,
+            heroBarRightAction: 'auto',
+            heroBarRightOnlyWhenActive: false,
+            heroCardRadius: 0,
+          },
+        },
+      ];
+    },
+  },
+  {
+    id: 'hero-brand-bar-secondary',
+    category: 'hero_profil',
+    title: 'Hero Bar Scroll (Sekunder)',
+    description: 'Muncul otomatis di atas saat halaman digulir, berisi logo, nama usaha & ikon WA/keranjang',
+    createBlocks: (theme) => {
+      const hero = createBlock('hero_profile', theme);
+      return [
+        {
+          ...hero,
+          label: 'Hero Bar Scroll',
+          style: {
+            ...hero.style,
+            fullBleed: true,
+            widthPercent: 100,
+            borderRadius: 0,
+            marginBottom: 4,
+            backgroundMode: 'solid',
+            backgroundColor: '#000000',
+            textColor: '#FFFFFF',
+            borderWidth: 0,
+          },
+          content: {
+            ...hero.content,
+            heroVariant: 'brand_bar',
+            heroBarRole: 'secondary',
+            heroBarScrollThreshold: 120,
+            heroBrandDisplay: 'logo_text',
+            heroTitle: 'Nama Usaha',
+            heroTitleSize: 18,
+            heroLogoSize: 28,
+            heroLogoBg: '#FFFFFF',
+            heroLogoColor: '#000000',
+            heroBarBg: '#000000',
+            heroBarTextColor: '#FFFFFF',
+            heroBarIconColor: '#FFFFFF',
+            heroBarBadgeBg: '#00C98A',
+            heroBarPaddingY: 10,
+            heroBarPaddingX: 16,
+            heroBarGap: 10,
+            heroBarTopOffset: 0,
+            heroBarRightAction: 'auto',
+            heroBarRightOnlyWhenActive: false,
+            heroCardRadius: 0,
           },
         },
       ];

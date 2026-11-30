@@ -1242,6 +1242,12 @@ export const UI_LABEL_CATALOG: UiLabelCatalogItem[] = [
   { key: 'canvas.floating.delete', category: 'topbar_canvas', defaultLabel: 'Hapus', scopeNote: 'Tooltip Aksi Hapus di Bar Melayang Kanvas', kind: 'label', groupTitle: 'Bar Aksi Melayang Kanvas' },
   { key: 'canvas.empty.title', category: 'topbar_canvas', defaultLabel: 'Kanvas Masih Kosong', scopeNote: 'Judul Saat Kanvas Kosong', kind: 'judul', groupTitle: 'Status Kanvas Kosong' },
   { key: 'canvas.empty.desc', category: 'topbar_canvas', defaultLabel: 'Pilih komponen dari panel Alat atau Blok di sebelah kiri untuk mulai menyusun halaman.', scopeNote: 'Deskripsi Saat Kanvas Kosong', kind: 'deskripsi', groupTitle: 'Status Kanvas Kosong' },
+  { key: 'konten.sec.sectionHeader', category: 'konten_main', defaultLabel: 'Judul Bagian & Alat Bawah', scopeNote: 'Judul · UI Standar Blok (Judul Menyatu di Dalam Card & Alat Bawah)', kind: 'judul', groupTitle: 'UI Standar Seluruh Blok' },
+  { key: 'konten.sec.heroBrandBar', category: 'konten_main', defaultLabel: 'Hero Bar Brand (Utama / Scroll)', scopeNote: 'Judul · Hero Bar Logo, Nama Usaha & Ikon WA/Keranjang', kind: 'judul', groupTitle: 'Hero Bar Brand' },
+  { key: 'konten.sec.consultFullPage', category: 'konten_main', defaultLabel: 'Konsultasi & Tanya Admin (Halaman Penuh)', scopeNote: 'Judul · Bar Melayang Gaya Keranjang & Halaman Tanya Admin Non-Popup', kind: 'judul', groupTitle: 'Konsultasi & Tanya Admin' },
+  { key: 'konten.sec.combinedHub', category: 'konten_main', defaultLabel: 'Kombinasi Belanja & Konsultasi', scopeNote: 'Judul · Bar Melayang Bertumpuk (Atas Belanja, Bawah Konsultasi) & Halaman Gabungan', kind: 'judul', groupTitle: 'Pusat WA & Keranjang' },
+  { key: 'desain.sec.colorLibrary', category: 'desain', defaultLabel: 'Pustaka Warna & Gradasi', scopeNote: 'Judul · Pemilih Warna Cepat, Kode #Hex & Simpan Warna Sendiri', kind: 'judul', groupTitle: 'Pustaka Warna' },
+  { key: 'navbar.style.floatingIcons', category: 'topbar_canvas', defaultLabel: 'Ikon Mengambang (Bawah)', scopeNote: 'Label · Navbar Bawah Hanya Ikon dengan Opsi Teks', kind: 'label', groupTitle: 'Navigasi Bawah' },
 ];
 
 export const UI_LABEL_DEFAULT_MAP: Record<string, string> = Object.fromEntries(

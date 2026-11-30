@@ -85,11 +85,18 @@ import {
   fnbPriceSum,
 } from './DynamicBlocks';
 import {
+  CombinedFloatingCapsule,
+  CombinedFullPageView,
   ConsultButtonCard,
   ConsultFloatingCapsule,
-  ConsultModal,
+  ConsultFullPageView,
   resolveProjectFloatingConsultConfig,
 } from './ConsultFloatingWidget';
+import {
+  resolveGlobalCombinedCenter,
+  resolveGlobalConsultCenter,
+} from '../utils/cartCheckoutCenter';
+import type { GlobalCartCheckoutConfig } from '../types/builder';
 import { CulinarySpinSlider } from './CulinarySpinSlider';
 import { FloatingProductStudio } from './FloatingProductStudio';
 import { InteractiveBoxShowcase } from './InteractiveBoxShowcase';
@@ -122,6 +129,9 @@ interface MobileCanvasProps {
   theme: PageTheme;
   advanceOptions: AdvanceOptions;
   bottomNavbar: BottomNavbarConfig;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  projectTitle?: string;
+  fallbackWaNumber?: string;
   inspectorMode: 'element' | 'navbar';
   selectedId: string | null;
   selectedSubLayerId?: string | null;
@@ -186,6 +196,9 @@ export function MobileCanvas({
   theme,
   advanceOptions,
   bottomNavbar,
+  cartCheckout,
+  projectTitle,
+  fallbackWaNumber,
   inspectorMode,
   selectedId,
   selectedSubLayerId = null,
@@ -255,7 +268,9 @@ export function MobileCanvas({
     button: CategoryJumpItem;
   } | null>(null);
   const [fnbPreviewQtys, setFnbPreviewQtys] = useState<Record<string, number>>({});
-  const [activeConsultBlock, setActiveConsultBlock] = useState<BuilderBlock | null>(null);
+  const [activeConsultView, setActiveConsultView] = useState<
+    null | { mode: 'consult'; block: BuilderBlock | null } | { mode: 'combined' }
+  >(null);
   const [rowActiveDots, setRowActiveDots] = useState<Record<string, number>>({});
   const [hoveredBlockId, setHoveredBlockId] = useState<string | null>(null);
   const [isZoomMenuOpen, setIsZoomMenuOpen] = useState(false);
@@ -922,33 +937,54 @@ export function MobileCanvas({
             }
             onSelectBlock(block.id);
           }}
-          style={{
-            ...inlineStyle,
-            outline:
-              isDropTarget && dragState.position === 'inside'
-                ? '2px dashed #2563EB'
-                : isSelected
-                ? '2px solid #2563EB'
-                : hoveredBlockId === block.id
-                ? '1.5px solid rgba(59, 130, 246, 0.7)'
-                : primaryRemoteEditor
-                ? `2px dashed ${primaryRemoteEditor.color}`
-                : inlineStyle.outline,
-            outlineOffset:
-              isDropTarget && dragState.position === 'inside'
-                ? '5px'
-                : isSelected
-                ? s.fullBleed
-                  ? '2px'
-                  : '6px'
-                : hoveredBlockId === block.id
-                ? s.fullBleed
-                  ? '1px'
-                  : '5px'
-                : primaryRemoteEditor
-                ? '5px'
-                : undefined,
-          }}
+          style={(() => {
+            const hasUnifiedHeader = Boolean(
+              block.content.sectionHeaderEnabled &&
+                (block.content.sectionHeaderTitle?.trim() ||
+                  block.content.sectionHeaderLinkLabel?.trim())
+            );
+            const hasTransparentBg =
+              !inlineStyle.backgroundColor || inlineStyle.backgroundColor === 'transparent';
+            const unifiedCardStyle: React.CSSProperties = hasUnifiedHeader
+              ? {
+                  backgroundColor: hasTransparentBg
+                    ? theme.cardBg || '#FFFFFF'
+                    : inlineStyle.backgroundColor,
+                  borderRadius: `${Math.max(18, s.borderRadius || 20)}px`,
+                  border: inlineStyle.border || `1px solid ${theme.borderColor || 'rgba(15,23,42,0.08)'}`,
+                  boxShadow: inlineStyle.boxShadow || '0 6px 22px rgba(15, 23, 42, 0.06)',
+                  overflow: 'hidden',
+                }
+              : {};
+            return {
+              ...inlineStyle,
+              ...unifiedCardStyle,
+              outline:
+                isDropTarget && dragState.position === 'inside'
+                  ? '2px dashed #2563EB'
+                  : isSelected
+                  ? '2px solid #2563EB'
+                  : hoveredBlockId === block.id
+                  ? '1.5px solid rgba(59, 130, 246, 0.7)'
+                  : primaryRemoteEditor
+                  ? `2px dashed ${primaryRemoteEditor.color}`
+                  : inlineStyle.outline,
+              outlineOffset:
+                isDropTarget && dragState.position === 'inside'
+                  ? '5px'
+                  : isSelected
+                  ? s.fullBleed
+                    ? '2px'
+                    : '6px'
+                  : hoveredBlockId === block.id
+                  ? s.fullBleed
+                    ? '1px'
+                    : '5px'
+                  : primaryRemoteEditor
+                  ? '5px'
+                  : undefined,
+            };
+          })()}
           className={`relative transition-all ${
             interactionMode === 'drag'
               ? s.locked
@@ -973,7 +1009,7 @@ export function MobileCanvas({
             </div>
           )}
 
-          {/* UI Standar Blok: Judul Bagian (Rata Kiri / Tengah / Kanan) */}
+          {/* UI Standar Blok: Judul Bagian Menyatu di Dalam Card (Rata Kiri / Tengah / Kanan) */}
           {block.content.sectionHeaderEnabled &&
             (block.content.sectionHeaderTitle?.trim() ||
               block.content.sectionHeaderLinkLabel?.trim()) && (() => {
@@ -983,7 +1019,7 @@ export function MobileCanvas({
               const linkLabel = block.content.sectionHeaderLinkLabel?.trim() || '';
               return (
                 <div
-                  className={`mb-2.5 flex items-center gap-2 ${
+                  className={`px-3.5 pt-3 pb-2 flex items-center gap-2 ${
                     headerAlign === 'center'
                       ? 'flex-col text-center'
                       : headerAlign === 'right'
@@ -2855,6 +2891,7 @@ export function MobileCanvas({
               theme={theme}
               resolvedTextColor={resolvedTextColor}
               childrenSlot={heroChildrenSlot}
+              isEditorPreview
             />
           );
         })()}
@@ -3198,7 +3235,7 @@ export function MobileCanvas({
             accentFallback={theme.accentColor || '#059669'}
             onOpenConsult={(blk) => {
               onSelectBlock(blk.id);
-              setActiveConsultBlock(blk);
+              setActiveConsultView({ mode: 'consult', block: blk });
             }}
           />
         )}
@@ -4287,137 +4324,216 @@ export function MobileCanvas({
                   isWideViewport ? '' : 'rounded-[24px] overflow-clip'
                 }`}
               >
-                {floatingCartRenderData &&
-                  isTopFloatingCartPosition(floatingCartRenderData.position) && (
-                    <FnbFloatingCartCapsule
-                      count={floatingCartRenderData.count}
-                      totalAmount={floatingCartRenderData.totalAmount}
-                      position={floatingCartRenderData.position}
-                      offsetY={floatingCartRenderData.offsetY}
-                      bgColor={floatingCartRenderData.bgColor}
-                      actionLabel={floatingCartRenderData.actionLabel}
-                      onClick={onOpenPreview}
-                    />
-                  )}
-
                 {(() => {
+                  const globalConsult = resolveGlobalConsultCenter({
+                    title: projectTitle || '',
+                    theme,
+                    blocks,
+                    pages,
+                    bottomNavbar,
+                    cartCheckout,
+                  });
+                  const globalCombined = resolveGlobalCombinedCenter({
+                    title: projectTitle || '',
+                    theme,
+                    blocks,
+                    pages,
+                    bottomNavbar,
+                    cartCheckout,
+                  });
                   const consultFloat = resolveProjectFloatingConsultConfig(
                     blocks,
                     bottomNavbar.items,
-                    pages
+                    pages,
+                    globalConsult
                   );
-                  if (!consultFloat || !isTopFloatingCartPosition(consultFloat.position)) {
-                    return null;
-                  }
+                  const hasShopFloat = Boolean(floatingCartRenderData);
+                  const hasConsultFloat = Boolean(consultFloat);
+                  const useCombinedFloat =
+                    globalCombined.mode === 'always' ||
+                    (globalCombined.mode !== 'off' && hasShopFloat && hasConsultFloat);
+
                   return (
-                    <ConsultFloatingCapsule
-                      label={consultFloat.label}
-                      bgColor={consultFloat.bgColor}
-                      position={consultFloat.position}
-                      questionCount={consultFloat.questionCount}
-                      positioning="sticky"
-                      onClick={() => {
-                        onSelectBlock(consultFloat.block.id);
-                        setActiveConsultBlock(consultFloat.block);
-                      }}
-                    />
-                  );
-                })()}
-
-                {/* Sub-page automatic Back Header Bar preview */}
-                {activeSubPage && activeSubPage.showBackButton !== false && (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="px-4 py-2.5 border-b border-black/10 flex items-center justify-between gap-2 bg-white/80 backdrop-blur-xs shrink-0"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectSubPage?.(null)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-xs font-bold cursor-pointer"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>{activeSubPage.backButtonLabel || 'Kembali'}</span>
-                    </button>
-                    <span className="text-xs font-bold truncate opacity-80">
-                      {activeSubPage.title}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex-1 pb-6">
-                  {blocks.length === 0 ? (
-                    <div className="w-full max-w-[576px] mx-auto px-4">
-                      <div className="my-16 py-12 px-6 rounded-2xl border-2 border-dashed border-slate-300 text-center space-y-3">
-                        <div className="w-10 h-10 rounded-full bg-[#EFF7F4] text-emerald-600 mx-auto flex items-center justify-center">
-                          <Plus className="w-5 h-5" />
-                        </div>
-                        {isVisible('canvas.empty.title') && (
-                          <div className="text-sm font-semibold">
-                            {label('canvas.empty.title', 'Kanvas Masih Kosong')}
-                          </div>
-                        )}
-                        {isVisible('canvas.empty.desc') && (
-                          <p className="text-xs opacity-70 leading-relaxed">
-                            {label(
-                              'canvas.empty.desc',
-                              'Pilih komponen dari panel Alat atau Blok di sebelah kiri untuk mulai menyusun halaman.'
+                    <>
+                      {/* Top-anchored floating bar (hidden while viewing consult/combined subpage) */}
+                      {!activeConsultView &&
+                        (useCombinedFloat ? (
+                          isTopFloatingCartPosition(globalCombined.position) && (
+                            <CombinedFloatingCapsule
+                              cartCount={floatingCartRenderData?.count ?? 0}
+                              cartTotal={floatingCartRenderData?.totalAmount ?? 0}
+                              config={globalCombined}
+                              positioning="sticky"
+                              onOpenCombined={() => setActiveConsultView({ mode: 'combined' })}
+                            />
+                          )
+                        ) : (
+                          <>
+                            {floatingCartRenderData &&
+                              isTopFloatingCartPosition(floatingCartRenderData.position) && (
+                                <FnbFloatingCartCapsule
+                                  count={floatingCartRenderData.count}
+                                  totalAmount={floatingCartRenderData.totalAmount}
+                                  position={floatingCartRenderData.position}
+                                  offsetY={floatingCartRenderData.offsetY}
+                                  bgColor={floatingCartRenderData.bgColor}
+                                  actionLabel={floatingCartRenderData.actionLabel}
+                                  onClick={onOpenPreview}
+                                />
+                              )}
+                            {consultFloat && isTopFloatingCartPosition(consultFloat.position) && (
+                              <ConsultFloatingCapsule
+                                label={consultFloat.label}
+                                subtitle={consultFloat.subtitle}
+                                actionLabel={consultFloat.actionLabel}
+                                bgColor={consultFloat.bgColor}
+                                textColor={consultFloat.textColor}
+                                position={consultFloat.position}
+                                offsetY={consultFloat.offsetY}
+                                questionCount={consultFloat.questionCount}
+                                positioning="sticky"
+                                onClick={() => {
+                                  if (consultFloat.block) onSelectBlock(consultFloat.block.id);
+                                  setActiveConsultView({
+                                    mode: 'consult',
+                                    block: consultFloat.block,
+                                  });
+                                }}
+                              />
                             )}
-                          </p>
+                          </>
+                        ))}
+
+                      {/* Sub-page automatic Back Header Bar preview */}
+                      {!activeConsultView && activeSubPage && activeSubPage.showBackButton !== false && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="px-4 py-2.5 border-b border-black/10 flex items-center justify-between gap-2 bg-white/80 backdrop-blur-xs shrink-0"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onSelectSubPage?.(null)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-xs font-bold cursor-pointer"
+                          >
+                            <ArrowLeft className="w-3.5 h-3.5" />
+                            <span>{activeSubPage.backButtonLabel || 'Kembali'}</span>
+                          </button>
+                          <span className="text-xs font-bold truncate opacity-80">
+                            {activeSubPage.title}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex-1 pb-6">
+                        {activeConsultView ? (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full max-w-[576px] mx-auto px-3.5 pt-2 pb-8"
+                          >
+                            {activeConsultView.mode === 'combined' ? (
+                              <CombinedFullPageView
+                                cartItems={[]}
+                                combinedConfig={globalCombined}
+                                consultConfig={globalConsult}
+                                fallbackWaNumber={fallbackWaNumber}
+                                businessName={projectTitle}
+                                shopIntro={cartCheckout?.whatsappIntro}
+                                onBack={() => setActiveConsultView(null)}
+                              />
+                            ) : (
+                              <ConsultFullPageView
+                                block={activeConsultView.block}
+                                globalConsult={globalConsult}
+                                fallbackWaNumber={fallbackWaNumber}
+                                businessName={projectTitle}
+                                onBack={() => setActiveConsultView(null)}
+                              />
+                            )}
+                          </div>
+                        ) : blocks.length === 0 ? (
+                          <div className="w-full max-w-[576px] mx-auto px-4">
+                            <div className="my-16 py-12 px-6 rounded-2xl border-2 border-dashed border-slate-300 text-center space-y-3">
+                              <div className="w-10 h-10 rounded-full bg-[#EFF7F4] text-emerald-600 mx-auto flex items-center justify-center">
+                                <Plus className="w-5 h-5" />
+                              </div>
+                              {isVisible('canvas.empty.title') && (
+                                <div className="text-sm font-semibold">
+                                  {label('canvas.empty.title', 'Kanvas Masih Kosong')}
+                                </div>
+                              )}
+                              {isVisible('canvas.empty.desc') && (
+                                <p className="text-xs opacity-70 leading-relaxed">
+                                  {label(
+                                    'canvas.empty.desc',
+                                    'Pilih komponen dari panel Alat atau Blok di sebelah kiri untuk mulai menyusun halaman.'
+                                  )}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          blocks.map((block) => renderBlockContent(block, 0))
                         )}
                       </div>
-                    </div>
-                  ) : (
-                    blocks.map((block) => renderBlockContent(block, 0))
-                  )}
-                </div>
 
-                {(() => {
-                  const consultFloat = resolveProjectFloatingConsultConfig(
-                    blocks,
-                    bottomNavbar.items,
-                    pages
-                  );
-                  if (!consultFloat) return null;
-                  const isTopConsult = isTopFloatingCartPosition(consultFloat.position);
-                  const hasBottomCart =
-                    Boolean(floatingCartRenderData) &&
-                    !isTopFloatingCartPosition(floatingCartRenderData?.position);
-                  if (isTopConsult) return null;
-                  return (
-                    <ConsultFloatingCapsule
-                      label={consultFloat.label}
-                      bgColor={consultFloat.bgColor}
-                      position={consultFloat.position}
-                      questionCount={consultFloat.questionCount}
-                      extraBottomOffset={hasBottomCart ? 58 : 0}
-                      positioning="sticky"
-                      onClick={() => {
-                        onSelectBlock(consultFloat.block.id);
-                        setActiveConsultBlock(consultFloat.block);
-                      }}
-                    />
+                      {/* Bottom-anchored floating bar */}
+                      {!activeConsultView &&
+                        (useCombinedFloat ? (
+                          !isTopFloatingCartPosition(globalCombined.position) && (
+                            <CombinedFloatingCapsule
+                              cartCount={floatingCartRenderData?.count ?? 0}
+                              cartTotal={floatingCartRenderData?.totalAmount ?? 0}
+                              config={globalCombined}
+                              positioning="sticky"
+                              onOpenCombined={() => setActiveConsultView({ mode: 'combined' })}
+                            />
+                          )
+                        ) : (
+                          <>
+                            {consultFloat &&
+                              !isTopFloatingCartPosition(consultFloat.position) && (
+                                <ConsultFloatingCapsule
+                                  label={consultFloat.label}
+                                  subtitle={consultFloat.subtitle}
+                                  actionLabel={consultFloat.actionLabel}
+                                  bgColor={consultFloat.bgColor}
+                                  textColor={consultFloat.textColor}
+                                  position={consultFloat.position}
+                                  offsetY={consultFloat.offsetY}
+                                  questionCount={consultFloat.questionCount}
+                                  extraBottomOffset={
+                                    Boolean(floatingCartRenderData) &&
+                                    !isTopFloatingCartPosition(floatingCartRenderData?.position)
+                                      ? 64
+                                      : 0
+                                  }
+                                  positioning="sticky"
+                                  onClick={() => {
+                                    if (consultFloat.block) onSelectBlock(consultFloat.block.id);
+                                    setActiveConsultView({
+                                      mode: 'consult',
+                                      block: consultFloat.block,
+                                    });
+                                  }}
+                                />
+                              )}
+                            {floatingCartRenderData &&
+                              !isTopFloatingCartPosition(floatingCartRenderData.position) && (
+                                <FnbFloatingCartCapsule
+                                  count={floatingCartRenderData.count}
+                                  totalAmount={floatingCartRenderData.totalAmount}
+                                  position={floatingCartRenderData.position}
+                                  offsetY={floatingCartRenderData.offsetY}
+                                  bgColor={floatingCartRenderData.bgColor}
+                                  actionLabel={floatingCartRenderData.actionLabel}
+                                  onClick={onOpenPreview}
+                                />
+                              )}
+                          </>
+                        ))}
+                    </>
                   );
                 })()}
-
-                {floatingCartRenderData &&
-                  !isTopFloatingCartPosition(floatingCartRenderData.position) && (
-                    <FnbFloatingCartCapsule
-                      count={floatingCartRenderData.count}
-                      totalAmount={floatingCartRenderData.totalAmount}
-                      position={floatingCartRenderData.position}
-                      offsetY={floatingCartRenderData.offsetY}
-                      bgColor={floatingCartRenderData.bgColor}
-                      actionLabel={floatingCartRenderData.actionLabel}
-                      onClick={onOpenPreview}
-                    />
-                  )}
-
-                {activeConsultBlock && (
-                  <ConsultModal
-                    block={activeConsultBlock}
-                    onClose={() => setActiveConsultBlock(null)}
-                  />
-                )}
 
                 {showNavbar && (
                   <div
@@ -4479,45 +4595,21 @@ export function MobileCanvas({
                     )}
 
                     {/* Floating / Pinned Bottom Navbar */}
-                    <nav
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenNavbarSettings();
-                      }}
-                      style={{
-                        width: `${navMetrics.barWidthPercent}%`,
-                        margin: '0 auto',
-                        paddingTop: `${navMetrics.barPaddingY}px`,
-                        paddingBottom: `${navMetrics.barPaddingY}px`,
-                        borderRadius: `${navMetrics.borderRadius}px`,
-                        backgroundColor: bottomNavbar.barBg,
-                        color: bottomNavbar.textColor,
-                        boxShadow: navMetrics.shadowCss,
-                        ...(isRoundedOrFloating
-                          ? { border: `1px solid ${bottomNavbar.borderColor}` }
-                          : { borderTop: `1px solid ${bottomNavbar.borderColor}` }),
-                      }}
-                      className={`pointer-events-auto px-1.5 transition-all ${
-                        inspectorMode === 'navbar'
-                          ? 'ring-2 ring-emerald-500 ring-inset'
-                          : 'hover:ring-1 hover:ring-emerald-400/70'
-                      }`}
-                    >
-                      <div
-                        style={{
-                          gridTemplateColumns: `repeat(${enabledNavItems.length}, minmax(0, 1fr))`,
+                    {navMetrics.layoutStyle === 'icon_tiles' ? (
+                      <nav
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenNavbarSettings();
                         }}
-                        className="grid items-end gap-0.5 max-w-[540px] mx-auto"
+                        style={{ gap: `${navMetrics.tileGap}px` }}
+                        className="pointer-events-none flex items-center justify-center flex-wrap px-2 transition-all"
                       >
                         {enabledNavItems.map((item) => {
-                          const isCenterHome =
-                            bottomNavbar.centerStyle === 'elevated' &&
-                            (item.action === 'scroll_top' || item.id === 'nav_home');
                           const isSheetOpen =
                             activeEditorNavItem?.id === item.id && item.action === 'sheet';
+                          const isHome = item.action === 'scroll_top' || item.id === 'nav_home';
                           const iconId = resolveButtonIcon(item.icon, item.label);
                           const displayIcon = iconId === 'none' ? 'info' : iconId;
-
                           return (
                             <button
                               key={item.id}
@@ -4536,71 +4628,182 @@ export function MobileCanvas({
                                   setOpenNavSheetId(null);
                                 }
                               }}
-                              className="flex flex-col items-center justify-end gap-0.5 py-0.5 px-1 rounded-xl cursor-pointer transition-opacity hover:opacity-90 min-w-0"
+                              title={item.label || 'Menu'}
+                              aria-label={item.label || 'Menu'}
+                              style={{
+                                minWidth: `${navMetrics.tileSize}px`,
+                                minHeight: `${navMetrics.tileSize}px`,
+                                padding: navMetrics.showLabels ? '6px 10px' : '0px',
+                                borderRadius: `${navMetrics.borderRadius}px`,
+                                backgroundColor: bottomNavbar.barBg,
+                                color: isSheetOpen ? bottomNavbar.accentColor : bottomNavbar.textColor,
+                                border: `1px solid ${bottomNavbar.borderColor}`,
+                                boxShadow: navMetrics.shadowCss,
+                              }}
+                              className={`pointer-events-auto flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-transform hover:scale-[1.04] active:scale-95 ${
+                                inspectorMode === 'navbar'
+                                  ? 'ring-2 ring-emerald-500'
+                                  : 'hover:ring-1 hover:ring-emerald-400/70'
+                              }`}
                             >
-                              {isCenterHome ? (
+                              <ButtonGlyph
+                                icon={displayIcon}
+                                iconUrl={item.iconUrl}
+                                style={{
+                                  width: `${navMetrics.iconSize}px`,
+                                  height: `${navMetrics.iconSize}px`,
+                                  color:
+                                    isSheetOpen || isHome
+                                      ? bottomNavbar.accentColor
+                                      : bottomNavbar.textColor,
+                                }}
+                                className="shrink-0"
+                              />
+                              {navMetrics.showLabels && (
                                 <span
                                   style={{
-                                    backgroundColor: bottomNavbar.accentColor,
-                                    borderColor: bottomNavbar.barBg,
-                                    width: `${navMetrics.fabBoxSize}px`,
-                                    height: `${navMetrics.fabBoxSize}px`,
-                                    marginTop: `${navMetrics.fabMarginTop}px`,
+                                    fontSize: `${navMetrics.labelSize}px`,
+                                    color:
+                                      isSheetOpen || isHome
+                                        ? bottomNavbar.accentColor
+                                        : bottomNavbar.textColor,
                                   }}
-                                  className="rounded-full border-4 text-white flex items-center justify-center shadow-md shrink-0"
+                                  className="leading-tight font-semibold truncate max-w-[68px]"
                                 >
-                                  <ButtonGlyph
-                                    icon={displayIcon}
-                                    iconUrl={item.iconUrl}
-                                    style={{
-                                      width: `${navMetrics.fabIconSize}px`,
-                                      height: `${navMetrics.fabIconSize}px`,
-                                    }}
-                                    className="shrink-0"
-                                  />
-                                </span>
-                              ) : (
-                                <span
-                                  style={{
-                                    ...(isSheetOpen
-                                      ? { color: bottomNavbar.accentColor }
-                                      : undefined),
-                                    width: `${Math.max(20, navMetrics.iconSize + 6)}px`,
-                                    height: `${Math.max(20, navMetrics.iconSize + 6)}px`,
-                                  }}
-                                  className="flex items-center justify-center shrink-0"
-                                >
-                                  <ButtonGlyph
-                                    icon={displayIcon}
-                                    iconUrl={item.iconUrl}
-                                    style={{
-                                      width: `${navMetrics.iconSize}px`,
-                                      height: `${navMetrics.iconSize}px`,
-                                    }}
-                                    className="shrink-0"
-                                  />
+                                  {item.label || 'Menu'}
                                 </span>
                               )}
-                              <span
-                                style={{
-                                  ...(isSheetOpen || isCenterHome
-                                    ? { color: bottomNavbar.accentColor }
-                                    : undefined),
-                                  fontSize: `${navMetrics.labelSize}px`,
-                                }}
-                                className={`leading-tight truncate max-w-full ${
-                                  isSheetOpen || isCenterHome
-                                    ? 'font-bold'
-                                    : 'font-medium opacity-80'
-                                }`}
-                              >
-                                {item.label || 'Menu'}
-                              </span>
                             </button>
                           );
                         })}
-                      </div>
-                    </nav>
+                      </nav>
+                    ) : (
+                      <nav
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenNavbarSettings();
+                        }}
+                        style={{
+                          width: `${navMetrics.barWidthPercent}%`,
+                          margin: '0 auto',
+                          paddingTop: `${navMetrics.barPaddingY}px`,
+                          paddingBottom: `${navMetrics.barPaddingY}px`,
+                          borderRadius: `${navMetrics.borderRadius}px`,
+                          backgroundColor: bottomNavbar.barBg,
+                          color: bottomNavbar.textColor,
+                          boxShadow: navMetrics.shadowCss,
+                          ...(isRoundedOrFloating
+                            ? { border: `1px solid ${bottomNavbar.borderColor}` }
+                            : { borderTop: `1px solid ${bottomNavbar.borderColor}` }),
+                        }}
+                        className={`pointer-events-auto px-1.5 transition-all ${
+                          inspectorMode === 'navbar'
+                            ? 'ring-2 ring-emerald-500 ring-inset'
+                            : 'hover:ring-1 hover:ring-emerald-400/70'
+                        }`}
+                      >
+                        <div
+                          style={{
+                            gridTemplateColumns: `repeat(${enabledNavItems.length}, minmax(0, 1fr))`,
+                          }}
+                          className="grid items-end gap-0.5 max-w-[540px] mx-auto"
+                        >
+                          {enabledNavItems.map((item) => {
+                            const isCenterHome =
+                              bottomNavbar.centerStyle === 'elevated' &&
+                              (item.action === 'scroll_top' || item.id === 'nav_home');
+                            const isSheetOpen =
+                              activeEditorNavItem?.id === item.id && item.action === 'sheet';
+                            const iconId = resolveButtonIcon(item.icon, item.label);
+                            const displayIcon = iconId === 'none' ? 'info' : iconId;
+
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenNavbarSettings(item.id);
+                                  if (item.action === 'scroll_top') {
+                                    setOpenNavSheetId(null);
+                                    scrollAreaRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                                  } else if (item.action === 'sheet') {
+                                    setOpenNavSheetId((prev) =>
+                                      prev === item.id ? null : item.id
+                                    );
+                                  } else {
+                                    setOpenNavSheetId(null);
+                                  }
+                                }}
+                                title={item.label || 'Menu'}
+                                className="flex flex-col items-center justify-end gap-0.5 py-0.5 px-1 rounded-xl cursor-pointer transition-opacity hover:opacity-90 min-w-0"
+                              >
+                                {isCenterHome ? (
+                                  <span
+                                    style={{
+                                      backgroundColor: bottomNavbar.accentColor,
+                                      borderColor: bottomNavbar.barBg,
+                                      width: `${navMetrics.fabBoxSize}px`,
+                                      height: `${navMetrics.fabBoxSize}px`,
+                                      marginTop: `${navMetrics.fabMarginTop}px`,
+                                    }}
+                                    className="rounded-full border-4 text-white flex items-center justify-center shadow-md shrink-0"
+                                  >
+                                    <ButtonGlyph
+                                      icon={displayIcon}
+                                      iconUrl={item.iconUrl}
+                                      style={{
+                                        width: `${navMetrics.fabIconSize}px`,
+                                        height: `${navMetrics.fabIconSize}px`,
+                                      }}
+                                      className="shrink-0"
+                                    />
+                                  </span>
+                                ) : (
+                                  <span
+                                    style={{
+                                      ...(isSheetOpen
+                                        ? { color: bottomNavbar.accentColor }
+                                        : undefined),
+                                      width: `${Math.max(20, navMetrics.iconSize + 6)}px`,
+                                      height: `${Math.max(20, navMetrics.iconSize + 6)}px`,
+                                    }}
+                                    className="flex items-center justify-center shrink-0"
+                                  >
+                                    <ButtonGlyph
+                                      icon={displayIcon}
+                                      iconUrl={item.iconUrl}
+                                      style={{
+                                        width: `${navMetrics.iconSize}px`,
+                                        height: `${navMetrics.iconSize}px`,
+                                      }}
+                                      className="shrink-0"
+                                    />
+                                  </span>
+                                )}
+                                {navMetrics.showLabels && (
+                                  <span
+                                    style={{
+                                      ...(isSheetOpen || isCenterHome
+                                        ? { color: bottomNavbar.accentColor }
+                                        : undefined),
+                                      fontSize: `${navMetrics.labelSize}px`,
+                                    }}
+                                    className={`leading-tight truncate max-w-full ${
+                                      isSheetOpen || isCenterHome
+                                        ? 'font-bold'
+                                        : 'font-medium opacity-80'
+                                    }`}
+                                  >
+                                    {item.label || 'Menu'}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </nav>
+                    )}
                   </div>
                 )}
 
