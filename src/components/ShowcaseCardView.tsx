@@ -423,6 +423,10 @@ export function ShowcaseCardView({
     const mediaHeight = content.cardMediaHeight;
     const titleSize = bodySubStyle?.fontSize ?? content.cardTitleSize ?? blockStyle?.fontSize ?? 11;
     const subtitleSize = content.cardSubtitleSize ?? 9.5;
+    const trimmedTitle = (content.cardTitle ?? '').trim();
+    const trimmedSubtitle = (content.cardSubtitle ?? '').trim();
+    const hasDefaultFooterText =
+      !hideDefaultFooter && !hideDefaultContent && Boolean(trimmedTitle || trimmedSubtitle);
     return wrapLink(
       <div
         style={{
@@ -443,14 +447,14 @@ export function ShowcaseCardView({
           >
             <img
               src={content.cardImage}
-              alt={content.cardTitle || 'Poster Event'}
+              alt={trimmedTitle || 'Poster Event'}
               referrerPolicy="no-referrer"
               style={imgStyle}
             />
           </div>
         )}
         {bodySlot && <div className="w-full p-2.5 bg-white text-[#17243D]">{bodySlot}</div>}
-        {(!hideDefaultFooter || footerSlot) && (
+        {(hasDefaultFooterText || footerSlot) && (
           <div
             {...subSelectProps('card_footer')}
             style={{
@@ -465,19 +469,21 @@ export function ShowcaseCardView({
             }}
             className={`px-2 py-2 text-center ${subOutlineClass('card_footer')}`}
           >
-            {!hideDefaultFooter && !hideDefaultContent && (
+            {hasDefaultFooterText && (
               <div {...subSelectProps('card_body')} style={bodyTextStyleOverride} className={subOutlineClass('card_body')}>
-                <div
-                  style={{
-                    fontSize: `${titleSize}px`,
-                    lineHeight,
-                    ...buildLineClampStyle(titleLines || 2),
-                  }}
-                  className="font-bold"
-                >
-                  {content.cardTitle || 'Nama Event / Promo'}
-                </div>
-                {content.cardSubtitle?.trim() && (
+                {trimmedTitle && (
+                  <div
+                    style={{
+                      fontSize: `${titleSize}px`,
+                      lineHeight,
+                      ...buildLineClampStyle(titleLines || 2),
+                    }}
+                    className="font-bold"
+                  >
+                    {trimmedTitle}
+                  </div>
+                )}
+                {trimmedSubtitle && (
                   <div
                     style={{
                       fontSize: `${subtitleSize}px`,
@@ -486,7 +492,7 @@ export function ShowcaseCardView({
                     }}
                     className="opacity-90"
                   >
-                    {content.cardSubtitle}
+                    {trimmedSubtitle}
                   </div>
                 )}
               </div>

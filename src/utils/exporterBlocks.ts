@@ -5136,11 +5136,21 @@ ${indent}</div>`;
         const boxHeightCss = c.cardMediaHeight
           ? `height:${Math.max(100, Math.min(360, c.cardMediaHeight))}px;`
           : 'aspect-ratio:3/4;';
+        const trimmedEventTitle = (c.cardTitle ?? '').trim();
+        const trimmedEventSubtitle = (c.cardSubtitle ?? '').trim();
+        const footerSubSt = c.subLayerStyles?.card_footer;
+        const bodySubSt = c.subLayerStyles?.card_body;
+        const footerBgCss =
+          footerSubSt?.backgroundColor && footerSubSt.backgroundColor !== 'transparent'
+            ? sanitizeCssColor(footerSubSt.backgroundColor, accent)
+            : accent;
+        const footerFgCss = sanitizeCssColor(footerSubSt?.textColor, fg);
+        const effTitleSize = bodySubSt?.fontSize ?? titleSize ?? 10.5;
         const posterMedia = !isMediaOff
           ? `<div style="${boxHeightCss} width:100%; background:#F1F5F9; overflow:hidden;">${
               c.cardImage
                 ? `<img src="${escapeHtml(c.cardImage)}" alt="${escapeHtml(
-                    c.cardTitle || 'Event'
+                    trimmedEventTitle || 'Event'
                   )}" referrerpolicy="no-referrer" style="width:100%; height:100%; object-fit:${imgFit}; display:block;${imgTransformCss}" />`
                 : ''
             }</div>`
@@ -5148,22 +5158,27 @@ ${indent}</div>`;
         const customBody = bodySlotHtml
           ? `<div style="padding:10px 12px; width:100%;">${bodySlotHtml}</div>`
           : '';
-        const defaultFooter = !hideDefaultFooter
-          ? `<div style="font-size:${
-              titleSize ?? 10.5
-            }px; font-weight:700;${typoExtra || ' line-height:1.3;'}${
-              titleClampCss ? ` ${titleClampCss}` : ''
-            }">${escapeHtml(c.cardTitle || 'Nama Event / Promo')}</div>${
-              c.cardSubtitle?.trim()
-                ? `<div style="font-size:${subtitleSize ?? 9.5}px; opacity:0.9;${typoExtra}${
-                    subClampCss ? ` ${subClampCss}` : ''
-                  }">${escapeHtml(c.cardSubtitle)}</div>`
-                : ''
-            }`
-          : '';
+        const defaultFooter =
+          !hideDefaultFooter && !hideDefaultContent && (trimmedEventTitle || trimmedEventSubtitle)
+            ? `${
+                trimmedEventTitle
+                  ? `<div style="font-size:${effTitleSize}px; font-weight:700;${
+                      typoExtra || ' line-height:1.3;'
+                    }${titleClampCss ? ` ${titleClampCss}` : ''}">${escapeHtml(
+                      trimmedEventTitle
+                    )}</div>`
+                  : ''
+              }${
+                trimmedEventSubtitle
+                  ? `<div style="font-size:${subtitleSize ?? 9.5}px; opacity:0.9;${typoExtra}${
+                      subClampCss ? ` ${subClampCss}` : ''
+                    }">${escapeHtml(trimmedEventSubtitle)}</div>`
+                  : ''
+              }`
+            : '';
         const footerBar =
-          !hideDefaultFooter || footerSlotHtml
-            ? `<div style="background:${accent}; color:${fg}; padding:8px; text-align:center; display:flex; flex-direction:column; gap:${Math.max(
+          defaultFooter || footerSlotHtml
+            ? `<div style="background:${footerBgCss}; color:${footerFgCss}; padding:8px; text-align:center; display:flex; flex-direction:column; gap:${Math.max(
                 4,
                 textGap
               )}px;">${defaultFooter}${footerSlotHtml}</div>`
