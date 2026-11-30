@@ -646,6 +646,20 @@ export function deleteSubLayerIndependently(block: BuilderBlock, subId: string):
     };
   }
 
+  if (subId === 'section_header') {
+    hidden.delete('section_header');
+    deleted.delete('section_header');
+    return {
+      ...block,
+      content: {
+        ...c,
+        sectionHeaderEnabled: false,
+        hiddenSubLayers: Array.from(hidden),
+        deletedSubLayers: Array.from(deleted),
+      },
+    };
+  }
+
   // Structural part deletions: mark deleted & clear ONLY that part's fields
   deleted.add(subId);
   hidden.delete(subId);
@@ -784,6 +798,25 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
       canDelete: sub.canDelete ?? true,
     });
   };
+
+  if (c.sectionHeaderEnabled) {
+    layers.push({
+      id: 'section_header',
+      label: c.sectionHeaderTitle?.trim()
+        ? `Judul · ${snippet(c.sectionHeaderTitle, 20)}`
+        : 'Judul Bagian',
+      typeLabel: 'Judul di Dalam Kartu',
+      kind: 'part',
+      icon: 'text',
+      isHidden: isSubLayerHidden(block, 'section_header'),
+      isLocked: isSubLayerLocked(block, 'section_header'),
+      canToggleVisibility: true,
+      canLock: false,
+      canDelete: true,
+      contentSections: ['main'],
+      designSections: ['typo', 'visual'],
+    });
+  }
 
   switch (block.type) {
     case 'hero_profile': {

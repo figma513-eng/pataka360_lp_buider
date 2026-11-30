@@ -2051,12 +2051,12 @@ export function HomePageSettings({
               </>
             )}
 
-            {/* Strip Bawah Kartu Dinamis */}
+            {/* Alat Bawah Kartu / Strip Bawah */}
             {Array.isArray(blk.content?.cardFooterBlocks) &&
               blk.content.cardFooterBlocks.length > 0 && (
                 <div className="space-y-1 border-l border-dashed border-sky-500/70 pl-1.5">
                   <div className="text-[9px] font-bold uppercase tracking-wide text-sky-700 px-1">
-                    Strip Bawah ({blk.content.cardFooterBlocks.length})
+                    {blk.type === 'showcase_card' ? 'Strip / Alat Bawah' : 'Alat Bawah'} ({blk.content.cardFooterBlocks.length})
                   </div>
                   {blk.content.cardFooterBlocks.map((ch, cIdx) =>
                     renderLayerNode(ch, cIdx, blk.content.cardFooterBlocks!.length, depth + 1)
