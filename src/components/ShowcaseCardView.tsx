@@ -708,6 +708,8 @@ export function ShowcaseCardView({
   if (variant === 'popout_product') {
     const cartEnabled = Boolean(content.cardEnableCart) && !content.universalCartEnabled;
     const cartPos = content.cardPopoutCartPosition ?? 'bottom-left';
+    const cartLayout = content.cardPopoutCartLayout ?? 'horizontal';
+    const isVerticalStepper = cartLayout === 'vertical';
     const showAccentLine = content.cardPopoutAccentLine !== false;
     const mediaW = Math.max(88, Math.min(240, content.cardMediaSize ?? 150));
     const titleSize = content.cardTitleSize ?? blockStyle?.fontSize ?? 15.5;
@@ -752,11 +754,11 @@ export function ShowcaseCardView({
         >
           {renderCardHeaderBar(true)}
 
-          <div className="relative z-10 px-3.5 pt-3.5 pb-3 flex flex-col justify-between flex-1">
+          <div className="relative px-3.5 pt-3.5 pb-3 flex flex-col justify-between flex-1">
             {!hideDefaultContent && (
               <div
                 {...subSelectProps('card_body')}
-                className={`w-full flex flex-col items-start text-left ${subOutlineClass('card_body')}`}
+                className={`relative z-10 w-full flex flex-col items-start text-left ${subOutlineClass('card_body')}`}
                 style={{ gap: `${Math.max(2, textGap)}px`, ...bodyTextStyleOverride }}
               >
                 <div
@@ -804,13 +806,13 @@ export function ShowcaseCardView({
 
             {bodySlot && <div className="w-full relative z-20 mt-2">{bodySlot}</div>}
 
-            {/* Compact corner Cart (+ / Beli) button */}
+            {/* Compact corner Cart button (shopping cart icon + horizontal/vertical stepper) */}
             {cartEnabled && (
               <div
                 className={
                   cartPos === 'top-right'
                     ? 'absolute top-2.5 right-2.5 z-30'
-                    : 'mt-auto pt-3 z-30 self-start'
+                    : 'relative mt-auto pt-3 z-30 self-start'
                 }
                 onPointerDown={(e) => {
                   e.stopPropagation();
@@ -820,7 +822,11 @@ export function ShowcaseCardView({
                 }}
               >
                 {cartQty > 0 ? (
-                  <div className="inline-flex items-center gap-1 bg-white/95 text-slate-900 rounded-full px-1.5 py-0.5 shadow-md backdrop-blur-xs">
+                  <div
+                    className={`inline-flex items-center bg-white/95 text-slate-900 rounded-full shadow-md backdrop-blur-xs ${
+                      isVerticalStepper ? 'flex-col gap-1 px-1 py-1.5' : 'flex-row gap-1 px-1.5 py-0.5'
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={(e) => {
@@ -832,7 +838,11 @@ export function ShowcaseCardView({
                     >
                       <Minus className="w-3 h-3" />
                     </button>
-                    <span className="text-[11px] font-bold min-w-[14px] text-center tabular-nums">
+                    <span
+                      className={`text-[11px] font-bold min-w-[14px] text-center tabular-nums ${
+                        isVerticalStepper ? 'leading-none py-0.5' : ''
+                      }`}
+                    >
                       {cartQty}
                     </span>
                     <button
@@ -858,7 +868,7 @@ export function ShowcaseCardView({
                     aria-label="Tambah ke Keranjang"
                     className="w-7 h-7 rounded-full bg-white/95 hover:bg-white text-slate-900 shadow-md flex items-center justify-center cursor-pointer transition-transform active:scale-95"
                   >
-                    <Plus className="w-3.5 h-3.5 stroke-[2.6]" />
+                    <ShoppingCart className="w-3.5 h-3.5 stroke-[2.2]" />
                   </button>
                 )}
               </div>

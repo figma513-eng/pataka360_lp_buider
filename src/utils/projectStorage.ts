@@ -109,6 +109,7 @@ export function normalizeProject(raw: BuilderProject): BuilderProject {
     publishing: raw.publishing,
     adsConfig: raw.adsConfig,
     whatsappCenter: raw.whatsappCenter,
+    cartCheckout: raw.cartCheckout,
   };
   return {
     ...baseNormalized,
@@ -116,6 +117,7 @@ export function normalizeProject(raw: BuilderProject): BuilderProject {
     publishing: resolveProjectPublishing(baseNormalized),
     adsConfig: resolveProjectAds(baseNormalized),
     whatsappCenter: resolveWhatsappCenter(baseNormalized),
+    ...(raw.cartCheckout ? { cartCheckout: raw.cartCheckout } : {}),
   };
 }
 
@@ -159,6 +161,19 @@ export function cloneProjectForNewBusiness(
       templates: srcWa.templates.map((t) => ({ ...t })),
       links: srcWa.links.map((l) => ({ ...l })),
     },
+    ...(normalized.cartCheckout
+      ? {
+          cartCheckout: {
+            ...normalized.cartCheckout,
+            storeName: nextTitle,
+            customerFields: normalized.cartCheckout.customerFields?.map((f) => ({ ...f })),
+            shippingOptions: normalized.cartCheckout.shippingOptions?.map((o) => ({
+              ...o,
+              checklistItems: o.checklistItems ? [...o.checklistItems] : [],
+            })),
+          },
+        }
+      : {}),
   };
 }
 

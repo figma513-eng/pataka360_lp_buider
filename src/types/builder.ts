@@ -452,11 +452,13 @@ export interface TrainingCustomBox {
   showBorder?: boolean;
 }
 
-export type ShippingMethodId =
-  | 'makan_ditempat'
-  | 'ambil_sendiri'
-  | 'kurir_sendiri'
-  | 'gosend_penjual';
+export type ShippingMethodId = string;
+
+export interface ShippingNoteGroup {
+  id: string;
+  title: string;
+  items: string[];
+}
 
 export interface CatalogShippingOptionConfig {
   id: ShippingMethodId;
@@ -476,6 +478,7 @@ export interface CatalogShippingOptionConfig {
   checklistItems?: string[];
   noteTitle?: string;
   noteText?: string;
+  notes?: ShippingNoteGroup[];
 }
 
 export interface CatalogItem {
@@ -1063,8 +1066,10 @@ export interface BlockContent {
   cardFooterBlocks?: BuilderBlock[];
   /** Garis vertikal aksen halus di kiri bawah harga pada Kartu Produk 3D Pop-Out */
   cardPopoutAccentLine?: boolean;
-  /** Posisi tombol keranjang kompak (+ / Beli) pada Kartu Produk 3D Pop-Out */
+  /** Posisi tombol keranjang kompak pada Kartu Produk 3D Pop-Out */
   cardPopoutCartPosition?: 'bottom-left' | 'top-right';
+  /** Arah tampilan stepper kuantitas (- 1 +) pada Kartu Produk 3D Pop-Out */
+  cardPopoutCartLayout?: 'horizontal' | 'vertical';
   // Aksi Universal (Berlaku pada semua lapisan: Link, Sheet 4 Arah, Halaman Baru, Card Lain, Back)
   actionType?: UniversalActionType;
   actionUrl?: string;
@@ -1406,6 +1411,28 @@ export interface BuilderSubPage {
   blocks: BuilderBlock[];
 }
 
+export interface GlobalCartCheckoutConfig {
+  enabled: boolean;
+  whatsappNumber?: string;
+  storeName?: string;
+  whatsappIntro?: string;
+  askCustomerInfo?: boolean;
+  customerFields?: CatalogCustomerField[];
+  shippingEnabled?: boolean;
+  shippingSectionTitle?: string;
+  shippingOptions?: CatalogShippingOptionConfig[];
+  shippingNote?: string;
+  floatingCartEnabled?: boolean;
+  floatingCartPosition?: FloatingCartPosition;
+  floatingCartOffsetY?: number;
+  floatingCartLabel?: string;
+  floatingCartBg?: string;
+  floatingCartAlwaysShow?: boolean;
+  checkoutAccentColor?: string;
+  checkoutButtonLabel?: string;
+  updatedAt?: number;
+}
+
 export interface BuilderProject {
   title: string;
   theme: PageTheme;
@@ -1416,6 +1443,7 @@ export interface BuilderProject {
   publishing?: ProjectPublishingConfig;
   adsConfig?: ProjectAdsConfig;
   whatsappCenter?: WhatsappCenterConfig;
+  cartCheckout?: GlobalCartCheckoutConfig;
 }
 
 export interface ProjectRecord {

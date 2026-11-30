@@ -25,6 +25,7 @@ import {
 } from './exporterBlocks.ts';
 import { resolveProjectFloatingCartConfig } from './universalLayerHelpers.ts';
 import { resolveWhatsappCenter } from './whatsappBuilder.ts';
+import { resolveGlobalCartCheckout } from './cartCheckoutCenter.ts';
 import { buildResponsiveBlockCssRules } from './responsiveStyle.ts';
 
 export { extractYouTubeId, resolveBlockTextColor, resolveShadowSizePx, shadowToCss };
@@ -206,6 +207,39 @@ export function generateProjectHtml(
     }
   });
 
+  const resolvedWaCenter = resolveWhatsappCenter(project);
+  const globalCartCheckout = resolveGlobalCartCheckout(project);
+  if (globalCartCheckout.enabled) {
+    const unifiedPhone =
+      globalCartCheckout.whatsappNumber?.trim() || resolvedWaCenter.mainPhone?.trim() || '';
+    const unifiedStore = globalCartCheckout.storeName?.trim() || project.title;
+    const unifiedIntro =
+      globalCartCheckout.whatsappIntro ?? 'Halo, saya ingin memesan produk berikut:';
+    const unifiedAskInfo = globalCartCheckout.askCustomerInfo ?? true;
+    const unifiedFields = globalCartCheckout.customerFields ?? [];
+    const unifiedShipOn = globalCartCheckout.shippingEnabled ?? true;
+    const unifiedShipTitle = globalCartCheckout.shippingSectionTitle?.trim() || 'Pilihan';
+    const unifiedShipOpts = globalCartCheckout.shippingOptions ?? [];
+    const unifiedShipNote =
+      globalCartCheckout.shippingNote?.trim() ||
+      'Biaya makanan / pesanan tidak termasuk biaya kirim (kurir).';
+    Object.keys(catalogMap).forEach((key) => {
+      const existing = catalogMap[key];
+      catalogMap[key] = {
+        ...existing,
+        whatsappNumber: unifiedPhone || existing.whatsappNumber,
+        storeName: unifiedStore,
+        whatsappIntro: unifiedIntro,
+        askCustomerInfo: unifiedAskInfo,
+        customerFields: unifiedFields.length > 0 ? unifiedFields : existing.customerFields,
+        shippingEnabled: unifiedShipOn,
+        shippingSectionTitle: unifiedShipTitle,
+        shippingOptions: unifiedShipOpts.length > 0 ? unifiedShipOpts : existing.shippingOptions,
+        shippingNote: unifiedShipNote,
+      };
+    });
+  }
+
   const bottomNavbarSheetsHtml = showBottomNavbar
     ? enabledNavItems
         .filter((it) => it.action === 'sheet')
@@ -310,7 +344,34 @@ ${enabledNavItems
     bottomNavbar.items,
     subPages
   );
-  const fnbFloatConfig = resolvedProjectFloat
+  const fnbFloatConfig = globalCartCheckout.enabled
+    ? globalCartCheckout.floatingCartEnabled === false
+      ? null
+      : resolvedProjectFloat ||
+        globalCartCheckout.floatingCartAlwaysShow ||
+        Object.keys(catalogMap).length > 0
+      ? {
+          position:
+            globalCartCheckout.floatingCartPosition ||
+            resolvedProjectFloat?.position ||
+            'bottom-floating',
+          offsetY: Math.max(
+            0,
+            Math.min(120, globalCartCheckout.floatingCartOffsetY ?? resolvedProjectFloat?.offsetY ?? 16)
+          ),
+          bgColor:
+            globalCartCheckout.floatingCartBg ||
+            resolvedProjectFloat?.bg ||
+            project.theme.accentColor ||
+            '#059669',
+          actionLabel:
+            globalCartCheckout.floatingCartLabel ||
+            resolvedProjectFloat?.label ||
+            'Lihat Keranjang',
+          alwaysShowWhenEmpty: Boolean(globalCartCheckout.floatingCartAlwaysShow),
+        }
+      : null
+    : resolvedProjectFloat
     ? {
         position: resolvedProjectFloat.position,
         offsetY: Math.max(0, Math.min(120, resolvedProjectFloat.offsetY ?? 16)),
@@ -324,8 +385,6 @@ ${enabledNavItems
     resolveCssFontFamily(project.theme.fontFamily) ||
     "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
 
-  const resolvedWaCenter = resolveWhatsappCenter(project);
-
   const serializedStore = JSON.stringify({
     projectId: exportOpts?.projectId || '',
     projectTitle: project.title,
@@ -333,6 +392,12 @@ ${enabledNavItems
     showUnitSold: adv.showUnitSold,
     navReservedHeight: showBottomNavbar ? navReservedHeight : 0,
     fnbFloatConfig,
+    checkoutUi: globalCartCheckout.enabled
+      ? {
+          accentColor: globalCartCheckout.checkoutAccentColor || '#059669',
+          buttonLabel: globalCartCheckout.checkoutButtonLabel || 'Kirim Pesanan via WhatsApp',
+        }
+      : null,
     whatsappCenter: resolvedWaCenter,
     ads: {
       metaPixelId: cleanMetaPixel,
@@ -2320,6 +2385,24 @@ ${bodyBlocks}
             if (!txt) return [];
             return txt.split('\\n').map(function (s) { return s.trim(); }).filter(Boolean);
           }
+          function getOptionNotes(opt) {
+            if (!opt) return [];
+            if (Array.isArray(opt.notes)) {
+              return opt.notes
+                .map(function (n) {
+                  var items = Array.isArray(n && n.items)
+                    ? n.items.map(function (it) { return String(it || '').trim(); }).filter(Boolean)
+                    : [];
+                  return { title: (n && n.title && String(n.title).trim()) || 'Catatan:', items: items };
+                })
+                .filter(function (n) { return n.items.length > 0; });
+            }
+            var txt = String(opt.noteText || '').trim();
+            if (!txt) return [];
+            var lines = txt.split('\\n').map(function (s) { return s.trim(); }).filter(Boolean);
+            if (!lines.length) return [];
+            return [{ title: (opt.noteTitle && String(opt.noteTitle).trim()) || 'Catatan:', items: lines }];
+          }
           function getCustomerFields(cfgObj) {
             if (cfgObj && Array.isArray(cfgObj.customerFields)) {
               return cfgObj.customerFields;
@@ -2470,7 +2553,21 @@ ${bodyBlocks}
                   if (cust.pickupNote && cust.pickupNote.trim()) {
                     cLines.push('Info Produk: ' + cust.pickupNote.trim());
                   }
-                  if (cust.shippingNote && cust.shippingNote.trim()) {
+                  if (Array.isArray(cust.shippingNotes) && cust.shippingNotes.length) {
+                    cust.shippingNotes.forEach(function (grp) {
+                      var cleanItems = Array.isArray(grp && grp.items)
+                        ? grp.items.map(function (it) { return String(it || '').trim(); }).filter(Boolean)
+                        : [];
+                      if (!cleanItems.length) return;
+                      var gHead = ((grp.title && String(grp.title).trim()) || 'Catatan').replace(/:+$/, '');
+                      if (cleanItems.length === 1) {
+                        cLines.push(gHead + ': ' + cleanItems[0]);
+                      } else {
+                        cLines.push(gHead + ':');
+                        cleanItems.forEach(function (it) { cLines.push('- ' + it); });
+                      }
+                    });
+                  } else if (cust.shippingNote && cust.shippingNote.trim()) {
                     var nHead = ((cust.shippingNoteTitle && cust.shippingNoteTitle.trim()) || 'Catatan:').replace(/:+$/, '');
                     cLines.push(nHead + ': ' + cust.shippingNote.trim());
                   }
@@ -2905,16 +3002,27 @@ ${bodyBlocks}
               );
             }).join('');
 
-            var activeNoteBoxHtml = (activeOpt && activeOpt.noteText && activeOpt.noteText.trim())
-              ? '<div style="border-radius:12px; background:#FFFBEB; border:2px solid #FCD34D; padding:12px 14px; color:#451A03;">' +
-                  '<div style="font-size:12px; font-weight:700; margin-bottom:4px; color:#78350F;">' + esc((activeOpt.noteTitle && activeOpt.noteTitle.trim()) || 'Catatan:') + '</div>' +
-                  '<div style="font-size:12px; font-weight:700; line-height:1.5; color:#451A03; white-space:pre-line;">' + esc(activeOpt.noteText.trim()) + '</div>' +
+            var activeNoteGroups = activeOpt ? getOptionNotes(activeOpt) : [];
+            var activeNoteBoxHtml = activeNoteGroups.length
+              ? '<div style="display:flex; flex-direction:column; gap:8px;">' +
+                  activeNoteGroups.map(function (grp) {
+                    var bodyHtml = grp.items.length === 1
+                      ? '<div style="font-size:12px; font-weight:700; line-height:1.5; color:#451A03; white-space:pre-line;">' + esc(grp.items[0]) + '</div>'
+                      : '<ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:3px; font-size:12px; font-weight:700; line-height:1.5; color:#451A03;">' +
+                          grp.items.map(function (it) { return '<li>' + esc(it) + '</li>'; }).join('') +
+                        '</ul>';
+                    return '<div style="border-radius:12px; background:#FFFBEB; border:2px solid #FCD34D; padding:12px 14px; color:#451A03;">' +
+                      '<div style="font-size:12px; font-weight:700; margin-bottom:4px; color:#78350F;">' + esc(grp.title) + '</div>' +
+                      bodyHtml +
+                    '</div>';
+                  }).join('') +
                 '</div>'
               : '';
 
+            var shipSecHeading = (cfg && cfg.shippingSectionTitle && String(cfg.shippingSectionTitle).trim()) || 'Pilihan';
             var shippingSectionHtml = showChoices
               ? '<div style="background:' + esc(theme.cardBg) + '; border:1px solid ' + esc(theme.borderColor) + '; border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:10px;">' +
-                  '<div style="font-size:13px; font-weight:700;">Pilihan</div>' +
+                  '<div style="font-size:13px; font-weight:700;">' + esc(shipSecHeading) + '</div>' +
                   '<div style="display:flex; flex-direction:column; gap:8px;">' + shipCardsHtml + '</div>' +
                   activeNoteBoxHtml +
                 '</div>'
@@ -2941,13 +3049,15 @@ ${bodyBlocks}
             }
 
             var storeGroups = getStoreGroups();
+            var checkoutBg = (storeData.checkoutUi && storeData.checkoutUi.accentColor) || '#059669';
+            var checkoutBtnText = (storeData.checkoutUi && storeData.checkoutUi.buttonLabel) || 'Kirim Pesanan via WhatsApp';
             var waSectionHtml = storeGroups.length <= 1
-              ? '<a id="lynk-cart-wa-btn" href="#" target="_blank" rel="noopener noreferrer" style="width:100%; box-sizing:border-box; padding:12px 16px; border-radius:12px; background:#059669; color:#FFFFFF; font-size:13px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:8px; text-align:center; text-decoration:none;">Kirim Pesanan via WhatsApp</a>'
+              ? '<a id="lynk-cart-wa-btn" href="#" target="_blank" rel="noopener noreferrer" style="width:100%; box-sizing:border-box; padding:12px 16px; border-radius:12px; background:' + esc(checkoutBg) + '; color:#FFFFFF; font-size:13px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:8px; text-align:center; text-decoration:none;">' + esc(checkoutBtnText) + '</a>'
               : '<div style="display:flex; flex-direction:column; gap:8px; padding-top:4px;">' +
                   '<div style="font-size:11px; font-weight:600; color:#92400E; background:#FFFBEB; border:1px solid #FDE68A; border-radius:8px; padding:8px 10px; line-height:1.4;">Keranjang berisi produk dari ' + storeGroups.length + ' nomor WhatsApp berbeda. Kirim pesanan per toko di bawah ini:</div>' +
                   storeGroups.map(function (grp, gi) {
                     var cnt = grp.entries.reduce(function (s, e) { return s + e.qty; }, 0);
-                    return '<a data-cart-wa-grp="' + gi + '" href="#" target="_blank" rel="noopener noreferrer" style="width:100%; box-sizing:border-box; padding:10px 16px; border-radius:12px; background:#059669; color:#FFFFFF; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:8px; text-align:center; text-decoration:none;">Kirim ke ' + esc(grp.storeName) + ' (' + cnt + ' item)</a>';
+                    return '<a data-cart-wa-grp="' + gi + '" href="#" target="_blank" rel="noopener noreferrer" style="width:100%; box-sizing:border-box; padding:10px 16px; border-radius:12px; background:' + esc(checkoutBg) + '; color:#FFFFFF; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:8px; text-align:center; text-decoration:none;">Kirim ke ' + esc(grp.storeName) + ' (' + cnt + ' item)</a>';
                   }).join('') +
                 '</div>';
 
@@ -3005,7 +3115,8 @@ ${bodyBlocks}
                 checklistCheckedItems: gShowChoices && gSelOpt && gSelOpt.checklistEnabled ? gCheckedItems : [],
                 pickupNote: gShowChoices && gSelOpt && gSelOpt.id === 'ambil_sendiri' ? gPickupNote : '',
                 shippingNoteTitle: gShowChoices && gSelOpt ? (gSelOpt.noteTitle || 'Catatan:') : '',
-                shippingNote: gShowChoices && gSelOpt && gSelOpt.noteText ? gSelOpt.noteText.trim() : ''
+                shippingNote: gShowChoices && gSelOpt && gSelOpt.noteText ? gSelOpt.noteText.trim() : '',
+                shippingNotes: gShowChoices && gSelOpt ? getOptionNotes(gSelOpt) : []
               };
             }
 

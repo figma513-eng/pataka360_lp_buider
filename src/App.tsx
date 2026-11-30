@@ -7,6 +7,7 @@ import { DomainAndAdsModal } from './components/DomainAndAdsModal';
 import { WaTrafficDashboardModal } from './components/WaTrafficDashboardModal';
 import { BusinessSettingsPage } from './components/BusinessSettingsPage';
 import { SystemSettingsPage, SystemTabId } from './components/SystemSettingsPage';
+import { WaAndCheckoutPage, WaCheckoutHubTab } from './components/WaAndCheckoutPage';
 import { LoginPage } from './components/LoginPage';
 import { ImportedPayload, PreviewModal } from './components/Modals';
 import { SaveItemTemplateModal } from './components/modals/SaveItemTemplateModal';
@@ -421,6 +422,7 @@ export default function App() {
   } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [activePage, setActivePage] = useState<WorkspacePageId>('editor');
+  const [waCheckoutTab, setWaCheckoutTab] = useState<WaCheckoutHubTab>('checkout');
   const [systemSubTab, setSystemSubTab] = useState<SystemTabId>('daftar_usaha');
   const [navbarFocusNonce, setNavbarFocusNonce] = useState<number>(0);
   const [contentFocusNonce] = useState<number>(0);
@@ -3105,10 +3107,12 @@ export default function App() {
       const pgFound = findBlockById(pg.blocks, selectedId);
       if (pgFound) return { block: pgFound, navItemId: null, navItemLabel: null };
     }
-    for (const navItem of bottomNavbar.items) {
-      const childFound = findBlockById(navItem.children, selectedId);
-      if (childFound) {
-        return { block: childFound, navItemId: navItem.id, navItemLabel: navItem.label };
+    if (bottomNavbar.enabled) {
+      for (const navItem of bottomNavbar.items) {
+        const childFound = findBlockById(navItem.children, selectedId);
+        if (childFound) {
+          return { block: childFound, navItemId: navItem.id, navItemLabel: navItem.label };
+        }
       }
     }
     return { block: null, navItemId: null, navItemLabel: null };
@@ -3293,6 +3297,42 @@ export default function App() {
           onOpenSystemTab={(tab) => {
             setSystemSubTab(tab);
             setActivePage('setting_sistem');
+          }}
+        />
+      );
+    }
+
+    if (activePage === 'wa_checkout') {
+      return (
+        <WaAndCheckoutPage
+          key={waCheckoutTab}
+          project={project}
+          initialTab={waCheckoutTab}
+          onUpdateProject={commitProject}
+          onBackToEditor={() => setActivePage('editor')}
+          onJumpToBlock={(blockId) => {
+            if (findBlockById(project.blocks, blockId)) {
+              setActiveSubPageId(null);
+              setActiveNavItemId('');
+            } else {
+              const matchedPage = (project.pages ?? []).find((pg) =>
+                Boolean(findBlockById(pg.blocks, blockId))
+              );
+              if (matchedPage) {
+                setActiveSubPageId(matchedPage.id);
+                setActiveNavItemId('');
+              } else if (bottomNavbar?.enabled) {
+                const matchedNav = bottomNavbar.items.find((it) =>
+                  Boolean(findBlockById(it.children, blockId))
+                );
+                if (matchedNav) {
+                  setActiveSubPageId(null);
+                  setActiveNavItemId(matchedNav.id);
+                }
+              }
+            }
+            handleSelectBlock(blockId);
+            setActivePage('editor');
           }}
         />
       );
@@ -3492,6 +3532,10 @@ export default function App() {
           onSaveAsItemTemplate={(id) => handleOpenSaveItemTemplate(id)}
           onAddChildToContainer={(containerId, type) => handleAddBlock(type, containerId)}
           onSelectBlock={handleSelectBlock}
+          onOpenWaCheckoutCenter={(tab) => {
+            setWaCheckoutTab(tab);
+            setActivePage('wa_checkout');
+          }}
         />
       </div>
     );

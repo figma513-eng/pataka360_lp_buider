@@ -28,7 +28,6 @@ import {
   CarouselAspectRatio,
   CatalogCartButtonSize,
   CategoryScrollMode,
-  FloatingCartPosition,
   FnbImageShape,
   FnbMenuItem,
   HeroProfileVariant,
@@ -52,7 +51,6 @@ import { resolveShadowSizePx } from '../../utils/htmlExporter';
 import { resolveButtonIcon } from '../../utils/buttonIcons';
 import { resolveSocialMetrics } from '../../utils/socialIcons';
 import { ThemeOverrideTokenKey, withLocalThemeTokenPatch } from '../../utils/blockThemeHelpers';
-import { resolveProjectFloatingCartConfig } from '../../utils/universalLayerHelpers';
 import { DesignSectionKey, ExtractedSubLayer } from '../../utils/layerStructure';
 import { getBlockDesignCapabilities } from '../../utils/inspectorCapabilities';
 import {
@@ -860,58 +858,6 @@ export function BlockDesignTab({
                 </div>
               )}
             </div>
-
-            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#17243D]">
-                  Keranjang Mengambang
-                </span>
-                <ToggleSwitch
-                  checked={c.fnbSliderFloatingCartEnabled !== false}
-                  onChange={(val) => updateContent({ fnbSliderFloatingCartEnabled: val })}
-                  label="Keranjang Mengambang"
-                />
-              </div>
-              {c.fnbSliderFloatingCartEnabled !== false && (
-                <>
-                  <div>
-                    <label className="block text-[10.5px] font-medium text-[#64748B] mb-1">
-                      Posisi Kotak Mengambang
-                    </label>
-                    <select
-                      value={c.fnbSliderFloatingCartPosition ?? 'bottom-floating'}
-                      onChange={(e) =>
-                        updateContent({
-                          fnbSliderFloatingCartPosition: e.target.value as FloatingCartPosition,
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                    >
-                      <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                      <option value="bottom-docked">Menempel Tepi Bawah</option>
-                      <option value="bottom-left">Melayang Kiri Bawah</option>
-                      <option value="bottom-right">Melayang Kanan Bawah</option>
-                      <option value="top-floating">Melayang Atas Penuh</option>
-                      <option value="top-left">Melayang Kiri Atas</option>
-                      <option value="top-right">Melayang Kanan Atas</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
-                      Warna Tombol Keranjang
-                    </label>
-                    <input
-                      type="color"
-                      value={c.fnbSliderFloatingCartBg ?? '#0F172A'}
-                      onChange={(e) =>
-                        updateAccentContent({ fnbSliderFloatingCartBg: e.target.value })
-                      }
-                      className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                    />
-                  </div>
-                </>
-              )}
-            </div>
           </div>
         );
       }
@@ -1065,58 +1011,6 @@ export function BlockDesignTab({
                 </div>
               )}
             </div>
-
-            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#17243D]">
-                  Keranjang Mengambang
-                </span>
-                <ToggleSwitch
-                  checked={c.culinaryFloatingCartEnabled !== false}
-                  onChange={(val) => updateContent({ culinaryFloatingCartEnabled: val })}
-                  label="Keranjang Mengambang"
-                />
-              </div>
-              {c.culinaryFloatingCartEnabled !== false && (
-                <>
-                  <div>
-                    <label className="block text-[10.5px] font-medium text-[#64748B] mb-1">
-                      Posisi Kotak Mengambang
-                    </label>
-                    <select
-                      value={c.culinaryFloatingCartPosition ?? 'bottom-floating'}
-                      onChange={(e) =>
-                        updateContent({
-                          culinaryFloatingCartPosition: e.target.value as FloatingCartPosition,
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                    >
-                      <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                      <option value="bottom-docked">Menempel Tepi Bawah</option>
-                      <option value="bottom-left">Melayang Kiri Bawah</option>
-                      <option value="bottom-right">Melayang Kanan Bawah</option>
-                      <option value="top-floating">Melayang Atas Penuh</option>
-                      <option value="top-left">Melayang Kiri Atas</option>
-                      <option value="top-right">Melayang Kanan Atas</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
-                      Warna Tombol Keranjang
-                    </label>
-                    <input
-                      type="color"
-                      value={c.culinaryFloatingCartBg ?? c.culinaryAccentColor ?? '#DC2626'}
-                      onChange={(e) =>
-                        updateContent({ culinaryFloatingCartBg: e.target.value })
-                      }
-                      className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                    />
-                  </div>
-                </>
-              )}
-            </div>
           </div>
         );
       }
@@ -1249,58 +1143,6 @@ export function BlockDesignTab({
                     ))}
                   </div>
                 </div>
-              )}
-            </div>
-
-            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#17243D]">
-                  Keranjang Mengambang
-                </span>
-                <ToggleSwitch
-                  checked={c.studioFloatingCartEnabled !== false}
-                  onChange={(val) => updateContent({ studioFloatingCartEnabled: val })}
-                  label="Keranjang Mengambang"
-                />
-              </div>
-              {c.studioFloatingCartEnabled !== false && (
-                <>
-                  <div>
-                    <label className="block text-[10.5px] font-medium text-[#64748B] mb-1">
-                      Posisi Kotak Mengambang
-                    </label>
-                    <select
-                      value={c.studioFloatingCartPosition ?? 'bottom-floating'}
-                      onChange={(e) =>
-                        updateContent({
-                          studioFloatingCartPosition: e.target.value as FloatingCartPosition,
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                    >
-                      <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                      <option value="bottom-docked">Menempel Tepi Bawah</option>
-                      <option value="bottom-left">Melayang Kiri Bawah</option>
-                      <option value="bottom-right">Melayang Kanan Bawah</option>
-                      <option value="top-floating">Melayang Atas Penuh</option>
-                      <option value="top-left">Melayang Kiri Atas</option>
-                      <option value="top-right">Melayang Kanan Atas</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
-                      Warna Tombol Keranjang
-                    </label>
-                    <input
-                      type="color"
-                      value={c.studioFloatingCartBg ?? '#111827'}
-                      onChange={(e) =>
-                        updateAccentContent({ studioFloatingCartBg: e.target.value })
-                      }
-                      className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                    />
-                  </div>
-                </>
               )}
             </div>
           </div>
@@ -1482,59 +1324,6 @@ export function BlockDesignTab({
                 />
               </div>
             </div>
-
-            {/* Keranjang Mengambang */}
-            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#17243D]">
-                  Keranjang Mengambang
-                </span>
-                <ToggleSwitch
-                  checked={c.boxShowcaseFloatingCartEnabled !== false}
-                  onChange={(val) => updateContent({ boxShowcaseFloatingCartEnabled: val })}
-                  label="Keranjang Mengambang"
-                />
-              </div>
-              {c.boxShowcaseFloatingCartEnabled !== false && (
-                <>
-                  <div>
-                    <label className="block text-[10.5px] font-medium text-[#64748B] mb-1">
-                      Posisi Kotak Mengambang
-                    </label>
-                    <select
-                      value={c.boxShowcaseFloatingCartPosition ?? 'bottom-floating'}
-                      onChange={(e) =>
-                        updateContent({
-                          boxShowcaseFloatingCartPosition: e.target.value as FloatingCartPosition,
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                    >
-                      <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                      <option value="bottom-docked">Menempel Tepi Bawah</option>
-                      <option value="bottom-left">Melayang Kiri Bawah</option>
-                      <option value="bottom-right">Melayang Kanan Bawah</option>
-                      <option value="top-floating">Melayang Atas Penuh</option>
-                      <option value="top-left">Melayang Kiri Atas</option>
-                      <option value="top-right">Melayang Kanan Atas</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
-                      Warna Tombol Keranjang
-                    </label>
-                    <input
-                      type="color"
-                      value={c.boxShowcaseFloatingCartBg ?? '#25272D'}
-                      onChange={(e) =>
-                        updateContent({ boxShowcaseFloatingCartBg: e.target.value })
-                      }
-                      className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                    />
-                  </div>
-                </>
-              )}
-            </div>
           </div>
         );
       }
@@ -1555,8 +1344,6 @@ export function BlockDesignTab({
         const zoomEnabled = c.boxRevealZoomEffectEnabled !== false;
         const zoomStart = c.boxRevealProductZoomStart ?? 118;
         const zoomEnd = c.boxRevealProductZoomEnd ?? 100;
-        const isCartActive =
-          c.boxRevealShowCartButton !== false && c.boxRevealFloatingCartEnabled !== false;
         const WOOD_PRESETS = [
           { hex: '#5C3626', label: 'Walnut' },
           { hex: '#4A3F36', label: 'Espresso' },
@@ -1838,50 +1625,6 @@ export function BlockDesignTab({
                 />
               </div>
             </div>
-
-            {/* Gaya Keranjang (tersinkron otomatis dengan toggle Keranjang di Konten) */}
-            {isCartActive && (
-              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-                <div className="text-xs font-bold text-[#17243D]">
-                  Gaya Keranjang & Keranjang Mengambang
-                </div>
-                <div>
-                  <label className="block text-[10.5px] font-medium text-[#64748B] mb-1">
-                    Posisi Kotak Mengambang
-                  </label>
-                  <select
-                    value={c.boxRevealFloatingCartPosition ?? 'bottom-floating'}
-                    onChange={(e) =>
-                      updateContent({
-                        boxRevealFloatingCartPosition: e.target.value as FloatingCartPosition,
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                  >
-                    <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                    <option value="bottom-docked">Menempel Tepi Bawah</option>
-                    <option value="bottom-left">Melayang Kiri Bawah</option>
-                    <option value="bottom-right">Melayang Kanan Bawah</option>
-                    <option value="top-floating">Melayang Atas Penuh</option>
-                    <option value="top-left">Melayang Kiri Atas</option>
-                    <option value="top-right">Melayang Kanan Atas</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
-                    Warna Tombol & Keranjang Mengambang
-                  </label>
-                  <input
-                    type="color"
-                    value={c.boxRevealFloatingCartBg ?? boxColor}
-                    onChange={(e) =>
-                      updateContent({ boxRevealFloatingCartBg: e.target.value })
-                    }
-                    className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                  />
-                </div>
-              </div>
-            )}
           </div>
         );
       }
@@ -1893,7 +1636,6 @@ export function BlockDesignTab({
         const dividerColor = c.mixRasaDividerColor || '#FFFFFF';
         const showBack = c.mixRasaShowBackButton !== false;
         const centerHeader = Boolean(c.mixRasaCenterHeader);
-        const floatingCartEnabled = c.mixRasaFloatingCartEnabled !== false;
         return (
           <div className="space-y-3">
             {/* Tata Letak Header */}
@@ -1983,46 +1725,6 @@ export function BlockDesignTab({
                 onChange={(val) => updateStyle({ borderRadius: val })}
               />
             </div>
-
-            {/* Gaya Keranjang Melayang */}
-            {floatingCartEnabled && (
-              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-                <div className="text-xs font-bold text-[#17243D]">Gaya Keranjang Melayang</div>
-                <div>
-                  <label className="block text-[10.5px] font-medium text-[#64748B] mb-1">
-                    Posisi Keranjang Melayang
-                  </label>
-                  <select
-                    value={c.mixRasaFloatingCartPosition ?? 'bottom-floating'}
-                    onChange={(e) =>
-                      updateContent({
-                        mixRasaFloatingCartPosition: e.target.value as FloatingCartPosition,
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                  >
-                    <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                    <option value="bottom-docked">Menempel Tepi Bawah</option>
-                    <option value="bottom-left">Melayang Kiri Bawah</option>
-                    <option value="bottom-right">Melayang Kanan Bawah</option>
-                    <option value="top-floating">Melayang Atas Penuh</option>
-                    <option value="top-left">Melayang Kiri Atas</option>
-                    <option value="top-right">Melayang Kanan Atas</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
-                    Warna Tombol & Keranjang Melayang
-                  </label>
-                  <input
-                    type="color"
-                    value={c.mixRasaFloatingCartBg ?? accentColor}
-                    onChange={(e) => updateContent({ mixRasaFloatingCartBg: e.target.value })}
-                    className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                  />
-                </div>
-              </div>
-            )}
           </div>
         );
       }
@@ -2037,7 +1739,6 @@ export function BlockDesignTab({
         const accentColor = c.slideMixAccentColor || '#EA6314';
         const bgColor = c.slideMixBgColor || '#FFFFFF';
         const dividerColor = c.slideMixDividerColor || '#FFFFFF';
-        const floatingCartEnabled = c.slideMixFloatingCartEnabled !== false;
         const showBack = c.slideMixShowBackButton !== false;
         const centerHeader = c.slideMixCenterHeader !== false;
         const buttonSize =
@@ -2297,45 +1998,6 @@ export function BlockDesignTab({
                 />
               </div>
             </div>
-
-            {floatingCartEnabled && (
-              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-                <div className="text-[11px] font-bold text-[#17243D]">Gaya Keranjang Melayang</div>
-                <div>
-                  <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
-                    Posisi Keranjang
-                  </label>
-                  <select
-                    value={c.slideMixFloatingCartPosition ?? 'bottom-floating'}
-                    onChange={(e) =>
-                      updateContent({
-                        slideMixFloatingCartPosition: e.target.value as FloatingCartPosition,
-                      })
-                    }
-                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                  >
-                    <option value="bottom-floating">Melayang Bawah Penuh</option>
-                    <option value="bottom-docked">Menempel Tepi Bawah</option>
-                    <option value="bottom-left">Melayang Kiri Bawah</option>
-                    <option value="bottom-right">Melayang Kanan Bawah</option>
-                    <option value="top-floating">Melayang Atas Penuh</option>
-                    <option value="top-left">Melayang Kiri Atas</option>
-                    <option value="top-right">Melayang Kanan Atas</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
-                    Warna Tombol &amp; Keranjang Melayang
-                  </label>
-                  <input
-                    type="color"
-                    value={c.slideMixFloatingCartBg ?? accentColor}
-                    onChange={(e) => updateContent({ slideMixFloatingCartBg: e.target.value })}
-                    className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                  />
-                </div>
-              </div>
-            )}
           </div>
         );
       }
@@ -2354,117 +2016,17 @@ export function BlockDesignTab({
           });
         };
 
-        const renderFloatingCartControls = () => (
-          <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[#17243D]">
-                Kotak Item Dipilih (Mengambang)
-              </span>
-              <ToggleSwitch
-                checked={c.fnbFloatingCartEnabled !== false}
-                onChange={(val) => updateContent({ fnbFloatingCartEnabled: val })}
-                label="Aktifkan kotak item mengambang"
-              />
-            </div>
-            {c.fnbFloatingCartEnabled !== false && (
-              <>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Posisi Kotak Mengambang
-                  </label>
-                  <select
-                    value={c.fnbFloatingCartPosition ?? 'bottom-floating'}
-                    onChange={(e) =>
-                      updateContent({
-                        fnbFloatingCartPosition: e.target.value as FloatingCartPosition,
-                      })
-                    }
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                  >
-                    <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                    <option value="bottom-docked">Menempel Tepi Bawah</option>
-                    <option value="bottom-left">Melayang Kiri Bawah</option>
-                    <option value="bottom-right">Melayang Kanan Bawah</option>
-                    <option value="top-floating">Melayang Atas Penuh</option>
-                    <option value="top-left">Melayang Kiri Atas</option>
-                    <option value="top-right">Melayang Kanan Atas</option>
-                  </select>
-                </div>
-                {(() => {
-                  const globalCart = resolveProjectFloatingCartConfig(
-                    allBlocks,
-                    bottomNavbar?.items,
-                    pages
-                  );
-                  if (!globalCart || globalCart.totalSources <= 1) return null;
-                  const isPrimary = globalCart.sourceBlockId === selectedBlock.id;
-                  return (
-                    <div
-                      className={`p-2 rounded-lg border text-[10px] leading-relaxed ${
-                        isPrimary
-                          ? 'bg-[#ECFDF6] border-[#00C98A]/40 text-[#0F5132]'
-                          : 'bg-amber-50 border-amber-200 text-amber-900'
-                      }`}
-                    >
-                      {isPrimary ? (
-                        <span>
-                          Pengendali aktif Floating Cart global ({globalCart.totalSources} komponen keranjang terdeteksi).
-                        </span>
-                      ) : (
-                        <div className="space-y-1">
-                          <div>
-                            Floating Cart global saat ini dikendalikan oleh <strong>{globalCart.sourceBlockLabel}</strong>.
-                          </div>
-                          {onSelectBlock && (
-                            <button
-                              type="button"
-                              onClick={() => onSelectBlock(globalCart.sourceBlockId)}
-                              className="underline font-bold cursor-pointer"
-                            >
-                              Buka komponen pengendali
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-                <SliderRow
-                  label="Jarak Tepi (Offset)"
-                  value={`${c.fnbFloatingCartOffsetY ?? 16}px`}
-                  min={0}
-                  max={100}
-                  current={c.fnbFloatingCartOffsetY ?? 16}
-                  onChange={(val) => updateContent({ fnbFloatingCartOffsetY: val })}
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
-                      Warna Kotak Keranjang
-                    </label>
-                    <input
-                      type="color"
-                      value={c.fnbFloatingCartBg ?? c.fnbAccentColor ?? '#EA580C'}
-                      onChange={(e) =>
-                        updateAccentContent({ fnbFloatingCartBg: e.target.value })
-                      }
-                      className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
-                      Warna Aksen Harga
-                    </label>
-                    <input
-                      type="color"
-                      value={c.fnbAccentColor ?? '#EA580C'}
-                      onChange={(e) => updateAccentContent({ fnbAccentColor: e.target.value })}
-                      className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                    />
-                  </div>
-                </div>
-              </>
-            )}
+        const renderFnbPriceAccentControl = () => (
+          <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-1.5">
+            <label className="block text-[11px] font-bold text-[#17243D]">
+              Warna Aksen Harga &amp; Tombol Menu
+            </label>
+            <input
+              type="color"
+              value={c.fnbAccentColor ?? '#EA580C'}
+              onChange={(e) => updateAccentContent({ fnbAccentColor: e.target.value })}
+              className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+            />
           </div>
         );
 
@@ -3197,39 +2759,14 @@ export function BlockDesignTab({
           );
         }
 
-        if (subId === 'fnb_floating_cart') {
-          return <div className="space-y-3">{renderFloatingCartControls()}</div>;
-        }
-
-        if (subId === 'fnb_customer_form' || subId === 'fnb_shipping') {
-          const isForm = subId === 'fnb_customer_form';
+        if (
+          subId === 'fnb_floating_cart' ||
+          subId === 'fnb_customer_form' ||
+          subId === 'fnb_shipping'
+        ) {
           return (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
-                <span className="text-xs font-bold text-[#17243D]">
-                  {isForm ? 'Aktifkan Form Data Pemesan' : 'Aktifkan Opsi Pengiriman'}
-                </span>
-                <ToggleSwitch
-                  checked={
-                    isForm
-                      ? c.catalogAskCustomerInfo !== false
-                      : c.catalogShippingEnabled !== false
-                  }
-                  onChange={(val) =>
-                    updateContent(
-                      isForm
-                        ? { catalogAskCustomerInfo: val }
-                        : { catalogShippingEnabled: val }
-                    )
-                  }
-                  label={isForm ? 'Aktifkan Form Data Pemesan' : 'Aktifkan Opsi Pengiriman'}
-                />
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#DCE5EF] text-[11px] text-[#51637D] leading-relaxed">
-                {isForm
-                  ? 'Atur daftar field (Nama, No WA, Alamat, Catatan) dan wajib isi di tab Konten.'
-                  : 'Atur metode pengiriman (Makan di Tempat, Ambil Sendiri, Antar Kurir) beserta ongkir di tab Konten.'}
-              </div>
+            <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#DCE5EF] text-[11px] text-[#51637D] leading-relaxed">
+              Pengaturan Keranjang Mengambang, Form Data Pemesan, dan Opsi Pengiriman kini terpusat di halaman <strong>Pusat WA &amp; Keranjang</strong> (ikon di bilah atas).
             </div>
           );
         }
@@ -3237,7 +2774,7 @@ export function BlockDesignTab({
         // 3) PARENT CATALOG GLOBAL DEFAULTS
         return (
           <div className="space-y-3">
-            {renderFloatingCartControls()}
+            {renderFnbPriceAccentControl()}
 
             {/* Default Foto & Shape Semua Menu */}
             <div className="p-2.5 rounded-lg bg-white border border-[#DCE5EF] space-y-2.5">

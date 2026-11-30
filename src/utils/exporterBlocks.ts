@@ -5247,6 +5247,8 @@ ${indent}</div>`;
         const itemKey = `${escapeHtml(block.id)}::sc_${escapeHtml(block.id)}`;
         const showAccentLine = c.cardPopoutAccentLine !== false;
         const cartPos = c.cardPopoutCartPosition ?? 'bottom-left';
+        const cartLayout = c.cardPopoutCartLayout ?? 'horizontal';
+        const isVerticalStepper = cartLayout === 'vertical';
         const pop = resolveImagePopoutMetrics(c, {
           offsetX: 16,
           offsetY: 10,
@@ -5266,10 +5268,14 @@ ${indent}</div>`;
         const cartPosCss =
           cartPos === 'top-right'
             ? 'position:absolute; top:10px; right:10px; z-index:30;'
-            : 'margin-top:auto; padding-top:12px; z-index:30; align-self:flex-start;';
+            : 'position:relative; margin-top:auto; padding-top:12px; z-index:30; align-self:flex-start;';
+        const cartIconSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>`;
+        const stepperLayoutCss = isVerticalStepper
+          ? 'flex-direction:column; gap:4px; padding:6px 4px;'
+          : 'flex-direction:row; gap:5px; padding:2px 6px;';
         const cartHtml =
           !hideDefaultContent && c.cardEnableCart && !c.universalCartEnabled
-            ? `<div style="${cartPosCss}" onclick="event.preventDefault(); event.stopPropagation()"><button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="Tambah ke Keranjang" style="display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:9999px; border:0; background:rgba(255,255,255,0.95); color:#0F172A; font-size:16px; font-weight:800; line-height:1; cursor:pointer; box-shadow:0 4px 10px rgba(15,23,42,0.18);">+</button><div data-fnb-stepper="${itemKey}" style="display:none; align-items:center; gap:5px; padding:2px 6px; border-radius:9999px; background:rgba(255,255,255,0.96); color:#0F172A; box-shadow:0 4px 12px rgba(15,23,42,0.18);"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#059669; color:#FFFFFF; font-weight:700; cursor:pointer;">+</button></div></div>`
+            ? `<div style="${cartPosCss}" onclick="event.preventDefault(); event.stopPropagation()"><button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="Tambah ke Keranjang" style="display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:9999px; border:0; background:rgba(255,255,255,0.95); color:#0F172A; line-height:1; cursor:pointer; box-shadow:0 4px 10px rgba(15,23,42,0.18);">${cartIconSvg}</button><div data-fnb-stepper="${itemKey}" style="display:none; ${stepperLayoutCss} align-items:center; border-radius:9999px; background:rgba(255,255,255,0.96); color:#0F172A; box-shadow:0 4px 12px rgba(15,23,42,0.18);"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;${isVerticalStepper ? ' line-height:1; padding:2px 0;' : ''}">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#059669; color:#FFFFFF; font-weight:700; cursor:pointer;">+</button></div></div>`
             : '';
         const popMediaEl =
           !isMediaOff && c.cardImage
@@ -5283,7 +5289,7 @@ ${indent}</div>`;
           ? `<span aria-hidden="true" style="display:block; margin-top:8px; width:1.5px; height:44px; border-radius:9999px; background:${fg}; opacity:0.28;"></span>`
           : '';
         const defaultPopBody = !hideDefaultContent
-          ? `<div style="width:100%; display:flex; flex-direction:column; align-items:flex-start; text-align:left; gap:${Math.max(
+          ? `<div style="position:relative; z-index:10; width:100%; display:flex; flex-direction:column; align-items:flex-start; text-align:left; gap:${Math.max(
               2,
               textGap
             )}px;"><div style="font-size:${
@@ -5316,7 +5322,7 @@ ${indent}</div>`;
         }" style="position:relative; background:linear-gradient(160deg, ${gradFrom} 0%, ${gradTo} 100%); border-radius:${radius}px; overflow:visible; color:${fg}; min-height:${Math.max(
           208,
           block.style.minHeight || 0
-        )}px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 14px 26px -12px rgba(15,23,42,0.24);">${cardHeaderHtml}<div style="position:relative; z-index:10; padding:14px 14px 12px 14px; flex:1; display:flex; flex-direction:column; justify-content:space-between;">${defaultPopBody}${bodySlotHtml}${cartHtml}</div>${popMediaEl}${optionalAccentStripHtml}</div></div>`;
+        )}px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 14px 26px -12px rgba(15,23,42,0.24);">${cardHeaderHtml}<div style="position:relative; padding:14px 14px 12px 14px; flex:1; display:flex; flex-direction:column; justify-content:space-between;">${defaultPopBody}${bodySlotHtml}${cartHtml}</div>${popMediaEl}${optionalAccentStripHtml}</div></div>`;
         cardHtml = actionUrl
           ? `<a href="${escapeHtml(actionUrl)}" target="_blank" rel="noopener noreferrer" style="display:block; text-decoration:none; color:inherit;">${innerPopCard}</a>`
           : innerPopCard;
@@ -5479,6 +5485,7 @@ export interface ExportedCatalogConfig {
   askCustomerInfo: boolean;
   customerFields: CatalogCustomerField[];
   shippingEnabled: boolean;
+  shippingSectionTitle?: string;
   shippingOptions: CatalogShippingOptionConfig[];
   pickupNote: string;
   shippingNote: string;

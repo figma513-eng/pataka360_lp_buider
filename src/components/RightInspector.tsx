@@ -69,6 +69,7 @@ interface RightInspectorProps {
   onSaveAsItemTemplate?: (id: string) => void;
   onAddChildToContainer: (containerId: string, type: BlockType) => void;
   onSelectBlock: (id: string | null) => void;
+  onOpenWaCheckoutCenter?: (tab: 'wa' | 'checkout') => void;
 }
 
 type ComponentInspectorTab = 'konten' | 'desain';
@@ -108,6 +109,7 @@ export function RightInspector({
   onSaveAsItemTemplate,
   onAddChildToContainer,
   onSelectBlock,
+  onOpenWaCheckoutCenter,
 }: RightInspectorProps) {
   const { label, isVisible } = useUiLabel();
   const [inspectorTab, setInspectorTab] = useState<ComponentInspectorTab>('konten');
@@ -721,6 +723,7 @@ export function RightInspector({
               onAddChildToContainer={onAddChildToContainer}
               onSelectBlock={onSelectBlock}
               onSetUploadError={setUploadError}
+              onOpenWaCheckoutCenter={onOpenWaCheckoutCenter}
             />
           )}
           {inspectorTab === 'desain' && (

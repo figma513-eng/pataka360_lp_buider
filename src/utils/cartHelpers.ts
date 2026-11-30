@@ -6,10 +6,16 @@ import type {
   CatalogProductType,
   CatalogShippingOptionConfig,
   ShippingMethodId,
+  ShippingNoteGroup,
   TrainingProgramItem,
 } from '../types/builder.ts';
 
-export type { CatalogCustomerField, CatalogShippingOptionConfig, ShippingMethodId };
+export type {
+  CatalogCustomerField,
+  CatalogShippingOptionConfig,
+  ShippingMethodId,
+  ShippingNoteGroup,
+};
 
 export interface CartButtonMetrics {
   gridPadding: string;
@@ -178,10 +184,40 @@ export const DEFAULT_CATALOG_SHIPPING_OPTIONS: CatalogShippingOptionConfig[] = [
   },
 ];
 
+export function resolveShippingOptionNotes(
+  opt: Pick<CatalogShippingOptionConfig, 'notes' | 'noteTitle' | 'noteText'>
+): ShippingNoteGroup[] {
+  if (Array.isArray(opt.notes)) {
+    return opt.notes.map((n, idx) => ({
+      id: (n?.id || `note_${idx}`).trim() || `note_${idx}`,
+      title: typeof n?.title === 'string' ? n.title : 'Catatan:',
+      items: Array.isArray(n?.items) ? n.items.map((it) => String(it ?? '')) : [],
+    }));
+  }
+  const txt = (opt.noteText ?? '').trim();
+  if (!txt) return [];
+  const items = txt
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (items.length === 0) return [];
+  return [
+    {
+      id: 'note_default_1',
+      title: (opt.noteTitle ?? 'Catatan:').trim() || 'Catatan:',
+      items,
+    },
+  ];
+}
+
 export function cloneDefaultCatalogShippingOptions(): CatalogShippingOptionConfig[] {
   return DEFAULT_CATALOG_SHIPPING_OPTIONS.map((opt) => ({
     ...opt,
     checklistItems: opt.checklistItems ? [...opt.checklistItems] : [],
+    notes: resolveShippingOptionNotes(opt).map((n) => ({
+      ...n,
+      items: [...n.items],
+    })),
   }));
 }
 
@@ -207,59 +243,68 @@ export function resolveCatalogShippingOptions(
 ): CatalogShippingOptionConfig[] {
   const saved = content?.catalogShippingOptions;
   if (Array.isArray(saved) && saved.length > 0) {
-    return DEFAULT_CATALOG_SHIPPING_OPTIONS.map((def) => {
-      const found = saved.find((s) => s && s.id === def.id);
-      if (!found) {
-        return {
-          ...def,
-          checklistItems: def.checklistItems ? [...def.checklistItems] : [],
-        };
-      }
-      let resolvedChecklists: string[];
-      if (Array.isArray(found.checklistItems)) {
-        resolvedChecklists = [...found.checklistItems];
-      } else {
-        const legacyTxt = (found.checklistText ?? '').trim();
-        if (
-          found.id === 'gosend_penjual' &&
-          (!legacyTxt || legacyTxt === LEGACY_GOSEND_CHECKLIST_TEXT)
-        ) {
-          resolvedChecklists = [...GOSEND_DEFAULT_CHECKLISTS];
-        } else if (legacyTxt) {
-          resolvedChecklists = legacyTxt
-            .split('\n')
-            .map((line) => line.trim())
-            .filter(Boolean);
+    return saved
+      .filter((s): s is CatalogShippingOptionConfig => Boolean(s && s.id))
+      .map((found) => {
+        const def = DEFAULT_CATALOG_SHIPPING_OPTIONS.find((d) => d.id === found.id);
+        let resolvedChecklists: string[];
+        if (Array.isArray(found.checklistItems)) {
+          resolvedChecklists = [...found.checklistItems];
         } else {
-          resolvedChecklists = def.checklistItems ? [...def.checklistItems] : [];
+          const legacyTxt = (found.checklistText ?? '').trim();
+          if (
+            found.id === 'gosend_penjual' &&
+            (!legacyTxt || legacyTxt === LEGACY_GOSEND_CHECKLIST_TEXT)
+          ) {
+            resolvedChecklists = [...GOSEND_DEFAULT_CHECKLISTS];
+          } else if (legacyTxt) {
+            resolvedChecklists = legacyTxt
+              .split('\n')
+              .map((line) => line.trim())
+              .filter(Boolean);
+          } else {
+            resolvedChecklists = def?.checklistItems ? [...def.checklistItems] : [];
+          }
         }
-      }
-      return {
-        ...def,
-        ...found,
-        enabled: found.enabled !== false,
-        label:
-          typeof found.label === 'string' && found.label.trim()
-            ? found.label
-            : def.label,
-        askArrivalTime: found.askArrivalTime ?? def.askArrivalTime,
-        arrivalTimeRequired: found.arrivalTimeRequired ?? def.arrivalTimeRequired ?? false,
-        arrivalTimeLabel: found.arrivalTimeLabel ?? def.arrivalTimeLabel,
-        arrivalTimePlaceholder:
-          found.arrivalTimePlaceholder ?? def.arrivalTimePlaceholder,
-        askGuestCount: found.askGuestCount ?? def.askGuestCount,
-        guestCountRequired: found.guestCountRequired ?? def.guestCountRequired ?? false,
-        guestCountLabel: found.guestCountLabel ?? def.guestCountLabel,
-        guestCountPlaceholder:
-          found.guestCountPlaceholder ?? def.guestCountPlaceholder,
-        checklistEnabled: found.checklistEnabled ?? def.checklistEnabled,
-        checklistRequired: found.checklistRequired ?? def.checklistRequired ?? false,
-        checklistText: resolvedChecklists.join('\n'),
-        checklistItems: resolvedChecklists,
-        noteTitle: found.noteTitle ?? def.noteTitle,
-        noteText: found.noteText ?? def.noteText,
-      };
-    });
+        const resolvedNotes = Array.isArray(found.notes)
+          ? resolveShippingOptionNotes({ notes: found.notes })
+          : resolveShippingOptionNotes({
+              noteTitle: found.noteTitle ?? def?.noteTitle,
+              noteText: found.noteText ?? def?.noteText,
+            });
+        return {
+          ...(def ?? {}),
+          ...found,
+          id: found.id,
+          enabled: found.enabled !== false,
+          label:
+            typeof found.label === 'string' && found.label.trim()
+              ? found.label
+              : def?.label || 'Opsi Layanan',
+          askArrivalTime: found.askArrivalTime ?? def?.askArrivalTime ?? false,
+          arrivalTimeRequired: found.arrivalTimeRequired ?? def?.arrivalTimeRequired ?? false,
+          arrivalTimeLabel: found.arrivalTimeLabel ?? def?.arrivalTimeLabel ?? 'Waktu',
+          arrivalTimePlaceholder:
+            found.arrivalTimePlaceholder ?? def?.arrivalTimePlaceholder ?? 'Contoh: 18:00 WIB',
+          askGuestCount: found.askGuestCount ?? def?.askGuestCount ?? false,
+          guestCountRequired: found.guestCountRequired ?? def?.guestCountRequired ?? false,
+          guestCountLabel: found.guestCountLabel ?? def?.guestCountLabel ?? 'Jumlah Orang',
+          guestCountPlaceholder:
+            found.guestCountPlaceholder ?? def?.guestCountPlaceholder ?? 'Contoh: 2 orang',
+          checklistEnabled: found.checklistEnabled ?? def?.checklistEnabled ?? false,
+          checklistRequired: found.checklistRequired ?? def?.checklistRequired ?? false,
+          checklistText: resolvedChecklists.join('\n'),
+          checklistItems: resolvedChecklists,
+          noteTitle: resolvedNotes[0]?.title ?? found.noteTitle ?? def?.noteTitle ?? 'Catatan:',
+          noteText:
+            resolvedNotes.length > 0
+              ? resolvedNotes[0].items.filter((i) => i.trim()).join('\n')
+              : Array.isArray(found.notes)
+              ? ''
+              : found.noteText ?? def?.noteText ?? '',
+          notes: resolvedNotes,
+        };
+      });
   }
 
   const legacyPickup = content?.catalogPickupNote?.trim();
@@ -426,6 +471,7 @@ export interface CustomerOrderInfo {
   pickupNote?: string;
   shippingNoteTitle?: string;
   shippingNote?: string;
+  shippingNotes?: ShippingNoteGroup[];
 }
 
 export function resolveItemProductType(
@@ -515,14 +561,15 @@ export function createCartEntry(
   };
 }
 
-export function buildWhatsappOrderUrl(params: {
-  phone?: string;
+export function buildWhatsappOrderMessage(params: {
   storeName?: string;
   intro?: string;
-  items: CartEntry[];
+  items: Array<
+    Pick<CartEntry, 'title' | 'priceText' | 'unitPrice' | 'qty'> &
+      Partial<Pick<CartEntry, 'variant' | 'productType'>>
+  >;
   customer?: Partial<CustomerOrderInfo>;
 }): string {
-  const targetPhone = normalizeWhatsappNumber(params.phone);
   const storeName = (params.storeName ?? '').trim();
   const intro =
     (params.intro ?? '').trim() || 'Halo, saya ingin memesan produk berikut:';
@@ -608,7 +655,19 @@ export function buildWhatsappOrderUrl(params: {
       if (c.pickupNote?.trim()) {
         customerLines.push(`Info Produk: ${c.pickupNote.trim()}`);
       }
-      if (c.shippingNote?.trim()) {
+      if (Array.isArray(c.shippingNotes) && c.shippingNotes.length > 0) {
+        c.shippingNotes.forEach((grp) => {
+          const cleanItems = (grp.items ?? []).map((x) => x.trim()).filter(Boolean);
+          if (cleanItems.length === 0) return;
+          const noteHeading = (grp.title?.trim() || 'Catatan').replace(/:+$/, '');
+          if (cleanItems.length === 1) {
+            customerLines.push(`${noteHeading}: ${cleanItems[0]}`);
+          } else {
+            customerLines.push(`${noteHeading}:`);
+            cleanItems.forEach((it) => customerLines.push(`- ${it}`));
+          }
+        });
+      } else if (c.shippingNote?.trim()) {
         const noteHeading = (c.shippingNoteTitle?.trim() || 'Catatan:').replace(/:+$/, '');
         customerLines.push(`${noteHeading}: ${c.shippingNote.trim()}`);
       }
@@ -621,7 +680,19 @@ export function buildWhatsappOrderUrl(params: {
     lines.push(...customerLines);
   }
 
-  return `https://wa.me/${targetPhone}?text=${encodeURIComponent(lines.join('\n'))}`;
+  return lines.join('\n');
+}
+
+export function buildWhatsappOrderUrl(params: {
+  phone?: string;
+  storeName?: string;
+  intro?: string;
+  items: CartEntry[];
+  customer?: Partial<CustomerOrderInfo>;
+}): string {
+  const targetPhone = normalizeWhatsappNumber(params.phone);
+  const message = buildWhatsappOrderMessage(params);
+  return `https://wa.me/${targetPhone}?text=${encodeURIComponent(message)}`;
 }
 
 export function buildTrainingWhatsappUrl(params: {

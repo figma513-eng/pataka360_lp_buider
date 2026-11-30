@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  ArrowUpRight,
   CheckCircle2,
   ChevronLeft,
   Copy,
@@ -16,12 +17,14 @@ import {
   Link2,
   ListOrdered,
   Loader2,
+  MessageCircle,
   MousePointerClick,
   Plus,
   RotateCcw,
   Search,
   Settings2,
   ShoppingBag,
+  ShoppingCart,
   Sparkles,
   Trash2,
   Type,
@@ -38,13 +41,10 @@ import {
   BuilderBlock,
   BuilderSubPage,
   CarouselItem,
-  CatalogCustomerField,
   CatalogItem,
   CatalogProductType,
-  CatalogShippingOptionConfig,
   CategoryJumpItem,
   CustomFieldInputType,
-  FloatingCartPosition,
   FnbHeroSlideItem,
   FnbImageShape,
   FnbMenuItem,
@@ -54,7 +54,6 @@ import {
   MixRasaFlavorItem,
   PageTheme,
   ProductBoxRevealItem,
-  ShippingMethodId,
   ShowcaseCardVariant,
   ShowcaseFeeItem,
   SocialFollowerAccount,
@@ -74,10 +73,6 @@ import {
   moveFnbCatalogEntry,
   resolveFnbItemImageGeometry,
 } from '../../utils/fnbHelpers';
-import {
-  WHATSAPP_TEMPLATE_TYPE_LABELS,
-  resolveWhatsappCenter,
-} from '../../utils/whatsappBuilder';
 import { DynamicFormBuilderEditor } from './DynamicFormBuilderEditor';
 import { ContainerSliderControls } from './ContainerSliderControls';
 import {
@@ -98,20 +93,12 @@ import {
   createBlock,
   createId,
 } from '../../data/presets';
-import {
-  buildMixRasaWaMessage,
-  parseMixRasaPrice,
-} from '../MixRasaConfigurator';
 import { TOOL_ITEMS, getSectionIcon } from '../LeftSidebar';
 import {
-  cloneDefaultCatalogShippingOptions,
   getDefaultCustomerFields,
   getDefaultTrainingFormFields,
   isDigitalProductType,
-  isPhysicalProductType,
   resolveCatalogCustomerFields,
-  resolveCatalogShippingOptions,
-  resolveShippingOptionChecklistItems,
   resolveTrainingFormFields,
 } from '../../utils/cartHelpers';
 import { SOCIAL_PLATFORMS, SOCIAL_PLATFORM_LIST } from '../../utils/socialIcons';
@@ -123,10 +110,6 @@ import {
 import { FONT_OPTIONS } from '../../utils/fontHelpers';
 import { cloneBlockDeep } from '../../utils/treeHelpers';
 import { removeSelectedItemByIdOrIndex } from '../../utils/itemListHelpers';
-import {
-  resolveProjectFloatingCartConfig,
-  supportsUniversalCart,
-} from '../../utils/universalLayerHelpers';
 import { IconPicker } from '../IconPicker';
 import { RichTextEditor } from '../RichTextEditor';
 import { SocialGlyph } from '../SocialIcon';
@@ -175,6 +158,7 @@ interface BlockContentTabProps {
   onAddSubPage?: () => string | null;
   onSelectBlock?: (id: string) => void;
   onSetUploadError: (msg: string | null) => void;
+  onOpenWaCheckoutCenter?: (tab: 'wa' | 'checkout') => void;
 }
 
 type ContentSectionId = ContentSectionKey;
@@ -251,6 +235,7 @@ export function BlockContentTab({
   onAddSubPage,
   onSelectBlock,
   onSetUploadError,
+  onOpenWaCheckoutCenter,
 }: BlockContentTabProps) {
   const { label, isVisible } = useUiLabel();
   const resolvePrimaryContentSection = (): ContentSectionId => {
@@ -293,12 +278,9 @@ export function BlockContentTab({
   };
   const [heroTemplateSearch, setHeroTemplateSearch] = useState('');
 
-  // Drill-down key: e.g., "catalog:item_1", "fnb:fnb_1", "shipping:makan_ditempat", "cf:cf_1"
+  // Drill-down key: e.g., "catalog:item_1", "fnb:fnb_1"
   const [editingItemKey, setEditingItemKey] = useState<string | null>(null);
-  const [catalogSubList, setCatalogSubList] = useState<'products' | 'customer' | 'shipping'>(
-    'products'
-  );
-  const [fnbSubList, setFnbSubList] = useState<'menu' | 'cards' | 'customer' | 'shipping'>('menu');
+  const [fnbSubList, setFnbSubList] = useState<'menu' | 'cards'>('menu');
   const [trainingSubList, setTrainingSubList] = useState<
     'programs' | 'boxes' | 'media' | 'checklist' | 'form'
   >('programs');
@@ -317,21 +299,9 @@ export function BlockContentTab({
     }
 
     if (selectedSubLayer.subListTab) {
-      if (selectedBlock.type === 'catalog') {
-        if (
-          selectedSubLayer.subListTab === 'products' ||
-          selectedSubLayer.subListTab === 'customer' ||
-          selectedSubLayer.subListTab === 'shipping'
-        ) {
-          setCatalogSubList(selectedSubLayer.subListTab);
-        }
-      } else if (selectedBlock.type === 'fnb_catalog') {
-        if (
-          selectedSubLayer.subListTab === 'menu' ||
-          selectedSubLayer.subListTab === 'customer' ||
-          selectedSubLayer.subListTab === 'shipping'
-        ) {
-          setFnbSubList(selectedSubLayer.subListTab);
+      if (selectedBlock.type === 'fnb_catalog') {
+        if (selectedSubLayer.subListTab === 'menu') {
+          setFnbSubList('menu');
         }
       } else if (selectedBlock.type === 'training_catalog') {
         if (
@@ -550,31 +520,21 @@ export function BlockContentTab({
             </div>
 
             {actionType === 'whatsapp' && (
-              <div className="space-y-2">
-                <div>
-                  <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                    Nomor WhatsApp Admin (Opsional)
-                  </label>
-                  <input
-                    type="text"
-                    value={c.adminCtaWhatsappNumber ?? ''}
-                    placeholder={defaultWaFallback || '6281234567890 (kosong = ikut WA utama)'}
-                    onChange={(e) => updateContent({ adminCtaWhatsappNumber: e.target.value })}
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums outline-none focus:border-[#00C98A]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                    Pesan WhatsApp Otomatis
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={c.adminCtaWhatsappMessage ?? defaultMessage}
-                    onChange={(e) => updateContent({ adminCtaWhatsappMessage: e.target.value })}
-                    placeholder="Gunakan {produk} untuk menyisipkan nama produk aktif"
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                  />
-                </div>
+              <div className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5">
+                <p className="text-[10.5px] text-[#51637D] leading-snug">
+                  Nomor tujuan &amp; template pesan WhatsApp tombol ini diatur di{' '}
+                  <strong className="text-[#17243D]">Pusat WA &amp; Keranjang</strong>.
+                </p>
+                {onOpenWaCheckoutCenter && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenWaCheckoutCenter('wa')}
+                    className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#00A873] hover:underline cursor-pointer"
+                  >
+                    <span>Atur di Pusat WA &amp; Keranjang</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                )}
               </div>
             )}
 
@@ -2106,11 +2066,11 @@ export function BlockContentTab({
               </div>
             </div>
 
-            {/* Gabungan Tombol Keranjang & Keranjang Mengambang */}
+            {/* Toggle Tombol Keranjang */}
             <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#17243D]">
-                  Keranjang & Keranjang Mengambang
+                  Tampilkan Tombol Keranjang
                 </span>
                 <ToggleSwitch
                   checked={isCartActive}
@@ -2121,79 +2081,18 @@ export function BlockContentTab({
                       catalogCartEnabled: val,
                     })
                   }
-                  label="Keranjang & Keranjang Mengambang"
+                  label="Tampilkan Tombol Keranjang"
                 />
               </div>
-              {isCartActive && (
-                <div className="space-y-2 pt-1 border-t border-[#DCE5EF]">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
-                      No. WhatsApp Checkout
-                    </label>
-                    <input
-                      type="text"
-                      value={c.boxRevealWhatsappNumber ?? '6281234567890'}
-                      placeholder="6281234567890"
-                      onChange={(e) =>
-                        updateContent({
-                          boxRevealWhatsappNumber: e.target.value,
-                          catalogWhatsappNumber: e.target.value,
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums outline-none focus:border-[#00C98A]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
-                      Posisi Keranjang Mengambang
-                    </label>
-                    <select
-                      value={c.boxRevealFloatingCartPosition ?? 'bottom-floating'}
-                      onChange={(e) =>
-                        updateContent({
-                          boxRevealFloatingCartPosition: e.target.value as FloatingCartPosition,
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                    >
-                      <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                      <option value="bottom-docked">Menempel Tepi Bawah</option>
-                      <option value="bottom-left">Melayang Kiri Bawah</option>
-                      <option value="bottom-right">Melayang Kanan Bawah</option>
-                      <option value="top-floating">Melayang Atas Penuh</option>
-                      <option value="top-left">Melayang Kiri Atas</option>
-                      <option value="top-right">Melayang Kanan Atas</option>
-                    </select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                        Label Keranjang
-                      </label>
-                      <input
-                        type="text"
-                        value={c.boxRevealFloatingCartLabel ?? 'Lihat Keranjang'}
-                        onChange={(e) =>
-                          updateContent({ boxRevealFloatingCartLabel: e.target.value })
-                        }
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                        Warna Keranjang
-                      </label>
-                      <input
-                        type="color"
-                        value={c.boxRevealFloatingCartBg ?? boxColor}
-                        onChange={(e) =>
-                          updateContent({ boxRevealFloatingCartBg: e.target.value })
-                        }
-                        className="w-full h-[30px] rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                      />
-                    </div>
-                  </div>
-                </div>
+              {isCartActive && onOpenWaCheckoutCenter && (
+                <button
+                  type="button"
+                  onClick={() => onOpenWaCheckoutCenter('checkout')}
+                  className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#00A873] hover:underline cursor-pointer"
+                >
+                  <span>Atur Keranjang Mengambang &amp; Checkout</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
               )}
             </div>
             {renderAdminCtaControls(c.boxRevealWhatsappNumber)}
@@ -3551,31 +3450,21 @@ export function BlockContentTab({
             )}
 
             {actionKind === 'whatsapp' && (
-              <div className="space-y-2">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Nomor WhatsApp (Format 628...)
-                  </label>
-                  <input
-                    type="text"
-                    value={c.buttonWhatsappNumber ?? ''}
-                    placeholder="6281234567890"
-                    onChange={(e) => updateContent({ buttonWhatsappNumber: e.target.value })}
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Pesan Otomatis
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={c.buttonWhatsappMessage ?? ''}
-                    placeholder="Halo, saya ingin bertanya tentang..."
-                    onChange={(e) => updateContent({ buttonWhatsappMessage: e.target.value })}
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none resize-y"
-                  />
-                </div>
+              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-1.5">
+                <p className="text-[10.5px] text-[#51637D] leading-snug">
+                  Nomor WhatsApp tujuan &amp; pesan otomatis untuk tombol ini diatur di{' '}
+                  <strong className="text-[#17243D]">Pusat WA &amp; Keranjang</strong>.
+                </p>
+                {onOpenWaCheckoutCenter && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenWaCheckoutCenter('wa')}
+                    className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#00A873] hover:underline cursor-pointer"
+                  >
+                    <span>Atur di Pusat WA &amp; Keranjang</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                )}
               </div>
             )}
 
@@ -4688,19 +4577,6 @@ export function BlockContentTab({
                     label="Aktifkan Keranjang"
                   />
                 </div>
-                {c.cardEnableCart && (
-                  <div>
-                    <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                      No. WhatsApp Checkout
-                    </label>
-                    <input
-                      type="text"
-                      value={c.cardWhatsappNumber ?? '6281234567890'}
-                      onChange={(e) => updateContent({ cardWhatsappNumber: e.target.value })}
-                      className="w-full px-2 py-1 text-xs rounded border border-[#DCE5EF] bg-white tabular-nums"
-                    />
-                  </div>
-                )}
               </div>
             )}
 
@@ -4743,7 +4619,7 @@ export function BlockContentTab({
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#DCE5EF]">
                   <span className="text-[11px] font-semibold text-[#17243D]">
-                    Tombol Keranjang Kompak (+ / Beli)
+                    Tombol Keranjang Kompak
                   </span>
                   <ToggleSwitch
                     checked={Boolean(c.cardEnableCart)}
@@ -4769,13 +4645,16 @@ export function BlockContentTab({
                     </div>
                     <div>
                       <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                        No. WhatsApp Checkout
+                        Arah Tampilan (- 1 +)
                       </label>
-                      <input
-                        type="text"
-                        value={c.cardWhatsappNumber ?? '6281234567890'}
-                        onChange={(e) => updateContent({ cardWhatsappNumber: e.target.value })}
-                        className="w-full px-2 py-1 text-xs rounded border border-[#DCE5EF] bg-white tabular-nums"
+                      <SegmentedControl<'horizontal' | 'vertical'>
+                        columns={2}
+                        value={c.cardPopoutCartLayout ?? 'horizontal'}
+                        onChange={(layout) => updateContent({ cardPopoutCartLayout: layout })}
+                        options={[
+                          { id: 'horizontal', label: 'Horizontal' },
+                          { id: 'vertical', label: 'Vertikal' },
+                        ]}
                       />
                     </div>
                   </div>
@@ -5116,8 +4995,6 @@ export function BlockContentTab({
       const normalizedProductType: 'physical' | 'digital' = isDigitalProductType(rawProductType)
         ? 'digital'
         : 'physical';
-      const customerFields = resolveCatalogCustomerFields(c);
-      const shippingOpts = resolveCatalogShippingOptions(c);
 
       const updateCatalogItem = (itemId: string, patch: Partial<CatalogItem>) => {
         updateContent({
@@ -5437,262 +5314,11 @@ export function BlockContentTab({
         };
       }
 
-      // Drill-down: Shipping Option detail
-      if (editingItemKey?.startsWith('shipping:')) {
-        const optId = editingItemKey.slice('shipping:'.length) as ShippingMethodId;
-        const opt = shippingOpts.find((o) => o.id === optId);
-        if (!opt) {
-          return { badge: items.length, body: renderDrillHeader('Opsi Pengiriman') };
-        }
-        const updateOpt = (patch: Partial<CatalogShippingOptionConfig>) => {
-          updateContent({
-            catalogShippingOptions: shippingOpts.map((o) =>
-              o.id === opt.id ? { ...o, ...patch } : o
-            ),
-          });
-        };
-        const currentChecklistItems = resolveShippingOptionChecklistItems(opt);
-        const saveChecklists = (nextList: string[]) => {
-          updateOpt({
-            checklistItems: nextList,
-            checklistText: nextList.join('\n'),
-          });
-        };
-        return {
-          badge: items.length,
-          body: (
-            <div className="space-y-3">
-              {renderDrillHeader(opt.label)}
-              <div className="flex items-center justify-between p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
-                <span className="text-xs font-bold text-[#17243D]">Aktifkan Pilihan Ini</span>
-                <ToggleSwitch
-                  checked={opt.enabled !== false}
-                  onChange={(checked) => updateOpt({ enabled: checked })}
-                  label={`Aktifkan ${opt.label}`}
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  Nama Pilihan
-                </label>
-                <input
-                  type="text"
-                  value={opt.label}
-                  onChange={(e) => updateOpt({ label: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-                />
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#17243D]">
-                    Tambahkan Waktu / Jam
-                  </span>
-                  <ToggleSwitch
-                    checked={Boolean(opt.askArrivalTime)}
-                    onChange={(checked) => updateOpt({ askArrivalTime: checked })}
-                    label="Tambahkan input waktu"
-                  />
-                </div>
-                {opt.askArrivalTime && (
-                  <div className="space-y-1.5">
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        type="text"
-                        value={opt.arrivalTimeLabel ?? ''}
-                        placeholder="Label"
-                        onChange={(e) => updateOpt({ arrivalTimeLabel: e.target.value })}
-                        className="px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                      <input
-                        type="text"
-                        value={opt.arrivalTimePlaceholder ?? ''}
-                        placeholder="18:30 WIB"
-                        onChange={(e) => updateOpt({ arrivalTimePlaceholder: e.target.value })}
-                        className="px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-medium text-[#64748B]">
-                        Status Kolom Waktu
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateOpt({ arrivalTimeRequired: !opt.arrivalTimeRequired })}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                          opt.arrivalTimeRequired
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#64748B] border-[#DCE5EF]'
-                        }`}
-                      >
-                        {opt.arrivalTimeRequired ? 'Wajib Isi' : 'Tidak Wajib'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#17243D]">
-                    Tambahkan Jumlah Orang
-                  </span>
-                  <ToggleSwitch
-                    checked={Boolean(opt.askGuestCount)}
-                    onChange={(checked) => updateOpt({ askGuestCount: checked })}
-                    label="Tambahkan jumlah orang"
-                  />
-                </div>
-                {opt.askGuestCount && (
-                  <div className="space-y-1.5">
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        type="text"
-                        value={opt.guestCountLabel ?? ''}
-                        placeholder="Label"
-                        onChange={(e) => updateOpt({ guestCountLabel: e.target.value })}
-                        className="px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                      <input
-                        type="text"
-                        value={opt.guestCountPlaceholder ?? ''}
-                        placeholder="4 orang"
-                        onChange={(e) => updateOpt({ guestCountPlaceholder: e.target.value })}
-                        className="px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-medium text-[#64748B]">
-                        Status Kolom Jumlah Orang
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateOpt({ guestCountRequired: !opt.guestCountRequired })}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                          opt.guestCountRequired
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#64748B] border-[#DCE5EF]'
-                        }`}
-                      >
-                        {opt.guestCountRequired ? 'Wajib Isi' : 'Tidak Wajib'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#17243D]">
-                    Checklist Konfirmasi ({currentChecklistItems.length})
-                  </span>
-                  <ToggleSwitch
-                    checked={Boolean(opt.checklistEnabled)}
-                    onChange={(checked) => updateOpt({ checklistEnabled: checked })}
-                    label="Checklist konfirmasi"
-                  />
-                </div>
-                {opt.checklistEnabled && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 pb-1">
-                      <span className="text-[10.5px] font-medium text-[#64748B]">
-                        Status Checklist
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateOpt({ checklistRequired: !opt.checklistRequired })}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                          opt.checklistRequired
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#64748B] border-[#DCE5EF]'
-                        }`}
-                      >
-                        {opt.checklistRequired ? 'Wajib Dicentang' : 'Tidak Wajib'}
-                      </button>
-                    </div>
-                    {currentChecklistItems.map((chkTxt, cIdx) => (
-                      <div key={cIdx} className="flex items-start gap-1.5">
-                        <textarea
-                          rows={2}
-                          value={chkTxt}
-                          onChange={(e) => {
-                            const next = [...currentChecklistItems];
-                            next[cIdx] = e.target.value;
-                            saveChecklists(next);
-                          }}
-                          className="flex-1 px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white resize-y"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            saveChecklists(currentChecklistItems.filter((_, i) => i !== cIdx))
-                          }
-                          className="p-1 text-[#8FA4BF] hover:text-red-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        saveChecklists([...currentChecklistItems, 'Pernyataan konfirmasi baru'])
-                      }
-                      className="w-full py-1 rounded border border-dashed border-[#00C98A] text-[11px] font-semibold text-[#17243D] cursor-pointer"
-                    >
-                      + Tambah Checklist
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <input
-                  type="text"
-                  value={opt.noteTitle ?? 'Catatan:'}
-                  placeholder="Judul catatan"
-                  onChange={(e) => updateOpt({ noteTitle: e.target.value })}
-                  className="w-full px-2 py-1 text-[11px] font-semibold rounded border border-[#DCE5EF] bg-white"
-                />
-                <textarea
-                  rows={2}
-                  value={opt.noteText ?? ''}
-                  placeholder="Catatan khusus pilihan ini"
-                  onChange={(e) => updateOpt({ noteText: e.target.value })}
-                  className="w-full px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white resize-y"
-                />
-              </div>
-            </div>
-          ),
-        };
-      }
-
       // Main List View for Catalog
       return {
         badge: items.length,
         body: (
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
-              {(
-                [
-                  { id: 'products', label: `Produk (${items.length})` },
-                  { id: 'customer', label: `Pemesan (${customerFields.length})` },
-                  { id: 'shipping', label: `Kirim (${shippingOpts.length})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setCatalogSubList(tab.id)}
-                  className={`py-1 px-1 rounded text-[10.5px] font-semibold cursor-pointer truncate ${
-                    catalogSubList === tab.id
-                      ? 'bg-[#17243D] text-white'
-                      : 'text-[#8FA4BF] hover:text-[#17243D]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {catalogSubList === 'products' && (
-              <div className="space-y-2">
+          <div className="space-y-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -5766,176 +5392,6 @@ export function BlockContentTab({
                     />
                   </div>
                 ))}
-              </div>
-            )}
-
-            {catalogSubList === 'customer' && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateContent({
-                        catalogCustomerFields: getDefaultCustomerFields(normalizedProductType),
-                      })
-                    }
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8FA4BF] hover:text-[#17243D] cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Reset</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateContent({
-                        catalogCustomerFields: [
-                          ...customerFields,
-                          {
-                            id: createId('cf'),
-                            label: `Kolom #${customerFields.length + 1}`,
-                            placeholder: 'Isi data di sini',
-                            type: 'text',
-                            required: false,
-                          } as CatalogCustomerField,
-                        ],
-                      })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#17243D] text-white text-[11px] font-semibold cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3 text-[#00C98A]" />
-                    <span>Tambah Kolom</span>
-                  </button>
-                </div>
-
-                {customerFields.map((field, fIdx) => (
-                  <div
-                    key={field.id}
-                    className="p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-1.5"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={field.label}
-                        onChange={(e) =>
-                          updateContent({
-                            catalogCustomerFields: customerFields.map((it, i) =>
-                              i === fIdx ? { ...it, label: e.target.value } : it
-                            ),
-                          })
-                        }
-                        className="flex-1 min-w-0 px-2 py-1 text-[11px] font-semibold rounded border border-[#DCE5EF] bg-white"
-                      />
-                      <select
-                        value={field.type}
-                        onChange={(e) =>
-                          updateContent({
-                            catalogCustomerFields: customerFields.map((it, i) =>
-                              i === fIdx
-                                ? { ...it, type: e.target.value as CustomFieldInputType }
-                                : it
-                            ),
-                          })
-                        }
-                        className="px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
-                      >
-                        <option value="text">Teks</option>
-                        <option value="tel">No. WA</option>
-                        <option value="email">Email</option>
-                        <option value="textarea">Paragraf</option>
-                        <option value="number">Angka</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateContent({
-                            catalogCustomerFields: customerFields.filter((_, i) => i !== fIdx),
-                          })
-                        }
-                        className="p-1 text-[#8FA4BF] hover:text-red-600 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={field.placeholder}
-                        placeholder="Placeholder..."
-                        onChange={(e) =>
-                          updateContent({
-                            catalogCustomerFields: customerFields.map((it, i) =>
-                              i === fIdx ? { ...it, placeholder: e.target.value } : it
-                            ),
-                          })
-                        }
-                        className="flex-1 min-w-0 px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateContent({
-                            catalogCustomerFields: customerFields.map((it, i) =>
-                              i === fIdx ? { ...it, required: !it.required } : it
-                            ),
-                          })
-                        }
-                        className={`shrink-0 px-2 py-1 rounded text-[10px] font-bold border cursor-pointer transition-colors ${
-                          field.required
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#64748B] border-[#DCE5EF]'
-                        }`}
-                      >
-                        {field.required ? 'Wajib Isi' : 'Tidak Wajib'}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {catalogSubList === 'shipping' && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#8FA4BF]">
-                    Klik opsi untuk edit detail
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateContent({
-                        catalogShippingOptions: cloneDefaultCatalogShippingOptions(),
-                      })
-                    }
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00C98A] hover:underline cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Reset</span>
-                  </button>
-                </div>
-                {shippingOpts.map((opt, idx) => (
-                  <div
-                    key={opt.id}
-                    onClick={() => setEditingItemKey(`shipping:${opt.id}`)}
-                    className="p-2 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          opt.enabled !== false ? 'bg-[#00C98A]' : 'bg-[#8FA4BF]'
-                        }`}
-                      />
-                      <span className="text-xs font-semibold text-[#17243D] truncate">
-                        {idx + 1}. {opt.label}
-                      </span>
-                    </div>
-                    <ItemOverflowMenu
-                      onEdit={() => setEditingItemKey(`shipping:${opt.id}`)}
-                      editLabel="Atur Opsi"
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         ),
       };
@@ -8369,8 +7825,6 @@ export function BlockContentTab({
       const fnbChildren = selectedBlock.children ?? [];
       const updateFnbChildren = (nextChildren: BuilderBlock[]) =>
         onUpdateBlock(selectedBlock.id, (blk) => ({ ...blk, children: nextChildren }));
-      const customerFields = resolveCatalogCustomerFields(c);
-      const shippingOpts = resolveCatalogShippingOptions(c);
       const updateFnbItem = (id: string, patch: Partial<FnbMenuItem>) => {
         updateContent({
           fnbItems: items.map((it) => (it.id === id ? { ...it, ...patch } : it)),
@@ -8617,231 +8071,6 @@ export function BlockContentTab({
         };
       }
 
-      if (editingItemKey?.startsWith('fnb_ship:')) {
-        const optId = editingItemKey.slice('fnb_ship:'.length) as ShippingMethodId;
-        const opt = shippingOpts.find((o) => o.id === optId);
-        if (!opt) {
-          return { badge: items.length, body: renderDrillHeader('Opsi Pengiriman') };
-        }
-        const updateOpt = (patch: Partial<CatalogShippingOptionConfig>) => {
-          updateContent({
-            catalogShippingOptions: shippingOpts.map((o) =>
-              o.id === opt.id ? { ...o, ...patch } : o
-            ),
-          });
-        };
-        const currentChecklistItems = resolveShippingOptionChecklistItems(opt);
-        const saveChecklists = (nextList: string[]) => {
-          updateOpt({
-            checklistItems: nextList,
-            checklistText: nextList.join('\n'),
-          });
-        };
-        return {
-          badge: items.length,
-          body: (
-            <div className="space-y-3">
-              {renderDrillHeader(opt.label)}
-              <div className="flex items-center justify-between p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
-                <span className="text-xs font-bold text-[#17243D]">Aktifkan Pilihan Ini</span>
-                <ToggleSwitch
-                  checked={opt.enabled !== false}
-                  onChange={(checked) => updateOpt({ enabled: checked })}
-                  label={`Aktifkan ${opt.label}`}
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  Nama Pilihan
-                </label>
-                <input
-                  type="text"
-                  value={opt.label}
-                  onChange={(e) => updateOpt({ label: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-                />
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#17243D]">
-                    Tambahkan Waktu / Jam
-                  </span>
-                  <ToggleSwitch
-                    checked={Boolean(opt.askArrivalTime)}
-                    onChange={(checked) => updateOpt({ askArrivalTime: checked })}
-                    label="Tambahkan input waktu"
-                  />
-                </div>
-                {opt.askArrivalTime && (
-                  <div className="space-y-1.5">
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        type="text"
-                        value={opt.arrivalTimeLabel ?? ''}
-                        placeholder="Label"
-                        onChange={(e) => updateOpt({ arrivalTimeLabel: e.target.value })}
-                        className="px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                      <input
-                        type="text"
-                        value={opt.arrivalTimePlaceholder ?? ''}
-                        placeholder="18:30 WIB"
-                        onChange={(e) => updateOpt({ arrivalTimePlaceholder: e.target.value })}
-                        className="px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-medium text-[#64748B]">
-                        Status Kolom Waktu
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateOpt({ arrivalTimeRequired: !opt.arrivalTimeRequired })}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                          opt.arrivalTimeRequired
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#64748B] border-[#DCE5EF]'
-                        }`}
-                      >
-                        {opt.arrivalTimeRequired ? 'Wajib Isi' : 'Tidak Wajib'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#17243D]">
-                    Tambahkan Jumlah Orang
-                  </span>
-                  <ToggleSwitch
-                    checked={Boolean(opt.askGuestCount)}
-                    onChange={(checked) => updateOpt({ askGuestCount: checked })}
-                    label="Tambahkan jumlah orang"
-                  />
-                </div>
-                {opt.askGuestCount && (
-                  <div className="space-y-1.5">
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        type="text"
-                        value={opt.guestCountLabel ?? ''}
-                        placeholder="Label"
-                        onChange={(e) => updateOpt({ guestCountLabel: e.target.value })}
-                        className="px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                      <input
-                        type="text"
-                        value={opt.guestCountPlaceholder ?? ''}
-                        placeholder="4 orang"
-                        onChange={(e) => updateOpt({ guestCountPlaceholder: e.target.value })}
-                        className="px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-medium text-[#64748B]">
-                        Status Kolom Jumlah Orang
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateOpt({ guestCountRequired: !opt.guestCountRequired })}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                          opt.guestCountRequired
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#64748B] border-[#DCE5EF]'
-                        }`}
-                      >
-                        {opt.guestCountRequired ? 'Wajib Isi' : 'Tidak Wajib'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#17243D]">
-                    Checklist Konfirmasi ({currentChecklistItems.length})
-                  </span>
-                  <ToggleSwitch
-                    checked={Boolean(opt.checklistEnabled)}
-                    onChange={(checked) => updateOpt({ checklistEnabled: checked })}
-                    label="Checklist konfirmasi"
-                  />
-                </div>
-                {opt.checklistEnabled && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 pb-1">
-                      <span className="text-[10.5px] font-medium text-[#64748B]">
-                        Status Checklist
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateOpt({ checklistRequired: !opt.checklistRequired })}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                          opt.checklistRequired
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#64748B] border-[#DCE5EF]'
-                        }`}
-                      >
-                        {opt.checklistRequired ? 'Wajib Dicentang' : 'Tidak Wajib'}
-                      </button>
-                    </div>
-                    {currentChecklistItems.map((chkTxt, cIdx) => (
-                      <div key={cIdx} className="flex items-start gap-1.5">
-                        <textarea
-                          rows={2}
-                          value={chkTxt}
-                          onChange={(e) => {
-                            const next = [...currentChecklistItems];
-                            next[cIdx] = e.target.value;
-                            saveChecklists(next);
-                          }}
-                          className="flex-1 px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white resize-y"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            saveChecklists(currentChecklistItems.filter((_, i) => i !== cIdx))
-                          }
-                          className="p-1 text-[#8FA4BF] hover:text-red-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        saveChecklists([...currentChecklistItems, 'Pernyataan konfirmasi baru'])
-                      }
-                      className="w-full py-1 rounded border border-dashed border-[#00C98A] text-[11px] font-semibold text-[#17243D] cursor-pointer"
-                    >
-                      + Tambah Checklist
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <input
-                  type="text"
-                  value={opt.noteTitle ?? 'Catatan:'}
-                  placeholder="Judul catatan"
-                  onChange={(e) => updateOpt({ noteTitle: e.target.value })}
-                  className="w-full px-2 py-1 text-[11px] font-semibold rounded border border-[#DCE5EF] bg-white"
-                />
-                <textarea
-                  rows={2}
-                  value={opt.noteText ?? ''}
-                  placeholder="Catatan khusus pilihan ini"
-                  onChange={(e) => updateOpt({ noteText: e.target.value })}
-                  className="w-full px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white resize-y"
-                />
-              </div>
-            </div>
-          ),
-        };
-      }
-
       return {
         badge: items.length + fnbChildren.length,
         body: (
@@ -8851,8 +8080,6 @@ export function BlockContentTab({
                 [
                   { id: 'menu', label: `Menu (${items.length})` },
                   { id: 'cards', label: `Card & Blok (${fnbChildren.length})` },
-                  { id: 'customer', label: `Pemesan (${customerFields.length})` },
-                  { id: 'shipping', label: `Kirim (${shippingOpts.length})` },
                 ] as const
               ).map((tab) => (
                 <button
@@ -9090,174 +8317,6 @@ export function BlockContentTab({
                         });
                         if (editingItemKey === `fnb:${item.id}`) setEditingItemKey(null);
                       }}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {fnbSubList === 'customer' && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateContent({
-                        catalogCustomerFields: getDefaultCustomerFields('physical'),
-                      })
-                    }
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8FA4BF] hover:text-[#17243D] cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Reset</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateContent({
-                        catalogCustomerFields: [
-                          ...customerFields,
-                          {
-                            id: createId('cf'),
-                            label: `Kolom #${customerFields.length + 1}`,
-                            placeholder: 'Isi data di sini',
-                            type: 'text',
-                            required: false,
-                          } as CatalogCustomerField,
-                        ],
-                      })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#17243D] text-white text-[11px] font-semibold cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3 text-[#00C98A]" />
-                    <span>Tambah Kolom</span>
-                  </button>
-                </div>
-
-                {customerFields.map((field, fIdx) => (
-                  <div
-                    key={field.id}
-                    className="p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-1.5"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={field.label}
-                        onChange={(e) =>
-                          updateContent({
-                            catalogCustomerFields: customerFields.map((it, i) =>
-                              i === fIdx ? { ...it, label: e.target.value } : it
-                            ),
-                          })
-                        }
-                        className="flex-1 min-w-0 px-2 py-1 text-[11px] font-semibold rounded border border-[#DCE5EF] bg-white"
-                      />
-                      <select
-                        value={field.type}
-                        onChange={(e) =>
-                          updateContent({
-                            catalogCustomerFields: customerFields.map((it, i) =>
-                              i === fIdx
-                                ? { ...it, type: e.target.value as CustomFieldInputType }
-                                : it
-                            ),
-                          })
-                        }
-                        className="px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
-                      >
-                        <option value="text">Teks</option>
-                        <option value="tel">No. WA</option>
-                        <option value="email">Email</option>
-                        <option value="textarea">Paragraf</option>
-                        <option value="number">Angka</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateContent({
-                            catalogCustomerFields: customerFields.filter((_, i) => i !== fIdx),
-                          })
-                        }
-                        className="p-1 text-[#8FA4BF] hover:text-red-600 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={field.placeholder}
-                        placeholder="Placeholder..."
-                        onChange={(e) =>
-                          updateContent({
-                            catalogCustomerFields: customerFields.map((it, i) =>
-                              i === fIdx ? { ...it, placeholder: e.target.value } : it
-                            ),
-                          })
-                        }
-                        className="flex-1 min-w-0 px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateContent({
-                            catalogCustomerFields: customerFields.map((it, i) =>
-                              i === fIdx ? { ...it, required: !it.required } : it
-                            ),
-                          })
-                        }
-                        className={`shrink-0 px-2 py-1 rounded text-[10px] font-bold border cursor-pointer transition-colors ${
-                          field.required
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#64748B] border-[#DCE5EF]'
-                        }`}
-                      >
-                        {field.required ? 'Wajib Isi' : 'Tidak Wajib'}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {fnbSubList === 'shipping' && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#8FA4BF]">
-                    Klik opsi untuk edit detail
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateContent({
-                        catalogShippingOptions: cloneDefaultCatalogShippingOptions(),
-                      })
-                    }
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00C98A] hover:underline cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Reset</span>
-                  </button>
-                </div>
-                {shippingOpts.map((opt, idx) => (
-                  <div
-                    key={opt.id}
-                    onClick={() => setEditingItemKey(`fnb_ship:${opt.id}`)}
-                    className="p-2 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          opt.enabled !== false ? 'bg-[#00C98A]' : 'bg-[#8FA4BF]'
-                        }`}
-                      />
-                      <span className="text-xs font-semibold text-[#17243D] truncate">
-                        {idx + 1}. {opt.label}
-                      </span>
-                    </div>
-                    <ItemOverflowMenu
-                      onEdit={() => setEditingItemKey(`fnb_ship:${opt.id}`)}
-                      editLabel="Atur Opsi"
                     />
                   </div>
                 ))}
@@ -12407,9 +11466,6 @@ export function BlockContentTab({
         const normalizedProductType: 'physical' | 'digital' = isDigitalProductType(rawProductType)
           ? 'digital'
           : 'physical';
-        const hasPhysicalItem =
-          isPhysicalProductType(rawProductType) ||
-          (c.catalogItems ?? []).some((it) => it.productType === 'physical');
         const customerFields = resolveCatalogCustomerFields(c);
 
         const switchCatalogKind = (nextKind: 'physical' | 'digital') => {
@@ -12442,17 +11498,17 @@ export function BlockContentTab({
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-[#17243D]">
-                {label('konten.field.keranjangWhatsapp', 'Keranjang WhatsApp')}
+                {label('konten.field.keranjangWhatsapp', 'Keranjang Belanja')}
               </span>
               <ToggleSwitch
                 checked={cartEnabled}
                 onChange={(checked) => updateContent({ catalogCartEnabled: checked })}
-                label={label('konten.field.keranjangWhatsapp', 'Keranjang WhatsApp')}
+                label="Keranjang Belanja"
               />
             </div>
 
             {cartEnabled && (
-              <div className="space-y-2.5 pt-2 border-t border-[#DCE5EF]">
+              <div className="space-y-2 pt-2 border-t border-[#DCE5EF]">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Jenis Katalog Produk
@@ -12479,67 +11535,6 @@ export function BlockContentTab({
                     ))}
                   </div>
                 </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    {label('konten.field.noWhatsappCheckout', 'Nomor WhatsApp Checkout')}
-                  </label>
-                  <input
-                    type="text"
-                    value={c.catalogWhatsappNumber ?? '6281234567890'}
-                    onChange={(e) => updateContent({ catalogWhatsappNumber: e.target.value })}
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    {label('konten.actions.label.namaTokoWa', 'Nama Toko (di Pesan WA)')}
-                  </label>
-                  <input
-                    type="text"
-                    value={c.catalogStoreName ?? ''}
-                    placeholder="Otomatis pakai nama halaman"
-                    onChange={(e) => updateContent({ catalogStoreName: e.target.value })}
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    {label('konten.actions.label.pesanPembukaWa', 'Pesan Pembuka WhatsApp')}
-                  </label>
-                  <input
-                    type="text"
-                    value={
-                      c.catalogWhatsappIntro ?? 'Halo, saya ingin memesan produk berikut:'
-                    }
-                    onChange={(e) => updateContent({ catalogWhatsappIntro: e.target.value })}
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#17243D]">
-                    {label('konten.actions.label.formDataPemesan', 'Form Data Pemesan')}
-                  </span>
-                  <ToggleSwitch
-                    checked={c.catalogAskCustomerInfo ?? true}
-                    onChange={(checked) => updateContent({ catalogAskCustomerInfo: checked })}
-                    label="Form Data Pemesan"
-                  />
-                </div>
-
-                {hasPhysicalItem && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-[#17243D]">
-                      {label('konten.actions.label.opsiPengiriman', 'Opsi Pengiriman')}
-                    </span>
-                    <ToggleSwitch
-                      checked={c.catalogShippingEnabled ?? true}
-                      onChange={(checked) => updateContent({ catalogShippingEnabled: checked })}
-                      label="Opsi Pengiriman"
-                    />
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -12550,38 +11545,17 @@ export function BlockContentTab({
         const floatingCartEnabled = c.mixRasaFloatingCartEnabled !== false;
         const waEnabled = Boolean(c.mixRasaWaEnabled);
         const waIncludeDetails = c.mixRasaWaIncludeDetails !== false;
-        const accent = c.mixRasaAccentColor || '#EA6314';
-        const flavors: MixRasaFlavorItem[] = c.mixRasaFlavors ?? [];
-        const sliceCount: 2 | 3 | 4 =
-          c.mixRasaSliceCount === 3 || c.mixRasaSliceCount === 4 ? c.mixRasaSliceCount : 2;
-        const defaultIds = Array.isArray(c.mixRasaDefaultSelectionIds)
-          ? c.mixRasaDefaultSelectionIds
-          : [];
-        const previewSelected = Array.from({ length: sliceCount })
-          .map((_, i) => flavors.find((f) => f.id === defaultIds[i]) || flavors[i % flavors.length])
-          .filter(Boolean) as MixRasaFlavorItem[];
-        const previewTotal = previewSelected.reduce((sum, f) => sum + parseMixRasaPrice(f.price), 0);
-        const previewWaText = buildMixRasaWaMessage({
-          title: c.mixRasaTitle || 'Pizza Mix Rasa',
-          productSize: c.mixRasaProductSize || 'Pizza 35 cm',
-          selectedFlavors: previewSelected,
-          totalAmount: previewTotal,
-          qty: 1,
-          intro: c.mixRasaWaIntro ?? 'Halo, saya ingin memesan:',
-          includeDetails: waIncludeDetails,
-        });
 
         return (
-          <div className="space-y-3">
-            {/* 1. KERANJANG MELAYANG */}
-            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
+          <div className="space-y-2.5">
+            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-[#17243D]">
-                    1. Keranjang Melayang
+                    Tombol Tambah ke Keranjang
                   </div>
                   <div className="text-[10px] text-[#51637D]">
-                    Tampilkan tombol Gabungkan Rasa & keranjang melayang berisi kombinasi rasa
+                    Masukkan kombinasi rasa terpilih ke keranjang belanja
                   </div>
                 </div>
                 <ToggleSwitch
@@ -12592,178 +11566,53 @@ export function BlockContentTab({
                       catalogCartEnabled: val,
                     })
                   }
-                  label="Keranjang Melayang"
+                  label="Tombol Tambah ke Keranjang"
                 />
               </div>
-
               {floatingCartEnabled && (
-                <div className="space-y-2 pt-2 border-t border-[#DCE5EF]/80">
-                  <div>
-                    <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                      Posisi Keranjang Melayang
-                    </label>
-                    <select
-                      value={c.mixRasaFloatingCartPosition ?? 'bottom-floating'}
-                      onChange={(e) =>
-                        updateContent({
-                          mixRasaFloatingCartPosition: e.target.value as FloatingCartPosition,
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                    >
-                      <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                      <option value="bottom-docked">Menempel Tepi Bawah</option>
-                      <option value="bottom-left">Melayang Kiri Bawah</option>
-                      <option value="bottom-right">Melayang Kanan Bawah</option>
-                      <option value="top-floating">Melayang Atas Penuh</option>
-                      <option value="top-left">Melayang Kiri Atas</option>
-                      <option value="top-right">Melayang Kanan Atas</option>
-                    </select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                        Label Tombol Utama
-                      </label>
-                      <input
-                        type="text"
-                        value={c.mixRasaCartButtonLabel ?? 'Gabungkan Rasa'}
-                        onChange={(e) =>
-                          updateContent({ mixRasaCartButtonLabel: e.target.value })
-                        }
-                        placeholder="Gabungkan Rasa"
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                        Label Keranjang Melayang
-                      </label>
-                      <input
-                        type="text"
-                        value={c.mixRasaFloatingCartLabel ?? 'Lihat Keranjang'}
-                        onChange={(e) =>
-                          updateContent({ mixRasaFloatingCartLabel: e.target.value })
-                        }
-                        placeholder="Lihat Keranjang"
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                        No. WA Checkout Keranjang
-                      </label>
-                      <input
-                        type="text"
-                        value={c.catalogWhatsappNumber ?? c.mixRasaWaNumber ?? '6281234567890'}
-                        onChange={(e) =>
-                          updateContent({ catalogWhatsappNumber: e.target.value })
-                        }
-                        placeholder="6281234567890"
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums outline-none focus:border-[#00C98A]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                        Warna Keranjang
-                      </label>
-                      <input
-                        type="color"
-                        value={c.mixRasaFloatingCartBg ?? accent}
-                        onChange={(e) =>
-                          updateContent({ mixRasaFloatingCartBg: e.target.value })
-                        }
-                        className="w-full h-[30px] rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                      />
-                    </div>
-                  </div>
+                <div className="pt-1.5 border-t border-[#DCE5EF]/80">
+                  <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                    Label Tombol Utama
+                  </label>
+                  <input
+                    type="text"
+                    value={c.mixRasaCartButtonLabel ?? 'Gabungkan Rasa'}
+                    onChange={(e) =>
+                      updateContent({ mixRasaCartButtonLabel: e.target.value })
+                    }
+                    placeholder="Gabungkan Rasa"
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                  />
                 </div>
               )}
             </div>
 
-            {/* 2. LINK WHATSAPP */}
-            <div className="p-2.5 rounded-lg bg-[#ECFDF5] border border-[#BBF7D0] space-y-2.5">
+            <div className="p-2.5 rounded-lg bg-[#ECFDF5] border border-[#BBF7D0] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-[#14532D]">
-                    2. Link WhatsApp
+                    Tombol Pesan Langsung WA
                   </div>
                   <div className="text-[10px] text-[#166534]">
-                    Buka WhatsApp langsung dengan nomor tujuan & kombinasi rasa terpilih
+                    Nomor &amp; pesan diatur di Pusat WA &amp; Keranjang
                   </div>
                 </div>
                 <ToggleSwitch
                   checked={waEnabled}
                   onChange={(val) => updateContent({ mixRasaWaEnabled: val })}
-                  label="Link WhatsApp"
+                  label="Tombol Pesan Langsung WA"
                 />
               </div>
-
               {waEnabled && (
-                <div className="space-y-2 pt-2 border-t border-[#BBF7D0]">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#166534] mb-1">
-                        Nomor WhatsApp Tujuan
-                      </label>
-                      <input
-                        type="text"
-                        value={c.mixRasaWaNumber ?? '6281234567890'}
-                        onChange={(e) => updateContent({ mixRasaWaNumber: e.target.value })}
-                        placeholder="6281234567890"
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#86EFAC] bg-white tabular-nums outline-none focus:border-[#16A34A]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#166534] mb-1">
-                        Label Tombol
-                      </label>
-                      <input
-                        type="text"
-                        value={c.mixRasaWaLabel ?? 'Pesan via WhatsApp'}
-                        onChange={(e) => updateContent({ mixRasaWaLabel: e.target.value })}
-                        placeholder="Pesan via WhatsApp"
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#86EFAC] bg-white outline-none focus:border-[#16A34A]"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[10.5px] font-semibold text-[#166534] mb-1">
-                      Pesan Awal WhatsApp
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={c.mixRasaWaIntro ?? 'Halo, saya ingin memesan:'}
-                      onChange={(e) => updateContent({ mixRasaWaIntro: e.target.value })}
-                      placeholder="Halo, saya ingin memesan:"
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#86EFAC] bg-white outline-none focus:border-[#16A34A]"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-semibold text-[#14532D]">
-                        Sertakan Detail Kombinasi Rasa Otomatis
-                      </div>
-                      <div className="text-[9.5px] text-[#166534]">
-                        Otomatis mengisi nama produk, daftar rasa, jumlah & total harga
-                      </div>
-                    </div>
-                    <ToggleSwitch
-                      checked={waIncludeDetails}
-                      onChange={(val) => updateContent({ mixRasaWaIncludeDetails: val })}
-                      label="Sertakan Detail Kombinasi Rasa"
-                    />
-                  </div>
-                  <div className="rounded-lg bg-white/90 border border-[#BBF7D0] p-2">
-                    <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#15803D] mb-1">
-                      Pratinjau Pesan WhatsApp
-                    </div>
-                    <pre className="text-[10px] leading-relaxed text-slate-700 whitespace-pre-wrap font-sans m-0">
-                      {previewWaText}
-                    </pre>
-                  </div>
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#BBF7D0]">
+                  <span className="text-[10.5px] font-semibold text-[#14532D]">
+                    Sertakan Detail Kombinasi Rasa
+                  </span>
+                  <ToggleSwitch
+                    checked={waIncludeDetails}
+                    onChange={(val) => updateContent({ mixRasaWaIncludeDetails: val })}
+                    label="Sertakan Detail Kombinasi Rasa"
+                  />
                 </div>
               )}
             </div>
@@ -12782,24 +11631,6 @@ export function BlockContentTab({
         const waEnabled = Boolean(c.slideMixWaEnabled);
         const waIncludeDetails = c.slideMixWaIncludeDetails !== false;
         const adminEnabled = Boolean(c.adminCtaEnabled);
-        const accent = c.slideMixAccentColor || '#FF6900';
-        const flavors: MixRasaFlavorItem[] = c.slideMixFlavors ?? [];
-        const leftPreview =
-          flavors.find((f) => f.id === c.slideMixDefaultLeftId) || flavors[0];
-        const rightPreview =
-          flavors.find((f) => f.id === c.slideMixDefaultRightId) || flavors[1] || flavors[0];
-        const previewSelected = [leftPreview, rightPreview].filter(Boolean) as MixRasaFlavorItem[];
-        const previewTotal = previewSelected.reduce((sum, f) => sum + parseMixRasaPrice(f.price), 0);
-        const showProductSize = c.slideMixShowProductSize !== false;
-        const previewWaText = buildMixRasaWaMessage({
-          title: c.slideMixTitle || 'Pizza Mix Rasa',
-          productSize: showProductSize ? c.slideMixProductSize || '35 cm' : '',
-          selectedFlavors: previewSelected,
-          totalAmount: previewTotal,
-          qty: 1,
-          intro: c.slideMixWaIntro ?? 'Halo, saya ingin memesan:',
-          includeDetails: waIncludeDetails,
-        });
 
         const buttonSize =
           c.slideMixButtonSize === 'sm' || c.slideMixButtonSize === 'lg'
@@ -12899,15 +11730,14 @@ export function BlockContentTab({
               )}
             </div>
 
-            {/* 1. KERANJANG MELAYANG */}
-            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
+            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-[#17243D]">
-                    1. Keranjang Melayang
+                    Tombol Tambah ke Keranjang
                   </div>
                   <div className="text-[10px] text-[#51637D]">
-                    Tampilkan tombol Gabungkan Rasa &amp; keranjang melayang berisi kombinasi kiri &amp; kanan
+                    Masukkan kombinasi kiri &amp; kanan ke keranjang belanja
                   </div>
                 </div>
                 <ToggleSwitch
@@ -12918,183 +11748,58 @@ export function BlockContentTab({
                       catalogCartEnabled: val,
                     })
                   }
-                  label="Keranjang Melayang"
+                  label="Tombol Tambah ke Keranjang"
                 />
               </div>
-
               {floatingCartEnabled && (
-                <div className="space-y-2 pt-2 border-t border-[#DCE5EF]/80">
-                  <div>
-                    <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                      Posisi Keranjang Melayang
-                    </label>
-                    <select
-                      value={c.slideMixFloatingCartPosition ?? 'bottom-floating'}
-                      onChange={(e) =>
-                        updateContent({
-                          slideMixFloatingCartPosition: e.target.value as FloatingCartPosition,
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                    >
-                      <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                      <option value="bottom-docked">Menempel Tepi Bawah</option>
-                      <option value="bottom-left">Melayang Kiri Bawah</option>
-                      <option value="bottom-right">Melayang Kanan Bawah</option>
-                      <option value="top-floating">Melayang Atas Penuh</option>
-                      <option value="top-left">Melayang Kiri Atas</option>
-                      <option value="top-right">Melayang Kanan Atas</option>
-                    </select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                        Label Tombol Utama
-                      </label>
-                      <input
-                        type="text"
-                        value={c.slideMixCartButtonLabel ?? 'Gabungkan Rasa'}
-                        onChange={(e) =>
-                          updateContent({ slideMixCartButtonLabel: e.target.value })
-                        }
-                        placeholder="Gabungkan Rasa"
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                        Label Keranjang Melayang
-                      </label>
-                      <input
-                        type="text"
-                        value={c.slideMixFloatingCartLabel ?? 'Lihat Keranjang'}
-                        onChange={(e) =>
-                          updateContent({ slideMixFloatingCartLabel: e.target.value })
-                        }
-                        placeholder="Lihat Keranjang"
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                        No. WA Checkout Keranjang
-                      </label>
-                      <input
-                        type="text"
-                        value={c.catalogWhatsappNumber ?? c.slideMixWaNumber ?? '6281234567890'}
-                        onChange={(e) =>
-                          updateContent({ catalogWhatsappNumber: e.target.value })
-                        }
-                        placeholder="6281234567890"
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums outline-none focus:border-[#00C98A]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                        Warna Keranjang
-                      </label>
-                      <input
-                        type="color"
-                        value={c.slideMixFloatingCartBg ?? accent}
-                        onChange={(e) =>
-                          updateContent({ slideMixFloatingCartBg: e.target.value })
-                        }
-                        className="w-full h-[30px] rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                      />
-                    </div>
-                  </div>
+                <div className="pt-1.5 border-t border-[#DCE5EF]/80">
+                  <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                    Label Tombol Utama
+                  </label>
+                  <input
+                    type="text"
+                    value={c.slideMixCartButtonLabel ?? 'Gabungkan Rasa'}
+                    onChange={(e) =>
+                      updateContent({ slideMixCartButtonLabel: e.target.value })
+                    }
+                    placeholder="Gabungkan Rasa"
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                  />
                 </div>
               )}
             </div>
 
-            {/* 2. LINK WHATSAPP */}
-            <div className="p-2.5 rounded-lg bg-[#ECFDF5] border border-[#BBF7D0] space-y-2.5">
+            <div className="p-2.5 rounded-lg bg-[#ECFDF5] border border-[#BBF7D0] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-[#14532D]">
-                    2. Link WhatsApp
+                    Tombol Pesan Langsung WA
                   </div>
                   <div className="text-[10px] text-[#166534]">
-                    Buka WhatsApp langsung dengan nomor tujuan &amp; kombinasi rasa terpilih
+                    Nomor &amp; pesan diatur di Pusat WA &amp; Keranjang
                   </div>
                 </div>
                 <ToggleSwitch
                   checked={waEnabled}
                   onChange={(val) => updateContent({ slideMixWaEnabled: val })}
-                  label="Link WhatsApp"
+                  label="Tombol Pesan Langsung WA"
                 />
               </div>
-
               {waEnabled && (
-                <div className="space-y-2 pt-2 border-t border-[#BBF7D0]">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#166534] mb-1">
-                        Nomor WhatsApp Tujuan
-                      </label>
-                      <input
-                        type="text"
-                        value={c.slideMixWaNumber ?? '6281234567890'}
-                        onChange={(e) => updateContent({ slideMixWaNumber: e.target.value })}
-                        placeholder="6281234567890"
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#86EFAC] bg-white tabular-nums outline-none focus:border-[#16A34A]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-[#166534] mb-1">
-                        Label Tombol
-                      </label>
-                      <input
-                        type="text"
-                        value={c.slideMixWaLabel ?? 'Pesan via WhatsApp'}
-                        onChange={(e) => updateContent({ slideMixWaLabel: e.target.value })}
-                        placeholder="Pesan via WhatsApp"
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#86EFAC] bg-white outline-none focus:border-[#16A34A]"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[10.5px] font-semibold text-[#166534] mb-1">
-                      Pesan Awal WhatsApp
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={c.slideMixWaIntro ?? 'Halo, saya ingin memesan:'}
-                      onChange={(e) => updateContent({ slideMixWaIntro: e.target.value })}
-                      placeholder="Halo, saya ingin memesan:"
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#86EFAC] bg-white outline-none focus:border-[#16A34A]"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-semibold text-[#14532D]">
-                        Sertakan Detail Kombinasi Rasa Otomatis
-                      </div>
-                      <div className="text-[9.5px] text-[#166534]">
-                        Otomatis mengisi nama produk, daftar rasa, jumlah &amp; total harga
-                      </div>
-                    </div>
-                    <ToggleSwitch
-                      checked={waIncludeDetails}
-                      onChange={(val) => updateContent({ slideMixWaIncludeDetails: val })}
-                      label="Sertakan Detail Kombinasi Rasa"
-                    />
-                  </div>
-                  <div className="rounded-lg bg-white/90 border border-[#BBF7D0] p-2">
-                    <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#15803D] mb-1">
-                      Pratinjau Pesan WhatsApp
-                    </div>
-                    <pre className="text-[10px] leading-relaxed text-slate-700 whitespace-pre-wrap font-sans m-0">
-                      {previewWaText}
-                    </pre>
-                  </div>
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#BBF7D0]">
+                  <span className="text-[10.5px] font-semibold text-[#14532D]">
+                    Sertakan Detail Kombinasi Rasa
+                  </span>
+                  <ToggleSwitch
+                    checked={waIncludeDetails}
+                    onChange={(val) => updateContent({ slideMixWaIncludeDetails: val })}
+                    label="Sertakan Detail Kombinasi Rasa"
+                  />
                 </div>
               )}
             </div>
 
-            {/* 3. TOMBOL TANYA ADMIN (WHATSAPP / HALAMAN / BOTTOM SHEET) */}
+            {/* TOMBOL TANYA ADMIN (WHATSAPP / HALAMAN / BOTTOM SHEET) */}
             {renderAdminCtaControls(
               c.slideMixWaNumber || c.catalogWhatsappNumber || '6281234567890'
             )}
@@ -13109,202 +11814,15 @@ export function BlockContentTab({
       }
 
       case 'fnb_hero_slider':
-        return (
-          <div className="space-y-2.5">
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                No. WhatsApp Checkout
-              </label>
-              <input
-                type="text"
-                value={c.fnbSliderWhatsappNumber ?? '6281234567890'}
-                onChange={(e) => updateContent({ fnbSliderWhatsappNumber: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                Teks Tombol Keranjang Mengambang
-              </label>
-              <input
-                type="text"
-                value={c.fnbSliderFloatingCartLabel ?? 'Lihat Pesanan'}
-                onChange={(e) => updateContent({ fnbSliderFloatingCartLabel: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#17243D]">
-                Label Keranjang Mengambang
-              </span>
-              <ToggleSwitch
-                checked={c.fnbSliderFloatingCartEnabled !== false}
-                onChange={(val) => updateContent({ fnbSliderFloatingCartEnabled: val })}
-                label="Label Keranjang Mengambang"
-              />
-            </div>
-          </div>
-        );
-
       case 'culinary_spin_slider':
-        return (
-          <div className="space-y-2.5">
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                No. WhatsApp Checkout
-              </label>
-              <input
-                type="text"
-                value={c.culinaryWhatsappNumber ?? '6281234567890'}
-                onChange={(e) => updateContent({ culinaryWhatsappNumber: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                Teks Tombol Keranjang Mengambang
-              </label>
-              <input
-                type="text"
-                value={c.culinaryFloatingCartLabel ?? 'Lihat Pesanan'}
-                onChange={(e) => updateContent({ culinaryFloatingCartLabel: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#17243D]">
-                Label Keranjang Mengambang
-              </span>
-              <ToggleSwitch
-                checked={c.culinaryFloatingCartEnabled !== false}
-                onChange={(val) => updateContent({ culinaryFloatingCartEnabled: val })}
-                label="Label Keranjang Mengambang"
-              />
-            </div>
-          </div>
-        );
-
       case 'floating_product_studio':
-        return (
-          <div className="space-y-2.5">
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                No. WhatsApp Checkout
-              </label>
-              <input
-                type="text"
-                value={c.studioWhatsappNumber ?? '6281234567890'}
-                onChange={(e) => updateContent({ studioWhatsappNumber: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                Teks Tombol Keranjang Mengambang
-              </label>
-              <input
-                type="text"
-                value={c.studioFloatingCartLabel ?? 'Lihat Keranjang'}
-                onChange={(e) => updateContent({ studioFloatingCartLabel: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#17243D]">
-                Label Keranjang Mengambang
-              </span>
-              <ToggleSwitch
-                checked={c.studioFloatingCartEnabled !== false}
-                onChange={(val) => updateContent({ studioFloatingCartEnabled: val })}
-                label="Label Keranjang Mengambang"
-              />
-            </div>
-          </div>
-        );
-
       case 'interactive_box_showcase':
-        return (
-          <div className="space-y-2.5">
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                No. WhatsApp Checkout
-              </label>
-              <input
-                type="text"
-                value={c.boxShowcaseWhatsappNumber ?? '6281234567890'}
-                onChange={(e) => updateContent({ boxShowcaseWhatsappNumber: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                Teks Tombol Keranjang Mengambang
-              </label>
-              <input
-                type="text"
-                value={c.boxShowcaseFloatingCartLabel ?? 'Lihat Keranjang'}
-                onChange={(e) => updateContent({ boxShowcaseFloatingCartLabel: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#17243D]">
-                Label Keranjang Mengambang
-              </span>
-              <ToggleSwitch
-                checked={c.boxShowcaseFloatingCartEnabled !== false}
-                onChange={(val) => updateContent({ boxShowcaseFloatingCartEnabled: val })}
-                label="Label Keranjang Mengambang"
-              />
-            </div>
-          </div>
-        );
+      case 'cart_button':
+        return null;
 
       case 'fnb_catalog':
         return (
           <div className="space-y-2.5">
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                No. WhatsApp Checkout
-              </label>
-              <input
-                type="text"
-                value={c.catalogWhatsappNumber ?? '6281234567890'}
-                onChange={(e) => updateContent({ catalogWhatsappNumber: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                Teks Tombol Lanjut Keranjang
-              </label>
-              <input
-                type="text"
-                value={c.fnbFloatingCartLabel ?? 'Lanjut'}
-                onChange={(e) => updateContent({ fnbFloatingCartLabel: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#17243D]">
-                {label('konten.actions.label.formDataPemesan', 'Form Data Pemesan')}
-              </span>
-              <ToggleSwitch
-                checked={c.catalogAskCustomerInfo !== false}
-                onChange={(val) => updateContent({ catalogAskCustomerInfo: val })}
-                label="Form Data Pemesan"
-              />
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#17243D]">
-                {label('konten.actions.label.opsiPengiriman', 'Opsi Pengiriman')}
-              </span>
-              <ToggleSwitch
-                checked={c.catalogShippingEnabled !== false}
-                onChange={(val) => updateContent({ catalogShippingEnabled: val })}
-                label="Opsi Pengiriman"
-              />
-            </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-[#17243D]">Kolom Pencarian</span>
               <ToggleSwitch
@@ -13354,136 +11872,6 @@ export function BlockContentTab({
           </div>
         );
 
-      case 'cart_button':
-        return (
-          <div className="space-y-2.5">
-            <div>
-              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                No. WhatsApp Checkout
-              </label>
-              <input
-                type="text"
-                value={c.cartWhatsappNumber ?? '6281234567890'}
-                onChange={(e) => updateContent({ cartWhatsappNumber: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                Nama Toko (di Pesan WA)
-              </label>
-              <input
-                type="text"
-                value={c.cartStoreName ?? ''}
-                placeholder="Otomatis pakai nama halaman"
-                onChange={(e) => updateContent({ cartStoreName: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-              />
-            </div>
-            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#17243D]">
-                  Label Keranjang Mengambang
-                </span>
-                <ToggleSwitch
-                  checked={c.cartFloatingEnabled !== false}
-                  onChange={(val) => updateContent({ cartFloatingEnabled: val })}
-                  label="Label Keranjang Mengambang"
-                />
-              </div>
-              {c.cartFloatingEnabled !== false && (
-                <div className="space-y-2 pt-1 border-t border-[#DCE5EF]">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <div className="col-span-2">
-                      <label className="block text-[10px] font-semibold text-[#64748B] mb-0.5">
-                        Teks Label Mengambang
-                      </label>
-                      <input
-                        type="text"
-                        value={c.cartFloatingLabel ?? 'Lihat Keranjang'}
-                        onChange={(e) => updateContent({ cartFloatingLabel: e.target.value })}
-                        className="w-full px-2 py-1 text-xs rounded border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold text-[#64748B] mb-0.5">
-                        Warna
-                      </label>
-                      <input
-                        type="color"
-                        value={c.cartFloatingBg || c.cartAccentColor || theme.accentColor || '#059669'}
-                        onChange={(e) => updateContent({ cartFloatingBg: e.target.value })}
-                        className="w-full h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold text-[#64748B] mb-1">
-                      Posisi Label Mengambang
-                    </label>
-                    <select
-                      value={c.cartFloatingPosition ?? 'bottom-floating'}
-                      onChange={(e) =>
-                        updateContent({
-                          cartFloatingPosition: e.target.value as FloatingCartPosition,
-                        })
-                      }
-                      className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                    >
-                      <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                      <option value="bottom-docked">Menempel Tepi Bawah</option>
-                      <option value="bottom-left">Melayang Kiri Bawah</option>
-                      <option value="bottom-right">Melayang Kanan Bawah</option>
-                      <option value="top-floating">Melayang Atas Penuh</option>
-                      <option value="top-left">Melayang Kiri Atas</option>
-                      <option value="top-right">Melayang Kanan Atas</option>
-                    </select>
-                  </div>
-                  {(() => {
-                    const globalCart = resolveProjectFloatingCartConfig(
-                      allBlocks,
-                      bottomNavbar?.items,
-                      pages
-                    );
-                    if (!globalCart || globalCart.totalSources <= 1) return null;
-                    const isPrimary = globalCart.sourceBlockId === selectedBlock.id;
-                    return (
-                      <div
-                        className={`p-2 rounded-lg border text-[10px] leading-relaxed ${
-                          isPrimary
-                            ? 'bg-[#ECFDF6] border-[#00C98A]/40 text-[#0F5132]'
-                            : 'bg-amber-50 border-amber-200 text-amber-900'
-                        }`}
-                      >
-                        {isPrimary ? (
-                          <span>
-                            Pengendali aktif Floating Cart global ({globalCart.totalSources} komponen keranjang terdeteksi).
-                          </span>
-                        ) : (
-                          <div className="space-y-1">
-                            <div>
-                              Floating Cart global saat ini dikendalikan oleh <strong>{globalCart.sourceBlockLabel}</strong>.
-                            </div>
-                            {onSelectBlock && (
-                              <button
-                                type="button"
-                                onClick={() => onSelectBlock(globalCart.sourceBlockId)}
-                                className="underline font-bold cursor-pointer"
-                              >
-                                Buka komponen pengendali
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
-            </div>
-          </div>
-        );
-
       case 'training_catalog':
         return (
           <div className="space-y-2.5">
@@ -13522,41 +11910,6 @@ export function BlockContentTab({
                 Buka wadah detail secara default
               </span>
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  No. WhatsApp
-                </label>
-                <input
-                  type="text"
-                  value={c.trainingWaNumber ?? '6281234567890'}
-                  onChange={(e) => updateContent({ trainingWaNumber: e.target.value })}
-                  className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  Label Tombol WA
-                </label>
-                <input
-                  type="text"
-                  value={c.trainingWaButtonLabel ?? 'Konsultasi via WhatsApp'}
-                  onChange={(e) => updateContent({ trainingWaButtonLabel: e.target.value })}
-                  className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                Pesan Pembuka WA
-              </label>
-              <input
-                type="text"
-                value={c.trainingWaIntro ?? ''}
-                onChange={(e) => updateContent({ trainingWaIntro: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-              />
-            </div>
           </div>
         );
 
@@ -14162,268 +12515,15 @@ export function BlockContentTab({
     );
   };
 
-  // --- UNIVERSAL CART MODE CONTROLS (ALL CARD/BLOCK LAYERS) ---
-  const renderUniversalCartControls = () => {
-    if (!supportsUniversalCart(selectedBlock.type)) return null;
-    const enabled = Boolean(c.universalCartEnabled);
-    const defaultName = c.cardTitle || c.cartProductName || selectedBlock.label || 'Produk';
-    return (
-      <div className="space-y-2.5 pt-2 border-t border-[#DCE5EF] first:border-t-0 first:pt-0">
-        <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/40">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <ShoppingBag className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
-            <div className="min-w-0">
-              {isVisible('konten.field.fungsiKeranjangUniversal') && (
-                <div className="text-[11px] font-bold text-[#17243D]">
-                  {label('konten.field.fungsiKeranjangUniversal', 'Aktifkan Fungsi Keranjang')}
-                </div>
-              )}
-              {isVisible('konten.desc.fungsiKeranjangUniversal') && (
-                <div className="text-[9.5px] text-[#51637D]">
-                  {label(
-                    'konten.desc.fungsiKeranjangUniversal',
-                    'Harga, terjual, tambah - 1 +, & info keranjang mengambang'
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-          <ToggleSwitch
-            checked={enabled}
-            onChange={(checked) =>
-              updateContent({
-                universalCartEnabled: checked,
-                ...(checked && !c.universalCartName ? { universalCartName: defaultName } : {}),
-                ...(checked && !c.universalCartPrice ? { universalCartPrice: c.cardPrice || 'Rp 50.000' } : {}),
-                ...(checked && c.universalCartFloatingEnabled === undefined
-                  ? { universalCartFloatingEnabled: true }
-                  : {}),
-              })
-            }
-            label="Aktifkan Fungsi Keranjang"
-          />
-        </div>
-
-        {enabled && (
-          <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-            <div>
-              <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                {label('konten.actions.label.namaProdukKeranjang', 'Nama Produk di Keranjang')}
-              </label>
-              <input
-                type="text"
-                value={c.universalCartName ?? defaultName}
-                onChange={(e) => updateContent({ universalCartName: e.target.value })}
-                className="w-full px-2 py-1.5 text-xs rounded border border-[#DCE5EF] bg-white"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                  Harga (Rp)
-                </label>
-                <input
-                  type="text"
-                  value={c.universalCartPrice ?? c.cardPrice ?? 'Rp 50.000'}
-                  placeholder="Rp 50.000"
-                  onChange={(e) =>
-                    updateContent({ universalCartPrice: e.target.value })
-                  }
-                  className="w-full px-2 py-1.5 text-xs rounded border border-[#DCE5EF] bg-white tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                  Jumlah Terjual
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={c.universalCartUnitSold ?? 0}
-                  onChange={(e) =>
-                    updateContent({ universalCartUnitSold: Math.max(0, Number(e.target.value) || 0) })
-                  }
-                  className="w-full px-2 py-1.5 text-xs rounded border border-[#DCE5EF] bg-white tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-[#17243D]">
-                Tampilkan Label Jumlah Terjual
-              </span>
-              <ToggleSwitch
-                checked={c.universalCartShowUnitSold !== false}
-                onChange={(checked) => updateContent({ universalCartShowUnitSold: checked })}
-                label="Tampilkan Jumlah Terjual"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                  {label('konten.actions.label.labelTombolTambah', 'Label Tombol Tambah')}
-                </label>
-                <input
-                  type="text"
-                  value={c.universalCartButtonLabel ?? 'Tambah'}
-                  onChange={(e) => updateContent({ universalCartButtonLabel: e.target.value })}
-                  className="w-full px-2 py-1.5 text-xs rounded border border-[#DCE5EF] bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                  Warna Tombol
-                </label>
-                <input
-                  type="color"
-                  value={c.universalCartAccentColor ?? theme.accentColor ?? '#EA580C'}
-                  onChange={(e) => updateContent({ universalCartAccentColor: e.target.value })}
-                  className="w-full h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                  {label('konten.field.noWhatsappCheckout', 'Nomor WhatsApp Checkout')}
-                </label>
-                <input
-                  type="text"
-                  value={c.universalCartWhatsappNumber ?? '6281234567890'}
-                  onChange={(e) => updateContent({ universalCartWhatsappNumber: e.target.value })}
-                  className="w-full px-2 py-1.5 text-xs rounded border border-[#DCE5EF] bg-white tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                  {label('konten.actions.label.namaTokoWa', 'Nama Toko (di Pesan WA)')}
-                </label>
-                <input
-                  type="text"
-                  value={c.universalCartStoreName ?? ''}
-                  placeholder="Otomatis nama halaman"
-                  onChange={(e) => updateContent({ universalCartStoreName: e.target.value })}
-                  className="w-full px-2 py-1.5 text-xs rounded border border-[#DCE5EF] bg-white"
-                />
-              </div>
-            </div>
-
-            {/* Info Keranjang Mengambang */}
-            <div className="pt-2 border-t border-[#DCE5EF] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                {isVisible('konten.actions.title.keranjangMengambang') && (
-                  <span className="text-[11px] font-bold text-[#17243D]">
-                    {label('konten.actions.title.keranjangMengambang', 'Info Keranjang Mengambang')}
-                  </span>
-                )}
-                <ToggleSwitch
-                  checked={c.universalCartFloatingEnabled !== false}
-                  onChange={(checked) => updateContent({ universalCartFloatingEnabled: checked })}
-                  label="Info Keranjang Mengambang"
-                />
-              </div>
-              {c.universalCartFloatingEnabled !== false && (
-                <>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
-                        Label Bar Mengambang
-                      </label>
-                      <input
-                        type="text"
-                        value={c.universalCartFloatingLabel ?? 'Lihat Keranjang'}
-                        onChange={(e) =>
-                          updateContent({ universalCartFloatingLabel: e.target.value })
-                        }
-                        className="w-full px-2 py-1 text-xs rounded border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
-                        Warna Bar
-                      </label>
-                      <input
-                        type="color"
-                        value={c.universalCartFloatingBg ?? '#17243D'}
-                        onChange={(e) => updateContent({ universalCartFloatingBg: e.target.value })}
-                        className="w-full h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
-                      Posisi Bar Mengambang
-                    </label>
-                    <select
-                      value={c.universalCartFloatingPosition ?? 'bottom-floating'}
-                      onChange={(e) =>
-                        updateContent({
-                          universalCartFloatingPosition: e.target.value as FloatingCartPosition,
-                        })
-                      }
-                      className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-                    >
-                      <option value="bottom-floating">Melayang Bawah Penuh (Default)</option>
-                      <option value="bottom-docked">Menempel Tepi Bawah</option>
-                      <option value="bottom-left">Melayang Kiri Bawah</option>
-                      <option value="bottom-right">Melayang Kanan Bawah</option>
-                      <option value="top-floating">Melayang Atas Penuh</option>
-                      <option value="top-left">Melayang Kiri Atas</option>
-                      <option value="top-right">Melayang Kanan Atas</option>
-                    </select>
-                  </div>
-                  {(() => {
-                    const globalCart = resolveProjectFloatingCartConfig(
-                      allBlocks,
-                      bottomNavbar?.items,
-                      pages
-                    );
-                    if (!globalCart || globalCart.totalSources <= 1) return null;
-                    const isPrimary = globalCart.sourceBlockId === selectedBlock.id;
-                    return (
-                      <div
-                        className={`p-2 rounded-lg border text-[10px] leading-relaxed ${
-                          isPrimary
-                            ? 'bg-[#ECFDF6] border-[#00C98A]/40 text-[#0F5132]'
-                            : 'bg-amber-50 border-amber-200 text-amber-900'
-                        }`}
-                      >
-                        {isPrimary ? (
-                          <span>
-                            Pengendali aktif Floating Cart global ({globalCart.totalSources} komponen keranjang terdeteksi).
-                          </span>
-                        ) : (
-                          <div className="space-y-1">
-                            <div>
-                              Floating Cart global saat ini dikendalikan oleh <strong>{globalCart.sourceBlockLabel}</strong>.
-                            </div>
-                            {onSelectBlock && (
-                              <button
-                                type="button"
-                                onClick={() => onSelectBlock(globalCart.sourceBlockId)}
-                                className="underline font-bold cursor-pointer"
-                              >
-                                Buka komponen pengendali
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
-
   const mainContent = renderMainContent();
+  const extraContent = renderExtraSection();
+  const combinedMainContent =
+    mainContent || extraContent ? (
+      <div className="space-y-3">
+        {mainContent}
+        {extraContent}
+      </div>
+    ) : null;
   const itemsInfo = renderDataItemsSection();
   const specificNavContent = renderNavSection();
   const universalActionContent = renderUniversalActionControls();
@@ -14435,41 +12535,89 @@ export function BlockContentTab({
       </div>
     ) : null;
 
-  const specificActionsContent = renderActionsSection();
-  const universalCartContent = renderUniversalCartControls();
-  const actionsContent =
-    specificActionsContent || universalCartContent ? (
-      <div className="space-y-3">
-        {specificActionsContent}
-        {universalCartContent}
-      </div>
-    ) : null;
+  const actionsContent = renderActionsSection();
 
-  const extraContent = renderExtraSection();
-
-  const resolvedWaCenter = resolveWhatsappCenter({ whatsappCenter });
   const isProductBoxReveal = selectedBlock.type === 'product_box_reveal';
   const isMixRasa = selectedBlock.type === 'mix_rasa';
   const isSlideMixRasa = selectedBlock.type === 'slide_mix_rasa';
   const isMixFamily = isMixRasa || isSlideMixRasa;
-  const supportsWaCenterIntegration =
+  const hasSocialWaIcon =
+    selectedBlock.type === 'social' &&
+    Array.isArray(c.socialItems) &&
+    c.socialItems.some((soc) => soc.platform === 'whatsapp' && soc.visible !== false);
+
+  const supportsConsultationShortcut =
+    hasSocialWaIcon ||
     selectedBlock.type === 'button' ||
+    selectedBlock.type === 'training_catalog' ||
+    selectedBlock.type === 'form' ||
+    ((selectedBlock.type === 'fnb_hero_slider' ||
+      selectedBlock.type === 'culinary_spin_slider' ||
+      selectedBlock.type === 'floating_product_studio' ||
+      selectedBlock.type === 'interactive_box_showcase' ||
+      selectedBlock.type === 'product_box_reveal' ||
+      selectedBlock.type === 'slide_mix_rasa') &&
+      Boolean(c.adminCtaEnabled));
+
+  const supportsGlobalCartShortcut =
     selectedBlock.type === 'catalog' ||
     selectedBlock.type === 'fnb_catalog' ||
     selectedBlock.type === 'fnb_hero_slider' ||
     selectedBlock.type === 'culinary_spin_slider' ||
     selectedBlock.type === 'floating_product_studio' ||
     selectedBlock.type === 'interactive_box_showcase' ||
-    selectedBlock.type === 'product_box_reveal' ||
+    (selectedBlock.type === 'product_box_reveal' && c.boxRevealShowCartButton !== false) ||
     selectedBlock.type === 'mix_rasa' ||
     selectedBlock.type === 'slide_mix_rasa' ||
+    (selectedBlock.type === 'showcase_card' && Boolean(c.cardEnableCart)) ||
     selectedBlock.type === 'cart_button' ||
-    selectedBlock.type === 'training_catalog' ||
-    selectedBlock.type === 'form' ||
     Boolean(c.universalCartEnabled);
+
+  const supportsWaCenterIntegration = supportsConsultationShortcut || supportsGlobalCartShortcut;
 
   return (
     <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2 bg-[#F4F7FB]">
+      {onOpenWaCheckoutCenter && supportsWaCenterIntegration && (
+        <div className="rounded-xl border border-[#DCE5EF] bg-white px-2.5 py-2 shadow-2xs space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10.5px] font-bold text-[#17243D]">
+              Pusat WA &amp; Keranjang
+            </span>
+            <span className="text-[9.5px] text-[#5B708B]">Atur terpusat</span>
+          </div>
+          <div
+            className={`grid gap-1.5 ${
+              supportsConsultationShortcut && supportsGlobalCartShortcut
+                ? 'grid-cols-2'
+                : 'grid-cols-1'
+            }`}
+          >
+            {supportsGlobalCartShortcut && (
+              <button
+                type="button"
+                onClick={() => onOpenWaCheckoutCenter('checkout')}
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer"
+              >
+                <ShoppingCart className="w-3 h-3 text-[#00A873] shrink-0" />
+                <span className="truncate">Belanja &amp; Keranjang</span>
+                <ArrowUpRight className="w-3 h-3 text-[#8FA4BF] shrink-0" />
+              </button>
+            )}
+            {supportsConsultationShortcut && (
+              <button
+                type="button"
+                onClick={() => onOpenWaCheckoutCenter('wa')}
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer"
+              >
+                <MessageCircle className="w-3 h-3 text-[#00A873] shrink-0" />
+                <span className="truncate">Konsultasi WA</span>
+                <ArrowUpRight className="w-3 h-3 text-[#8FA4BF] shrink-0" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 1. DATA & DAFTAR ITEM — Tampil paling atas jika tersedia */}
       {itemsInfo && isVisible('konten.sec.items') && isContentSectionAllowed('items') && (
         <AccordionSection
@@ -14490,8 +12638,8 @@ export function BlockContentTab({
         </AccordionSection>
       )}
 
-      {/* 2. KONTEN UTAMA */}
-      {mainContent && isVisible('konten.sec.main') && isContentSectionAllowed('main') && (
+      {/* 2. KONTEN UTAMA (termasuk opsi tambahan blok) */}
+      {combinedMainContent && isVisible('konten.sec.main') && isContentSectionAllowed('main') && (
         <AccordionSection
           id="main"
           title={
@@ -14507,7 +12655,7 @@ export function BlockContentTab({
           isOpen={openSections.main}
           onToggle={() => toggleSection('main')}
         >
-          {mainContent}
+          {combinedMainContent}
         </AccordionSection>
       )}
 
@@ -14601,72 +12749,6 @@ export function BlockContentTab({
                 onUpdateBlock={onUpdateBlock}
               />
             )}
-
-            {supportsWaCenterIntegration && isVisible('konten.field.pusatWaTerhubung') && (
-              <div className="p-2.5 rounded-lg bg-[#ECFDF6]/60 border border-[#00C98A]/30 space-y-2">
-                <div className="text-[11px] font-bold text-[#17243D]">
-                  {label('konten.field.pusatWaTerhubung', 'Pusat WhatsApp (Terhubung)')}
-                </div>
-                {isVisible('konten.field.tautanWaAktif') && (
-                  <div>
-                    <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
-                      {label('konten.field.tautanWaAktif', 'Tautan WhatsApp Aktif')}
-                    </label>
-                    <select
-                      value={c.whatsappLinkId ?? ''}
-                      onChange={(e) => {
-                        const linkId = e.target.value || undefined;
-                        const found = resolvedWaCenter.links.find((l) => l.id === linkId);
-                        updateContent({
-                          whatsappLinkId: linkId,
-                          ...(found?.templateId && !c.whatsappTemplateId
-                            ? { whatsappTemplateId: found.templateId }
-                            : {}),
-                        });
-                      }}
-                      className="w-full px-2 py-1 text-[11px] rounded-md border border-[#DCE5EF] bg-white"
-                    >
-                      <option value="">
-                        Nomor Utama ({resolvedWaCenter.mainPhone || 'Belum diisi'})
-                      </option>
-                      {resolvedWaCenter.links
-                        .filter((l) => l.active)
-                        .map((l) => (
-                          <option key={l.id} value={l.id}>
-                            {l.name} ({l.phone || resolvedWaCenter.mainPhone})
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                )}
-                {isVisible('konten.field.templatPesanWa') && (
-                  <div>
-                    <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
-                      {label('konten.field.templatPesanWa', 'Templat Pesan WhatsApp')}
-                    </label>
-                    <select
-                      value={c.whatsappTemplateId ?? ''}
-                      onChange={(e) =>
-                        updateContent({
-                          whatsappTemplateId: e.target.value || undefined,
-                          ...(selectedBlock.type === 'form'
-                            ? { formWhatsappTemplateId: e.target.value || undefined }
-                            : {}),
-                        })
-                      }
-                      className="w-full px-2 py-1 text-[11px] rounded-md border border-[#DCE5EF] bg-white"
-                    >
-                      <option value="">Otomatis (Ikuti pengaturan Pusat WhatsApp)</option>
-                      {resolvedWaCenter.templates.map((tpl) => (
-                        <option key={tpl.id} value={tpl.id}>
-                          {tpl.name} ({WHATSAPP_TEMPLATE_TYPE_LABELS[tpl.type]})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </AccordionSection>
       )}
@@ -14685,22 +12767,6 @@ export function BlockContentTab({
             onToggle={() => toggleSection('actions')}
           >
             {actionsContent}
-          </AccordionSection>
-        )}
-
-      {!isProductBoxReveal &&
-        !isMixRasa &&
-        extraContent &&
-        isVisible('konten.sec.extra') &&
-        isContentSectionAllowed('extra') && (
-          <AccordionSection
-            id="extra"
-            title={label('konten.sec.extra', 'Pengaturan Tambahan')}
-            icon={<Settings2 className="w-3.5 h-3.5" />}
-            isOpen={openSections.extra}
-            onToggle={() => toggleSection('extra')}
-          >
-            {extraContent}
           </AccordionSection>
         )}
 

@@ -52,6 +52,7 @@ import {
   resolveCatalogCustomerFields,
   resolveCatalogShippingOptions,
   resolveShippingOptionChecklistItems,
+  resolveShippingOptionNotes,
 } from '../../utils/cartHelpers';
 import { sanitizeExternalUrl } from '../../utils/urlHelpers';
 import { DevicePreset } from '../../utils/devicePresets';
@@ -119,6 +120,7 @@ import {
   supportsUniversalCart,
 } from '../../utils/universalLayerHelpers';
 import { resolveWhatsappCenter } from '../../utils/whatsappBuilder';
+import { resolveGlobalCartCheckout } from '../../utils/cartCheckoutCenter';
 import { isSubLayerDeleted, isSubLayerHidden } from '../../utils/layerStructure';
 import { blockHasPopoutVisual, resolveImagePopoutMetrics } from '../../utils/popoutHelpers';
 import type { BuilderSubPage } from '../../types/builder';
@@ -619,12 +621,33 @@ export function PreviewModal({
     () => findFirstCatalogBlock(project.blocks, bottomNavbar.items, projectPages),
     [project.blocks, bottomNavbar.items, projectPages]
   );
+  const globalCartCheckout = useMemo(
+    () => resolveGlobalCartCheckout(project),
+    [project]
+  );
   const floatingCartConfig = useMemo(() => {
     const resolved = resolveProjectFloatingCartConfig(
       project.blocks,
       bottomNavbar.items,
       projectPages
     );
+    if (globalCartCheckout.enabled) {
+      if (globalCartCheckout.floatingCartEnabled === false) return null;
+      if (!resolved && !globalCartCheckout.floatingCartAlwaysShow && cart.length === 0) {
+        return null;
+      }
+      return {
+        position: globalCartCheckout.floatingCartPosition ?? resolved?.position ?? 'bottom-floating',
+        offsetY: globalCartCheckout.floatingCartOffsetY ?? resolved?.offsetY ?? 16,
+        bgColor:
+          globalCartCheckout.floatingCartBg ||
+          resolved?.bg ||
+          project.theme.accentColor ||
+          '#059669',
+        actionLabel: globalCartCheckout.floatingCartLabel || resolved?.label || 'Lihat Keranjang',
+        alwaysShowWhenEmpty: Boolean(globalCartCheckout.floatingCartAlwaysShow),
+      };
+    }
     if (!resolved) return null;
     return {
       position: resolved.position,
@@ -633,7 +656,14 @@ export function PreviewModal({
       actionLabel: resolved.label,
       alwaysShowWhenEmpty: Boolean(resolved.alwaysShowWhenEmpty),
     };
-  }, [project.blocks, bottomNavbar.items, projectPages, project.theme.accentColor]);
+  }, [
+    project.blocks,
+    bottomNavbar.items,
+    projectPages,
+    project.theme.accentColor,
+    globalCartCheckout,
+    cart.length,
+  ]);
   const hasCartFeature = Boolean(
     firstCatalog &&
       (firstCatalog.type === 'cart_button' ||
@@ -3377,15 +3407,34 @@ export function PreviewModal({
     return firstCatalog;
   }, [subPage, cart, project.blocks, bottomNavbar.items, projectPages, firstCatalog]);
 
-  const activeWaPhone = activeCartBlock?.content.catalogWhatsappNumber;
-  const activeStoreName =
-    activeCartBlock?.content.catalogStoreName?.trim() || project.title;
-  const activeWaIntro = activeCartBlock?.content.catalogWhatsappIntro;
-  const activeAskCustomerInfo = activeCartBlock?.content.catalogAskCustomerInfo ?? true;
-  const activeShippingEnabled = activeCartBlock?.content.catalogShippingEnabled ?? true;
+  const useGlobalCheckout = globalCartCheckout.enabled;
+  const globalWaFallback =
+    globalCartCheckout.whatsappNumber?.trim() ||
+    resolveWhatsappCenter(project).mainPhone?.trim() ||
+    '';
+  const activeWaPhone = useGlobalCheckout
+    ? globalWaFallback || activeCartBlock?.content.catalogWhatsappNumber
+    : activeCartBlock?.content.catalogWhatsappNumber;
+  const activeStoreName = useGlobalCheckout
+    ? globalCartCheckout.storeName?.trim() || project.title
+    : activeCartBlock?.content.catalogStoreName?.trim() || project.title;
+  const activeWaIntro = useGlobalCheckout
+    ? globalCartCheckout.whatsappIntro
+    : activeCartBlock?.content.catalogWhatsappIntro;
+  const activeAskCustomerInfo = useGlobalCheckout
+    ? globalCartCheckout.askCustomerInfo ?? true
+    : activeCartBlock?.content.catalogAskCustomerInfo ?? true;
+  const activeShippingEnabled = useGlobalCheckout
+    ? globalCartCheckout.shippingEnabled ?? true
+    : activeCartBlock?.content.catalogShippingEnabled ?? true;
   const resolvedShippingOptions = useMemo(
-    () => resolveCatalogShippingOptions(activeCartBlock?.content),
-    [activeCartBlock]
+    () =>
+      useGlobalCheckout && globalCartCheckout.shippingOptions?.length
+        ? resolveCatalogShippingOptions({
+            catalogShippingOptions: globalCartCheckout.shippingOptions,
+          })
+        : resolveCatalogShippingOptions(activeCartBlock?.content),
+    [useGlobalCheckout, globalCartCheckout.shippingOptions, activeCartBlock]
   );
   const enabledShippingOptions = useMemo(
     () => resolvedShippingOptions.filter((opt) => opt.enabled !== false),
@@ -3400,8 +3449,11 @@ export function PreviewModal({
   const activeSelectedShipOpt = enabledShippingOptions[activeSelectedShipIdx];
 
   const activeCustomerFields = useMemo(
-    () => resolveCatalogCustomerFields(activeCartBlock?.content),
-    [activeCartBlock]
+    () =>
+      useGlobalCheckout && globalCartCheckout.customerFields?.length
+        ? globalCartCheckout.customerFields
+        : resolveCatalogCustomerFields(activeCartBlock?.content),
+    [useGlobalCheckout, globalCartCheckout.customerFields, activeCartBlock]
   );
 
   const hasPhysicalItemInCart = useMemo(
@@ -3436,11 +3488,16 @@ export function PreviewModal({
 
     for (const entry of cart) {
       const blk = findBlockById(project.blocks, entry.blockId, bottomNavbar.items, projectPages) ?? firstCatalog;
-      const rawPhone =
-        blk?.content.catalogWhatsappNumber ||
-        blk?.content.cartWhatsappNumber ||
-        blk?.content.cardWhatsappNumber ||
-        blk?.content.universalCartWhatsappNumber;
+      const rawPhone = useGlobalCheckout
+        ? globalWaFallback ||
+          blk?.content.catalogWhatsappNumber ||
+          blk?.content.cartWhatsappNumber ||
+          blk?.content.cardWhatsappNumber ||
+          blk?.content.universalCartWhatsappNumber
+        : blk?.content.catalogWhatsappNumber ||
+          blk?.content.cartWhatsappNumber ||
+          blk?.content.cardWhatsappNumber ||
+          blk?.content.universalCartWhatsappNumber;
       const normalizedPhone = normalizeWhatsappNumber(rawPhone);
       const existing = groupsMap.get(normalizedPhone);
       if (existing) {
@@ -3449,17 +3506,30 @@ export function PreviewModal({
         groupsMap.set(normalizedPhone, {
           normalizedPhone,
           rawPhone,
-          storeName:
-            blk?.content.catalogStoreName?.trim() ||
-            blk?.content.cartStoreName?.trim() ||
-            blk?.content.universalCartStoreName?.trim() ||
-            project.title,
-          intro: blk?.content.catalogWhatsappIntro,
-          askCustomerInfo: blk?.content.catalogAskCustomerInfo ?? true,
-          customerFields: resolveCatalogCustomerFields(blk?.content),
-          shippingEnabled: blk?.content.catalogShippingEnabled ?? true,
-          shippingOptions: resolveCatalogShippingOptions(blk?.content),
-          shippingNote: blk?.content.catalogShippingNote?.trim() || DEFAULT_SHIPPING_NOTE,
+          storeName: useGlobalCheckout
+            ? globalCartCheckout.storeName?.trim() || project.title
+            : blk?.content.catalogStoreName?.trim() ||
+              blk?.content.cartStoreName?.trim() ||
+              blk?.content.universalCartStoreName?.trim() ||
+              project.title,
+          intro: useGlobalCheckout
+            ? globalCartCheckout.whatsappIntro
+            : blk?.content.catalogWhatsappIntro,
+          askCustomerInfo: useGlobalCheckout
+            ? globalCartCheckout.askCustomerInfo ?? true
+            : blk?.content.catalogAskCustomerInfo ?? true,
+          customerFields: useGlobalCheckout
+            ? activeCustomerFields
+            : resolveCatalogCustomerFields(blk?.content),
+          shippingEnabled: useGlobalCheckout
+            ? globalCartCheckout.shippingEnabled ?? true
+            : blk?.content.catalogShippingEnabled ?? true,
+          shippingOptions: useGlobalCheckout
+            ? resolvedShippingOptions
+            : resolveCatalogShippingOptions(blk?.content),
+          shippingNote: useGlobalCheckout
+            ? globalCartCheckout.shippingNote?.trim() || DEFAULT_SHIPPING_NOTE
+            : blk?.content.catalogShippingNote?.trim() || DEFAULT_SHIPPING_NOTE,
           pickupNote: blk?.content.catalogPickupNote,
           entries: [entry],
         });
@@ -3521,6 +3591,7 @@ export function PreviewModal({
                       selOpt.id === 'ambil_sendiri' ? grpPickupNote || undefined : undefined,
                     shippingNoteTitle: selOpt.noteTitle || 'Catatan:',
                     shippingNote: selOpt.noteText?.trim() || undefined,
+                    shippingNotes: resolveShippingOptionNotes(selOpt),
                   }
                 : {}),
             }
@@ -4308,7 +4379,11 @@ export function PreviewModal({
                       }}
                       className="rounded-2xl border p-4 space-y-3"
                     >
-                      <div className="text-xs font-bold">Pilihan</div>
+                      <div className="text-xs font-bold">
+                        {useGlobalCheckout && globalCartCheckout.shippingSectionTitle?.trim()
+                          ? globalCartCheckout.shippingSectionTitle.trim()
+                          : 'Pilihan'}
+                      </div>
                       <div className="space-y-2">
                         {enabledShippingOptions.map((opt, idx) => {
                           const isSelected = activeSelectedShipOpt?.id === opt.id;
@@ -4481,18 +4556,43 @@ export function PreviewModal({
                         })}
                       </div>
 
-                      {/* Catatan Pilihan Terpilih */}
-                      {activeSelectedShipOpt?.noteText?.trim() && (
-                        <div className="rounded-xl bg-amber-50 border-2 border-amber-300 p-3.5 text-amber-950 space-y-1">
-                          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
-                            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                            <span>{activeSelectedShipOpt.noteTitle?.trim() || 'Catatan:'}</span>
-                          </div>
-                          <p className="text-xs font-bold leading-relaxed text-amber-950 whitespace-pre-line">
-                            {activeSelectedShipOpt.noteText.trim()}
-                          </p>
-                        </div>
-                      )}
+                      {/* Catatan Pilihan Terpilih (Mendukung Banyak Catatan & Banyak Isi) */}
+                      {activeSelectedShipOpt &&
+                        (() => {
+                          const activeNotes = resolveShippingOptionNotes(activeSelectedShipOpt)
+                            .map((n) => ({
+                              ...n,
+                              items: n.items.map((it) => it.trim()).filter(Boolean),
+                            }))
+                            .filter((n) => n.items.length > 0);
+                          if (activeNotes.length === 0) return null;
+                          return (
+                            <div className="space-y-2">
+                              {activeNotes.map((noteGrp) => (
+                                <div
+                                  key={noteGrp.id}
+                                  className="rounded-xl bg-amber-50 border-2 border-amber-300 p-3.5 text-amber-950 space-y-1.5"
+                                >
+                                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                                    <span>{noteGrp.title?.trim() || 'Catatan:'}</span>
+                                  </div>
+                                  {noteGrp.items.length === 1 ? (
+                                    <p className="text-xs font-bold leading-relaxed text-amber-950 whitespace-pre-line">
+                                      {noteGrp.items[0]}
+                                    </p>
+                                  ) : (
+                                    <ul className="space-y-1 text-xs font-bold leading-relaxed text-amber-950 list-disc pl-4">
+                                      {noteGrp.items.map((item, itemIdx) => (
+                                        <li key={itemIdx}>{item}</li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
                     </div>
                   )}
 
@@ -4587,10 +4687,19 @@ export function PreviewModal({
                               totalCartAmount
                             );
                           }}
-                          className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
+                          style={
+                            useGlobalCheckout && globalCartCheckout.checkoutAccentColor
+                              ? { backgroundColor: globalCartCheckout.checkoutAccentColor }
+                              : undefined
+                          }
+                          className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:opacity-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
                         >
                           <MessageCircle className="w-4 h-4" />
-                          <span>Kirim Pesanan via WhatsApp</span>
+                          <span>
+                            {useGlobalCheckout && globalCartCheckout.checkoutButtonLabel?.trim()
+                              ? globalCartCheckout.checkoutButtonLabel
+                              : 'Kirim Pesanan via WhatsApp'}
+                          </span>
                         </a>
                       ) : (
                         <div className="space-y-2 pt-1">

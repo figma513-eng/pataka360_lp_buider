@@ -14,6 +14,7 @@ import {
   Plus,
   Save,
   Settings,
+  ShoppingCart,
   SlidersHorizontal,
 } from 'lucide-react';
 import { AuthUser, FeaturePermissionsMap, ProjectRecord, ServerSyncState } from '../types/builder';
@@ -23,6 +24,7 @@ import { useUiLabel } from '../contexts/UiLabelsContext';
 
 export type WorkspacePageId =
   | 'editor'
+  | 'wa_checkout'
   | 'analitik'
   | 'ads'
   | 'setting_usaha'
@@ -62,6 +64,25 @@ function getUserInitials(name?: string | null): string {
   if (parts.length === 0) return 'LB';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+function TopBarTooltip({
+  text,
+  align = 'center',
+}: {
+  text: string;
+  align?: 'center' | 'right';
+}) {
+  return (
+    <span
+      role="tooltip"
+      className={`pointer-events-none absolute top-full mt-1.5 z-50 px-2 py-1 rounded-md bg-[#17243D] text-white text-[11px] font-semibold whitespace-nowrap shadow-md opacity-0 translate-y-0.5 group-hover:opacity-100 group-hover:translate-y-0 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 transition-all duration-150 ${
+        align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2'
+      }`}
+    >
+      {text}
+    </span>
+  );
 }
 
 export function TopBar({
@@ -137,9 +158,9 @@ export function TopBar({
   const userInitials = getUserInitials(authUser?.name);
 
   return (
-    <header className="min-h-14 bg-white border-b border-[#DCE5EF] px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0 z-30">
+    <header className="min-h-14 bg-white border-b border-[#DCE5EF] px-3 sm:px-4 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-2 shrink-0 z-30">
       {/* KIRI — Identitas aplikasi & bisnis */}
-      <div className="flex items-center gap-2 min-w-0 shrink-0">
+      <div className="flex items-center gap-2 min-w-0 shrink-0 md:justify-self-start">
         {/* 1. Brand */}
         <button
           type="button"
@@ -184,10 +205,7 @@ export function TopBar({
             title={`${projectTitle} (${displaySlug})`}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/70 hover:bg-[#F0F5FA] text-[#17243D] text-[12.5px] font-semibold transition-colors max-w-[165px] xl:max-w-[215px] cursor-pointer"
           >
-            <span className="truncate">
-              {projectTitle || 'Pilih Usaha'}{' '}
-              <span className="font-normal text-[#8FA4BF]">({displaySlug})</span>
-            </span>
+            <span className="truncate">{projectTitle || 'Pilih Usaha'}</span>
             <ChevronDown className="w-3.5 h-3.5 text-[#8FA4BF] shrink-0" />
           </button>
 
@@ -363,7 +381,7 @@ export function TopBar({
       {/* TENGAH — Navigasi halaman (Editor pertama) */}
       <nav
         aria-label="Navigasi Halaman Utama"
-        className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar min-w-0"
+        className="flex items-center gap-1 sm:gap-1.5 overflow-visible shrink-0 md:justify-self-center"
       >
         {isVisible('topbar.nav.editor') && (
           <button
@@ -385,24 +403,49 @@ export function TopBar({
           </button>
         )}
 
+        {Boolean(activeProjectId) && (
+          <button
+            type="button"
+            onClick={() => onNavigatePage('wa_checkout')}
+            title="WA & Keranjang"
+            aria-label="WA & Keranjang"
+            className={`group relative w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+              activePage === 'wa_checkout'
+                ? 'bg-[#17243D] text-white'
+                : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
+            }`}
+          >
+            <ShoppingCart
+              className={`w-4 h-4 shrink-0 ${
+                activePage === 'wa_checkout'
+                  ? 'text-[#00C98A]'
+                  : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+              }`}
+              strokeWidth={1.9}
+            />
+            <TopBarTooltip text="WA & Keranjang" />
+          </button>
+        )}
+
         {canAnalytics && isVisible('topbar.nav.analytics') && (
           <button
             type="button"
             onClick={() => onNavigatePage('analitik')}
-            title="Analitik Trafik Klik WA & Sumber Iklan"
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            title={label('topbar.nav.analytics', 'Analitik')}
+            aria-label={label('topbar.nav.analytics', 'Analitik')}
+            className={`group relative w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
               activePage === 'analitik'
                 ? 'bg-[#17243D] text-white'
                 : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
             }`}
           >
             <BarChart3
-              className={`w-3.5 h-3.5 shrink-0 ${
-                activePage === 'analitik' ? 'text-[#00C98A]' : 'text-[#8FA4BF]'
+              className={`w-4 h-4 shrink-0 ${
+                activePage === 'analitik' ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
               }`}
               strokeWidth={1.9}
             />
-            <span>{label('topbar.nav.analytics', 'Analitik')}</span>
+            <TopBarTooltip text={label('topbar.nav.analytics', 'Analitik')} />
           </button>
         )}
 
@@ -410,20 +453,21 @@ export function TopBar({
           <button
             type="button"
             onClick={() => onNavigatePage('ads')}
-            title="Pixel Iklan, Builder UTM & Add-On WhatsApp"
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            title={label('topbar.nav.ads', 'Iklan')}
+            aria-label={label('topbar.nav.ads', 'Iklan')}
+            className={`group relative w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
               activePage === 'ads'
                 ? 'bg-[#17243D] text-white'
                 : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
             }`}
           >
             <Megaphone
-              className={`w-3.5 h-3.5 shrink-0 ${
-                activePage === 'ads' ? 'text-[#00C98A]' : 'text-[#8FA4BF]'
+              className={`w-4 h-4 shrink-0 ${
+                activePage === 'ads' ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
               }`}
               strokeWidth={1.9}
             />
-            <span>{label('topbar.nav.ads', 'Iklan')}</span>
+            <TopBarTooltip text={label('topbar.nav.ads', 'Iklan')} />
           </button>
         )}
 
@@ -431,77 +475,82 @@ export function TopBar({
           <button
             type="button"
             onClick={() => onNavigatePage('setting_sistem')}
-            title="Pengaturan Sistem (Domain, Akses, Pengaturan API, Tampilan, Impor, Cadangan, Salin HTML, Daftar Usaha)"
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            title={label('topbar.nav.settings', 'Pengaturan')}
+            aria-label={label('topbar.nav.settings', 'Pengaturan')}
+            className={`group relative w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
               activePage === 'setting_sistem'
                 ? 'bg-[#17243D] text-white'
                 : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
             }`}
           >
             <SlidersHorizontal
-              className={`w-3.5 h-3.5 shrink-0 ${
-                activePage === 'setting_sistem' ? 'text-[#00C98A]' : 'text-[#8FA4BF]'
+              className={`w-4 h-4 shrink-0 ${
+                activePage === 'setting_sistem' ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
               }`}
               strokeWidth={1.9}
             />
-            <span>{label('topbar.nav.settings', 'Pengaturan')}</span>
+            <TopBarTooltip text={label('topbar.nav.settings', 'Pengaturan')} />
           </button>
         )}
       </nav>
 
       {/* KANAN — Simpan, Preview, /p/slug, Logout */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        {onSaveProject && (
-          <button
-            type="button"
-            onClick={onSaveProject}
-            disabled={isSaving || !activeProjectId}
-            title={
-              syncError ||
-              `Simpan perubahan unit usaha (Ctrl+S)${revision ? ` · Revisi v${revision}` : ''}${
-                hasUnsavedChanges ? ' · Belum tersimpan' : ''
-              }`
-            }
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-              syncState === 'conflict' || syncState === 'error'
-                ? 'border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800'
-                : hasUnsavedChanges || syncState === 'local_saved' || syncState === 'pending'
-                ? 'border-[#00C98A] bg-[#00C98A] hover:bg-[#00B37B] text-white'
-                : 'border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] text-[#17243D]'
-            }`}
-          >
-            <Save
-              className={`w-3.5 h-3.5 shrink-0 ${
-                isSaving || syncState === 'syncing'
-                  ? 'animate-pulse'
+      <div className="flex items-center gap-1.5 shrink-0 md:justify-self-end">
+        {onSaveProject && (() => {
+          const saveLabel =
+            isSaving || syncState === 'syncing'
+              ? 'Menyimpan...'
+              : syncState === 'conflict'
+              ? 'Konflik Versi'
+              : syncState === 'error'
+              ? 'Simpan Ulang'
+              : label('topbar.action.save', 'Simpan');
+          return (
+            <button
+              type="button"
+              onClick={onSaveProject}
+              disabled={isSaving || !activeProjectId}
+              aria-label={saveLabel}
+              title={
+                syncError ||
+                `${saveLabel} (Ctrl+S)${revision ? ` · Revisi v${revision}` : ''}${
+                  hasUnsavedChanges ? ' · Belum tersimpan' : ''
+                }`
+              }
+              className={`group relative w-8 h-8 rounded-lg border inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                syncState === 'conflict' || syncState === 'error'
+                  ? 'border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800'
                   : hasUnsavedChanges || syncState === 'local_saved' || syncState === 'pending'
-                  ? 'text-white'
-                  : 'text-[#00C98A]'
+                  ? 'border-[#00C98A] bg-[#00C98A] hover:bg-[#00B37B] text-white'
+                  : 'border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] hover:border-[#8FA4BF] text-[#17243D]'
               }`}
-              strokeWidth={1.9}
-            />
-            <span>
-              {isSaving || syncState === 'syncing'
-                ? 'Menyimpan...'
-                : syncState === 'conflict'
-                ? 'Konflik Versi'
-                : syncState === 'error'
-                ? 'Simpan Ulang'
-                : label('topbar.action.save', 'Simpan')}
-            </span>
-          </button>
-        )}
+            >
+              <Save
+                className={`w-4 h-4 shrink-0 ${
+                  isSaving || syncState === 'syncing'
+                    ? 'animate-pulse'
+                    : hasUnsavedChanges || syncState === 'local_saved' || syncState === 'pending'
+                    ? 'text-white'
+                    : 'text-[#00C98A]'
+                }`}
+                strokeWidth={1.9}
+              />
+              <TopBarTooltip text={saveLabel} />
+            </button>
+          );
+        })()}
 
         {onOpenPreview && isVisible('topbar.action.preview') && (
           <button
             type="button"
             onClick={onOpenPreview}
             disabled={!activeProjectId}
-            title="Pratinjau halaman"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] hover:bg-[#F0F5FA] hover:border-[#8FA4BF] text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            title={label('topbar.action.preview', 'Pratinjau')}
+            aria-label={label('topbar.action.preview', 'Pratinjau')}
+            className="group relative w-8 h-8 rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] hover:bg-[#F0F5FA] hover:border-[#8FA4BF] inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Eye className="w-3.5 h-3.5 text-[#00C98A] shrink-0" strokeWidth={1.9} />
-            <span>{label('topbar.action.preview', 'Pratinjau')}</span>
+            <Eye className="w-4 h-4 text-[#00C98A] shrink-0" strokeWidth={1.9} />
+            <TopBarTooltip text={label('topbar.action.preview', 'Pratinjau')} />
           </button>
         )}
 
@@ -528,10 +577,11 @@ export function TopBar({
               type="button"
               onClick={onLogout}
               title={`Keluar dari akun ${authUser.name} (${authUser.email})`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DCE5EF] bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-[#17243D] text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label={label('topbar.action.logout', 'Keluar')}
+              className="group relative w-8 h-8 rounded-lg border border-[#DCE5EF] bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-[#17243D] inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5 text-[#8FA4BF]" />
-              <span>{label('topbar.action.logout', 'Keluar')}</span>
+              <LogOut className="w-4 h-4 text-[#8FA4BF] group-hover:text-rose-600" strokeWidth={1.9} />
+              <TopBarTooltip text={label('topbar.action.logout', 'Keluar')} align="right" />
             </button>
           )
         ) : (
