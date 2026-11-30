@@ -1452,10 +1452,35 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
         typeof c.cardTitleSize === 'number' && Number.isFinite(c.cardTitleSize)
           ? Math.max(9, Math.min(36, Math.round(c.cardTitleSize)))
           : c.cardTitleSize,
+      cardTitleStyle:
+        c.cardTitleStyle === 'normal' ||
+        c.cardTitleStyle === 'bold' ||
+        c.cardTitleStyle === 'italic' ||
+        c.cardTitleStyle === 'bold_italic'
+          ? c.cardTitleStyle
+          : c.cardTitleStyle,
+      cardPriceSize:
+        typeof c.cardPriceSize === 'number' && Number.isFinite(c.cardPriceSize)
+          ? Math.max(9, Math.min(32, Math.round(c.cardPriceSize)))
+          : c.cardPriceSize,
+      cardPriceStyle:
+        c.cardPriceStyle === 'normal' ||
+        c.cardPriceStyle === 'bold' ||
+        c.cardPriceStyle === 'italic' ||
+        c.cardPriceStyle === 'bold_italic'
+          ? c.cardPriceStyle
+          : c.cardPriceStyle,
       cardSubtitleSize:
         typeof c.cardSubtitleSize === 'number' && Number.isFinite(c.cardSubtitleSize)
           ? Math.max(9, Math.min(28, Math.round(c.cardSubtitleSize)))
           : c.cardSubtitleSize,
+      cardSubtitleStyle:
+        c.cardSubtitleStyle === 'normal' ||
+        c.cardSubtitleStyle === 'bold' ||
+        c.cardSubtitleStyle === 'italic' ||
+        c.cardSubtitleStyle === 'bold_italic'
+          ? c.cardSubtitleStyle
+          : c.cardSubtitleStyle,
       cardTitleLines:
         c.cardTitleLines === 0 ||
         c.cardTitleLines === 1 ||

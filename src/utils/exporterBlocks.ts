@@ -5288,30 +5288,40 @@ ${indent}</div>`;
         const accentLineHtml = showAccentLine
           ? `<span aria-hidden="true" style="display:block; margin-top:8px; width:1.5px; height:44px; border-radius:9999px; background:${fg}; opacity:0.28;"></span>`
           : '';
+        const resolvePopTextCss = (
+          mode: 'normal' | 'bold' | 'italic' | 'bold_italic' | undefined,
+          fallbackWeight: number
+        ) => {
+          if (mode === 'normal') return 'font-weight:400; font-style:normal;';
+          if (mode === 'bold') return `font-weight:${fallbackWeight >= 800 ? 800 : 700}; font-style:normal;`;
+          if (mode === 'italic') return 'font-weight:400; font-style:italic;';
+          if (mode === 'bold_italic') return `font-weight:${fallbackWeight >= 800 ? 800 : 700}; font-style:italic;`;
+          return `font-weight:${fallbackWeight}; font-style:normal;`;
+        };
+        const popTitleCss = resolvePopTextCss(c.cardTitleStyle, 800);
+        const popPriceCss = resolvePopTextCss(c.cardPriceStyle, 600);
+        const popSubCss = resolvePopTextCss(c.cardSubtitleStyle, 400);
+        const popPriceSize = c.cardPriceSize ?? subtitleSize ?? 12;
+        const popSubSize = subtitleSize ?? 10.5;
         const defaultPopBody = !hideDefaultContent
           ? `<div style="position:relative; z-index:10; width:100%; display:flex; flex-direction:column; align-items:flex-start; text-align:left; gap:${Math.max(
               2,
               textGap
             )}px;"><div style="font-size:${
               titleSize ?? 15.5
-            }px; font-weight:800; letter-spacing:-0.01em; padding-right:24px;${
+            }px; ${popTitleCss} letter-spacing:-0.01em; padding-right:24px;${
               typoExtra || ' line-height:1.18;'
             }${titleClampCss ? ` ${titleClampCss}` : ''}">${escapeHtml(
               c.cardTitle || 'Alpha Savage'
             )}</div>${
               c.cardPrice?.trim() && !c.universalCartEnabled
-                ? `<div style="font-size:${
-                    subtitleSize ?? 11.5
-                  }px; font-weight:600; opacity:0.85; font-variant-numeric:tabular-nums;">${escapeHtml(
+                ? `<div style="font-size:${popPriceSize}px; ${popPriceCss} opacity:0.85; font-variant-numeric:tabular-nums;">${escapeHtml(
                     c.cardPrice
                   )}</div>`
                 : ''
             }${
               c.cardSubtitle?.trim()
-                ? `<div style="font-size:${Math.max(
-                    9.5,
-                    (subtitleSize ?? 11.5) - 1
-                  )}px; opacity:0.8; max-width:78%;${typoExtra}${
+                ? `<div style="font-size:${popSubSize}px; ${popSubCss} opacity:0.8; max-width:78%;${typoExtra}${
                     subClampCss ? ` ${subClampCss}` : ''
                   }">${escapeHtml(c.cardSubtitle)}</div>`
                 : ''

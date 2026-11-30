@@ -4443,27 +4443,148 @@ export function BlockContentTab({
             {/* Tipografi & Baris Teks Kartu */}
             {showCardTextFields && (
             <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-              <div className="text-[11px] font-bold text-[#17243D]">
-                Ukuran Teks Judul &amp; Paragraf Kartu
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <SliderRow
-                  label="Ukuran Judul"
-                  value={c.cardTitleSize ? `${c.cardTitleSize}px` : 'Auto'}
-                  min={9}
-                  max={30}
-                  current={c.cardTitleSize ?? 13}
-                  onChange={(val) => updateContent({ cardTitleSize: val })}
-                />
-                <SliderRow
-                  label="Ukuran Subjudul"
-                  value={c.cardSubtitleSize ? `${c.cardSubtitleSize}px` : 'Auto'}
-                  min={9}
-                  max={22}
-                  current={c.cardSubtitleSize ?? 11}
-                  onChange={(val) => updateContent({ cardSubtitleSize: val })}
-                />
-              </div>
+              {variant === 'popout_product' ? (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[11px] font-bold text-[#17243D]">
+                      Pengaturan Teks Kartu 3D Pop-Out
+                    </div>
+                    {(c.cardTitleSize ||
+                      c.cardTitleStyle ||
+                      c.cardPriceSize ||
+                      c.cardPriceStyle ||
+                      c.cardSubtitleSize ||
+                      c.cardSubtitleStyle) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateContent({
+                            cardTitleSize: undefined,
+                            cardTitleStyle: undefined,
+                            cardPriceSize: undefined,
+                            cardPriceStyle: undefined,
+                            cardSubtitleSize: undefined,
+                            cardSubtitleStyle: undefined,
+                          })
+                        }
+                        className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                  {(
+                    [
+                      {
+                        label: 'Judul Produk',
+                        preview: c.cardTitle?.trim() || 'Alpha Savage',
+                        sizeVal: c.cardTitleSize,
+                        defaultSize: 16,
+                        min: 10,
+                        max: 32,
+                        styleVal: c.cardTitleStyle ?? 'bold',
+                        onSize: (val: number) => updateContent({ cardTitleSize: val }),
+                        onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                          updateContent({ cardTitleStyle: st }),
+                      },
+                      {
+                        label: 'Harga Produk',
+                        preview: c.cardPrice?.trim() || 'Rp 1.499.000',
+                        sizeVal: c.cardPriceSize,
+                        defaultSize: 12,
+                        min: 9,
+                        max: 28,
+                        styleVal: c.cardPriceStyle ?? 'bold',
+                        onSize: (val: number) => updateContent({ cardPriceSize: val }),
+                        onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                          updateContent({ cardPriceStyle: st }),
+                      },
+                      {
+                        label: 'Keterangan',
+                        preview: c.cardSubtitle?.trim() || 'Keterangan singkat kartu dinamis',
+                        sizeVal: c.cardSubtitleSize,
+                        defaultSize: 11,
+                        min: 9,
+                        max: 24,
+                        styleVal: c.cardSubtitleStyle ?? 'normal',
+                        onSize: (val: number) => updateContent({ cardSubtitleSize: val }),
+                        onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                          updateContent({ cardSubtitleStyle: st }),
+                      },
+                    ] as const
+                  ).map((row) => (
+                    <div
+                      key={row.label}
+                      className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-bold text-[#17243D]">
+                          {row.label}
+                        </span>
+                        <span className="text-[10px] text-[#64748B] truncate max-w-[130px]">
+                          {row.preview}
+                        </span>
+                      </div>
+                      <SliderRow
+                        label="Besar / Kecil Teks"
+                        value={row.sizeVal ? `${row.sizeVal}px` : `Auto (${row.defaultSize}px)`}
+                        min={row.min}
+                        max={row.max}
+                        step={1}
+                        current={row.sizeVal ?? row.defaultSize}
+                        onChange={row.onSize}
+                      />
+                      <div className="grid grid-cols-4 gap-1">
+                        {(
+                          [
+                            { id: 'normal', label: 'Normal', cls: 'font-normal' },
+                            { id: 'bold', label: 'Bold', cls: 'font-bold' },
+                            { id: 'italic', label: 'Italic', cls: 'italic font-normal' },
+                            { id: 'bold_italic', label: 'Italic Bold', cls: 'italic font-bold' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => row.onStyle(opt.id)}
+                            className={`py-1 px-1 rounded border text-[10px] transition-colors cursor-pointer ${opt.cls} ${
+                              row.styleVal === opt.id
+                                ? 'bg-[#17243D] text-white border-[#17243D]'
+                                : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <div className="text-[11px] font-bold text-[#17243D]">
+                    Ukuran Teks Judul &amp; Paragraf Kartu
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <SliderRow
+                      label="Ukuran Judul"
+                      value={c.cardTitleSize ? `${c.cardTitleSize}px` : 'Auto'}
+                      min={9}
+                      max={30}
+                      current={c.cardTitleSize ?? 13}
+                      onChange={(val) => updateContent({ cardTitleSize: val })}
+                    />
+                    <SliderRow
+                      label="Ukuran Subjudul"
+                      value={c.cardSubtitleSize ? `${c.cardSubtitleSize}px` : 'Auto'}
+                      min={9}
+                      max={22}
+                      current={c.cardSubtitleSize ?? 11}
+                      onChange={(val) => updateContent({ cardSubtitleSize: val })}
+                    />
+                  </div>
+                </>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[10px] font-semibold text-[#51637D] mb-1">

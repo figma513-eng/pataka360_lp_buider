@@ -1055,7 +1055,11 @@ export interface BlockContent {
   cardImageFit?: 'cover' | 'contain';
   cardImageRadius?: number;
   cardTitleSize?: number;
+  cardTitleStyle?: 'normal' | 'bold' | 'italic' | 'bold_italic';
+  cardPriceSize?: number;
+  cardPriceStyle?: 'normal' | 'bold' | 'italic' | 'bold_italic';
   cardSubtitleSize?: number;
+  cardSubtitleStyle?: 'normal' | 'bold' | 'italic' | 'bold_italic';
   cardTitleLines?: 0 | 1 | 2 | 3;
   cardSubtitleLines?: 0 | 1 | 2 | 3;
   cardTextGap?: number;

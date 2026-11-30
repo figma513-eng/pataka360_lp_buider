@@ -713,7 +713,21 @@ export function ShowcaseCardView({
     const showAccentLine = content.cardPopoutAccentLine !== false;
     const mediaW = Math.max(88, Math.min(240, content.cardMediaSize ?? 150));
     const titleSize = content.cardTitleSize ?? blockStyle?.fontSize ?? 15.5;
-    const subtitleSize = content.cardSubtitleSize ?? 11.5;
+    const priceSize = content.cardPriceSize ?? content.cardSubtitleSize ?? 12;
+    const subtitleSize = content.cardSubtitleSize ?? 10.5;
+    const resolveCardTextStyle = (
+      mode: 'normal' | 'bold' | 'italic' | 'bold_italic' | undefined,
+      fallbackWeight: number
+    ): { fontWeight: number; fontStyle: 'normal' | 'italic' } => {
+      if (mode === 'normal') return { fontWeight: 400, fontStyle: 'normal' };
+      if (mode === 'bold') return { fontWeight: fallbackWeight >= 800 ? 800 : 700, fontStyle: 'normal' };
+      if (mode === 'italic') return { fontWeight: 400, fontStyle: 'italic' };
+      if (mode === 'bold_italic') return { fontWeight: fallbackWeight >= 800 ? 800 : 700, fontStyle: 'italic' };
+      return { fontWeight: fallbackWeight, fontStyle: 'normal' };
+    };
+    const titleTypo = resolveCardTextStyle(content.cardTitleStyle, 800);
+    const priceTypo = resolveCardTextStyle(content.cardPriceStyle, 600);
+    const subtitleTypo = resolveCardTextStyle(content.cardSubtitleStyle, 400);
     const pop = resolveImagePopoutMetrics(content, {
       offsetX: 16,
       offsetY: 10,
@@ -763,19 +777,25 @@ export function ShowcaseCardView({
               >
                 <div
                   style={{
-                    fontSize: `${bodySubStyle?.fontSize ?? titleSize}px`,
+                    fontSize: `${content.cardTitleSize ?? bodySubStyle?.fontSize ?? titleSize}px`,
+                    fontWeight: titleTypo.fontWeight,
+                    fontStyle: titleTypo.fontStyle,
                     lineHeight: lineHeight || 1.18,
                     ...buildLineClampStyle(titleLines || 2),
                   }}
-                  className="font-extrabold tracking-tight w-full pr-6"
+                  className="tracking-tight w-full pr-6"
                 >
                   {content.cardTitle || 'Alpha Savage'}
                 </div>
 
                 {content.cardPrice?.trim() && !content.universalCartEnabled && (
                   <div
-                    style={{ fontSize: `${subtitleSize}px` }}
-                    className="font-semibold opacity-85 tabular-nums"
+                    style={{
+                      fontSize: `${priceSize}px`,
+                      fontWeight: priceTypo.fontWeight,
+                      fontStyle: priceTypo.fontStyle,
+                    }}
+                    className="opacity-85 tabular-nums"
                   >
                     {content.cardPrice}
                   </div>
@@ -784,7 +804,9 @@ export function ShowcaseCardView({
                 {content.cardSubtitle?.trim() && (
                   <div
                     style={{
-                      fontSize: `${Math.max(9.5, subtitleSize - 1)}px`,
+                      fontSize: `${subtitleSize}px`,
+                      fontWeight: subtitleTypo.fontWeight,
+                      fontStyle: subtitleTypo.fontStyle,
                       lineHeight,
                       ...buildLineClampStyle(subtitleLines || 2),
                     }}

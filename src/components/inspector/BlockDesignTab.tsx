@@ -5150,6 +5150,127 @@ export function BlockDesignTab({
               current={rowGap}
               onChange={(val) => updateContent({ rowGap: val })}
             />
+
+            {(() => {
+              const popoutCards = rowChildren.filter(
+                (child) =>
+                  child.type === 'showcase_card' && child.content.cardVariant === 'popout_product'
+              );
+              if (popoutCards.length === 0) return null;
+              const sample = popoutCards[0].content;
+              const updateAllPopoutCards = (patch: Partial<BuilderBlock['content']>) => {
+                onUpdateBlock(selectedBlock.id, (blk) => ({
+                  ...blk,
+                  children: (blk.children ?? []).map((child) =>
+                    child.type === 'showcase_card' && child.content.cardVariant === 'popout_product'
+                      ? { ...child, content: { ...child.content, ...patch } }
+                      : child
+                  ),
+                }));
+              };
+              return (
+                <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#17243D]">
+                      Pengaturan Teks Semua Kartu ({popoutCards.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateAllPopoutCards({
+                          cardTitleSize: undefined,
+                          cardTitleStyle: undefined,
+                          cardPriceSize: undefined,
+                          cardPriceStyle: undefined,
+                          cardSubtitleSize: undefined,
+                          cardSubtitleStyle: undefined,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" />
+                      <span>Reset</span>
+                    </button>
+                  </div>
+                  {(
+                    [
+                      {
+                        label: 'Judul Produk',
+                        sizeVal: sample.cardTitleSize,
+                        defaultSize: 16,
+                        min: 10,
+                        max: 32,
+                        styleVal: sample.cardTitleStyle ?? 'bold',
+                        onSize: (val: number) => updateAllPopoutCards({ cardTitleSize: val }),
+                        onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                          updateAllPopoutCards({ cardTitleStyle: st }),
+                      },
+                      {
+                        label: 'Harga Produk',
+                        sizeVal: sample.cardPriceSize,
+                        defaultSize: 12,
+                        min: 9,
+                        max: 28,
+                        styleVal: sample.cardPriceStyle ?? 'bold',
+                        onSize: (val: number) => updateAllPopoutCards({ cardPriceSize: val }),
+                        onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                          updateAllPopoutCards({ cardPriceStyle: st }),
+                      },
+                      {
+                        label: 'Keterangan',
+                        sizeVal: sample.cardSubtitleSize,
+                        defaultSize: 11,
+                        min: 9,
+                        max: 24,
+                        styleVal: sample.cardSubtitleStyle ?? 'normal',
+                        onSize: (val: number) => updateAllPopoutCards({ cardSubtitleSize: val }),
+                        onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                          updateAllPopoutCards({ cardSubtitleStyle: st }),
+                      },
+                    ] as const
+                  ).map((row) => (
+                    <div
+                      key={row.label}
+                      className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5"
+                    >
+                      <div className="text-[10.5px] font-bold text-[#17243D]">{row.label}</div>
+                      <SliderRow
+                        label="Besar / Kecil Teks"
+                        value={row.sizeVal ? `${row.sizeVal}px` : `Auto (${row.defaultSize}px)`}
+                        min={row.min}
+                        max={row.max}
+                        step={1}
+                        current={row.sizeVal ?? row.defaultSize}
+                        onChange={row.onSize}
+                      />
+                      <div className="grid grid-cols-4 gap-1">
+                        {(
+                          [
+                            { id: 'normal', label: 'Normal', cls: 'font-normal' },
+                            { id: 'bold', label: 'Bold', cls: 'font-bold' },
+                            { id: 'italic', label: 'Italic', cls: 'italic font-normal' },
+                            { id: 'bold_italic', label: 'Italic Bold', cls: 'italic font-bold' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => row.onStyle(opt.id)}
+                            className={`py-1 px-1 rounded border text-[10px] transition-colors cursor-pointer ${opt.cls} ${
+                              row.styleVal === opt.id
+                                ? 'bg-[#17243D] text-white border-[#17243D]'
+                                : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
         );
       }
@@ -5264,9 +5385,128 @@ export function BlockDesignTab({
           </div>
         );
 
+        const renderPopoutTypographyControls = () => (
+          <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-[#17243D]">
+                Pengaturan Teks Kartu 3D Pop-Out
+              </span>
+              {(c.cardTitleSize ||
+                c.cardTitleStyle ||
+                c.cardPriceSize ||
+                c.cardPriceStyle ||
+                c.cardSubtitleSize ||
+                c.cardSubtitleStyle) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateContent({
+                      cardTitleSize: undefined,
+                      cardTitleStyle: undefined,
+                      cardPriceSize: undefined,
+                      cardPriceStyle: undefined,
+                      cardSubtitleSize: undefined,
+                      cardSubtitleStyle: undefined,
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                >
+                  <RotateCcw className="w-2.5 h-2.5" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
+            {(
+              [
+                {
+                  label: 'Judul Produk',
+                  preview: c.cardTitle?.trim() || 'Alpha Savage',
+                  sizeVal: c.cardTitleSize,
+                  defaultSize: 16,
+                  min: 10,
+                  max: 32,
+                  styleVal: c.cardTitleStyle ?? 'bold',
+                  onSize: (val: number) => updateContent({ cardTitleSize: val }),
+                  onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                    updateContent({ cardTitleStyle: st }),
+                },
+                {
+                  label: 'Harga Produk',
+                  preview: c.cardPrice?.trim() || 'Rp 1.499.000',
+                  sizeVal: c.cardPriceSize,
+                  defaultSize: 12,
+                  min: 9,
+                  max: 28,
+                  styleVal: c.cardPriceStyle ?? 'bold',
+                  onSize: (val: number) => updateContent({ cardPriceSize: val }),
+                  onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                    updateContent({ cardPriceStyle: st }),
+                },
+                {
+                  label: 'Keterangan',
+                  preview: c.cardSubtitle?.trim() || 'Keterangan singkat kartu dinamis',
+                  sizeVal: c.cardSubtitleSize,
+                  defaultSize: 11,
+                  min: 9,
+                  max: 24,
+                  styleVal: c.cardSubtitleStyle ?? 'normal',
+                  onSize: (val: number) => updateContent({ cardSubtitleSize: val }),
+                  onStyle: (st: 'normal' | 'bold' | 'italic' | 'bold_italic') =>
+                    updateContent({ cardSubtitleStyle: st }),
+                },
+              ] as const
+            ).map((row) => (
+              <div
+                key={row.label}
+                className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold text-[#17243D]">{row.label}</span>
+                  <span className="text-[10px] text-[#64748B] truncate max-w-[130px]">
+                    {row.preview}
+                  </span>
+                </div>
+                <SliderRow
+                  label="Besar / Kecil Teks"
+                  value={row.sizeVal ? `${row.sizeVal}px` : `Auto (${row.defaultSize}px)`}
+                  min={row.min}
+                  max={row.max}
+                  step={1}
+                  current={row.sizeVal ?? row.defaultSize}
+                  onChange={row.onSize}
+                />
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      { id: 'normal', label: 'Normal', cls: 'font-normal' },
+                      { id: 'bold', label: 'Bold', cls: 'font-bold' },
+                      { id: 'italic', label: 'Italic', cls: 'italic font-normal' },
+                      { id: 'bold_italic', label: 'Italic Bold', cls: 'italic font-bold' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => row.onStyle(opt.id)}
+                      className={`py-1 px-1 rounded border text-[10px] transition-colors cursor-pointer ${opt.cls} ${
+                        row.styleVal === opt.id
+                          ? 'bg-[#17243D] text-white border-[#17243D]'
+                          : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+
         if (!selectedSubLayer) {
           return (
             <div className="space-y-3">
+              {isPopoutCard && renderPopoutTypographyControls()}
               <PhotoScaleControl
                 label="Scale Foto di Dalam Kartu"
                 value={c.cardImageZoom ?? (isPopoutCard ? 112 : 100)}
@@ -5324,6 +5564,8 @@ export function BlockDesignTab({
                 {isPopoutCard && renderPopoutControls()}
               </>
             )}
+
+            {subId === 'card_body' && isPopoutCard && renderPopoutTypographyControls()}
 
             <div className="grid grid-cols-2 gap-2">
               <div>
