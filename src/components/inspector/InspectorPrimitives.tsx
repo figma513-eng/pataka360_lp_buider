@@ -218,7 +218,10 @@ export function SegmentedControl<T extends string>({
 
 export function SectionEmptyNote({ message }: { message: string }) {
   return (
-    <div className="px-2.5 py-2 rounded-lg bg-[#F0F5FA]/70 border border-dashed border-[#DCE5EF] text-[10.5px] text-[#8FA4BF] leading-relaxed">
+    <div
+      data-guide-desc="true"
+      className="px-2.5 py-2 rounded-lg bg-[#F0F5FA]/70 border border-dashed border-[#DCE5EF] text-[10.5px] text-[#8FA4BF] leading-relaxed"
+    >
       {message}
     </div>
   );
@@ -366,12 +369,12 @@ export function MediaSourceInput({
             <Upload className="w-3 h-3 text-[#00C98A]" />
             <span>
               {preparing
-                ? 'Mengonversi ke WebP...'
+                ? 'Konversi...'
                 : saving
                 ? 'Menyimpan...'
                 : uploading
                 ? 'Mengunggah...'
-                : 'Upload Gambar'}
+                : 'Unggah'}
             </span>
             <input
               type="file"
@@ -447,7 +450,7 @@ export function MediaSourceInput({
               onClick={() => void handleConfirmSave()}
               className="px-2.5 py-1 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[10px] font-bold shadow-2xs cursor-pointer disabled:opacity-50"
             >
-              {saving ? 'Menyimpan...' : 'Simpan Gambar'}
+              {saving ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </div>

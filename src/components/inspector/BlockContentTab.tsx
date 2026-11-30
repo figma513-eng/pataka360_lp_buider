@@ -4014,9 +4014,9 @@ export function BlockContentTab({
                 <div className="bg-white rounded-lg border border-[#DCE5EF] p-2 space-y-1.5">
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[10.5px] font-bold text-[#17243D]">
-                      {label('konten.field.zonaAtasKartu', 'Zona Atas / Isi Kartu')} ({bodyChildren.length})
+                      {label('konten.field.zonaAtasKartu', 'Zona Atas')} ({bodyChildren.length})
                     </span>
-                    <span className="text-[9.5px] text-[#64748B]">Gambar, teks, icon, dll</span>
+                    <span data-guide-desc="true" className="text-[9.5px] text-[#64748B]">Gambar, teks, icon, dll</span>
                   </div>
                   {bodyChildren.length > 0 && (
                     <div className="space-y-1">
@@ -4070,10 +4070,10 @@ export function BlockContentTab({
                 <div className="flex items-center justify-between gap-1">
                   {isVisible('konten.field.stripBawahKartu') && (
                     <span className="text-[10.5px] font-bold text-sky-900">
-                      {label('konten.field.stripBawahKartu', 'Strip Bawah / Area Warna')} ({footerChildren.length})
+                      {label('konten.field.stripBawahKartu', 'Strip Bawah')} ({footerChildren.length})
                     </span>
                   )}
-                  <span className="text-[9.5px] text-sky-700">Keranjang, tombol, sheet, hal. 2</span>
+                  <span data-guide-desc="true" className="text-[9.5px] text-sky-700">Keranjang, tombol, sheet, hal. 2</span>
                 </div>
                 {footerChildren.length > 0 && (
                   <div className="space-y-1">
@@ -4120,7 +4120,7 @@ export function BlockContentTab({
                   </div>
                 )}
                 {isVisible('konten.desc.stripBawahKartu') && (
-                  <div className="text-[9.5px] text-[#64748B] leading-snug">
+                  <div data-guide-desc="true" className="text-[9.5px] text-[#64748B] leading-snug">
                     {label(
                       'konten.desc.stripBawahKartu',
                       'Klik komponen di strip bawah untuk atur Aksi: Keranjang, Bottom/Left/Right/Top Sheet, Halaman 2, atau Link.'
@@ -4182,15 +4182,35 @@ export function BlockContentTab({
             {showCardMediaFields && variant === 'quote_banner' && (
               <div>
                 <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  Posisi Foto Tokoh
+                  Posisi Foto
                 </label>
                 <SegmentedControl<'left' | 'right'>
                   columns={2}
                   value={c.cardImagePosition ?? 'right'}
                   onChange={(pos) => updateContent({ cardImagePosition: pos })}
                   options={[
-                    { id: 'left', label: 'Kiri' },
-                    { id: 'right', label: 'Kanan' },
+                    {
+                      id: 'left',
+                      title: 'Kiri',
+                      label: (
+                        <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                          <rect x="2.5" y="4.5" width="6.5" height="11" rx="1.5" fill="currentColor" opacity="0.35" stroke="currentColor" strokeWidth="1.5" />
+                          <line x1="11.5" y1="7" x2="17.5" y2="7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                          <line x1="11.5" y1="10.5" x2="17.5" y2="10.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      id: 'right',
+                      title: 'Kanan',
+                      label: (
+                        <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                          <rect x="11" y="4.5" width="6.5" height="11" rx="1.5" fill="currentColor" opacity="0.35" stroke="currentColor" strokeWidth="1.5" />
+                          <line x1="2.5" y1="7" x2="8.5" y2="7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                          <line x1="2.5" y1="10.5" x2="8.5" y2="10.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                        </svg>
+                      ),
+                    },
                   ]}
                 />
               </div>
@@ -4305,8 +4325,8 @@ export function BlockContentTab({
             {/* Ukuran Box Foto & Perbesar/Perkecil Foto di Dalam Card */}
             {showCardMediaFields && hasMainImage && (
               <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-                <div className="text-[11px] font-bold text-[#17243D]">
-                  Ukuran Box Foto &amp; Zoom Foto
+                <div data-guide-title="true" className="text-[11px] font-bold text-[#17243D]">
+                  Foto &amp; Zoom
                 </div>
                 {(variant === 'badge_tile' ||
                   variant === 'store_card' ||
@@ -4316,12 +4336,12 @@ export function BlockContentTab({
                   <SliderRow
                     label={
                       variant === 'activity_post'
-                        ? 'Ukuran Foto Profil'
+                        ? 'Ukuran Profil'
                         : variant === 'quote_banner'
-                        ? 'Lebar Box Foto'
+                        ? 'Lebar Foto'
                         : variant === 'popout_product'
-                        ? 'Ukuran Objek Produk PNG'
-                        : 'Ukuran Box Foto / Ikon'
+                        ? 'Ukuran Produk'
+                        : 'Ukuran Foto'
                     }
                     value={`${c.cardMediaSize ?? (variant === 'badge_tile' ? 56 : variant === 'store_card' ? 80 : variant === 'popout_product' ? 152 : variant === 'quote_banner' ? 112 : 42)}px`}
                     min={variant === 'popout_product' ? 84 : 32}
@@ -4347,11 +4367,7 @@ export function BlockContentTab({
                   variant === 'quote_banner' ||
                   variant === 'activity_post') && (
                   <SliderRow
-                    label={
-                      variant === 'activity_post'
-                        ? 'Tinggi Foto Galeri'
-                        : 'Tinggi Box Foto / Kartu'
-                    }
+                    label="Tinggi Foto"
                     value={`${c.cardMediaHeight ?? (variant === 'news_banner' ? 156 : variant === 'event_poster' ? 190 : variant === 'quote_banner' ? 132 : 84)}px`}
                     min={64}
                     max={360}
@@ -4371,7 +4387,7 @@ export function BlockContentTab({
                 )}
                 <div>
                   <div className="flex items-center justify-between text-[11px] mb-1">
-                    <span className="font-medium text-[#17243D]">Perbesar / Perkecil Foto</span>
+                    <span className="font-medium text-[#17243D]">Zoom Foto</span>
                     <div className="flex items-center gap-1.5">
                       {(c.cardImageZoom ?? 100) !== 100 && (
                         <button
@@ -4401,7 +4417,7 @@ export function BlockContentTab({
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
-                      Penyesuaian Foto
+                      Fit Foto
                     </label>
                     <SegmentedControl<'cover' | 'contain'>
                       columns={2}
@@ -4415,14 +4431,32 @@ export function BlockContentTab({
                       }
                       onChange={(fit) => updateContent({ cardImageFit: fit })}
                       options={[
-                        { id: 'cover', label: 'Cover' },
-                        { id: 'contain', label: 'Utuh' },
+                        {
+                          id: 'cover',
+                          title: 'Penuh (Cover)',
+                          label: (
+                            <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                              <rect x="3" y="4" width="14" height="12" rx="2" fill="currentColor" opacity="0.25" stroke="currentColor" strokeWidth="1.6" />
+                              <path d="M5 13l3-3 2.5 2.5L13 10l2 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          ),
+                        },
+                        {
+                          id: 'contain',
+                          title: 'Utuh (Contain)',
+                          label: (
+                            <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                              <rect x="2.5" y="4" width="15" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2 1.5" />
+                              <rect x="6" y="6.5" width="8" height="7" rx="1" fill="currentColor" opacity="0.3" stroke="currentColor" strokeWidth="1.4" />
+                            </svg>
+                          ),
+                        },
                       ]}
                     />
                   </div>
                   <div>
                     <SliderRow
-                      label="Lengkung Foto"
+                      label="Sudut Foto"
                       value={`${c.cardImageRadius ?? 12}px`}
                       min={0}
                       max={48}
@@ -4472,13 +4506,13 @@ export function BlockContentTab({
 
             {showCardTextFields && variant === 'popout_product' && (
               <div className="space-y-2.5 p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF]">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#17243D]">
+                <div data-guide-title="true" className="flex items-center gap-1.5 text-[11px] font-bold text-[#17243D]">
                   <Sparkles className="w-3.5 h-3.5 text-[#00A873]" />
-                  <span>Pengaturan Kartu Produk 3D Pop-Out</span>
+                  <span>Kartu Produk 3D</span>
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Harga Produk
+                    Harga
                   </label>
                   <input
                     type="text"
@@ -4489,7 +4523,7 @@ export function BlockContentTab({
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-medium text-[#17243D]">
-                    Garis Aksen Vertikal (Kiri)
+                    Garis Kiri
                   </span>
                   <ToggleSwitch
                     checked={c.cardPopoutAccentLine !== false}
@@ -4499,7 +4533,7 @@ export function BlockContentTab({
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-medium text-[#17243D]">
-                    Efek Floating 3D (Hover / Tap)
+                    Efek 3D
                   </span>
                   <ToggleSwitch
                     checked={c.imageHoverFloat3D !== false}
@@ -4509,7 +4543,7 @@ export function BlockContentTab({
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#DCE5EF]">
                   <span className="text-[11px] font-semibold text-[#17243D]">
-                    Tombol Keranjang Kompak
+                    Tombol Keranjang
                   </span>
                   <ToggleSwitch
                     checked={Boolean(c.cardEnableCart)}
@@ -4518,39 +4552,73 @@ export function BlockContentTab({
                   />
                 </div>
                 {c.cardEnableCart && (
-                  <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                        Posisi Tombol Keranjang
+                      <label className="block text-[10px] font-semibold text-[#17243D] mb-1">
+                        Posisi
                       </label>
                       <SegmentedControl<'bottom-left' | 'top-right'>
                         columns={2}
                         value={c.cardPopoutCartPosition ?? 'bottom-left'}
                         onChange={(pos) => updateContent({ cardPopoutCartPosition: pos })}
                         options={[
-                          { id: 'bottom-left', label: 'Kiri Bawah' },
-                          { id: 'top-right', label: 'Kanan Atas' },
+                          {
+                            id: 'bottom-left',
+                            title: 'Kiri Bawah',
+                            label: (
+                              <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                                <rect x="3" y="3" width="14" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                                <rect x="5" y="11" width="5" height="4" rx="1" fill="currentColor" />
+                              </svg>
+                            ),
+                          },
+                          {
+                            id: 'top-right',
+                            title: 'Kanan Atas',
+                            label: (
+                              <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                                <rect x="3" y="3" width="14" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                                <rect x="10" y="5" width="5" height="4" rx="1" fill="currentColor" />
+                              </svg>
+                            ),
+                          },
                         ]}
                       />
                     </div>
                     <div>
-                      <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                        Arah Tampilan (- 1 +)
+                      <label className="block text-[10px] font-semibold text-[#17243D] mb-1">
+                        Arah
                       </label>
                       <SegmentedControl<'horizontal' | 'vertical'>
                         columns={2}
                         value={c.cardPopoutCartLayout ?? 'horizontal'}
                         onChange={(layout) => updateContent({ cardPopoutCartLayout: layout })}
                         options={[
-                          { id: 'horizontal', label: 'Horizontal' },
-                          { id: 'vertical', label: 'Vertikal' },
+                          {
+                            id: 'horizontal',
+                            title: 'Horizontal',
+                            label: (
+                              <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                                <rect x="3" y="7" width="14" height="6" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                              </svg>
+                            ),
+                          },
+                          {
+                            id: 'vertical',
+                            title: 'Vertikal',
+                            label: (
+                              <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                                <rect x="7" y="3" width="6" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                              </svg>
+                            ),
+                          },
                         ]}
                       />
                     </div>
                   </div>
                 )}
-                <p className="text-[9.5px] text-[#51637D] leading-snug">
-                  Klik kartu mendukung <strong>Aksi Universal</strong> (Buka Link, Bottom Sheet, Halaman, atau Keranjang) di seksi <strong>Aksi &amp; Navigasi</strong> di bawah.
+                <p data-guide-desc="true" className="text-[9.5px] text-[#51637D] leading-snug">
+                  Klik kartu mendukung <strong>Aksi Universal</strong> (Buka Link, Bottom Sheet, Halaman, atau Keranjang) di seksi <strong>Aksi</strong> di bawah.
                 </p>
               </div>
             )}
@@ -11932,9 +12000,9 @@ export function BlockContentTab({
                   value={c.heroStatusFontStyle ?? 'bold'}
                   onChange={(st) => updateContent({ heroStatusFontStyle: st })}
                   options={[
-                    { id: 'bold', label: 'Bold' },
-                    { id: 'normal', label: 'Normal' },
-                    { id: 'italic-bold', label: 'Italic Bold' },
+                    { id: 'bold', title: 'Tebal', label: <span className="font-bold">B</span> },
+                    { id: 'normal', title: 'Normal', label: <span className="font-normal">T</span> },
+                    { id: 'italic-bold', title: 'Tebal Miring', label: <span className="italic font-bold">BI</span> },
                   ]}
                 />
               </div>
@@ -12117,11 +12185,11 @@ export function BlockContentTab({
     <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2 bg-[#F4F7FB]">
       {onOpenWaCheckoutCenter && supportsWaCenterIntegration && (
         <div className="rounded-xl border border-[#DCE5EF] bg-white px-2.5 py-2 shadow-2xs space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
+          <div data-guide-title="true" className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold text-[#17243D]">
-              Pusat WA &amp; Keranjang
+              WA &amp; Keranjang
             </span>
-            <span className="text-[9.5px] text-[#5B708B]">Atur terpusat</span>
+            <span data-guide-desc="true" className="text-[9.5px] text-[#5B708B]">Atur terpusat</span>
           </div>
           <div
             className={`grid gap-1.5 ${
@@ -12137,7 +12205,7 @@ export function BlockContentTab({
                 className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer"
               >
                 <ShoppingCart className="w-3 h-3 text-[#00A873] shrink-0" />
-                <span className="truncate">Belanja &amp; Keranjang</span>
+                <span className="truncate">Keranjang</span>
                 <ArrowUpRight className="w-3 h-3 text-[#8FA4BF] shrink-0" />
               </button>
             )}
@@ -12148,7 +12216,7 @@ export function BlockContentTab({
                 className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer"
               >
                 <MessageCircle className="w-3 h-3 text-[#00A873] shrink-0" />
-                <span className="truncate">Konsultasi WA</span>
+                <span className="truncate">Chat WA</span>
                 <ArrowUpRight className="w-3 h-3 text-[#8FA4BF] shrink-0" />
               </button>
             )}
@@ -12162,10 +12230,10 @@ export function BlockContentTab({
           id="items"
           title={
             isProductBoxReveal
-              ? 'Kotak & Foto Produk'
+              ? 'Kotak & Foto'
               : isMixFamily
               ? 'Daftar Rasa'
-              : label('konten.sec.items', 'Data & Daftar Item')
+              : label('konten.sec.items', 'Daftar Item')
           }
           icon={<ListOrdered className="w-3.5 h-3.5" />}
           badge={itemsInfo.badge}
@@ -12184,10 +12252,10 @@ export function BlockContentTab({
             isProductBoxReveal
               ? 'Aksi Produk'
               : isSlideMixRasa
-              ? 'Pengaturan Slide Mix Rasa'
+              ? 'Slide Mix Rasa'
               : isMixRasa
-              ? 'Pengaturan Mix Rasa'
-              : label('konten.sec.main', 'Konten Utama')
+              ? 'Mix Rasa'
+              : label('konten.sec.main', 'Utama')
           }
           icon={<FileText className="w-3.5 h-3.5" />}
           isOpen={openSections.main}
@@ -12201,7 +12269,7 @@ export function BlockContentTab({
       {isMixFamily && actionsContent && (
         <AccordionSection
           id="actions"
-          title="Aksi Pemesanan"
+          title="Aksi"
           icon={<MousePointerClick className="w-3.5 h-3.5" />}
           isOpen={openSections.actions}
           onToggle={() => toggleSection('actions')}
@@ -12214,7 +12282,7 @@ export function BlockContentTab({
       {!isProductBoxReveal && !isMixFamily && isVisible('konten.sec.general') && isContentSectionAllowed('general') && (
         <AccordionSection
           id="general"
-          title={label('konten.sec.general', 'Pengaturan Umum')}
+          title={label('konten.sec.general', 'Umum')}
           icon={<Settings2 className="w-3.5 h-3.5" />}
           isOpen={openSections.general}
           onToggle={() => toggleSection('general')}
@@ -12223,7 +12291,7 @@ export function BlockContentTab({
             {isVisible('konten.field.namaLapisan') && (
               <div>
                 <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  {label('konten.field.namaLapisan', 'Nama Lapisan Komponen')}
+                  {label('konten.field.namaLapisan', 'Nama')}
                 </label>
                 <input
                   type="text"
@@ -12241,12 +12309,12 @@ export function BlockContentTab({
               <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF]">
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-[#17243D]">
-                    {label('konten.field.visibilitasKomponen', 'Visibilitas Komponen')}
+                    {label('konten.field.visibilitasKomponen', 'Tampilkan')}
                   </div>
                   {(s.visibility === 'hidden'
                     ? isVisible('konten.desc.visibilitasSembunyi')
                     : isVisible('konten.desc.visibilitasAktif')) && (
-                    <div className="text-[10px] text-[#51637D]">
+                    <div data-guide-desc="true" className="text-[10px] text-[#51637D]">
                       {s.visibility === 'hidden'
                         ? label(
                             'konten.desc.visibilitasSembunyi',
@@ -12259,7 +12327,7 @@ export function BlockContentTab({
                 <ToggleSwitch
                   checked={s.visibility !== 'hidden'}
                   onChange={(visible) => updateStyle({ visibility: visible ? 'visible' : 'hidden' })}
-                  label={label('konten.field.visibilitasKomponen', 'Visibilitas Komponen')}
+                  label={label('konten.field.visibilitasKomponen', 'Tampilkan')}
                 />
               </div>
             )}
@@ -12282,7 +12350,7 @@ export function BlockContentTab({
         isContentSectionAllowed('actions') && (
           <AccordionSection
             id="actions"
-            title={label('konten.sec.actions', 'Aksi & Interaksi')}
+            title={label('konten.sec.actions', 'Aksi')}
             icon={<MousePointerClick className="w-3.5 h-3.5" />}
             isOpen={openSections.actions}
             onToggle={() => toggleSection('actions')}
@@ -12297,7 +12365,7 @@ export function BlockContentTab({
           onClick={onClearSubLayer}
           className="w-full py-2 px-3 rounded-lg border border-dashed border-[#00C98A]/60 bg-white text-[11px] font-semibold text-[#008F63] hover:bg-[#ECFDF6] transition-colors cursor-pointer"
         >
-          Tampilkan Semua Pengaturan Konten Komponen Induk
+          Semua Pengaturan
         </button>
       )}
     </div>

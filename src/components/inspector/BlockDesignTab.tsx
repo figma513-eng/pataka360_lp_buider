@@ -3,7 +3,11 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  ArrowLeftRight,
+  ArrowUpDown,
   Info,
+  Italic,
+  LayoutGrid,
   LayoutTemplate,
   Maximize2,
   Minus,
@@ -11,6 +15,9 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  Strikethrough,
+  Type,
+  Underline,
 } from 'lucide-react';
 import { DEFAULT_STYLE, createId } from '../../data/presets';
 import {
@@ -392,7 +399,7 @@ export function BlockDesignTab({
               <>
                 <div className="space-y-2">
                   <label className="block text-xs font-semibold text-[#17243D]">
-                    {label('desain.field.modelHero', 'Model Hero Profil')}
+                    {label('desain.field.modelHero', 'Model Profil')}
                   </label>
                   <SegmentedControl<HeroProfileVariant>
                     columns={2}
@@ -414,23 +421,23 @@ export function BlockDesignTab({
                     }
                     options={[
                       { id: 'compact', label: 'Kompak' },
-                      { id: 'banner', label: 'Banner Overlap' },
+                      { id: 'banner', label: 'Banner' },
                     ]}
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-[#17243D]">
-                    Perataan Hero Profil
+                    Perataan
                   </label>
                   <SegmentedControl<'left' | 'center' | 'right'>
                     columns={3}
                     value={c.heroTextAlign ?? 'left'}
                     onChange={(align) => updateContent({ heroTextAlign: align })}
                     options={[
-                      { id: 'left', label: 'Rata Kiri' },
-                      { id: 'center', label: 'Tengah' },
-                      { id: 'right', label: 'Rata Kanan' },
+                      { id: 'left', title: 'Rata Kiri', label: <AlignLeft className="w-3.5 h-3.5" /> },
+                      { id: 'center', title: 'Tengah', label: <AlignCenter className="w-3.5 h-3.5" /> },
+                      { id: 'right', title: 'Rata Kanan', label: <AlignRight className="w-3.5 h-3.5" /> },
                     ]}
                   />
                 </div>
@@ -438,9 +445,9 @@ export function BlockDesignTab({
                 <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
                   <div>
                     <div className="text-xs font-semibold text-[#17243D]">
-                      {label('desain.field.fullAtasSamping', 'Full Atas & Samping')}
+                      {label('desain.field.fullAtasSamping', 'Penuh')}
                     </div>
-                    <div className="text-[10.5px] text-[#8FA4BF]">
+                    <div data-guide-desc="true" className="text-[10.5px] text-[#8FA4BF]">
                       Tempel ke atas &amp; penuh kiri-kanan
                     </div>
                   </div>
@@ -464,11 +471,11 @@ export function BlockDesignTab({
 
                 {heroVariant === 'banner' && (
                   <div className="p-2.5 rounded-lg bg-[#F0F5FA]/70 border border-[#DCE5EF] space-y-2.5">
-                    <div className="text-[11px] font-bold text-[#17243D]">
+                    <div data-guide-title="true" className="text-[11px] font-bold text-[#17243D]">
                       Banner Cover &amp; Teks
                     </div>
                     <SliderRow
-                      label="Tinggi Banner Cover"
+                      label="Tinggi Banner"
                       value={`${c.heroCoverHeight ?? 170}px`}
                       min={100}
                       max={340}
@@ -601,16 +608,16 @@ export function BlockDesignTab({
                 {!showCoverPart && (
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-[#17243D]">
-                      Perataan Hero Profil
+                      Perataan
                     </label>
                     <SegmentedControl<'left' | 'center' | 'right'>
                       columns={3}
                       value={c.heroTextAlign ?? 'left'}
                       onChange={(align) => updateContent({ heroTextAlign: align })}
                       options={[
-                        { id: 'left', label: 'Rata Kiri' },
-                        { id: 'center', label: 'Tengah' },
-                        { id: 'right', label: 'Rata Kanan' },
+                        { id: 'left', title: 'Rata Kiri', label: <AlignLeft className="w-3.5 h-3.5" /> },
+                        { id: 'center', title: 'Tengah', label: <AlignCenter className="w-3.5 h-3.5" /> },
+                        { id: 'right', title: 'Rata Kanan', label: <AlignRight className="w-3.5 h-3.5" /> },
                       ]}
                     />
                   </div>
@@ -619,7 +626,7 @@ export function BlockDesignTab({
                 <div className="p-2.5 rounded-lg bg-[#F0F5FA]/70 border border-[#DCE5EF] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[#17243D]">
-                      Badge Status (• Buka Sekarang)
+                      Status Buka
                     </span>
                     <ToggleSwitch
                       checked={
@@ -637,7 +644,7 @@ export function BlockDesignTab({
                     <div className="space-y-2.5 pt-1 border-t border-[#DCE5EF]">
                       <div>
                         <label className="block text-[10.5px] font-medium text-[#5B708B] mb-1">
-                          Teks Status
+                          Teks
                         </label>
                         <input
                           type="text"
@@ -648,7 +655,7 @@ export function BlockDesignTab({
                         />
                       </div>
                       <SliderRow
-                        label="Ukuran Teks Status"
+                        label="Ukuran"
                         value={`${c.heroStatusFontSize ?? 11}px`}
                         min={9}
                         max={22}
@@ -657,23 +664,23 @@ export function BlockDesignTab({
                       />
                       <div>
                         <label className="block text-[10.5px] font-medium text-[#5B708B] mb-1">
-                          Gaya Huruf Status
+                          Gaya
                         </label>
                         <SegmentedControl<'bold' | 'normal' | 'italic-bold'>
                           columns={3}
                           value={c.heroStatusFontStyle ?? 'bold'}
                           onChange={(st) => updateContent({ heroStatusFontStyle: st })}
                           options={[
-                            { id: 'bold', label: 'Bold' },
-                            { id: 'normal', label: 'Normal' },
-                            { id: 'italic-bold', label: 'Italic Bold' },
+                            { id: 'bold', title: 'Tebal', label: <span className="font-bold">B</span> },
+                            { id: 'normal', title: 'Normal', label: <span className="font-normal">T</span> },
+                            { id: 'italic-bold', title: 'Tebal Miring', label: <span className="italic font-bold">BI</span> },
                           ]}
                         />
                       </div>
                       <div className="grid grid-cols-3 gap-1.5">
                         <div>
                           <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
-                            Warna Teks
+                            Teks
                           </label>
                           <input
                             type="color"
@@ -686,7 +693,7 @@ export function BlockDesignTab({
                         </div>
                         <div>
                           <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
-                            Warna Titik
+                            Titik
                           </label>
                           <input
                             type="color"
@@ -697,7 +704,7 @@ export function BlockDesignTab({
                         </div>
                         <div>
                           <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
-                            Warna Latar
+                            Latar
                           </label>
                           <input
                             type="color"
@@ -723,7 +730,7 @@ export function BlockDesignTab({
                               : 'bg-white text-[#5B708B] border-[#DCE5EF] hover:bg-[#F0F5FA]'
                           }`}
                         >
-                          Latar Otomatis
+                          Auto
                         </button>
                         <button
                           type="button"
@@ -734,12 +741,12 @@ export function BlockDesignTab({
                               : 'bg-white text-[#5B708B] border-[#DCE5EF] hover:bg-[#F0F5FA]'
                           }`}
                         >
-                          Tanpa Latar
+                          Polos
                         </button>
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-medium text-[#17243D]">
-                          Tampilkan Titik Indikator (•)
+                          Titik (•)
                         </span>
                         <ToggleSwitch
                           checked={c.heroStatusShowDot !== false}
@@ -748,7 +755,7 @@ export function BlockDesignTab({
                         />
                       </div>
                       <SliderRow
-                        label="Lengkung Sudut Badge"
+                        label="Sudut"
                         value={(c.heroStatusRadius ?? 9999) >= 24 ? 'Pil' : `${c.heroStatusRadius}px`}
                         min={0}
                         max={24}
@@ -772,16 +779,16 @@ export function BlockDesignTab({
           <div className="space-y-3">
             <div>
               <label className="block text-xs font-semibold text-[#17243D] mb-1.5">
-                {label('desain.field.layoutKategori', 'Tampilan & Mode Slide Kategori')}
+                {label('desain.field.layoutKategori', 'Arah Geser')}
               </label>
               <SegmentedControl<CategoryScrollMode>
                 columns={3}
                 value={scrollMode}
                 onChange={(m) => updateContent({ categoryScrollMode: m })}
                 options={[
-                  { id: 'horizontal', label: 'Horizontal' },
-                  { id: 'vertical', label: 'Vertikal' },
-                  { id: 'wrap', label: 'Baris Penuh' },
+                  { id: 'horizontal', title: 'Horizontal', label: <ArrowLeftRight className="w-3.5 h-3.5" /> },
+                  { id: 'vertical', title: 'Vertikal', label: <ArrowUpDown className="w-3.5 h-3.5" /> },
+                  { id: 'wrap', title: 'Baris Penuh', label: <LayoutGrid className="w-3.5 h-3.5" /> },
                 ]}
               />
             </div>
@@ -3201,23 +3208,23 @@ export function BlockDesignTab({
             {(c.catalogCartEnabled ?? true) && (
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-[#17243D]">
-                  Ukuran Tombol Keranjang
+                  Ukuran Tombol
                 </label>
                 <SegmentedControl<CatalogCartButtonSize>
                   columns={3}
                   value={c.catalogCartButtonSize ?? 'md'}
                   onChange={(sz) => updateContent({ catalogCartButtonSize: sz })}
                   options={[
-                    { id: 'sm', label: 'Kecil' },
-                    { id: 'md', label: 'Sedang' },
-                    { id: 'lg', label: 'Besar' },
+                    { id: 'sm', title: 'Kecil', label: 'S' },
+                    { id: 'md', title: 'Sedang', label: 'M' },
+                    { id: 'lg', title: 'Besar', label: 'L' },
                   ]}
                 />
               </div>
             )}
 
             <PhotoScaleControl
-              label="Scale Foto Produk (Kartu)"
+              label="Zoom Foto"
               value={c.imageZoom ?? 100}
               onChange={(val) => updateContent({ imageZoom: val })}
             />
@@ -3548,16 +3555,40 @@ export function BlockDesignTab({
           <div className="space-y-3">
             <div>
               <label className="block text-xs font-semibold text-[#17243D] mb-1.5">
-                Gaya Pemicu
+                Bentuk Pemicu
               </label>
               <SegmentedControl<BottomSheetTriggerStyle>
                 columns={3}
                 value={triggerStyle}
                 onChange={(opt) => updateContent({ sheetTriggerStyle: opt })}
                 options={[
-                  { id: 'icon', label: 'Ikon Bulat' },
-                  { id: 'pill', label: 'Kapsul' },
-                  { id: 'button', label: 'Tombol' },
+                  {
+                    id: 'icon',
+                    title: 'Ikon Bulat',
+                    label: (
+                      <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                        <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                      </svg>
+                    ),
+                  },
+                  {
+                    id: 'pill',
+                    title: 'Kapsul',
+                    label: (
+                      <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                        <rect x="2" y="5.5" width="16" height="9" rx="4.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                      </svg>
+                    ),
+                  },
+                  {
+                    id: 'button',
+                    title: 'Tombol',
+                    label: (
+                      <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                        <rect x="2.5" y="5.5" width="15" height="9" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                      </svg>
+                    ),
+                  },
                 ]}
               />
             </div>
@@ -3636,15 +3667,33 @@ export function BlockDesignTab({
 
             <div>
               <label className="block text-[11px] font-semibold text-[#17243D] mb-1.5">
-                Tampilan Gambar
+                Fit Gambar
               </label>
               <SegmentedControl<'cover' | 'contain'>
                 columns={2}
                 value={fit}
                 onChange={(nextFit) => updateContent({ menuIconImageFit: nextFit })}
                 options={[
-                  { id: 'cover', label: 'Penuh (Cover)' },
-                  { id: 'contain', label: 'Utuh (Contain)' },
+                  {
+                    id: 'cover',
+                    title: 'Penuh (Cover)',
+                    label: (
+                      <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                        <rect x="3" y="4" width="14" height="12" rx="2" fill="currentColor" opacity="0.25" stroke="currentColor" strokeWidth="1.6" />
+                        <path d="M5 13l3-3 2.5 2.5L13 10l2 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    ),
+                  },
+                  {
+                    id: 'contain',
+                    title: 'Utuh (Contain)',
+                    label: (
+                      <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                        <rect x="2.5" y="4" width="15" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2 1.5" />
+                        <rect x="6" y="6.5" width="8" height="7" rx="1" fill="currentColor" opacity="0.3" stroke="currentColor" strokeWidth="1.4" />
+                      </svg>
+                    ),
+                  },
                 ]}
               />
             </div>
@@ -3712,8 +3761,24 @@ export function BlockDesignTab({
                 value={c.toggleButtonStyle ?? 'solid'}
                 onChange={(variant) => updateContent({ toggleButtonStyle: variant })}
                 options={[
-                  { id: 'solid', label: 'Penuh (Solid)' },
-                  { id: 'outline', label: 'Garis (Outline)' },
+                  {
+                    id: 'solid',
+                    title: 'Penuh (Solid)',
+                    label: (
+                      <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                        <rect x="2.5" y="5.5" width="15" height="9" rx="3" fill="currentColor" />
+                      </svg>
+                    ),
+                  },
+                  {
+                    id: 'outline',
+                    title: 'Garis (Outline)',
+                    label: (
+                      <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                        <rect x="2.5" y="5.5" width="15" height="9" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                      </svg>
+                    ),
+                  },
                 ]}
               />
             </div>
@@ -3871,7 +3936,7 @@ export function BlockDesignTab({
           <div className="space-y-3">
             <div>
               <label className="block text-xs font-semibold text-[#17243D] mb-1.5">
-                Bentuk Foto
+                Bentuk
               </label>
               <SegmentedControl<'rect' | 'circle'>
                 columns={2}
@@ -3888,8 +3953,24 @@ export function BlockDesignTab({
                     : updateContent({ imageShape: 'rect' })
                 }
                 options={[
-                  { id: 'rect', label: 'Kotak / Banner' },
-                  { id: 'circle', label: 'Bulat (Profil)' },
+                  {
+                    id: 'rect',
+                    title: 'Kotak / Banner',
+                    label: (
+                      <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                        <rect x="3" y="4.5" width="14" height="11" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                      </svg>
+                    ),
+                  },
+                  {
+                    id: 'circle',
+                    title: 'Bulat (Profil)',
+                    label: (
+                      <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                        <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                      </svg>
+                    ),
+                  },
                 ]}
               />
             </div>
@@ -5036,7 +5117,7 @@ export function BlockDesignTab({
           <div className="space-y-2.5">
             <div>
               <label className="block text-[11px] font-semibold text-[#17243D] mb-1.5">
-                {label('desain.field.layoutRow', 'Mode Susunan Kolom / Slide')}
+                {label('desain.field.layoutRow', 'Susunan')}
               </label>
               <SegmentedControl<'horizontal' | 'vertical' | 'grid'>
                 columns={3}
@@ -5057,18 +5138,18 @@ export function BlockDesignTab({
                   }
                 }}
                 options={[
-                  { id: 'horizontal', label: 'Horizontal' },
-                  { id: 'vertical', label: 'Vertikal' },
-                  { id: 'grid', label: 'Grid' },
+                  { id: 'horizontal', title: 'Horizontal', label: <ArrowLeftRight className="w-3.5 h-3.5" /> },
+                  { id: 'vertical', title: 'Vertikal', label: <ArrowUpDown className="w-3.5 h-3.5" /> },
+                  { id: 'grid', title: 'Grid', label: <LayoutGrid className="w-3.5 h-3.5" /> },
                 ]}
               />
             </div>
 
             {rowMode === 'grid' ? (
               <div className="p-2.5 rounded-lg bg-[#F0F5FA]/80 border border-[#DCE5EF] space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div data-guide-title="true" className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold text-[#17243D]">
-                    Pengaturan Grid (Kolom × Row)
+                    Grid (Kolom × Baris)
                   </span>
                   <span className="text-[10px] font-semibold text-[#64748B] tabular-nums">
                     {rowChildren.length} / 20 sel
@@ -5549,21 +5630,39 @@ export function BlockDesignTab({
           return (
             <div className="space-y-3">
               <PhotoScaleControl
-                label="Perbesar / Perkecil Foto di Kartu"
+                label="Zoom Foto"
                 value={c.cardImageZoom ?? (isPopoutCard ? 112 : 100)}
                 onChange={(val) => updateContent({ cardImageZoom: val })}
               />
               <div>
                 <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  Penyesuaian Foto Kartu
+                  Fit Foto
                 </label>
                 <SegmentedControl<'cover' | 'contain'>
                   columns={2}
                   value={c.cardImageFit ?? (isPopoutCard ? 'contain' : 'cover')}
                   onChange={(fit) => updateContent({ cardImageFit: fit })}
                   options={[
-                    { id: 'cover', label: 'Penuh' },
-                    { id: 'contain', label: 'Utuh' },
+                    {
+                      id: 'cover',
+                      title: 'Penuh (Cover)',
+                      label: (
+                        <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                          <rect x="3" y="4" width="14" height="12" rx="2" fill="currentColor" opacity="0.25" stroke="currentColor" strokeWidth="1.6" />
+                          <path d="M5 13l3-3 2.5 2.5L13 10l2 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      id: 'contain',
+                      title: 'Utuh (Contain)',
+                      label: (
+                        <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
+                          <rect x="2.5" y="4" width="15" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2 1.5" />
+                          <rect x="6" y="6.5" width="8" height="7" rx="1" fill="currentColor" opacity="0.3" stroke="currentColor" strokeWidth="1.4" />
+                        </svg>
+                      ),
+                    },
                   ]}
                 />
               </div>
@@ -5579,26 +5678,26 @@ export function BlockDesignTab({
             <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/30">
               <div className="min-w-0">
                 <div className="text-[11px] font-bold text-[#008F63] truncate">
-                  Gaya Independen: {selectedSubLayer.label}
+                  {selectedSubLayer.label}
                 </div>
-                <div className="text-[10px] text-[#51637D]">
+                <div data-guide-desc="true" className="text-[10px] text-[#51637D]">
                   Hanya mengubah bagian ini, tidak memengaruhi kartu induk.
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => resetSubLayerStyle(subId)}
+                title="Reset gaya bagian ini"
                 className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#DCE5EF] bg-white text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
-                <span>Reset</span>
               </button>
             </div>
 
             {subId === 'card_media' && (
               <>
                 <PhotoScaleControl
-                  label="Perbesar / Perkecil Foto Kartu"
+                  label="Zoom Foto"
                   value={c.cardImageZoom ?? (isPopoutCard ? 112 : 100)}
                   onChange={(val) => updateContent({ cardImageZoom: val })}
                 />
@@ -5609,7 +5708,7 @@ export function BlockDesignTab({
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] font-medium text-[#51637D] mb-1">
-                  Latar Bagian
+                  Latar
                 </label>
                 <div className="flex items-center gap-1">
                   <input
@@ -5634,7 +5733,7 @@ export function BlockDesignTab({
               {isTextualCardPart && (
                 <div>
                   <label className="block text-[11px] font-medium text-[#51637D] mb-1">
-                    Warna Teks
+                    Warna
                   </label>
                   <div className="flex items-center gap-1">
                     <input
@@ -5660,7 +5759,7 @@ export function BlockDesignTab({
             {isTextualCardPart && (
               <>
                 <SliderRow
-                  label="Ukuran Teks Bagian"
+                  label="Ukuran"
                   value={subSt.fontSize ? `${subSt.fontSize}px` : 'Auto'}
                   min={10}
                   max={36}
@@ -5671,7 +5770,7 @@ export function BlockDesignTab({
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                      Ketebalan
+                      Tebal
                     </label>
                     <select
                       value={subSt.fontWeightCss ?? ''}
@@ -5683,24 +5782,24 @@ export function BlockDesignTab({
                       className="w-full px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
                     >
                       <option value="">Auto</option>
-                      <option value="400">Normal (400)</option>
-                      <option value="500">Medium (500)</option>
-                      <option value="600">Semibold (600)</option>
-                      <option value="700">Tebal (700)</option>
-                      <option value="800">Ekstra Tebal (800)</option>
+                      <option value="400">400</option>
+                      <option value="500">500</option>
+                      <option value="600">600</option>
+                      <option value="700">700</option>
+                      <option value="800">800</option>
                     </select>
                   </div>
                   <div>
                     <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-                      Gaya Huruf
+                      Gaya
                     </label>
                     <SegmentedControl<'normal' | 'italic'>
                       columns={2}
                       value={subSt.fontStyle ?? 'normal'}
                       onChange={(fontStyle) => updateSubLayerStyle(subId, { fontStyle })}
                       options={[
-                        { id: 'normal', label: 'Normal' },
-                        { id: 'italic', label: 'Miring' },
+                        { id: 'normal', title: 'Normal', label: <Type className="w-3.5 h-3.5" /> },
+                        { id: 'italic', title: 'Miring', label: <Italic className="w-3.5 h-3.5" /> },
                       ]}
                     />
                   </div>
@@ -5766,8 +5865,8 @@ export function BlockDesignTab({
           id="specific"
           title={
             selectedSubLayer
-              ? `Gaya ${selectedSubLayer.label}`
-              : label('desain.sec.specific', 'Pengaturan Khusus Komponen')
+              ? selectedSubLayer.label
+              : label('desain.sec.specific', 'Khusus')
           }
           icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
           isOpen={activeOpenSection === 'specific'}
@@ -5781,7 +5880,7 @@ export function BlockDesignTab({
       {caps.showVisualAccordion && isVisible('desain.sec.visual') && isDesignSectionAllowed('visual') && (
         <AccordionSection
           id="visual"
-          title={label('desain.sec.visual', 'Gaya Visual')}
+          title={label('desain.sec.visual', 'Visual')}
           icon={<Sparkles className="w-3.5 h-3.5" />}
           isOpen={activeOpenSection === 'visual'}
           onToggle={() => toggleSection('visual')}
@@ -5834,21 +5933,21 @@ export function BlockDesignTab({
             />
             {selectedBlock.type === 'image' && (
               <PhotoScaleControl
-                label="Perbesar / Perkecil Foto di Bingkai"
+                label="Zoom Foto"
                 value={c.imageZoom ?? 100}
                 onChange={(val) => updateContent({ imageZoom: val })}
               />
             )}
             {selectedBlock.type === 'menu_icon' && (
               <PhotoScaleControl
-                label="Perbesar / Perkecil Foto Ikon"
+                label="Zoom Foto"
                 value={c.menuIconImageZoom ?? 100}
                 onChange={(val) => updateContent({ menuIconImageZoom: val })}
               />
             )}
             {selectedBlock.type === 'showcase_card' && (
               <PhotoScaleControl
-                label="Perbesar / Perkecil Foto Kartu"
+                label="Zoom Foto"
                 value={c.cardImageZoom ?? 100}
                 onChange={(val) => updateContent({ cardImageZoom: val })}
               />
@@ -5859,8 +5958,8 @@ export function BlockDesignTab({
         {/* Preset Wadah Cepat — only on container/card/section components */}
         {caps.showContainerQuickPresets && (
         <div className="p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-1.5">
-          <div className="text-[11px] font-bold text-[#17243D]">
-            Preset Wadah Cepat
+          <div data-guide-title="true" className="text-[11px] font-bold text-[#17243D]">
+            Preset Cepat
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             <button
@@ -5885,7 +5984,7 @@ export function BlockDesignTab({
               }
               className="py-1.5 px-2 rounded-lg bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] cursor-pointer"
             >
-              Kartu Bersih + Lift
+              Kartu Bersih
             </button>
             <button
               type="button"
@@ -5911,7 +6010,7 @@ export function BlockDesignTab({
               className="py-1.5 px-2 rounded-lg text-[10.5px] font-semibold text-white cursor-pointer"
               style={{ backgroundImage: 'linear-gradient(135deg, #EA580C, #9A3412)' }}
             >
-              Box Promo Gradasi
+              Gradasi
             </button>
           </div>
         </div>
@@ -5922,22 +6021,26 @@ export function BlockDesignTab({
         <div className="p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-[#17243D]">
-              {label('desain.field.latarGradasi', 'Latar & Gradasi')}
+              {label('desain.field.latarGradasi', 'Latar')}
             </span>
-            <div className="inline-flex rounded-md bg-white border border-[#DCE5EF] p-0.5">
+            <div className="inline-flex rounded-md bg-white border border-[#DCE5EF] p-0.5 gap-0.5">
               <button
                 type="button"
+                title="Warna Solid"
+                aria-label="Warna Solid"
                 onClick={() => updateStyle({ backgroundMode: 'solid' })}
-                className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                className={`p-1 rounded cursor-pointer flex items-center justify-center ${
                   (s.backgroundMode ?? 'solid') === 'solid'
                     ? 'bg-[#17243D] text-white'
                     : 'text-[#8FA4BF] hover:text-[#17243D]'
                 }`}
               >
-                Solid
+                <span className="w-3.5 h-3.5 rounded-sm bg-current block" />
               </button>
               <button
                 type="button"
+                title="Gradasi"
+                aria-label="Gradasi"
                 onClick={() =>
                   updateStyleWithToken(
                     {
@@ -5949,13 +6052,16 @@ export function BlockDesignTab({
                     ['backgroundColor']
                   )
                 }
-                className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                className={`p-1 rounded cursor-pointer flex items-center justify-center ${
                   s.backgroundMode === 'gradient'
                     ? 'bg-[#17243D] text-white'
                     : 'text-[#8FA4BF] hover:text-[#17243D]'
                 }`}
               >
-                Gradasi
+                <span
+                  className="w-3.5 h-3.5 rounded-sm block"
+                  style={{ backgroundImage: 'linear-gradient(135deg, #00C98A, #3B82F6)' }}
+                />
               </button>
             </div>
           </div>
@@ -6222,19 +6328,19 @@ export function BlockDesignTab({
         {/* Latar Belakang Gambar — only on container/card blocks */}
         {caps.showBgImage && (
         <div className="p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-          <div className="text-[11px] font-bold text-[#17243D]">Gambar Latar Belakang</div>
+          <div data-guide-title="true" className="text-[11px] font-bold text-[#17243D]">Gambar Latar</div>
           <input
             type="url"
             value={s.bgImageUrl ?? ''}
             onChange={(e) => updateStyle({ bgImageUrl: e.target.value })}
-            placeholder="https://... (tautan gambar latar opsional)"
+            placeholder="https://... (gambar latar)"
             className="w-full px-2 py-1 text-[11px] rounded-md border border-[#DCE5EF] bg-white"
           />
           {s.bgImageUrl && (
             <div className="space-y-2">
               <div className="grid grid-cols-3 gap-1.5">
                 <div>
-                  <label className="block text-[10px] text-[#51637D] mb-0.5">Posisi Latar</label>
+                  <label className="block text-[10px] text-[#51637D] mb-0.5">Posisi</label>
                   <select
                     value={s.bgPosition ?? 'center'}
                     onChange={(e) =>
@@ -6250,7 +6356,7 @@ export function BlockDesignTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] text-[#51637D] mb-0.5">Ukuran Latar</label>
+                  <label className="block text-[10px] text-[#51637D] mb-0.5">Ukuran</label>
                   <select
                     value={s.bgSize ?? 'cover'}
                     onChange={(e) => updateStyle({ bgSize: e.target.value as BlockStyle['bgSize'] })}
@@ -6258,11 +6364,11 @@ export function BlockDesignTab({
                   >
                     <option value="cover">Penuh</option>
                     <option value="contain">Utuh</option>
-                    <option value="auto">Otomatis</option>
+                    <option value="auto">Auto</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] text-[#51637D] mb-0.5">Pengulangan</label>
+                  <label className="block text-[10px] text-[#51637D] mb-0.5">Ulang</label>
                   <select
                     value={s.bgRepeat ?? 'no-repeat'}
                     onChange={(e) =>
@@ -6270,15 +6376,15 @@ export function BlockDesignTab({
                     }
                     className="w-full px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
                   >
-                    <option value="no-repeat">Tidak Diulang</option>
+                    <option value="no-repeat">Tidak</option>
                     <option value="repeat">Ulangi</option>
-                    <option value="repeat-x">Horizontal</option>
-                    <option value="repeat-y">Vertikal</option>
+                    <option value="repeat-x">Samping</option>
+                    <option value="repeat-y">Bawah</option>
                   </select>
                 </div>
               </div>
               <PhotoScaleControl
-                label="Scale Foto Latar (Bingkai / Wadah)"
+                label="Zoom Latar"
                 value={s.bgImageScale ?? 100}
                 onChange={(val) => updateStyle({ bgImageScale: val })}
               />
@@ -6291,9 +6397,9 @@ export function BlockDesignTab({
         <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
           <div>
             <div className="text-[11px] font-semibold text-[#17243D]">
-              {label('desain.field.efekHoverLift', 'Efek Melayang')}
+              {label('desain.field.efekHoverLift', 'Melayang')}
             </div>
-            <div className="text-[10px] text-[#8FA4BF]">Terangkat halus saat disentuh</div>
+            <div data-guide-desc="true" className="text-[10px] text-[#8FA4BF]">Terangkat halus saat disentuh</div>
           </div>
           <ToggleSwitch
             checked={Boolean(s.hoverLift)}
@@ -6305,7 +6411,7 @@ export function BlockDesignTab({
         {/* Garis Tepi: Ketebalan, Gaya & Warna */}
         <div className="space-y-1.5 pt-1 border-t border-[#DCE5EF]">
           <SliderRow
-            label={label('desain.field.ketebalanGarisTepi', 'Ketebalan Garis Tepi')}
+            label={label('desain.field.ketebalanGarisTepi', 'Garis')}
             value={`${s.borderWidth}px`}
             min={0}
             max={16}
@@ -6328,10 +6434,10 @@ export function BlockDesignTab({
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                {label('desain.field.warnaGarisTepi', 'Warna Garis Tepi')}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] font-semibold text-[#17243D]">
+                {label('desain.field.warnaGarisTepi', 'Warna Garis')}
               </label>
               <input
                 type="color"
@@ -6339,26 +6445,63 @@ export function BlockDesignTab({
                 onChange={(e) =>
                   updateStyleWithToken({ borderColor: e.target.value }, ['borderColor'])
                 }
-                className="w-full h-7 rounded-lg border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                className="w-10 h-6 rounded-md border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                Gaya Garis Tepi
-              </label>
-              <select
+              <SegmentedControl<'solid' | 'dashed' | 'dotted' | 'double' | 'none'>
+                columns={5}
                 value={s.borderStyle ?? 'solid'}
-                onChange={(e) =>
-                  updateStyle({ borderStyle: e.target.value as BlockStyle['borderStyle'] })
-                }
-                className="w-full h-7 px-2 text-[11px] rounded-lg border border-[#DCE5EF] bg-white"
-              >
-                <option value="solid">Solid</option>
-                <option value="dashed">Putus-putus</option>
-                <option value="dotted">Titik-titik</option>
-                <option value="double">Ganda</option>
-                <option value="none">Tanpa Garis</option>
-              </select>
+                onChange={(borderStyle) => updateStyle({ borderStyle })}
+                options={[
+                  {
+                    id: 'solid',
+                    title: 'Garis Solid',
+                    label: (
+                      <svg viewBox="0 0 24 12" className="w-5 h-3" aria-hidden="true">
+                        <line x1="2" y1="6" x2="22" y2="6" stroke="currentColor" strokeWidth="2.2" />
+                      </svg>
+                    ),
+                  },
+                  {
+                    id: 'dashed',
+                    title: 'Putus-putus',
+                    label: (
+                      <svg viewBox="0 0 24 12" className="w-5 h-3" aria-hidden="true">
+                        <line x1="2" y1="6" x2="22" y2="6" stroke="currentColor" strokeWidth="2.2" strokeDasharray="4 2.5" />
+                      </svg>
+                    ),
+                  },
+                  {
+                    id: 'dotted',
+                    title: 'Titik-titik',
+                    label: (
+                      <svg viewBox="0 0 24 12" className="w-5 h-3" aria-hidden="true">
+                        <line x1="2" y1="6" x2="22" y2="6" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeDasharray="0.1 4.2" />
+                      </svg>
+                    ),
+                  },
+                  {
+                    id: 'double',
+                    title: 'Ganda',
+                    label: (
+                      <svg viewBox="0 0 24 12" className="w-5 h-3" aria-hidden="true">
+                        <line x1="2" y1="4" x2="22" y2="4" stroke="currentColor" strokeWidth="1.5" />
+                        <line x1="2" y1="8" x2="22" y2="8" stroke="currentColor" strokeWidth="1.5" />
+                      </svg>
+                    ),
+                  },
+                  {
+                    id: 'none',
+                    title: 'Tanpa Garis',
+                    label: (
+                      <svg viewBox="0 0 24 12" className="w-5 h-3" aria-hidden="true">
+                        <line x1="6" y1="2" x2="18" y2="10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                      </svg>
+                    ),
+                  },
+                ]}
+              />
             </div>
           </div>
         </div>
@@ -6700,7 +6843,7 @@ export function BlockDesignTab({
       {caps.showLayoutPositionAccordion && isVisible('desain.sec.posisi') && isDesignSectionAllowed('position') && (
         <AccordionSection
           id="position"
-          title={label('desain.sec.posisi', 'Tata Letak & Posisi')}
+          title={label('desain.sec.posisi', 'Posisi')}
           icon={<LayoutTemplate className="w-3.5 h-3.5" />}
           isOpen={activeOpenSection === 'position'}
           onToggle={() => toggleSection('position')}
@@ -6968,9 +7111,9 @@ export function BlockDesignTab({
                   value={s.align}
                   onChange={(align) => updateStyle({ align })}
                   options={[
-                    { id: 'left', label: <AlignLeft className="w-3.5 h-3.5" /> },
-                    { id: 'center', label: <AlignCenter className="w-3.5 h-3.5" /> },
-                    { id: 'right', label: <AlignRight className="w-3.5 h-3.5" /> },
+                    { id: 'left', title: 'Rata Kiri', label: <AlignLeft className="w-3.5 h-3.5" /> },
+                    { id: 'center', title: 'Tengah', label: <AlignCenter className="w-3.5 h-3.5" /> },
+                    { id: 'right', title: 'Rata Kanan', label: <AlignRight className="w-3.5 h-3.5" /> },
                   ]}
                 />
               )}
@@ -7106,7 +7249,7 @@ export function BlockDesignTab({
 
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Gaya Huruf
+                    Gaya
                   </label>
                   <SegmentedControl<'normal' | 'italic'>
                     columns={2}
@@ -7119,8 +7262,8 @@ export function BlockDesignTab({
                       }
                     }}
                     options={[
-                      { id: 'normal', label: 'Normal' },
-                      { id: 'italic', label: <span className="italic">Miring (Italic)</span> },
+                      { id: 'normal', title: 'Normal', label: <Type className="w-3.5 h-3.5" /> },
+                      { id: 'italic', title: 'Miring (Italic)', label: <Italic className="w-3.5 h-3.5" /> },
                     ]}
                   />
                 </div>
@@ -7236,21 +7379,22 @@ export function BlockDesignTab({
                   {/* Batas Baris */}
                   <div>
                     <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                      Batas Baris Teks
+                      Batas Baris
                     </label>
                     <div className="grid grid-cols-5 gap-1">
                       {(
                         [
                           { val: 0, label: 'Auto' },
-                          { val: 1, label: '1 Baris' },
-                          { val: 2, label: '2 Baris' },
-                          { val: 3, label: '3 Baris' },
-                          { val: 4, label: '4 Baris' },
+                          { val: 1, label: '1' },
+                          { val: 2, label: '2' },
+                          { val: 3, label: '3' },
+                          { val: 4, label: '4' },
                         ] as const
                       ).map((opt) => (
                         <button
                           key={opt.val}
                           type="button"
+                          title={opt.val === 0 ? 'Otomatis' : `${opt.val} Baris`}
                           onClick={() => updateStyle({ maxLines: opt.val })}
                           className={`py-1 rounded border text-[10px] font-semibold cursor-pointer ${
                             (s.maxLines ?? 0) === opt.val
@@ -7267,50 +7411,40 @@ export function BlockDesignTab({
               )}
 
               {/* Transformasi & Dekorasi */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
-                    Transformasi Teks
-                  </label>
-                  <select
-                    value={resolvedTransform}
-                    onChange={(e) => {
-                      const val = e.target.value as BlockStyle['textTransform'];
-                      if (isButtonTextSub) {
-                        updateSubLayerStyle('button_text', { textTransform: val });
-                      } else {
-                        updateStyle({ textTransform: val });
-                      }
-                    }}
-                    className="w-full px-2 py-1 text-[11px] rounded-md border border-[#DCE5EF] bg-white"
-                  >
-                    <option value="none">Normal</option>
-                    <option value="uppercase">HURUF BESAR</option>
-                    <option value="lowercase">huruf kecil</option>
-                    <option value="capitalize">Kapital Awal Kata</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
-                    Dekorasi Teks
-                  </label>
-                  <select
-                    value={resolvedDecoration}
-                    onChange={(e) => {
-                      const val = e.target.value as BlockStyle['textDecoration'];
-                      if (isButtonTextSub) {
-                        updateSubLayerStyle('button_text', { textDecoration: val });
-                      } else {
-                        updateStyle({ textDecoration: val });
-                      }
-                    }}
-                    className="w-full px-2 py-1 text-[11px] rounded-md border border-[#DCE5EF] bg-white"
-                  >
-                    <option value="none">Normal</option>
-                    <option value="underline">Garis Bawah</option>
-                    <option value="line-through">Coret Tengah</option>
-                  </select>
-                </div>
+              <div className="space-y-1.5">
+                <SegmentedControl<'none' | 'uppercase' | 'lowercase' | 'capitalize'>
+                  columns={4}
+                  value={resolvedTransform}
+                  onChange={(val) => {
+                    if (isButtonTextSub) {
+                      updateSubLayerStyle('button_text', { textTransform: val });
+                    } else {
+                      updateStyle({ textTransform: val });
+                    }
+                  }}
+                  options={[
+                    { id: 'none', title: 'Normal', label: 'Aa' },
+                    { id: 'uppercase', title: 'HURUF BESAR', label: 'AA' },
+                    { id: 'lowercase', title: 'huruf kecil', label: 'aa' },
+                    { id: 'capitalize', title: 'Kapital Awal', label: 'Ab' },
+                  ]}
+                />
+                <SegmentedControl<'none' | 'underline' | 'line-through'>
+                  columns={3}
+                  value={resolvedDecoration}
+                  onChange={(val) => {
+                    if (isButtonTextSub) {
+                      updateSubLayerStyle('button_text', { textDecoration: val });
+                    } else {
+                      updateStyle({ textDecoration: val });
+                    }
+                  }}
+                  options={[
+                    { id: 'none', title: 'Normal', label: <Minus className="w-3.5 h-3.5" /> },
+                    { id: 'underline', title: 'Garis Bawah', label: <Underline className="w-3.5 h-3.5" /> },
+                    { id: 'line-through', title: 'Coret Tengah', label: <Strikethrough className="w-3.5 h-3.5" /> },
+                  ]}
+                />
               </div>
 
               {/* Warna Teks */}
@@ -7318,7 +7452,7 @@ export function BlockDesignTab({
                 <div className="p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[#17243D]">
-                      {label('desain.field.warnaTeks', 'Warna Teks')}
+                      {label('desain.field.warnaTeks', 'Warna')}
                     </span>
                     <div className="inline-flex rounded-md bg-white border border-[#DCE5EF] p-0.5">
                       <button
@@ -7345,7 +7479,7 @@ export function BlockDesignTab({
                             : 'text-[#8FA4BF] hover:text-[#17243D]'
                         }`}
                       >
-                        Ikut Template
+                        Tema
                       </button>
                       <button
                         type="button"
@@ -7447,12 +7581,13 @@ export function BlockDesignTab({
                   <div className="pt-2.5 mt-1 border-t border-[#DCE5EF] space-y-2">
                     <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-[#17243D]">
-                          Ukuran Teks Judul &amp; Paragraf Kartu
+                        <span data-guide-title="true" className="text-[11px] font-bold text-[#17243D]">
+                          Teks Kartu
                         </span>
                         {hasCustomCardTypo && (
                           <button
                             type="button"
+                            title="Reset teks kartu"
                             onClick={() =>
                               updateContent({
                                 cardTitleSize: undefined,
@@ -7470,7 +7605,6 @@ export function BlockDesignTab({
                             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
                           >
                             <RotateCcw className="w-2.5 h-2.5" />
-                            <span>Reset</span>
                           </button>
                         )}
                       </div>
@@ -7479,7 +7613,7 @@ export function BlockDesignTab({
                         (
                           [
                             {
-                              label: 'Judul Produk',
+                              label: 'Judul',
                               preview: c.cardTitle?.trim() || 'Nama Produk',
                               sizeVal: c.cardTitleSize,
                               defaultSize: 16,
@@ -7491,7 +7625,7 @@ export function BlockDesignTab({
                                 updateContent({ cardTitleStyle: st }),
                             },
                             {
-                              label: 'Harga Produk',
+                              label: 'Harga',
                               preview: c.cardPrice?.trim() || 'Rp 150.000',
                               sizeVal: c.cardPriceSize,
                               defaultSize: 12,
@@ -7524,13 +7658,13 @@ export function BlockDesignTab({
                               <span className="text-[10.5px] font-bold text-[#17243D]">
                                 {row.label}
                               </span>
-                              <span className="text-[10px] text-[#64748B] truncate max-w-[130px]">
+                              <span data-guide-desc="true" className="text-[10px] text-[#64748B] truncate max-w-[130px]">
                                 {row.preview}
                               </span>
                             </div>
                             <SliderRow
-                              label="Besar / Kecil Teks"
-                              value={row.sizeVal ? `${row.sizeVal}px` : `Otomatis (${row.defaultSize}px)`}
+                              label="Ukuran"
+                              value={row.sizeVal ? `${row.sizeVal}px` : `${row.defaultSize}px`}
                               min={row.min}
                               max={row.max}
                               step={1}
@@ -7540,17 +7674,19 @@ export function BlockDesignTab({
                             <div className="grid grid-cols-4 gap-1">
                               {(
                                 [
-                                  { id: 'normal', label: 'Normal', cls: 'font-normal' },
-                                  { id: 'bold', label: 'Tebal', cls: 'font-bold' },
-                                  { id: 'italic', label: 'Miring', cls: 'italic font-normal' },
-                                  { id: 'bold_italic', label: 'Tebal Miring', cls: 'italic font-bold' },
+                                  { id: 'normal', title: 'Normal', label: 'T', cls: 'font-normal' },
+                                  { id: 'bold', title: 'Tebal', label: 'B', cls: 'font-bold' },
+                                  { id: 'italic', title: 'Miring', label: 'I', cls: 'italic font-normal' },
+                                  { id: 'bold_italic', title: 'Tebal Miring', label: 'BI', cls: 'italic font-bold' },
                                 ] as const
                               ).map((opt) => (
                                 <button
                                   key={opt.id}
                                   type="button"
+                                  title={opt.title}
+                                  aria-label={opt.title}
                                   onClick={() => row.onStyle(opt.id)}
-                                  className={`py-1 px-1 rounded border text-[9.5px] transition-colors cursor-pointer ${opt.cls} ${
+                                  className={`py-1 px-1 rounded border text-[10px] transition-colors cursor-pointer ${opt.cls} ${
                                     row.styleVal === opt.id
                                       ? 'bg-[#17243D] text-white border-[#17243D]'
                                       : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'

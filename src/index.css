@@ -164,6 +164,13 @@ input[type="range"]::-moz-range-thumb {
   margin-right: auto;
 }
 
+/* Mode Panduan Sembunyi (default): sembunyikan seluruh deskripsi & judul non-prioritas pada Konten & Desain */
+.inspector-compact[data-inspector-guide="hidden"] [data-guide-desc],
+.inspector-compact[data-inspector-guide="hidden"] [data-guide-title],
+.inspector-compact[data-inspector-guide="hidden"] [data-accordion-body] p:not([data-guide-keep="true"]) {
+  display: none !important;
+}
+
 /* Subtle custom scrollbars for editor panels & inline workspace views */
 ::-webkit-scrollbar {
   width: 6px;

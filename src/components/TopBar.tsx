@@ -7,6 +7,7 @@ import {
   Eye,
   FilePlus2,
   FolderKanban,
+  HelpCircle,
   LogIn,
   LogOut,
   Megaphone,
@@ -110,7 +111,7 @@ export function TopBar({
   onOpenLogin,
   onLogout,
 }: TopBarProps) {
-  const { label, isVisible } = useUiLabel();
+  const { label, isVisible, showInspectorGuide, toggleInspectorGuide } = useUiLabel();
   const [bizOpen, setBizOpen] = useState(false);
   const [bizSearch, setBizSearch] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -492,6 +493,27 @@ export function TopBar({
             <TopBarTooltip text={label('topbar.nav.settings', 'Pengaturan')} />
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={toggleInspectorGuide}
+          aria-pressed={showInspectorGuide}
+          title={showInspectorGuide ? 'Sembunyikan Panduan' : 'Tampilkan Panduan'}
+          aria-label={showInspectorGuide ? 'Sembunyikan Panduan' : 'Tampilkan Panduan'}
+          className={`group relative w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+            showInspectorGuide
+              ? 'bg-[#ECFDF6] text-[#008F63] ring-1 ring-[#00C98A]/60'
+              : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
+          }`}
+        >
+          <HelpCircle
+            className={`w-4 h-4 shrink-0 ${
+              showInspectorGuide ? 'text-[#00A873]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+            }`}
+            strokeWidth={1.9}
+          />
+          <TopBarTooltip text={showInspectorGuide ? 'Panduan: Aktif' : 'Panduan'} />
+        </button>
       </nav>
 
       {/* KANAN — Simpan, Preview, /p/slug, Logout */}

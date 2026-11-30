@@ -1,15 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  BookmarkPlus,
   ChevronRight,
-  ClipboardCopy,
-  ClipboardPaste,
-  Copy,
   FileText,
   Layers,
-  Palette,
-  Pencil,
   Plus,
   SlidersHorizontal,
   Trash2,
@@ -29,7 +23,6 @@ import {
 } from '../types/builder';
 import { BLOCK_TYPE_NAMES, createBlock } from '../data/presets';
 import { useUiLabel } from '../contexts/UiLabelsContext';
-import { getBlockThemeStatus, resetBlockThemeToGlobal } from '../utils/blockThemeHelpers';
 import { ExtractedSubLayer } from '../utils/layerStructure';
 import { BlockContentTab } from './inspector/BlockContentTab';
 import { BlockDesignTab } from './inspector/BlockDesignTab';
@@ -111,7 +104,7 @@ export function RightInspector({
   onSelectBlock,
   onOpenWaCheckoutCenter,
 }: RightInspectorProps) {
-  const { label, isVisible } = useUiLabel();
+  const { label, isVisible, showInspectorGuide } = useUiLabel();
   const [inspectorTab, setInspectorTab] = useState<ComponentInspectorTab>('konten');
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -142,127 +135,20 @@ export function RightInspector({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            {selectedBlock ? (
-              <div className="group/rename relative flex items-center">
-                <input
-                  type="text"
-                  value={selectedBlock.label}
-                  placeholder={blockTypeDisplay}
-                  aria-label={label('konten.field.namaLapisan', 'Nama Lapisan Komponen')}
-                  title="Klik untuk ubah nama lapisan komponen"
-                  onChange={(e) =>
-                    onUpdateBlock(selectedBlock.id, (blk) => ({ ...blk, label: e.target.value }))
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className="w-full text-[13px] font-bold text-[#17243D] bg-transparent hover:bg-[#F0F5FA] focus:bg-[#F0F5FA] border border-transparent hover:border-[#DCE5EF] focus:border-[#00C98A] rounded-md px-1.5 py-0.5 -ml-1.5 pr-6 outline-none truncate transition-colors"
-                />
-                <Pencil className="w-3 h-3 text-[#8FA4BF] opacity-60 group-hover/rename:opacity-100 group-focus-within/rename:text-[#00C98A] pointer-events-none absolute right-1.5" />
-              </div>
-            ) : inspectorMode === 'navbar' && bottomNavbar ? (
+        {!selectedBlock && inspectorMode === 'navbar' && bottomNavbar && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
               <div className="text-[12px] font-bold text-[#17243D] truncate">
-                {label('komponen.navbar.title', 'Bottom Navbar')}
+                {label('komponen.navbar.title', 'Menu Bawah')}
               </div>
-            ) : (
-              isVisible('komponen.header.properti') && (
-                <div className="text-[12px] font-bold text-[#17243D] truncate">
-                  {label('komponen.header.properti', 'Properti Komponen')}
-                </div>
-              )
-            )}
-            {(selectedBlock || inspectorMode === 'navbar' || isVisible('komponen.header.pilihElemen')) && (
               <div className="text-[10.5px] font-medium text-[#00A873] truncate">
-                {selectedBlock
-                  ? selectedSubLayer
-                    ? `${blockTypeDisplay} · ${selectedSubLayer.typeLabel}`
-                    : blockTypeDisplay
-                  : inspectorMode === 'navbar' && bottomNavbar
-                  ? bottomNavbar.enabled
-                    ? `Aktif · ${bottomNavbar.items.length} Menu Navigasi`
-                    : 'Nonaktif · Pengaturan di Tema -> Bottom'
-                  : label('komponen.header.pilihElemen', 'Pilih elemen pada Kanvas')}
+                {bottomNavbar.enabled
+                  ? `Aktif · ${bottomNavbar.items.length} Menu`
+                  : 'Nonaktif'}
               </div>
-            )}
+            </div>
           </div>
-
-          <div className="flex items-center gap-1 shrink-0">
-            {selectedBlock && onCopyBlock && isVisible('komponen.action.copy') && (
-              <button
-                type="button"
-                onClick={() => onCopyBlock(selectedBlock.id)}
-                title={`${label('komponen.action.copy', 'Salin Komponen')} (Ctrl+C)`}
-                className="p-1 rounded-md border border-[#DCE5EF] text-[#51637D] hover:bg-[#F0F5FA] hover:text-[#17243D] transition-colors cursor-pointer"
-              >
-                <ClipboardCopy className="w-3 h-3" />
-              </button>
-            )}
-            {onPasteBlock && canPaste && isVisible('komponen.action.paste') && (
-              <button
-                type="button"
-                onClick={onPasteBlock}
-                title={`${label('komponen.action.paste', 'Tempel Komponen')} (Ctrl+V)`}
-                className="p-1 rounded-md border border-[#00C98A]/50 bg-[#ECFDF6] text-[#00A873] hover:bg-[#D1FAE5] transition-colors cursor-pointer"
-              >
-                <ClipboardPaste className="w-3 h-3" />
-              </button>
-            )}
-            {selectedBlock && (
-              <>
-                {isVisible('komponen.action.duplicate') && (
-                  <button
-                    type="button"
-                    onClick={() => onDuplicateBlock(selectedBlock.id)}
-                    title={label('komponen.action.duplicate', 'Duplikat Komponen')}
-                    className="p-1 rounded-md border border-[#DCE5EF] text-[#51637D] hover:bg-[#F0F5FA] hover:text-[#17243D] transition-colors cursor-pointer"
-                  >
-                    <Copy className="w-3 h-3" />
-                  </button>
-                )}
-                {onSaveAsItemTemplate && (
-                  <button
-                    type="button"
-                    onClick={() => onSaveAsItemTemplate(selectedBlock.id)}
-                    title="Simpan ke Item Template"
-                    aria-label="Simpan ke Item Template"
-                    className="p-1 rounded-md border border-[#00C98A]/50 bg-[#ECFDF6] text-[#00A873] hover:bg-[#D1FAE5] transition-colors cursor-pointer"
-                  >
-                    <BookmarkPlus className="w-3 h-3" />
-                  </button>
-                )}
-                {isVisible('komponen.action.resetTheme') && (() => {
-                  const themeStatus = getBlockThemeStatus(selectedBlock, theme);
-                  const isLocalOverride = themeStatus.mode === 'local';
-                  return (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateBlock(selectedBlock.id, (blk) => resetBlockThemeToGlobal(blk, theme))
-                      }
-                      title={
-                        isLocalOverride
-                          ? 'Komponen memiliki override tema lokal — klik untuk reset ke Tema Global'
-                          : label('komponen.action.resetTheme', 'Kembalikan Gaya Tema Global')
-                      }
-                      className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md border text-[9.5px] font-bold transition-colors cursor-pointer ${
-                        isLocalOverride
-                          ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                          : 'border-[#DCE5EF] text-[#51637D] hover:bg-[#ECFDF6] hover:text-[#00A873]'
-                      }`}
-                    >
-                      <Palette className="w-3 h-3" />
-                      {isLocalOverride && <span>{label('komponen.action.resetShort', 'Reset')}</span>}
-                    </button>
-                  );
-                })()}
-              </>
-            )}
-          </div>
-        </div>
+        )}
 
         {/* Active Sub-Layer Structure Breadcrumb */}
         {selectedBlock && selectedSubLayer && (
@@ -707,7 +593,10 @@ export function RightInspector({
           </div>
         )
       ) : (
-        <div className="flex-1 overflow-y-auto inspector-compact">
+        <div
+          className="flex-1 overflow-y-auto inspector-compact"
+          data-inspector-guide={showInspectorGuide ? 'shown' : 'hidden'}
+        >
           {inspectorTab === 'konten' && (
             <BlockContentTab
               selectedBlock={selectedBlock}

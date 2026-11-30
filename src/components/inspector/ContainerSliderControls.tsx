@@ -54,12 +54,12 @@ export function ContainerSliderControls({
       {(showTitle || showDesc) && (
         <div>
           {showTitle && (
-            <div className="text-[11px] font-bold text-[#17243D]">
-              {label('konten.field.modeWadahIndukAnak', 'Mode Wadah Induk–Anak')}
+            <div data-guide-title="true" className="text-[11px] font-bold text-[#17243D]">
+              {label('konten.field.modeWadahIndukAnak', 'Mode Geser')}
             </div>
           )}
           {showDesc && (
-            <p className="text-[10px] text-[#51637D] mt-0.5">
+            <p data-guide-desc="true" className="text-[10px] text-[#51637D] mt-0.5">
               {label(
                 'konten.desc.modeWadahIndukAnak',
                 'Ubah wadah menjadi Slider Horizontal atau Vertikal tanpa merusak komponen anak di dalamnya.'
@@ -81,18 +81,36 @@ export function ContainerSliderControls({
         >
           {modeOptions.map((item) => {
             const active = mode === item.id;
+            const optLabel = label(item.key, item.fallback);
             return (
               <button
                 key={item.id}
                 type="button"
+                title={optLabel}
+                aria-label={optLabel}
                 onClick={() => patchContent({ containerLayoutMode: item.id })}
-                className={`px-1.5 py-1.5 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer ${
+                className={`px-1.5 py-1.5 rounded-lg border transition-colors cursor-pointer flex items-center justify-center ${
                   active
                     ? 'bg-[#17243D] text-white border-[#17243D]'
                     : 'bg-white text-[#51637D] border-[#DCE5EF] hover:text-[#17243D]'
                 }`}
               >
-                {label(item.key, item.fallback)}
+                {item.id === 'normal' ? (
+                  <svg className="w-4 h-4" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7">
+                    <rect x="3" y="3" width="12" height="5" rx="1.2" />
+                    <rect x="3" y="10" width="12" height="5" rx="1.2" />
+                  </svg>
+                ) : item.id === 'slider_horizontal' ? (
+                  <svg className="w-4 h-4" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7">
+                    <rect x="2" y="4" width="6" height="10" rx="1.2" />
+                    <rect x="10" y="4" width="6" height="10" rx="1.2" strokeDasharray="2 1.5" />
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7">
+                    <rect x="4" y="2" width="10" height="6" rx="1.2" />
+                    <rect x="4" y="10" width="10" height="6" rx="1.2" strokeDasharray="2 1.5" />
+                  </svg>
+                )}
               </button>
             );
           })}
@@ -107,7 +125,7 @@ export function ContainerSliderControls({
               {isVisible('konten.field.sliderJumlahItem') && (
                 <div>
                   <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
-                    {label('konten.field.sliderJumlahItem', 'Jumlah Item Terlihat')}
+                    {label('konten.field.sliderJumlahItem', 'Tampil')}
                   </label>
                   <input
                     type="number"
@@ -127,7 +145,7 @@ export function ContainerSliderControls({
               {isVisible('konten.field.sliderJarakItem') && (
                 <div>
                   <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
-                    {label('konten.field.sliderJarakItem', 'Jarak Antaritem (px)')}
+                    {label('konten.field.sliderJarakItem', 'Jarak (px)')}
                   </label>
                   <input
                     type="number"
@@ -152,7 +170,7 @@ export function ContainerSliderControls({
               {isVisible('konten.field.sliderKecepatan') && (
                 <div>
                   <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
-                    {label('konten.field.sliderKecepatan', 'Kecepatan (ms)')}
+                    {label('konten.field.sliderKecepatan', 'Kecepatan')}
                   </label>
                   <input
                     type="number"
@@ -184,7 +202,7 @@ export function ContainerSliderControls({
                     className="w-full px-2 py-1 text-[11px] bg-white border border-[#DCE5EF] rounded-md"
                   >
                     <option value="smooth">Halus</option>
-                    <option value="fade">Memudar</option>
+                    <option value="fade">Pudar</option>
                     <option value="instant">Instan</option>
                   </select>
                 </div>
@@ -195,7 +213,7 @@ export function ContainerSliderControls({
           {isVisible('konten.field.sliderLuapan') && (
             <div>
               <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
-                {label('konten.field.sliderLuapan', 'Luapan Konten')}
+                {label('konten.field.sliderLuapan', 'Luapan')}
               </label>
               <select
                 value={selectedBlock.content.sliderOverflow ?? 'hidden'}
@@ -206,8 +224,8 @@ export function ContainerSliderControls({
                 }
                 className="w-full px-2 py-1 text-[11px] bg-white border border-[#DCE5EF] rounded-md"
               >
-                <option value="hidden">Tersembunyi (Rapi)</option>
-                <option value="visible">Terlihat (Tampil sebagian)</option>
+                <option value="hidden">Rapi</option>
+                <option value="visible">Terlihat</option>
                 <option value="auto">Otomatis</option>
               </select>
             </div>
@@ -222,7 +240,7 @@ export function ContainerSliderControls({
                   onChange={(e) => patchContent({ sliderShowArrows: e.target.checked })}
                   className="accent-[#00C98A]"
                 />
-                <span>{label('konten.field.sliderTombolNav', 'Tombol Navigasi')}</span>
+                <span>{label('konten.field.sliderTombolNav', 'Panah')}</span>
               </label>
             )}
             {isVisible('konten.field.sliderTitikNav') && (
@@ -233,7 +251,7 @@ export function ContainerSliderControls({
                   onChange={(e) => patchContent({ sliderShowDots: e.target.checked })}
                   className="accent-[#00C98A]"
                 />
-                <span>{label('konten.field.sliderTitikNav', 'Titik Navigasi')}</span>
+                <span>{label('konten.field.sliderTitikNav', 'Titik')}</span>
               </label>
             )}
             <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
@@ -243,7 +261,7 @@ export function ContainerSliderControls({
                 onChange={(e) => patchContent({ sliderShowScrollbar: e.target.checked })}
                 className="accent-[#00C98A]"
               />
-              <span>{label('konten.field.sliderScrollbar', 'Tampilkan Scrollbar')}</span>
+              <span>{label('konten.field.sliderScrollbar', 'Scrollbar')}</span>
             </label>
             {isVisible('konten.field.sliderLoop') && (
               <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
@@ -253,7 +271,7 @@ export function ContainerSliderControls({
                   onChange={(e) => patchContent({ sliderLoop: e.target.checked })}
                   className="accent-[#00C98A]"
                 />
-                <span>{label('konten.field.sliderLoop', 'Pengulangan')}</span>
+                <span>{label('konten.field.sliderLoop', 'Ulang')}</span>
               </label>
             )}
             {isVisible('konten.field.sliderAutoplay') && (
@@ -264,7 +282,7 @@ export function ContainerSliderControls({
                   onChange={(e) => patchContent({ sliderAutoplay: e.target.checked })}
                   className="accent-[#00C98A]"
                 />
-                <span>{label('konten.field.sliderAutoplay', 'Putar Otomatis')}</span>
+                <span>{label('konten.field.sliderAutoplay', 'Otomatis')}</span>
               </label>
             )}
             {isVisible('konten.field.sliderTouchSwipe') && (
@@ -275,7 +293,7 @@ export function ContainerSliderControls({
                   onChange={(e) => patchContent({ sliderTouchSwipe: e.target.checked })}
                   className="accent-[#00C98A]"
                 />
-                <span>{label('konten.field.sliderTouchSwipe', 'Geser Sentuhan')}</span>
+                <span>{label('konten.field.sliderTouchSwipe', 'Sentuh')}</span>
               </label>
             )}
             {isVisible('konten.field.sliderMouseDrag') && (
@@ -286,7 +304,7 @@ export function ContainerSliderControls({
                   onChange={(e) => patchContent({ sliderMouseDrag: e.target.checked })}
                   className="accent-[#00C98A]"
                 />
-                <span>{label('konten.field.sliderMouseDrag', 'Geser Mouse')}</span>
+                <span>{label('konten.field.sliderMouseDrag', 'Mouse')}</span>
               </label>
             )}
             {isVisible('konten.field.sliderSnap') && (
@@ -298,7 +316,7 @@ export function ContainerSliderControls({
                   className="accent-[#00C98A]"
                 />
                 <span>
-                  {label('konten.field.sliderSnap', 'Snap (Berhenti pas di setiap item)')}
+                  {label('konten.field.sliderSnap', 'Pas Item')}
                 </span>
               </label>
             )}
@@ -306,19 +324,19 @@ export function ContainerSliderControls({
 
           {selectedBlock.content.sliderShowDots !== false && (
             <div className="space-y-1 pt-1.5 border-t border-[#DCE5EF]">
-              <label className="block text-[10.5px] font-semibold text-[#5B708B]">
-                Posisi Titik Navigasi (Dots)
+              <label className="block text-[10px] font-semibold text-[#5B708B]">
+                Posisi Titik
               </label>
               <div className="grid grid-cols-2 gap-1.5">
                 {([
-                  { id: 'below', label: 'Di Bawah Slide' },
-                  { id: 'overlay', label: 'Mengambang di Atas' },
+                  { id: 'below', label: 'Bawah' },
+                  { id: 'overlay', label: 'Atas' },
                 ] as const).map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => patchContent({ sliderDotsPosition: opt.id })}
-                    className={`py-1 px-2 rounded-md text-[10.5px] font-semibold border cursor-pointer ${
+                    className={`py-1 px-2 rounded-md text-[10px] font-semibold border cursor-pointer ${
                       (selectedBlock.content.sliderDotsPosition ?? 'below') === opt.id
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -334,7 +352,7 @@ export function ContainerSliderControls({
           {selectedBlock.content.sliderAutoplay && isVisible('konten.field.sliderInterval') && (
             <div>
               <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
-                {label('konten.field.sliderInterval', 'Interval Putar Otomatis (ms)')}
+                {label('konten.field.sliderInterval', 'Interval (ms)')}
               </label>
               <input
                 type="number"
