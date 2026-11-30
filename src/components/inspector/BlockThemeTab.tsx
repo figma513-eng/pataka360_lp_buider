@@ -14,6 +14,7 @@ import {
   clampGradientAngle,
 } from '../../utils/gradientHelpers';
 import { SegmentedControl, ToggleSwitch } from './InspectorPrimitives';
+import { ColorLibraryPicker, GradientLibraryBar } from './ColorLibraryPicker';
 import { useUiLabel } from '../../contexts/UiLabelsContext';
 
 interface BlockThemeTabProps {
@@ -41,6 +42,8 @@ function getBlockAccentField(block: BuilderBlock): {
       return { key: 'buttonBg', label: 'Warna Tombol Utama', value: c.buttonBg || '' };
     case 'cart_button':
       return { key: 'cartAccentColor', label: 'Warna Tombol Keranjang', value: c.cartAccentColor || '' };
+    case 'consult_button':
+      return { key: 'consultAccentColor', label: 'Warna Tombol Konsultasi', value: c.consultAccentColor || '' };
     case 'back_button':
       return { key: 'backButtonBg', label: 'Warna Tombol Kembali', value: c.backButtonBg || '' };
     case 'showcase_card':
@@ -321,38 +324,21 @@ export function BlockThemeTab({
               label="Ikuti warna teks tema global"
             />
           </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="color"
-              value={effectiveTextColor}
-              onChange={(e) =>
-                onUpdateBlock(selectedBlock.id, (blk) =>
-                  withLocalThemeTokenPatch(
-                    blk,
-                    { useThemeTextColor: false, textColor: e.target.value },
-                    undefined,
-                    ['textColor']
-                  )
+          <ColorLibraryPicker
+            value={effectiveTextColor}
+            fallback={theme.textColor}
+            recommendedColors={[theme.textColor, theme.accentColor, theme.cardBg, theme.canvasBg]}
+            onChange={(hex) =>
+              onUpdateBlock(selectedBlock.id, (blk) =>
+                withLocalThemeTokenPatch(
+                  blk,
+                  { useThemeTextColor: false, textColor: hex },
+                  undefined,
+                  ['textColor']
                 )
-              }
-              className="w-8 h-8 rounded-lg border border-[#DCE5EF] bg-white p-0.5 cursor-pointer shrink-0"
-            />
-            <input
-              type="text"
-              value={effectiveTextColor}
-              onChange={(e) =>
-                onUpdateBlock(selectedBlock.id, (blk) =>
-                  withLocalThemeTokenPatch(
-                    blk,
-                    { useThemeTextColor: false, textColor: e.target.value },
-                    undefined,
-                    ['textColor']
-                  )
-                )
-              }
-              className="flex-1 px-2.5 py-1.5 text-xs font-mono rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/40 text-[#17243D] outline-none focus:border-[#00C98A]"
-            />
-          </div>
+              )
+            }
+          />
         </div>
 
         {/* 2. Background Color / Mode */}
@@ -426,84 +412,62 @@ export function BlockThemeTab({
 
           {s.backgroundMode === 'gradient' ? (
             <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
-                    Warna Awal
-                  </label>
-                  <input
-                    type="color"
-                    value={s.gradientColor1 || '#17243D'}
-                    onChange={(e) =>
-                      onUpdateBlock(selectedBlock.id, (blk) =>
-                        withLocalThemeTokenPatch(
-                          blk,
-                          { backgroundMode: 'gradient', gradientColor1: e.target.value },
-                          undefined,
-                          ['backgroundColor']
-                        )
+              <div className="space-y-2">
+                <ColorLibraryPicker
+                  label="Warna Awal"
+                  compact
+                  value={s.gradientColor1 || '#17243D'}
+                  fallback="#17243D"
+                  onChange={(hex) =>
+                    onUpdateBlock(selectedBlock.id, (blk) =>
+                      withLocalThemeTokenPatch(
+                        blk,
+                        { backgroundMode: 'gradient', gradientColor1: hex },
+                        undefined,
+                        ['backgroundColor']
                       )
-                    }
-                    className="w-full h-8 rounded-lg border border-[#DCE5EF] p-0.5 cursor-pointer"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
-                    Warna Akhir
-                  </label>
-                  <input
-                    type="color"
-                    value={s.gradientColor2 || '#00C98A'}
-                    onChange={(e) =>
-                      onUpdateBlock(selectedBlock.id, (blk) =>
-                        withLocalThemeTokenPatch(
-                          blk,
-                          { backgroundMode: 'gradient', gradientColor2: e.target.value },
-                          undefined,
-                          ['backgroundColor']
-                        )
+                    )
+                  }
+                />
+                <ColorLibraryPicker
+                  label="Warna Akhir"
+                  compact
+                  value={s.gradientColor2 || '#00C98A'}
+                  fallback="#00C98A"
+                  onChange={(hex) =>
+                    onUpdateBlock(selectedBlock.id, (blk) =>
+                      withLocalThemeTokenPatch(
+                        blk,
+                        { backgroundMode: 'gradient', gradientColor2: hex },
+                        undefined,
+                        ['backgroundColor']
                       )
-                    }
-                    className="w-full h-8 rounded-lg border border-[#DCE5EF] p-0.5 cursor-pointer"
-                  />
-                </div>
+                    )
+                  }
+                />
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {GRADIENT_PRESETS.slice(0, 6).map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    title={preset.name}
-                    onClick={() =>
-                      onUpdateBlock(selectedBlock.id, (blk) =>
-                        withLocalThemeTokenPatch(
-                          blk,
-                          {
-                            backgroundMode: 'gradient',
-                            gradientColor1: preset.color1,
-                            gradientColor2: preset.color2,
-                            gradientColor3: preset.color3,
-                            gradientAngle: preset.angle,
-                          },
-                          undefined,
-                          ['backgroundColor']
-                        )
-                      )
-                    }
-                    style={{
-                      background:
-                        buildLinearGradientCss({
-                          backgroundMode: 'gradient',
-                          gradientColor1: preset.color1,
-                          gradientColor2: preset.color2,
-                          gradientColor3: preset.color3,
-                          gradientAngle: preset.angle,
-                        }) ?? preset.color1,
-                    }}
-                    className="w-7 h-7 rounded-lg border border-[#DCE5EF] cursor-pointer"
-                  />
-                ))}
-              </div>
+              <GradientLibraryBar
+                color1={s.gradientColor1 || '#17243D'}
+                color2={s.gradientColor2 || '#00C98A'}
+                color3={s.gradientColor3}
+                angle={clampGradientAngle(s.gradientAngle ?? 135)}
+                onApplyGradient={(preset) =>
+                  onUpdateBlock(selectedBlock.id, (blk) =>
+                    withLocalThemeTokenPatch(
+                      blk,
+                      {
+                        backgroundMode: 'gradient',
+                        gradientColor1: preset.color1,
+                        gradientColor2: preset.color2,
+                        gradientColor3: preset.color3,
+                        gradientAngle: preset.angle,
+                      },
+                      undefined,
+                      ['backgroundColor']
+                    )
+                  )
+                }
+              />
               <div>
                 <div className="flex items-center justify-between text-[11px] text-[#51637D] mb-1">
                   <span>Sudut Gradasi</span>
@@ -533,38 +497,37 @@ export function BlockThemeTab({
             </div>
           ) : (
             s.backgroundColor !== 'transparent' && (
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={effectiveBgColor}
-                  onChange={(e) =>
-                    onUpdateBlock(selectedBlock.id, (blk) =>
-                      withLocalThemeTokenPatch(
-                        blk,
-                        { backgroundMode: 'solid', backgroundColor: e.target.value },
-                        undefined,
-                        ['backgroundColor']
-                      )
+              <ColorLibraryPicker
+                value={effectiveBgColor}
+                fallback={theme.cardBg}
+                recommendedColors={[theme.cardBg, theme.canvasBg, theme.accentColor, theme.borderColor]}
+                onChange={(hex) =>
+                  onUpdateBlock(selectedBlock.id, (blk) =>
+                    withLocalThemeTokenPatch(
+                      blk,
+                      { backgroundMode: 'solid', backgroundColor: hex },
+                      undefined,
+                      ['backgroundColor']
                     )
-                  }
-                  className="w-8 h-8 rounded-lg border border-[#DCE5EF] bg-white p-0.5 cursor-pointer shrink-0"
-                />
-                <input
-                  type="text"
-                  value={effectiveBgColor}
-                  onChange={(e) =>
-                    onUpdateBlock(selectedBlock.id, (blk) =>
-                      withLocalThemeTokenPatch(
-                        blk,
-                        { backgroundMode: 'solid', backgroundColor: e.target.value },
-                        undefined,
-                        ['backgroundColor']
-                      )
+                  )
+                }
+                onSelectGradient={(gp) =>
+                  onUpdateBlock(selectedBlock.id, (blk) =>
+                    withLocalThemeTokenPatch(
+                      blk,
+                      {
+                        backgroundMode: 'gradient',
+                        gradientColor1: gp.color1,
+                        gradientColor2: gp.color2,
+                        gradientColor3: gp.color3,
+                        gradientAngle: gp.angle,
+                      },
+                      undefined,
+                      ['backgroundColor']
                     )
-                  }
-                  className="flex-1 px-2.5 py-1.5 text-xs font-mono rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/40 text-[#17243D] outline-none focus:border-[#00C98A]"
-                />
-              </div>
+                  )
+                }
+              />
             )
           )}
         </div>
@@ -585,38 +548,16 @@ export function BlockThemeTab({
               </button>
             )}
           </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="color"
-              value={effectiveBorderColor}
-              onChange={(e) =>
-                onUpdateBlock(selectedBlock.id, (blk) =>
-                  withLocalThemeTokenPatch(
-                    blk,
-                    { borderColor: e.target.value },
-                    undefined,
-                    ['borderColor']
-                  )
-                )
-              }
-              className="w-8 h-8 rounded-lg border border-[#DCE5EF] bg-white p-0.5 cursor-pointer shrink-0"
-            />
-            <input
-              type="text"
-              value={effectiveBorderColor}
-              onChange={(e) =>
-                onUpdateBlock(selectedBlock.id, (blk) =>
-                  withLocalThemeTokenPatch(
-                    blk,
-                    { borderColor: e.target.value },
-                    undefined,
-                    ['borderColor']
-                  )
-                )
-              }
-              className="flex-1 px-2.5 py-1.5 text-xs font-mono rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/40 text-[#17243D] outline-none focus:border-[#00C98A]"
-            />
-          </div>
+          <ColorLibraryPicker
+            value={effectiveBorderColor}
+            fallback={theme.borderColor}
+            recommendedColors={[theme.borderColor, theme.accentColor, theme.textColor]}
+            onChange={(hex) =>
+              onUpdateBlock(selectedBlock.id, (blk) =>
+                withLocalThemeTokenPatch(blk, { borderColor: hex }, undefined, ['borderColor'])
+              )
+            }
+          />
         </div>
 
         {/* 4. Component Accent Color */}
@@ -634,38 +575,21 @@ export function BlockThemeTab({
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={accentInfo.value || theme.accentColor}
-                onChange={(e) =>
-                  onUpdateBlock(selectedBlock.id, (blk) =>
-                    withLocalThemeTokenPatch(
-                      blk,
-                      {},
-                      { [accentInfo.key]: e.target.value },
-                      ['accentColor']
-                    )
+            <ColorLibraryPicker
+              value={accentInfo.value || theme.accentColor}
+              fallback={theme.accentColor}
+              recommendedColors={[theme.accentColor, theme.textColor, theme.cardBg]}
+              onChange={(hex) =>
+                onUpdateBlock(selectedBlock.id, (blk) =>
+                  withLocalThemeTokenPatch(
+                    blk,
+                    {},
+                    { [accentInfo.key]: hex },
+                    ['accentColor']
                   )
-                }
-                className="w-8 h-8 rounded-lg border border-[#DCE5EF] bg-white p-0.5 cursor-pointer shrink-0"
-              />
-              <input
-                type="text"
-                value={accentInfo.value || theme.accentColor}
-                onChange={(e) =>
-                  onUpdateBlock(selectedBlock.id, (blk) =>
-                    withLocalThemeTokenPatch(
-                      blk,
-                      {},
-                      { [accentInfo.key]: e.target.value },
-                      ['accentColor']
-                    )
-                  )
-                }
-                className="flex-1 px-2.5 py-1.5 text-xs font-mono rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/40 text-[#17243D] outline-none focus:border-[#00C98A]"
-              />
-            </div>
+                )
+              }
+            />
           </div>
         )}
 

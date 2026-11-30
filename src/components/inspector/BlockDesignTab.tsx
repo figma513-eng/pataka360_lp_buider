@@ -66,6 +66,7 @@ import {
   SliderRow,
   ToggleSwitch,
 } from './InspectorPrimitives';
+import { ColorLibraryPicker, GradientLibraryBar } from './ColorLibraryPicker';
 
 interface BlockDesignTabProps {
   selectedBlock: BuilderBlock;
@@ -194,7 +195,8 @@ export function BlockDesignTab({
   const hasSpecificVisualControls =
     selectedBlock.type !== 'container' &&
     selectedBlock.type !== 'text' &&
-    selectedBlock.type !== 'cart_button';
+    selectedBlock.type !== 'cart_button' &&
+    selectedBlock.type !== 'consult_button';
 
   const resolveDefaultOpenSection = (): DesignSectionId => {
     if (selectedSubLayer) {
@@ -3621,29 +3623,23 @@ export function BlockDesignTab({
               />
             )}
 
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
-                  Warna Latar
-                </label>
-                <input
-                  type="color"
-                  value={c.sheetTriggerBg || theme.accentColor}
-                  onChange={(e) => updateAccentContent({ sheetTriggerBg: e.target.value })}
-                  className="w-full h-8 rounded-lg border border-[#DCE5EF] bg-white p-0.5 cursor-pointer"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
-                  Warna Ikon / Teks
-                </label>
-                <input
-                  type="color"
-                  value={c.sheetTriggerText ?? '#FFFFFF'}
-                  onChange={(e) => updateContent({ sheetTriggerText: e.target.value })}
-                  className="w-full h-8 rounded-lg border border-[#DCE5EF] bg-white p-0.5 cursor-pointer"
-                />
-              </div>
+            <div className="space-y-2">
+              <ColorLibraryPicker
+                label="Warna Latar"
+                compact
+                value={c.sheetTriggerBg || theme.accentColor}
+                fallback={theme.accentColor}
+                recommendedColors={[theme.accentColor, theme.cardBg, theme.textColor]}
+                onChange={(hex) => updateAccentContent({ sheetTriggerBg: hex })}
+              />
+              <ColorLibraryPicker
+                label="Warna Ikon / Teks"
+                compact
+                value={c.sheetTriggerText ?? '#FFFFFF'}
+                fallback="#FFFFFF"
+                recommendedColors={['#FFFFFF', '#0F172A', theme.textColor]}
+                onChange={(hex) => updateContent({ sheetTriggerText: hex })}
+              />
             </div>
           </div>
         );
@@ -3698,17 +3694,14 @@ export function BlockDesignTab({
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-medium text-[#51637D] mb-1">
-                Warna Latar Ikon
-              </label>
-              <input
-                type="color"
-                value={c.menuIconBg || theme.accentColor}
-                onChange={(e) => updateAccentContent({ menuIconBg: e.target.value })}
-                className="w-full h-7 rounded-lg border border-[#DCE5EF] bg-white p-0.5 cursor-pointer"
-              />
-            </div>
+            <ColorLibraryPicker
+              label="Warna Latar Ikon"
+              compact
+              value={c.menuIconBg || theme.accentColor}
+              fallback={theme.accentColor}
+              recommendedColors={[theme.accentColor, theme.cardBg, theme.canvasBg]}
+              onChange={(hex) => updateAccentContent({ menuIconBg: hex })}
+            />
 
             <div>
               <div className="flex items-center justify-between text-[11px] mb-1">
@@ -4782,17 +4775,14 @@ export function BlockDesignTab({
                   <option value="dotted">Titik-titik</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                  Warna Garis
-                </label>
-                <input
-                  type="color"
-                  value={c.lineColor ?? theme.borderColor ?? '#E2E8F0'}
-                  onChange={(e) => updateContent({ lineColor: e.target.value })}
-                  className="w-full h-8 rounded-lg border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                />
-              </div>
+              <ColorLibraryPicker
+                label="Warna Garis"
+                compact
+                value={c.lineColor ?? theme.borderColor ?? '#E2E8F0'}
+                fallback="#E2E8F0"
+                recommendedColors={[theme.borderColor, theme.accentColor, theme.textColor]}
+                onChange={(hex) => updateContent({ lineColor: hex })}
+              />
             </div>
           </div>
         );
@@ -4802,40 +4792,31 @@ export function BlockDesignTab({
         const currentBackRadius = Math.max(0, Math.min(9999, Math.round(s.borderRadius ?? 12)));
         return (
           <div className="space-y-3">
-            <div className="grid grid-cols-3 gap-1.5">
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                  Warna Latar
-                </label>
-                <input
-                  type="color"
-                  value={c.backButtonBg ?? '#F1F5F9'}
-                  onChange={(e) => updateAccentContent({ backButtonBg: e.target.value })}
-                  className="w-full h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                  Warna Teks
-                </label>
-                <input
-                  type="color"
-                  value={c.backButtonText ?? '#0F172A'}
-                  onChange={(e) => updateContent({ backButtonText: e.target.value })}
-                  className="w-full h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                  Warna Ikon
-                </label>
-                <input
-                  type="color"
-                  value={c.backButtonIconColor ?? c.backButtonText ?? '#0F172A'}
-                  onChange={(e) => updateContent({ backButtonIconColor: e.target.value })}
-                  className="w-full h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                />
-              </div>
+            <div className="space-y-2">
+              <ColorLibraryPicker
+                label="Warna Latar"
+                compact
+                value={c.backButtonBg ?? '#F1F5F9'}
+                fallback="#F1F5F9"
+                recommendedColors={['#F1F5F9', '#FFFFFF', theme.accentColor, theme.cardBg]}
+                onChange={(hex) => updateAccentContent({ backButtonBg: hex })}
+              />
+              <ColorLibraryPicker
+                label="Warna Teks"
+                compact
+                value={c.backButtonText ?? '#0F172A'}
+                fallback="#0F172A"
+                recommendedColors={['#0F172A', '#FFFFFF', theme.textColor]}
+                onChange={(hex) => updateContent({ backButtonText: hex })}
+              />
+              <ColorLibraryPicker
+                label="Warna Ikon"
+                compact
+                value={c.backButtonIconColor ?? c.backButtonText ?? '#0F172A'}
+                fallback="#0F172A"
+                recommendedColors={['#0F172A', '#FFFFFF', theme.accentColor]}
+                onChange={(hex) => updateContent({ backButtonIconColor: hex })}
+              />
             </div>
 
             <SliderRow
@@ -6083,18 +6064,30 @@ export function BlockDesignTab({
                 <span>Transparan</span>
               </label>
               {!isTransparentBg && (
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="color"
-                    value={s.backgroundColor === 'transparent' ? '#ffffff' : s.backgroundColor}
-                    onChange={(e) =>
-                      updateStyleWithToken({ backgroundColor: e.target.value }, ['backgroundColor'])
+                <div className="w-full pt-1">
+                  <ColorLibraryPicker
+                    compact
+                    value={s.backgroundColor === 'transparent' ? '#FFFFFF' : s.backgroundColor}
+                    fallback={theme.cardBg || '#FFFFFF'}
+                    recommendedColors={[theme.cardBg, theme.canvasBg, theme.accentColor, theme.borderColor]}
+                    onChange={(hex) =>
+                      updateStyleWithToken({ backgroundColor: hex }, ['backgroundColor'])
                     }
-                    className="w-7 h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                    onSelectGradient={(gp) =>
+                      updateStyleWithToken(
+                        {
+                          backgroundMode: 'gradient',
+                          gradientColor1: gp.color1,
+                          gradientColor2: gp.color2,
+                          gradientColor3: gp.color3,
+                          gradientAngle: gp.angle,
+                          useThemeTextColor: false,
+                          textColor: gp.suggestedTextColor,
+                        },
+                        ['backgroundColor', 'textColor']
+                      )
+                    }
                   />
-                  <span className="font-mono text-[10px] text-[#51637D] uppercase">
-                    {s.backgroundColor}
-                  </span>
                 </div>
               )}
             </div>
@@ -6108,70 +6101,57 @@ export function BlockDesignTab({
                     'linear-gradient(135deg, #EA580C 0%, #9A3412 100%)',
                 }}
               />
-              <div className="grid grid-cols-3 gap-1.5">
-                <div>
-                  <label className="block text-[10px] font-medium text-[#8FA4BF] mb-0.5">
-                    Warna 1
-                  </label>
-                  <input
-                    type="color"
-                    value={s.gradientColor1 || '#EA580C'}
-                    onChange={(e) =>
-                      updateStyleWithToken({ gradientColor1: e.target.value }, ['backgroundColor'])
-                    }
-                    className="w-full h-6 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-medium text-[#8FA4BF] mb-0.5">
-                    Warna 2
-                  </label>
-                  <input
-                    type="color"
-                    value={s.gradientColor2 || '#9A3412'}
-                    onChange={(e) =>
-                      updateStyleWithToken({ gradientColor2: e.target.value }, ['backgroundColor'])
-                    }
-                    className="w-full h-6 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-medium text-[#8FA4BF] mb-0.5">
-                    Warna 3
-                  </label>
-                  {s.gradientColor3 ? (
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="color"
-                        value={s.gradientColor3}
-                        onChange={(e) =>
-                          updateStyleWithToken(
-                            { gradientColor3: e.target.value },
-                            ['backgroundColor']
-                          )
-                        }
-                        className="w-full h-6 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                      />
+              <div className="space-y-1.5">
+                <ColorLibraryPicker
+                  label="Warna 1"
+                  compact
+                  value={s.gradientColor1 || '#EA580C'}
+                  fallback="#EA580C"
+                  onChange={(hex) =>
+                    updateStyleWithToken({ gradientColor1: hex }, ['backgroundColor'])
+                  }
+                />
+                <ColorLibraryPicker
+                  label="Warna 2"
+                  compact
+                  value={s.gradientColor2 || '#9A3412'}
+                  fallback="#9A3412"
+                  onChange={(hex) =>
+                    updateStyleWithToken({ gradientColor2: hex }, ['backgroundColor'])
+                  }
+                />
+                {s.gradientColor3 ? (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10.5px] font-semibold text-[#17243D]">Warna 3</span>
                       <button
                         type="button"
                         onClick={() => updateStyle({ gradientColor3: undefined })}
-                        className="px-1 text-[10px] text-[#8FA4BF] hover:text-red-600 cursor-pointer"
+                        className="text-[10px] font-semibold text-[#8FA4BF] hover:text-red-600 cursor-pointer"
                       >
-                        ✕
+                        Hapus
                       </button>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateStyleWithToken({ gradientColor3: '#7C2D12' }, ['backgroundColor'])
+                    <ColorLibraryPicker
+                      compact
+                      value={s.gradientColor3}
+                      fallback="#7C2D12"
+                      onChange={(hex) =>
+                        updateStyleWithToken({ gradientColor3: hex }, ['backgroundColor'])
                       }
-                      className="w-full h-6 rounded border border-dashed border-[#DCE5EF] bg-white text-[10px] font-semibold text-[#8FA4BF] hover:text-[#17243D] cursor-pointer"
-                    >
-                      + Warna 3
-                    </button>
-                  )}
-                </div>
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateStyleWithToken({ gradientColor3: '#7C2D12' }, ['backgroundColor'])
+                    }
+                    className="w-full py-1 rounded-lg border border-dashed border-[#DCE5EF] bg-white text-[10.5px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                  >
+                    + Tambah Warna 3
+                  </button>
+                )}
               </div>
 
               <div>
@@ -6216,35 +6196,26 @@ export function BlockDesignTab({
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {GRADIENT_PRESETS.map((gp) => (
-                  <button
-                    key={gp.id}
-                    type="button"
-                    title={gp.name}
-                    onClick={() =>
-                      updateStyleWithToken(
-                        {
-                          backgroundMode: 'gradient',
-                          gradientColor1: gp.color1,
-                          gradientColor2: gp.color2,
-                          gradientColor3: gp.color3,
-                          gradientAngle: gp.angle,
-                          useThemeTextColor: false,
-                          textColor: gp.suggestedTextColor,
-                        },
-                        ['backgroundColor', 'textColor']
-                      )
-                    }
-                    className="w-5 h-5 rounded-full border border-white shadow-xs cursor-pointer hover:scale-110 transition-transform"
-                    style={{
-                      backgroundImage: gp.color3
-                        ? `linear-gradient(${gp.angle}deg, ${gp.color1}, ${gp.color2}, ${gp.color3})`
-                        : `linear-gradient(${gp.angle}deg, ${gp.color1}, ${gp.color2})`,
-                    }}
-                  />
-                ))}
-              </div>
+              <GradientLibraryBar
+                color1={s.gradientColor1 || '#EA580C'}
+                color2={s.gradientColor2 || '#9A3412'}
+                color3={s.gradientColor3}
+                angle={clampGradientAngle(s.gradientAngle ?? 135)}
+                onApplyGradient={(gp) =>
+                  updateStyleWithToken(
+                    {
+                      backgroundMode: 'gradient',
+                      gradientColor1: gp.color1,
+                      gradientColor2: gp.color2,
+                      gradientColor3: gp.color3,
+                      gradientAngle: gp.angle,
+                      useThemeTextColor: false,
+                      textColor: gp.suggestedTextColor,
+                    },
+                    ['backgroundColor', 'textColor']
+                  )
+                }
+              />
             </div>
           )}
         </div>
@@ -6303,15 +6274,9 @@ export function BlockDesignTab({
               })
             }
           />
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-[#51637D]">Warna Bayangan</span>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="color"
-                value={s.shadowColor || '#0F172A'}
-                onChange={(e) => updateStyle({ shadowColor: e.target.value })}
-                className="w-7 h-6 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-              />
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-[#51637D]">Warna Bayangan</span>
               {s.shadowColor && (
                 <button
                   type="button"
@@ -6322,6 +6287,12 @@ export function BlockDesignTab({
                 </button>
               )}
             </div>
+            <ColorLibraryPicker
+              compact
+              value={s.shadowColor || '#0F172A'}
+              fallback="#0F172A"
+              onChange={(hex) => updateStyle({ shadowColor: hex })}
+            />
           </div>
         </div>
 
@@ -6435,19 +6406,14 @@ export function BlockDesignTab({
             ))}
           </div>
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-[11px] font-semibold text-[#17243D]">
-                {label('desain.field.warnaGarisTepi', 'Warna Garis')}
-              </label>
-              <input
-                type="color"
-                value={s.borderColor}
-                onChange={(e) =>
-                  updateStyleWithToken({ borderColor: e.target.value }, ['borderColor'])
-                }
-                className="w-10 h-6 rounded-md border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-              />
-            </div>
+            <ColorLibraryPicker
+              label={label('desain.field.warnaGarisTepi', 'Warna Garis')}
+              compact
+              value={s.borderColor}
+              fallback={theme.borderColor || '#E2E8F0'}
+              recommendedColors={[theme.borderColor, theme.accentColor, theme.textColor]}
+              onChange={(hex) => updateStyleWithToken({ borderColor: hex }, ['borderColor'])}
+            />
             <div>
               <SegmentedControl<'solid' | 'dashed' | 'dotted' | 'double' | 'none'>
                 columns={5}
@@ -7504,28 +7470,27 @@ export function BlockDesignTab({
                       </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={
-                        isCustomTextColor
-                          ? s.textColor || c.menuIconTextColor || theme.textColor
-                          : theme.textColor
-                      }
-                      onChange={(e) => {
-                        const col = e.target.value;
-                        onUpdateBlock(selectedBlock.id, (blk) =>
-                          withLocalThemeTokenPatch(
-                            blk,
-                            { useThemeTextColor: false, textColor: col },
-                            isMenuIcon ? { menuIconTextColor: col } : undefined,
-                            ['textColor']
-                          )
-                        );
-                      }}
-                      className="w-7 h-7 rounded-lg border border-[#DCE5EF] p-0.5 cursor-pointer shrink-0 bg-white"
-                    />
-                    <div className="flex items-center gap-1.5 flex-wrap">
+                  <ColorLibraryPicker
+                    compact
+                    value={
+                      isCustomTextColor
+                        ? s.textColor || c.menuIconTextColor || theme.textColor
+                        : theme.textColor
+                    }
+                    fallback={theme.textColor}
+                    recommendedColors={['#FFFFFF', '#0F172A', theme.textColor, theme.accentColor]}
+                    onChange={(col) => {
+                      onUpdateBlock(selectedBlock.id, (blk) =>
+                        withLocalThemeTokenPatch(
+                          blk,
+                          { useThemeTextColor: false, textColor: col },
+                          isMenuIcon ? { menuIconTextColor: col } : undefined,
+                          ['textColor']
+                        )
+                      );
+                    }}
+                  />
+                  <div className="flex items-center gap-1.5 flex-wrap pt-1">
                       {[
                         { color: '#FFFFFF', title: 'Putih' },
                         { color: '#0F172A', title: 'Gelap' },
@@ -7557,7 +7522,6 @@ export function BlockDesignTab({
                           />
                         );
                       })}
-                    </div>
                   </div>
                 </div>
               )}

@@ -1100,6 +1100,7 @@ export const UI_LABEL_CATALOG: UiLabelCatalogItem[] = [
   { key: 'alat.tool.image', category: 'alat', defaultLabel: 'Gambar', scopeNote: 'Item Alat' },
   { key: 'alat.tool.button', category: 'alat', defaultLabel: 'Tombol Tautan', scopeNote: 'Item Alat' },
   { key: 'alat.tool.cart_button', category: 'alat', defaultLabel: 'Tombol Keranjang', scopeNote: 'Item Alat' },
+  { key: 'alat.tool.consult_button', category: 'alat', defaultLabel: 'Tombol Konsultasi', scopeNote: 'Item Alat' },
   { key: 'alat.tool.back_button', category: 'alat', defaultLabel: 'Tombol Kembali', scopeNote: 'Item Alat' },
   { key: 'alat.tool.menu_icon', category: 'alat', defaultLabel: 'Ikon Menu', scopeNote: 'Item Alat' },
   { key: 'alat.tool.row', category: 'alat', defaultLabel: 'Susunan Kolom', scopeNote: 'Item Alat' },
@@ -1210,6 +1211,7 @@ export const UI_LABEL_CATALOG: UiLabelCatalogItem[] = [
   { key: 'komponen.type.category_tabs', category: 'komponen', defaultLabel: 'Tombol Kategori', scopeNote: 'Nama Tipe Komponen' },
   { key: 'komponen.type.menu_icon', category: 'komponen', defaultLabel: 'Ikon Menu', scopeNote: 'Nama Tipe Komponen' },
   { key: 'komponen.type.cart_button', category: 'komponen', defaultLabel: 'Tombol Keranjang', scopeNote: 'Nama Tipe Komponen' },
+  { key: 'komponen.type.consult_button', category: 'komponen', defaultLabel: 'Tombol Konsultasi', scopeNote: 'Nama Tipe Komponen' },
   { key: 'komponen.type.showcase_card', category: 'komponen', defaultLabel: 'Kartu Serbaguna', scopeNote: 'Nama Tipe Komponen' },
   { key: 'komponen.type.back_button', category: 'komponen', defaultLabel: 'Tombol Kembali', scopeNote: 'Nama Tipe Komponen' },
 

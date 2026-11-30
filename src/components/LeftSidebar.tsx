@@ -24,6 +24,7 @@ import {
   Link2,
   Mail,
   MapPin,
+  MessageCircle,
   Minus,
   MousePointerClick,
   Newspaper,
@@ -231,6 +232,13 @@ export const TOOL_ITEMS: ToolPaletteItem[] = [
     label: 'Tombol Keranjang',
     desc: 'Tombol tambah pesanan ke keranjang belanja',
     icon: <ShoppingCart className="w-4 h-4" strokeWidth={1.85} />,
+  },
+  {
+    key: 'consult_button',
+    type: 'consult_button',
+    label: 'Tombol Konsultasi',
+    desc: 'Tombol tanya admin, daftar pertanyaan, formulir & kirim WA',
+    icon: <MessageCircle className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'back_button',

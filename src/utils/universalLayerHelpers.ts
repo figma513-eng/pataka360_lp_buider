@@ -66,6 +66,7 @@ export const UNIVERSAL_CART_EXCLUDED_TYPES = new Set([
   'mix_rasa',
   'slide_mix_rasa',
   'cart_button',
+  'consult_button',
   'divider',
   'back_button',
 ]);

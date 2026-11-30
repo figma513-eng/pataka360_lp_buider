@@ -42,7 +42,10 @@ import {
   CatalogItem,
   CatalogProductType,
   CategoryJumpItem,
+  ConsultFormField,
+  ConsultQuestionItem,
   CustomFieldInputType,
+  FloatingCartPosition,
   FnbHeroSlideItem,
   FnbImageShape,
   FnbMenuItem,
@@ -58,6 +61,7 @@ import {
   SocialLinkItem,
   SocialPlatform,
   SocialPostItem,
+  TextAlign,
   TrainingCustomBox,
   TrainingMediaItem,
   TrainingProgramItem,
@@ -131,6 +135,11 @@ import {
   SliderRow,
   ToggleSwitch,
 } from './InspectorPrimitives';
+import { ColorLibraryPicker } from './ColorLibraryPicker';
+import {
+  DEFAULT_CONSULT_FORM_FIELDS,
+  DEFAULT_CONSULT_QUESTIONS,
+} from '../ConsultFloatingWidget';
 
 interface BlockContentTabProps {
   selectedBlock: BuilderBlock;
@@ -284,6 +293,7 @@ export function BlockContentTab({
     useState<SocialPlatform>('tiktok');
   const [uploadingHeroCover, setUploadingHeroCover] = useState(false);
   const [uploadingHeroPhoto, setUploadingHeroPhoto] = useState(false);
+  const [openStandardUi, setOpenStandardUi] = useState(false);
 
   useEffect(() => {
     setActiveOpenSection(resolvePrimaryContentSection());
@@ -436,6 +446,7 @@ export function BlockContentTab({
       { type: 'button', label: '+ Tombol' },
       { type: 'showcase_card', label: '+ Kartu' },
       { type: 'cart_button', label: '+ Keranjang' },
+      { type: 'consult_button', label: '+ Konsultasi' },
       { type: 'form', label: '+ Formulir' },
       { type: 'maps_place', label: '+ Maps' },
       { type: 'back_button', label: '+ Back' },
@@ -3750,7 +3761,7 @@ export function BlockContentTab({
               </>
             )}
             {showCartAction && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-2">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Label Tombol Tambah
@@ -3762,19 +3773,392 @@ export function BlockContentTab({
                     className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
                   />
                 </div>
+                <ColorLibraryPicker
+                  label="Warna Tombol"
+                  compact
+                  value={c.cartAccentColor || theme.accentColor || '#059669'}
+                  fallback={theme.accentColor || '#059669'}
+                  recommendedColors={[theme.accentColor, '#059669', '#EA580C', '#2563EB']}
+                  onChange={(hex) => updateContent({ cartAccentColor: hex })}
+                />
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      case 'consult_button': {
+        const questions: ConsultQuestionItem[] = c.consultQuestions ?? DEFAULT_CONSULT_QUESTIONS;
+        const formFields: ConsultFormField[] = c.consultFormFields ?? DEFAULT_CONSULT_FORM_FIELDS;
+        const accent = c.consultAccentColor || theme.accentColor || '#059669';
+        const floatingBg = c.consultFloatingBg || accent;
+        return (
+          <div className="space-y-3">
+            {/* Info & Tombol Utama */}
+            <div className="space-y-2">
+              <MediaSourceInput
+                label="Foto / Avatar Admin (Opsional)"
+                value={c.consultImage ?? ''}
+                placeholder="https://..."
+                onChangeUrl={(url) => updateContent({ consultImage: url })}
+                onUploadFile={(f) =>
+                  handleCompressAndSet(f, { maxDimension: 360, quality: 0.84 }, (blk, url) => ({
+                    ...blk,
+                    content: { ...blk.content, consultImage: url },
+                  }))
+                }
+                onClear={c.consultImage ? () => updateContent({ consultImage: '' }) : undefined}
+              />
+              <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Warna Tombol
+                    Judul
                   </label>
                   <input
-                    type="color"
-                    value={c.cartAccentColor || theme.accentColor || '#059669'}
-                    onChange={(e) => updateContent({ cartAccentColor: e.target.value })}
-                    className="w-full h-8 rounded-lg border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                    type="text"
+                    value={c.consultTitle ?? 'Konsultasi & Tanya Admin'}
+                    onChange={(e) => updateContent({ consultTitle: e.target.value })}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Label Tombol
+                  </label>
+                  <input
+                    type="text"
+                    value={c.consultButtonLabel ?? 'Tanya Admin'}
+                    onChange={(e) => updateContent({ consultButtonLabel: e.target.value })}
+                    placeholder="Konsultasi / Tanya Admin"
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
                   />
                 </div>
               </div>
-            )}
+              <div>
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                  Keterangan Singkat
+                </label>
+                <input
+                  type="text"
+                  value={c.consultSubtitle ?? ''}
+                  onChange={(e) => updateContent({ consultSubtitle: e.target.value })}
+                  placeholder="Pilih pertanyaan atau isi formulir..."
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#17243D]">Tampilkan Info Admin</span>
+                <ToggleSwitch
+                  checked={c.consultShowInfo !== false}
+                  onChange={(val) => updateContent({ consultShowInfo: val })}
+                  label="Tampilkan Info Admin"
+                />
+              </div>
+              <ColorLibraryPicker
+                label="Warna Tombol"
+                compact
+                value={accent}
+                fallback="#059669"
+                recommendedColors={[theme.accentColor, '#059669', '#2563EB', '#EA580C']}
+                onChange={(hex) => updateContent({ consultAccentColor: hex })}
+              />
+            </div>
+
+            {/* Tombol Melayang (Floating Bar seperti Keranjang Melayang) */}
+            <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#17243D]">Tombol Melayang</span>
+                <ToggleSwitch
+                  checked={c.consultFloatingEnabled !== false}
+                  onChange={(val) => updateContent({ consultFloatingEnabled: val })}
+                  label="Aktifkan Tombol Melayang"
+                />
+              </div>
+              {c.consultFloatingEnabled !== false && (
+                <div className="space-y-2 pt-1.5 border-t border-[#DCE5EF]">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                        Nama Melayang
+                      </label>
+                      <input
+                        type="text"
+                        value={c.consultFloatingLabel ?? 'Tanya Admin'}
+                        onChange={(e) => updateContent({ consultFloatingLabel: e.target.value })}
+                        placeholder="Tanya Admin / Konsultasi"
+                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                        Posisi
+                      </label>
+                      <select
+                        value={c.consultFloatingPosition ?? 'bottom-floating'}
+                        onChange={(e) =>
+                          updateContent({
+                            consultFloatingPosition: e.target.value as FloatingCartPosition,
+                          })
+                        }
+                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                      >
+                        <option value="bottom-floating">Bawah Tengah</option>
+                        <option value="bottom-right">Bawah Kanan</option>
+                        <option value="bottom-left">Bawah Kiri</option>
+                        <option value="top-floating">Atas Tengah</option>
+                        <option value="top-right">Atas Kanan</option>
+                        <option value="top-left">Atas Kiri</option>
+                      </select>
+                    </div>
+                  </div>
+                  <ColorLibraryPicker
+                    label="Warna Bar Melayang"
+                    compact
+                    value={floatingBg}
+                    fallback="#059669"
+                    recommendedColors={[accent, theme.accentColor, '#17243D', '#059669']}
+                    onChange={(hex) => updateContent({ consultFloatingBg: hex })}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Tampilan Khusus Konsultasi: Header Modal */}
+            <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+              <div className="text-[11px] font-bold text-[#17243D]">Tampilan Modal Konsultasi</div>
+              <input
+                type="text"
+                value={c.consultModalTitle ?? 'Pusat Konsultasi & Tanya Admin'}
+                onChange={(e) => updateContent({ consultModalTitle: e.target.value })}
+                placeholder="Judul tampilan konsultasi"
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+              />
+              <input
+                type="text"
+                value={c.consultModalSubtitle ?? ''}
+                onChange={(e) => updateContent({ consultModalSubtitle: e.target.value })}
+                placeholder="Keterangan singkat di bagian atas modal"
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+              />
+            </div>
+
+            {/* Daftar Pertanyaan */}
+            <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#17243D]">
+                  Daftar Pertanyaan ({questions.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateContent({
+                      consultQuestions: [
+                        ...questions,
+                        { id: createId('cq'), text: 'Pertanyaan baru...' },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Tambah</span>
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {questions.map((q, idx) => (
+                  <div key={q.id} className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={q.text}
+                      onChange={(e) => {
+                        const next = questions.map((item, i) =>
+                          i === idx ? { ...item, text: e.target.value } : item
+                        );
+                        updateContent({ consultQuestions: next });
+                      }}
+                      placeholder={`Pertanyaan ${idx + 1}`}
+                      className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateContent({
+                          consultQuestions: questions.filter((item) => item.id !== q.id),
+                        })
+                      }
+                      title="Hapus pertanyaan"
+                      className="p-1.5 rounded-lg bg-white border border-[#DCE5EF] text-[#8FA4BF] hover:text-red-600 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Formulir Konsultasi */}
+            <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#17243D]">
+                  Formulir ({formFields.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateContent({
+                      consultFormFields: [
+                        ...formFields,
+                        {
+                          id: createId('cf'),
+                          label: 'Kolom Baru',
+                          placeholder: 'Tulis jawaban...',
+                          type: 'text',
+                          required: false,
+                        },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Kolom</span>
+                </button>
+              </div>
+              <div className="space-y-2">
+                {formFields.map((field, idx) => (
+                  <div
+                    key={field.id}
+                    className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={field.label}
+                        onChange={(e) => {
+                          const next = formFields.map((f, i) =>
+                            i === idx ? { ...f, label: e.target.value } : f
+                          );
+                          updateContent({ consultFormFields: next });
+                        }}
+                        placeholder="Nama kolom"
+                        className="flex-1 min-w-0 px-2 py-1 text-xs rounded border border-[#DCE5EF] bg-[#F8FBFE]"
+                      />
+                      <select
+                        value={field.type}
+                        onChange={(e) => {
+                          const next = formFields.map((f, i) =>
+                            i === idx
+                              ? { ...f, type: e.target.value as ConsultFormField['type'] }
+                              : f
+                          );
+                          updateContent({ consultFormFields: next });
+                        }}
+                        className="px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
+                      >
+                        <option value="text">Teks</option>
+                        <option value="tel">No. HP</option>
+                        <option value="textarea">Panjang</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateContent({
+                            consultFormFields: formFields.filter((f) => f.id !== field.id),
+                          })
+                        }
+                        title="Hapus kolom"
+                        className="p-1 rounded text-[#8FA4BF] hover:text-red-600 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <input
+                        type="text"
+                        value={field.placeholder ?? ''}
+                        onChange={(e) => {
+                          const next = formFields.map((f, i) =>
+                            i === idx ? { ...f, placeholder: e.target.value } : f
+                          );
+                          updateContent({ consultFormFields: next });
+                        }}
+                        placeholder="Placeholder..."
+                        className="flex-1 min-w-0 px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
+                      />
+                      <label className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#51637D] cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(field.required)}
+                          onChange={(e) => {
+                            const next = formFields.map((f, i) =>
+                              i === idx ? { ...f, required: e.target.checked } : f
+                            );
+                            updateContent({ consultFormFields: next });
+                          }}
+                          className="accent-[#00C98A]"
+                        />
+                        <span>Wajib</span>
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Info Lainnya & Tujuan WhatsApp */}
+            <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+              <div className="text-[11px] font-bold text-[#17243D]">Info Lainnya &amp; Kirim WA</div>
+              <input
+                type="text"
+                value={c.consultExtraInfoTitle ?? ''}
+                onChange={(e) => updateContent({ consultExtraInfoTitle: e.target.value })}
+                placeholder="Judul info tambahan (misal: Jam Layanan)"
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+              />
+              <textarea
+                rows={2}
+                value={c.consultExtraInfoText ?? ''}
+                onChange={(e) => updateContent({ consultExtraInfoText: e.target.value })}
+                placeholder="Catatan layanan, jam buka, atau info lainnya (kosongkan jika tidak perlu)"
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white resize-y"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                    Nomor WA Tujuan
+                  </label>
+                  <input
+                    type="text"
+                    value={c.consultWaNumber ?? ''}
+                    onChange={(e) => updateContent({ consultWaNumber: e.target.value })}
+                    placeholder={whatsappCenter?.mainPhone || '6281234567890'}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                    Tombol Kirim WA
+                  </label>
+                  <input
+                    type="text"
+                    value={c.consultSendButtonLabel ?? 'Kirim ke WhatsApp'}
+                    onChange={(e) => updateContent({ consultSendButtonLabel: e.target.value })}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                  Pesan Pembuka WA
+                </label>
+                <input
+                  type="text"
+                  value={c.consultWaIntro ?? 'Halo Admin, saya ingin berkonsultasi:'}
+                  onChange={(e) => updateContent({ consultWaIntro: e.target.value })}
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                />
+              </div>
+            </div>
           </div>
         );
       }
@@ -3803,15 +4187,16 @@ export function BlockContentTab({
           { type: 'menu_icon', label: '+ Icon' },
           { type: 'button', label: '+ Tombol' },
           { type: 'cart_button', label: '+ Keranjang' },
+          { type: 'consult_button', label: '+ Konsultasi' },
           { type: 'row', label: '+ Kolom' },
         ];
         const footerQuickTypes: { type: BlockType; label: string }[] = [
           { type: 'cart_button', label: '+ Keranjang' },
+          { type: 'consult_button', label: '+ Konsultasi' },
           { type: 'button', label: '+ Tombol' },
           { type: 'menu_icon', label: '+ Icon' },
           { type: 'text', label: '+ Teks' },
           { type: 'row', label: '+ Kolom' },
-          { type: 'back_button', label: '+ Back' },
         ];
 
         const subId = selectedSubLayer?.id;
@@ -11623,6 +12008,7 @@ export function BlockContentTab({
       case 'floating_product_studio':
       case 'interactive_box_showcase':
       case 'cart_button':
+      case 'consult_button':
         return null;
 
       case 'fnb_catalog':
@@ -12154,6 +12540,7 @@ export function BlockContentTab({
 
   const supportsConsultationShortcut =
     hasSocialWaIcon ||
+    selectedBlock.type === 'consult_button' ||
     selectedBlock.type === 'button' ||
     selectedBlock.type === 'training_catalog' ||
     selectedBlock.type === 'form' ||
@@ -12277,6 +12664,229 @@ export function BlockContentTab({
           {actionsContent}
         </AccordionSection>
       )}
+
+      {/* 3. UI STANDAR BLOK: Judul Bagian (Rata Kiri/Tengah/Kanan) & Alat Bawah Blok */}
+      {!selectedSubLayer && (() => {
+        const footerTools = c.cardFooterBlocks ?? [];
+        const headerAlign: TextAlign = c.sectionHeaderAlign ?? 'left';
+        const showFooterToolEditor = selectedBlock.type !== 'showcase_card';
+        const addStandardFooterTool = (toolType: BlockType) => {
+          if (onAddChildToCardFooter) {
+            onAddChildToCardFooter(selectedBlock.id, toolType);
+          } else {
+            const created = createBlock(toolType, theme);
+            updateContent({ cardFooterBlocks: [...footerTools, created] });
+            onSelectBlock?.(created.id);
+          }
+        };
+        const moveStandardFooterTool = (idx: number, dir: -1 | 1) => {
+          const targetIdx = idx + dir;
+          if (targetIdx < 0 || targetIdx >= footerTools.length) return;
+          const next = [...footerTools];
+          const [moved] = next.splice(idx, 1);
+          next.splice(targetIdx, 0, moved);
+          updateContent({ cardFooterBlocks: next });
+        };
+        const standardBadge =
+          (c.sectionHeaderEnabled ? 1 : 0) + (showFooterToolEditor ? footerTools.length : 0);
+
+        return (
+          <AccordionSection
+            id="standard_block_ui"
+            title="Judul & Alat Bawah"
+            icon={<Type className="w-3.5 h-3.5" />}
+            badge={standardBadge > 0 ? `${standardBadge}` : undefined}
+            isOpen={openStandardUi}
+            onToggle={() => setOpenStandardUi((prev) => !prev)}
+          >
+            <div className="space-y-3">
+              {/* Judul Bagian */}
+              <div className="p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#17243D]">Judul Bagian</span>
+                  <ToggleSwitch
+                    checked={Boolean(c.sectionHeaderEnabled)}
+                    onChange={(val) =>
+                      updateContent({
+                        sectionHeaderEnabled: val,
+                        ...(val && !c.sectionHeaderTitle
+                          ? {
+                              sectionHeaderTitle:
+                                selectedBlock.label?.trim() ||
+                                BLOCK_TYPE_NAMES[selectedBlock.type] ||
+                                'Judul Bagian',
+                            }
+                          : {}),
+                      })
+                    }
+                    label="Tampilkan Judul Bagian"
+                  />
+                </div>
+
+                {c.sectionHeaderEnabled && (
+                  <div className="space-y-2 pt-1.5 border-t border-[#DCE5EF]">
+                    <input
+                      type="text"
+                      value={c.sectionHeaderTitle ?? ''}
+                      onChange={(e) => updateContent({ sectionHeaderTitle: e.target.value })}
+                      placeholder="Contoh: Event dan Promo"
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
+                    />
+
+                    {/* Rata Kiri / Tengah / Kanan (Ikon) */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-semibold text-[#51637D]">Perataan</span>
+                      <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-white border border-[#DCE5EF]">
+                        {(
+                          [
+                            { id: 'left', title: 'Rata Kiri', icon: <AlignLeft className="w-3.5 h-3.5" /> },
+                            { id: 'center', title: 'Rata Tengah', icon: <AlignCenter className="w-3.5 h-3.5" /> },
+                            { id: 'right', title: 'Rata Kanan', icon: <AlignRight className="w-3.5 h-3.5" /> },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            title={opt.title}
+                            aria-label={opt.title}
+                            onClick={() => updateContent({ sectionHeaderAlign: opt.id })}
+                            className={`p-1.5 rounded-md cursor-pointer transition-colors ${
+                              headerAlign === opt.id
+                                ? 'bg-[#17243D] text-white'
+                                : 'text-[#51637D] hover:bg-[#F0F5FA]'
+                            }`}
+                          >
+                            {opt.icon}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="text"
+                        value={c.sectionHeaderLinkLabel ?? ''}
+                        onChange={(e) => updateContent({ sectionHeaderLinkLabel: e.target.value })}
+                        placeholder="Teks kanan (Selengkapnya)"
+                        className="w-full px-2 py-1 text-[11px] rounded-lg border border-[#DCE5EF] bg-white"
+                      />
+                      <input
+                        type="url"
+                        value={c.sectionHeaderLinkUrl ?? ''}
+                        onChange={(e) => updateContent({ sectionHeaderLinkUrl: e.target.value })}
+                        placeholder="Link (opsional)"
+                        className="w-full px-2 py-1 text-[11px] rounded-lg border border-[#DCE5EF] bg-white"
+                      />
+                    </div>
+
+                    <ColorLibraryPicker
+                      label="Warna Judul"
+                      compact
+                      value={c.sectionHeaderColor || theme.textColor || '#0F172A'}
+                      fallback={theme.textColor || '#0F172A'}
+                      recommendedColors={[theme.textColor, theme.accentColor, '#0F172A', '#FFFFFF']}
+                      onChange={(hex) => updateContent({ sectionHeaderColor: hex })}
+                    />
+
+                    <SliderRow
+                      label="Ukuran Judul"
+                      value={`${c.sectionHeaderSize ?? 15}px`}
+                      min={12}
+                      max={26}
+                      step={1}
+                      current={c.sectionHeaderSize ?? 15}
+                      onChange={(val) => updateContent({ sectionHeaderSize: val })}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Alat Bawah Blok (Keranjang, Konsultasi, Tombol, Teks) */}
+              {showFooterToolEditor && (
+                <div className="p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-[#17243D]">
+                      Alat Bawah Blok ({footerTools.length})
+                    </span>
+                  </div>
+
+                  {footerTools.length > 0 && (
+                    <div className="space-y-1">
+                      {footerTools.map((tool, idx) => (
+                        <div
+                          key={tool.id}
+                          className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg bg-white border border-[#DCE5EF]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onSelectBlock?.(tool.id)}
+                            className="flex-1 min-w-0 text-left text-[11px] font-semibold text-[#17243D] hover:text-[#00A873] truncate cursor-pointer"
+                            title="Klik untuk edit alat ini"
+                          >
+                            {tool.label || BLOCK_TYPE_NAMES[tool.type] || tool.type}
+                          </button>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveStandardFooterTool(idx, -1)}
+                              title="Geser ke atas"
+                              className="p-1 rounded text-[#8FA4BF] hover:text-[#17243D] disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === footerTools.length - 1}
+                              onClick={() => moveStandardFooterTool(idx, 1)}
+                              title="Geser ke bawah"
+                              className="p-1 rounded text-[#8FA4BF] hover:text-[#17243D] disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateContent({
+                                  cardFooterBlocks: footerTools.filter((item) => item.id !== tool.id),
+                                })
+                              }
+                              title="Hapus alat"
+                              className="p-1 rounded text-[#8FA4BF] hover:text-red-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { type: 'cart_button', label: '+ Keranjang' },
+                        { type: 'consult_button', label: '+ Konsultasi' },
+                        { type: 'button', label: '+ Tombol' },
+                        { type: 'text', label: '+ Teks' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.type}
+                        type="button"
+                        onClick={() => addStandardFooterTool(opt.type)}
+                        className="px-2 py-1.5 rounded-lg border border-dashed border-[#B8C7D9] bg-white hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] cursor-pointer transition-colors"
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </AccordionSection>
+        );
+      })()}
 
       {/* 4. PENGATURAN UMUM */}
       {!isProductBoxReveal && !isMixFamily && isVisible('konten.sec.general') && isContentSectionAllowed('general') && (

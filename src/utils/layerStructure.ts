@@ -1041,6 +1041,34 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
       break;
     }
 
+    case 'consult_button': {
+      pushIfNotDeleted({
+        id: 'consult_info',
+        label: c.consultTitle?.trim()
+          ? `Info · ${snippet(c.consultTitle, 18)}`
+          : 'Info Konsultasi',
+        typeLabel: 'Judul & Keterangan Admin',
+        kind: 'part',
+        icon: 'card',
+        isHidden: isSubLayerHidden(block, 'consult_info'),
+        contentSections: ['main', 'typo'],
+        designSections: ['specific', 'visual', 'typo'],
+      });
+      pushIfNotDeleted({
+        id: 'consult_action',
+        label: c.consultButtonLabel?.trim()
+          ? `Tombol · ${snippet(c.consultButtonLabel, 18)}`
+          : 'Tombol Tanya Admin & WA',
+        typeLabel: 'Pertanyaan, Formulir & WA',
+        kind: 'part',
+        icon: 'form',
+        canDelete: false,
+        contentSections: ['main', 'actions', 'general'],
+        designSections: ['specific', 'visual', 'layout'],
+      });
+      break;
+    }
+
     case 'back_button': {
       pushIfNotDeleted({
         id: 'back_label',

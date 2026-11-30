@@ -31,8 +31,23 @@ export type BlockType =
   | 'category_tabs'
   | 'menu_icon'
   | 'cart_button'
+  | 'consult_button'
   | 'showcase_card'
   | 'back_button';
+
+export interface ConsultQuestionItem {
+  id: string;
+  text: string;
+  tag?: string;
+}
+
+export interface ConsultFormField {
+  id: string;
+  label: string;
+  placeholder?: string;
+  type: 'text' | 'tel' | 'textarea';
+  required?: boolean;
+}
 
 export interface InteractiveBoxItem {
   id: string;
@@ -1038,6 +1053,34 @@ export interface BlockContent {
   cartFloatingLabel?: string;
   cartFloatingBg?: string;
   cartFloatingPosition?: FloatingCartPosition;
+  // Tombol Konsultasi / Tanya Admin (dengan Floating Bar & Modal Pertanyaan + Formulir + Kirim WA)
+  consultTitle?: string;
+  consultSubtitle?: string;
+  consultButtonLabel?: string;
+  consultShowInfo?: boolean;
+  consultAccentColor?: string;
+  consultImage?: string;
+  consultFloatingEnabled?: boolean;
+  consultFloatingLabel?: string;
+  consultFloatingBg?: string;
+  consultFloatingPosition?: FloatingCartPosition;
+  consultModalTitle?: string;
+  consultModalSubtitle?: string;
+  consultQuestions?: ConsultQuestionItem[];
+  consultFormFields?: ConsultFormField[];
+  consultExtraInfoTitle?: string;
+  consultExtraInfoText?: string;
+  consultWaNumber?: string;
+  consultWaIntro?: string;
+  consultSendButtonLabel?: string;
+  // UI Standar Seluruh Blok: Judul Bagian (Rata Kiri / Tengah / Kanan) & Tautan Opsional
+  sectionHeaderEnabled?: boolean;
+  sectionHeaderTitle?: string;
+  sectionHeaderAlign?: TextAlign;
+  sectionHeaderLinkLabel?: string;
+  sectionHeaderLinkUrl?: string;
+  sectionHeaderColor?: string;
+  sectionHeaderSize?: number;
   // Kartu Dinamis (Quote Banner, Berita/Info, Even/Promo, Sertifikasi, Store, Feed Kegiatan, Tiket Keanggotaan)
   cardVariant?: ShowcaseCardVariant;
   cardHeaderTitle?: string;

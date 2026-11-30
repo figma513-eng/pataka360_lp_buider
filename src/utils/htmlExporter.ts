@@ -396,6 +396,77 @@ ${enabledNavItems
         alwaysShowWhenEmpty: Boolean(resolvedProjectFloat.alwaysShowWhenEmpty),
       }
     : null;
+  const consultFloatBlock = (() => {
+    const walk = (list: BuilderBlock[]): BuilderBlock | null => {
+      for (const blk of list) {
+        if (blk.type === 'consult_button' && blk.content.consultFloatingEnabled !== false) {
+          return blk;
+        }
+        if (blk.children && blk.children.length > 0) {
+          const hit = walk(blk.children);
+          if (hit) return hit;
+        }
+        if (blk.content.cardFooterBlocks && blk.content.cardFooterBlocks.length > 0) {
+          const hit = walk(blk.content.cardFooterBlocks);
+          if (hit) return hit;
+        }
+        if (blk.content.actionSheetBlocks && blk.content.actionSheetBlocks.length > 0) {
+          const hit = walk(blk.content.actionSheetBlocks);
+          if (hit) return hit;
+        }
+      }
+      return null;
+    };
+    const rootHit = walk(project.blocks);
+    if (rootHit) return rootHit;
+    for (const nav of activeNavSheetItems) {
+      if (nav.children && nav.children.length > 0) {
+        const hit = walk(nav.children);
+        if (hit) return hit;
+      }
+    }
+    for (const pg of subPages) {
+      if (pg.blocks && pg.blocks.length > 0) {
+        const hit = walk(pg.blocks);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  })();
+
+  const consultFloatHtml = (() => {
+    if (!consultFloatBlock) return '';
+    const safeId = consultFloatBlock.id.replace(/[^a-zA-Z0-9_-]/g, '');
+    const sheetId = `sheet_consult_${safeId}`;
+    const label = escapeHtml(
+      consultFloatBlock.content.consultFloatingLabel?.trim() ||
+        consultFloatBlock.content.consultButtonLabel?.trim() ||
+        'Konsultasi / Tanya Admin'
+    );
+    const bgRaw =
+      consultFloatBlock.content.consultFloatingBg?.trim() ||
+      consultFloatBlock.content.consultAccentColor?.trim() ||
+      project.theme.accentColor ||
+      '#059669';
+    const bg = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(bgRaw) ? bgRaw : '#059669';
+    const pos = consultFloatBlock.content.consultFloatingPosition ?? 'bottom-right';
+    const isTop = pos === 'top-floating' || pos === 'top-left' || pos === 'top-right';
+    const alignJustify =
+      pos === 'bottom-left' || pos === 'top-left'
+        ? 'flex-start'
+        : pos === 'bottom-right' || pos === 'top-right'
+        ? 'flex-end'
+        : 'center';
+    const bottomPx = (showBottomNavbar ? navReservedHeight + 14 : 16) + (fnbFloatConfig ? 62 : 0);
+    const posStyle = isTop ? 'top: 14px;' : `bottom: ${bottomPx}px;`;
+    return `
+  <div id="lynk-consult-float-bar" style="position: fixed; left: 50%; transform: translateX(-50%); width: 100%; max-width: 576px; ${posStyle} z-index: 9655; display: flex; justify-content: ${alignJustify}; padding: 0 14px; pointer-events: none; box-sizing: border-box;">
+    <button type="button" data-sheet-open="${sheetId}" style="pointer-events: auto; border: 0; border-radius: 9999px; background: ${bg}; color: #FFFFFF; padding: 10px 16px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-family: inherit; font-size: 12.5px; font-weight: 800; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.24);">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+      <span>${label}</span>
+    </button>
+  </div>`;
+  })();
   const googleFontsHref = buildGoogleFontsHref(collectProjectFontIds(project));
   const bodyFontStack =
     resolveCssFontFamily(project.theme.fontFamily) ||
@@ -1024,7 +1095,7 @@ ${bodyBlocks}
         <span>&#10003;</span>
       </span>
     </button>
-  </div>
+  </div>${consultFloatHtml}
   <div id="lynk-toast" style="display: none; position: fixed; bottom: ${
       showBottomNavbar ? `${navReservedHeight + 24}px` : '76px'
     }; left: 50%; transform: translateX(-50%); z-index: 9700; background: rgba(15, 23, 42, 0.92); color: #FFFFFF; padding: 7px 14px; border-radius: 9999px; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none;"></div>
@@ -1815,6 +1886,79 @@ ${bodyBlocks}
             if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
           }
         });
+      });
+      document.querySelectorAll('[data-consult-modal="1"]').forEach(function (modal) {
+        modal.querySelectorAll('[data-consult-q]').forEach(function (qBtn) {
+          qBtn.addEventListener('click', function () {
+            var active = qBtn.getAttribute('data-selected') === '1';
+            var accent = qBtn.getAttribute('data-consult-accent') || '#059669';
+            var box = qBtn.querySelector('[data-consult-q-check]');
+            if (active) {
+              qBtn.setAttribute('data-selected', '0');
+              qBtn.style.borderColor = '#E2E8F0';
+              qBtn.style.background = '#F8FAFC';
+              if (box) {
+                box.style.background = 'transparent';
+                box.style.borderColor = '#94A3B8';
+                box.textContent = '';
+              }
+            } else {
+              qBtn.setAttribute('data-selected', '1');
+              qBtn.style.borderColor = accent;
+              qBtn.style.background = '#ECFDF5';
+              if (box) {
+                box.style.background = accent;
+                box.style.borderColor = accent;
+                box.textContent = '\u2713';
+              }
+            }
+          });
+        });
+        var sendBtn = modal.querySelector('[data-consult-send]');
+        if (sendBtn) {
+          sendBtn.addEventListener('click', function () {
+            var errEl = modal.querySelector('[data-consult-error]');
+            var selectedQs = [];
+            modal.querySelectorAll('[data-consult-q][data-selected="1"]').forEach(function (q) {
+              var txt = (q.getAttribute('data-consult-q') || '').trim();
+              if (txt) selectedQs.push(txt);
+            });
+            var fieldLines = [];
+            var missing = [];
+            modal.querySelectorAll('[data-consult-field-label]').forEach(function (inp) {
+              var lbl = (inp.getAttribute('data-consult-field-label') || '').trim();
+              var val = (inp.value || '').trim();
+              var req = inp.getAttribute('data-consult-required') === '1';
+              if (req && !val) missing.push(lbl);
+              if (val) fieldLines.push(lbl + ': ' + val);
+            });
+            if (missing.length > 0) {
+              if (errEl) {
+                errEl.textContent = 'Mohon lengkapi: ' + missing.join(', ');
+                errEl.style.display = 'block';
+              }
+              return;
+            }
+            if (errEl) errEl.style.display = 'none';
+            var waNum = (sendBtn.getAttribute('data-wa-num') || '6281234567890').replace(/[^0-9]/g, '');
+            var intro = (sendBtn.getAttribute('data-wa-intro') || 'Halo Admin, saya ingin konsultasi:').trim();
+            var parts = [intro];
+            if (selectedQs.length > 0) {
+              parts.push('\n*Pertanyaan:*\n' + selectedQs.map(function (x) { return '- ' + x; }).join('\n'));
+            }
+            if (fieldLines.length > 0) {
+              parts.push('\n*Data & Detail:*\n' + fieldLines.join('\n'));
+            }
+            var url = 'https://wa.me/' + waNum + '?text=' + encodeURIComponent(parts.join('\n'));
+            var a = document.createElement('a');
+            a.href = url;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            document.body.appendChild(a);
+            a.click();
+            if (a.parentNode) a.parentNode.removeChild(a);
+          });
+        }
       });
       document.querySelectorAll('[data-action-url]').forEach(function (el) {
         el.addEventListener('click', function (e) {

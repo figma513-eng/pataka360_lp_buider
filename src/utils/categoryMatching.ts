@@ -275,6 +275,10 @@ export function extractBlockPrimaryTitle(block: BuilderBlock): string {
     case 'cart_button':
       if (c.cartProductName?.trim()) return c.cartProductName.trim();
       break;
+    case 'consult_button':
+      if (c.consultTitle?.trim()) return c.consultTitle.trim();
+      if (c.consultButtonLabel?.trim()) return c.consultButtonLabel.trim();
+      break;
     case 'maps_place':
       if (c.mapsTitle?.trim()) return c.mapsTitle.trim();
       break;
@@ -296,6 +300,8 @@ export function extractBlockSearchText(block: BuilderBlock): string {
   };
 
   push(block.label);
+  push(c.sectionHeaderTitle);
+  push(c.consultTitle);
   push(c.text);
   push(c.heroTitle);
   push(c.label);

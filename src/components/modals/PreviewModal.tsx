@@ -111,8 +111,15 @@ import { SocialGlyph } from '../SocialIcon';
 import { ShowcaseCardView } from '../ShowcaseCardView';
 import { TrainingCatalogCard } from '../TrainingCatalogCard';
 import {
+  ConsultButtonCard,
+  ConsultFloatingCapsule,
+  ConsultModal,
+  resolveProjectFloatingConsultConfig,
+} from '../ConsultFloatingWidget';
+import {
   buildAdminCtaWhatsappUrl,
   buildLineClampStyle,
+  isTopFloatingCartPosition,
   resolveBlockAction,
   resolveProjectFloatingCartConfig,
   resolveUniversalCartMeta,
@@ -365,6 +372,7 @@ export function PreviewModal({
   const [formFieldErrorsMap, setFormFieldErrorsMap] = useState<Record<string, Record<string, string>>>({});
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [cartCheckoutError, setCartCheckoutError] = useState<string>('');
+  const [activeConsultBlock, setActiveConsultBlock] = useState<BuilderBlock | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const sheetCloseTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -877,7 +885,18 @@ export function PreviewModal({
       });
     }
 
-    if (!action && !uc) return node;
+    const hasSectionHeader = Boolean(
+      block.content.sectionHeaderEnabled &&
+        (block.content.sectionHeaderTitle?.trim() ||
+          block.content.sectionHeaderLinkLabel?.trim())
+    );
+    const standardFooterTools =
+      block.type !== 'showcase_card' && Array.isArray(block.content.cardFooterBlocks)
+        ? block.content.cardFooterBlocks
+        : [];
+    const hasStandardFooterTools = standardFooterTools.length > 0;
+
+    if (!action && !uc && !hasSectionHeader && !hasStandardFooterTools) return node;
 
     const ucQty = uc
       ? cart.reduce(
@@ -900,6 +919,16 @@ export function PreviewModal({
         }
       : null;
 
+    const headerAlign = block.content.sectionHeaderAlign ?? 'left';
+    const headerColor =
+      block.content.sectionHeaderColor ||
+      inheritedTextColor ||
+      project.theme.textColor ||
+      '#0F172A';
+    const headerSize = Math.max(12, Math.min(26, block.content.sectionHeaderSize ?? 15));
+    const headerLinkLabel = block.content.sectionHeaderLinkLabel?.trim() || '';
+    const headerLinkHref = sanitizeExternalUrl(block.content.sectionHeaderLinkUrl, '');
+
     return (
       <div
         key={block.id}
@@ -908,6 +937,47 @@ export function PreviewModal({
         onClick={action ? (e) => triggerUniversalBlockAction(block, e) : undefined}
         className={action ? 'cursor-pointer' : undefined}
       >
+        {hasSectionHeader && (
+          <div
+            style={{ width: `${block.style.widthPercent}%` }}
+            className={`mx-auto mb-2 flex items-center gap-2 ${
+              headerAlign === 'center'
+                ? 'flex-col text-center'
+                : headerAlign === 'right'
+                ? 'flex-row-reverse justify-between text-right'
+                : 'justify-between text-left'
+            }`}
+          >
+            {block.content.sectionHeaderTitle?.trim() && (
+              <div
+                style={{ color: headerColor, fontSize: `${headerSize}px` }}
+                className="font-extrabold leading-snug tracking-tight"
+              >
+                {block.content.sectionHeaderTitle.trim()}
+              </div>
+            )}
+            {headerLinkLabel &&
+              (headerLinkHref && headerLinkHref !== '#' ? (
+                <a
+                  href={headerLinkHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ color: project.theme.accentColor || '#0284C7' }}
+                  className="text-xs font-semibold shrink-0 hover:underline"
+                >
+                  {headerLinkLabel}
+                </a>
+              ) : (
+                <span
+                  style={{ color: project.theme.accentColor || '#0284C7' }}
+                  className="text-xs font-semibold shrink-0"
+                >
+                  {headerLinkLabel}
+                </span>
+              ))}
+          </div>
+        )}
         {node}
         {uc && ucCatalogItem && (
           <div
@@ -960,6 +1030,18 @@ export function PreviewModal({
                 <ShoppingCart className="w-3.5 h-3.5" />
                 <span>{uc.buttonLabel}</span>
               </button>
+            )}
+          </div>
+        )}
+        {hasStandardFooterTools && (
+          <div
+            data-block-footer-tools="1"
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: `${block.style.widthPercent}%` }}
+            className="mx-auto mt-1.5 mb-2 space-y-2"
+          >
+            {standardFooterTools.map((footerChild) =>
+              renderPreviewBlock(footerChild, depth + 1, inheritedTextColor)
             )}
           </div>
         )}
@@ -3388,6 +3470,18 @@ export function PreviewModal({
       );
     }
 
+    if (block.type === 'consult_button') {
+      return (
+        <div key={block.id} style={style}>
+          <ConsultButtonCard
+            block={block}
+            accentFallback={project.theme.accentColor || '#059669'}
+            onOpenConsult={(blk) => setActiveConsultBlock(blk)}
+          />
+        </div>
+      );
+    }
+
     if (block.type === 'showcase_card') {
       const cardItemId = `sc_${block.id}`;
       const cardQty = cart.reduce(
@@ -5077,6 +5171,33 @@ export function PreviewModal({
               </div>
             );
           })()}
+          {/* Floating Consultation Capsule (customizable label, dedicated modal) */}
+          {subPage.type !== 'cart' && (() => {
+            const consultFloat = resolveProjectFloatingConsultConfig(
+              project.blocks,
+              activeNavSheetItems,
+              projectPages
+            );
+            if (!consultFloat) return null;
+            const cartVisibleAtBottom =
+              Boolean(floatingCartConfig) &&
+              (totalCartCount > 0 || Boolean(floatingCartConfig?.alwaysShowWhenEmpty)) &&
+              !isTopFloatingCartPosition(floatingCartConfig?.position);
+            const navPad = activeSheetContent ? 0 : previewNavReservedHeight;
+            const consultExtraBottom = navPad + (cartVisibleAtBottom ? 58 : 0);
+            return (
+              <ConsultFloatingCapsule
+                label={consultFloat.label}
+                bgColor={consultFloat.bgColor}
+                position={consultFloat.position}
+                questionCount={consultFloat.questionCount}
+                extraBottomOffset={consultExtraBottom}
+                positioning="absolute"
+                onClick={() => setActiveConsultBlock(consultFloat.block)}
+              />
+            );
+          })()}
+
           {/* Floating Cart Capsule (Viewport-anchored, above Bottom Sheets & Bottom Navbar) */}
           {subPage.type !== 'cart' &&
             floatingCartConfig &&
@@ -5094,6 +5215,17 @@ export function PreviewModal({
                 onClick={() => openCartPage()}
               />
             )}
+
+          {/* Dedicated Consultation Modal (List Pertanyaan, Formulir, Info & Kirim WA) */}
+          {activeConsultBlock && (
+            <ConsultModal
+              block={activeConsultBlock}
+              fallbackWaNumber={globalWaFallback || ads.waAddonNumber}
+              businessName={project.title}
+              onClose={() => setActiveConsultBlock(null)}
+              onWaSent={(lbl, href) => recordPreviewWaClick(lbl, href)}
+            />
+          )}
         </div>
 
         {/* Floating Add-On WA Meta */}

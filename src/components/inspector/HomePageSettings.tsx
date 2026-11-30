@@ -33,6 +33,7 @@ import {
   Lock,
   Mail,
   MapPin,
+  MessageCircle,
   Minus,
   MousePointerClick,
   Newspaper,
@@ -111,6 +112,7 @@ import { ButtonGlyph } from '../ButtonIcon';
 import { IconPicker } from '../IconPicker';
 import { SocialGlyph } from '../SocialIcon';
 import { AccordionSection, SliderRow, ToggleSwitch } from './InspectorPrimitives';
+import { ColorLibraryPicker } from './ColorLibraryPicker';
 import { WebTemplatesSection } from './WebTemplatesSection';
 
 interface HomePageSettingsProps {
@@ -280,6 +282,8 @@ function renderBlockLayerIcon(blk: BuilderBlock, className = 'w-3.5 h-3.5'): Rea
       return <MousePointerClick className={className} strokeWidth={1.85} />;
     case 'cart_button':
       return <ShoppingCart className={className} strokeWidth={1.85} />;
+    case 'consult_button':
+      return <MessageCircle className={className} strokeWidth={1.85} />;
     case 'back_button':
       return <ArrowLeft className={className} strokeWidth={1.85} />;
     case 'menu_icon':
@@ -2197,7 +2201,7 @@ export function HomePageSettings({
           <div className="text-xs font-medium text-[#17243D]">
             {label('home.field.warnaTemaManual', 'Warna Tema Manual')}
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-2">
             {(
               [
                 { key: 'canvasBg', label: 'Latar Kanvas' },
@@ -2207,29 +2211,28 @@ export function HomePageSettings({
                 { key: 'borderColor', label: 'Warna Garis' },
               ] as const
             ).map((item) => (
-              <div key={item.key}>
-                <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
-                  {item.label}
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="color"
-                    value={theme[item.key]}
-                    onChange={(e) =>
-                      onSelectTheme({
-                        ...theme,
-                        id: 'custom',
-                        name: 'Tema Kustom',
-                        [item.key]: e.target.value,
-                      })
-                    }
-                    className="w-7 h-7 rounded-md border border-[#DCE5EF] bg-white p-0.5 cursor-pointer shrink-0"
-                  />
-                  <span className="text-[10.5px] font-mono text-[#51637D] truncate">
-                    {theme[item.key]}
-                  </span>
-                </div>
-              </div>
+              <ColorLibraryPicker
+                key={item.key}
+                label={item.label}
+                compact
+                value={theme[item.key]}
+                fallback="#0F172A"
+                recommendedColors={[
+                  theme.canvasBg,
+                  theme.cardBg,
+                  theme.textColor,
+                  theme.accentColor,
+                  theme.borderColor,
+                ]}
+                onChange={(hex) =>
+                  onSelectTheme({
+                    ...theme,
+                    id: 'custom',
+                    name: 'Tema Kustom',
+                    [item.key]: hex,
+                  })
+                }
+              />
             ))}
           </div>
         </div>
@@ -2826,7 +2829,7 @@ export function HomePageSettings({
                   <span>Samakan Tema</span>
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-2">
                 {(
                   [
                     { key: 'barBg', label: 'Latar Bar' },
@@ -2835,22 +2838,26 @@ export function HomePageSettings({
                     { key: 'borderColor', label: 'Garis Atas' },
                   ] as const
                 ).map((cField) => (
-                  <div key={cField.key}>
-                    <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
-                      {cField.label}
-                    </label>
-                    <input
-                      type="color"
-                      value={bottomNavbar[cField.key]}
-                      onChange={(e) =>
-                        onUpdateBottomNavbar((prev) => ({
-                          ...prev,
-                          [cField.key]: e.target.value,
-                        }))
-                      }
-                      className="w-full h-8 rounded-lg border border-[#DCE5EF] bg-white p-0.5 cursor-pointer"
-                    />
-                  </div>
+                  <ColorLibraryPicker
+                    key={cField.key}
+                    label={cField.label}
+                    compact
+                    value={bottomNavbar[cField.key]}
+                    fallback={theme.accentColor}
+                    recommendedColors={[
+                      theme.canvasBg,
+                      theme.cardBg,
+                      theme.textColor,
+                      theme.accentColor,
+                      theme.borderColor,
+                    ]}
+                    onChange={(hex) =>
+                      onUpdateBottomNavbar((prev) => ({
+                        ...prev,
+                        [cField.key]: hex,
+                      }))
+                    }
+                  />
                 ))}
               </div>
             </div>

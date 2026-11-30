@@ -318,8 +318,60 @@ export function renderBlockHtml(
         block.type === 'floating_product_studio')
   );
 
-  if (!action && !uc && !needsAdminSheet) return html;
-  if (isButtonHandledDirectly && (!action || action.type !== 'sheet') && !uc) return html;
+  const sectionHeaderHtml = (() => {
+    if (!block.content.sectionHeaderEnabled) return '';
+    const title = (block.content.sectionHeaderTitle ?? '').trim();
+    const linkLabel = (block.content.sectionHeaderLinkLabel ?? '').trim();
+    const linkUrl = sanitizeExternalUrl(block.content.sectionHeaderLinkUrl, '');
+    if (!title && !linkLabel) return '';
+    const align = block.content.sectionHeaderAlign ?? 'left';
+    const color = sanitizeCssColor(block.content.sectionHeaderColor, inheritedTextColor || theme.textColor || '#0F172A');
+    const size = Math.max(11, Math.min(26, block.content.sectionHeaderSize ?? 15));
+    const justify = align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'space-between';
+    const linkHtml = linkLabel
+      ? linkUrl
+        ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; font-weight:700; color:${sanitizeCssColor(theme.accentColor, '#0284C7')}; text-decoration:none; flex-shrink:0;">${escapeHtml(linkLabel)}</a>`
+        : `<span style="font-size:12px; font-weight:700; color:${sanitizeCssColor(theme.accentColor, '#0284C7')}; flex-shrink:0;">${escapeHtml(linkLabel)}</span>`
+      : '';
+    if (align === 'center') {
+      return `${indent}<div data-section-header="1" style="width:${block.style.widthPercent}%; margin:0 auto 6px auto; display:flex; align-items:center; justify-content:center; gap:8px; position:relative; text-align:center;">
+${indent}  <div style="font-size:${size}px; font-weight:800; color:${color}; line-height:1.25;">${escapeHtml(title)}</div>${
+        linkHtml ? `\n${indent}  <div style="position:absolute; right:0;">${linkHtml}</div>` : ''
+      }
+${indent}</div>\n`;
+    }
+    return `${indent}<div data-section-header="1" style="width:${block.style.widthPercent}%; margin:0 auto 6px auto; display:flex; align-items:center; justify-content:${justify}; gap:8px; text-align:${align};">
+${indent}  <div style="font-size:${size}px; font-weight:800; color:${color}; line-height:1.25; min-width:0;">${escapeHtml(title)}</div>${
+      linkHtml ? `\n${indent}  ${linkHtml}` : ''
+    }
+${indent}</div>\n`;
+  })();
+
+  const footerBlocksHtml =
+    block.type !== 'showcase_card' && (block.content.cardFooterBlocks ?? []).length > 0
+      ? (() => {
+          const innerFooter = (block.content.cardFooterBlocks ?? [])
+            .map((ch) =>
+              renderBlockHtml(ch, theme, advance, indent + '    ', inheritedTextColor || theme.textColor, whatsappCenter)
+            )
+            .filter(Boolean)
+            .join('\n');
+          if (!innerFooter) return '';
+          return `\n${indent}<div data-block-footer-tools="1" style="width:${block.style.widthPercent}%; margin:6px auto 0 auto; display:flex; flex-direction:column; gap:6px;">
+${innerFooter}
+${indent}</div>`;
+        })()
+      : '';
+
+  const wrapWithStandardChrome = (coreHtml: string): string => {
+    if (!sectionHeaderHtml && !footerBlocksHtml) return coreHtml;
+    return `${indent}<div data-standard-block-wrap="${escapeHtml(block.id)}">\n${sectionHeaderHtml}${coreHtml}${footerBlocksHtml}\n${indent}</div>`;
+  };
+
+  if (!action && !uc && !needsAdminSheet) return wrapWithStandardChrome(html);
+  if (isButtonHandledDirectly && (!action || action.type !== 'sheet') && !uc) {
+    return wrapWithStandardChrome(html);
+  }
 
   const safeId = block.id.replace(/[^a-zA-Z0-9_-]/g, '');
   let actionAttr = '';
@@ -453,12 +505,14 @@ ${indent}  </div>`;
   }
 
   if (actionAttr || cartBarHtml) {
-    return `${indent}<div data-universal-layer="${escapeHtml(block.id)}"${actionAttr}>\n${html}${cartBarHtml}\n${indent}</div>${actionSheetModalHtml}`;
+    return `${wrapWithStandardChrome(
+      `${indent}<div data-universal-layer="${escapeHtml(block.id)}"${actionAttr}>\n${html}${cartBarHtml}\n${indent}</div>`
+    )}${actionSheetModalHtml}`;
   }
   if (actionSheetModalHtml) {
-    return `${html}${actionSheetModalHtml}`;
+    return `${wrapWithStandardChrome(html)}${actionSheetModalHtml}`;
   }
-  return html;
+  return wrapWithStandardChrome(html);
 }
 
 function renderBlockHtmlInner(
@@ -5013,6 +5067,120 @@ ${indent}    <div data-fnb-stepper="${itemKey}" style="display:none; align-items
 ${indent}      <button type="button" data-fnb-dec="${itemKey}" aria-label="Kurangi" style="width:24px; height:24px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">-</button>
 ${indent}      <span data-fnb-qty="${itemKey}" style="min-width:18px; text-align:center; font-size:12px; font-weight:800; color:#0F172A; font-variant-numeric:tabular-nums;">0</span>
 ${indent}      <button type="button" data-fnb-inc="${itemKey}" aria-label="Tambah" style="width:24px; height:24px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">+</button>
+${indent}    </div>
+${indent}  </div>
+${indent}</div>`;
+    }
+
+    case 'consult_button': {
+      const c = block.content;
+      const safeId = block.id.replace(/[^a-zA-Z0-9_-]/g, '');
+      const sheetId = `sheet_consult_${safeId}`;
+      const accent = sanitizeCssColor(c.consultAccentColor, theme.accentColor || '#059669');
+      const showInfo = c.consultShowInfo !== false;
+      const title = escapeHtml(c.consultTitle?.trim() || 'Konsultasi Admin');
+      const desc = escapeHtml(c.consultSubtitle?.trim() || '');
+      const btnLabel = escapeHtml(c.consultButtonLabel?.trim() || 'Tanya Admin');
+      const imgUrl = sanitizeExternalUrl(c.consultImage, '');
+      const modalTitle = escapeHtml(c.consultModalTitle?.trim() || c.consultTitle?.trim() || 'Konsultasi & Tanya Admin');
+      const modalSubtitle = escapeHtml(c.consultModalSubtitle?.trim() || 'Pilih pertanyaan atau isi formulir di bawah, lalu kirim langsung ke WhatsApp.');
+      const questions =
+        c.consultQuestions && c.consultQuestions.length > 0
+          ? c.consultQuestions
+          : [
+              { id: 'cq_1', text: 'Tanya harga & paket terbaru' },
+              { id: 'cq_2', text: 'Cek ketersediaan stok / jadwal' },
+              { id: 'cq_3', text: 'Konsultasi pesanan khusus' },
+            ];
+      const fields =
+        c.consultFormFields && c.consultFormFields.length > 0
+          ? c.consultFormFields
+          : [
+              { id: 'cf_1', label: 'Nama Anda', placeholder: 'Tulis nama lengkap', type: 'text' as const, required: true },
+              { id: 'cf_2', label: 'No. WhatsApp / HP', placeholder: '08xxxxxxxxxx', type: 'tel' as const, required: false },
+              { id: 'cf_3', label: 'Detail Pertanyaan', placeholder: 'Tulis pertanyaan atau kebutuhan Anda...', type: 'textarea' as const, required: false },
+            ];
+      const extraInfoTitle = (c.consultExtraInfoTitle ?? '').trim();
+      const extraInfo = (c.consultExtraInfoText ?? '').trim();
+      const waNumber = normalizeWhatsappNumber(
+        c.consultWaNumber?.trim() || whatsappCenter?.mainPhone || '6281234567890'
+      );
+      const waIntro = c.consultWaIntro?.trim() || 'Halo Admin, saya ingin konsultasi:';
+      const sendLabel = escapeHtml(c.consultSendButtonLabel?.trim() || 'Kirim ke WhatsApp');
+
+      const chatSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>`;
+      const imgHtml = imgUrl
+        ? `<img src="${escapeHtml(imgUrl)}" alt="${title}" style="width:44px; height:44px; border-radius:12px; object-fit:cover; flex-shrink:0;" />`
+        : `<div style="width:44px; height:44px; border-radius:12px; background:${accent}18; color:${accent}; display:flex; align-items:center; justify-content:center; flex-shrink:0;">${chatSvg}</div>`;
+      const infoHtml = showInfo
+        ? `<div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">${imgHtml}<div style="min-width:0; flex:1;"><div style="font-size:13px; font-weight:700; line-height:1.3;">${title}</div>${
+            desc
+              ? `<div style="font-size:11px; opacity:0.75; line-height:1.35; margin-top:2px;">${desc}</div>`
+              : ''
+          }</div></div>`
+        : '';
+
+      const questionsHtml = questions
+        .map(
+          (q) =>
+            `${indent}          <button type="button" data-consult-q="${escapeHtml(q.text)}" data-consult-accent="${accent}" style="width:100%; display:flex; align-items:center; gap:8px; padding:9px 11px; border-radius:11px; border:1px solid #E2E8F0; background:#F8FAFC; color:#0F172A; font-size:12px; font-weight:600; text-align:left; cursor:pointer; font-family:inherit;"><span data-consult-q-check style="width:16px; height:16px; border-radius:5px; border:1.5px solid #94A3B8; display:inline-flex; align-items:center; justify-content:center; font-size:10px; color:#FFFFFF; flex-shrink:0;"></span><span>${escapeHtml(q.text)}</span></button>`
+        )
+        .join('\n');
+
+      const fieldsHtml = fields
+        .map((f) => {
+          const reqAttr = f.required ? ' data-consult-required="1"' : '';
+          const reqMark = f.required ? ' <span style="color:#E11D48;">*</span>' : '';
+          if (f.type === 'textarea') {
+            return `${indent}          <label style="display:block; margin-bottom:8px;"><span style="display:block; font-size:11px; font-weight:700; margin-bottom:3px;">${escapeHtml(f.label)}${reqMark}</span><textarea rows="3" data-consult-field-label="${escapeHtml(f.label)}"${reqAttr} placeholder="${escapeHtml(f.placeholder || '')}" style="width:100%; padding:8px 10px; border-radius:10px; border:1px solid #CBD5E1; font-size:12px; font-family:inherit; box-sizing:border-box; resize:vertical;"></textarea></label>`;
+          }
+          const inputType = f.type === 'tel' ? 'tel' : 'text';
+          return `${indent}          <label style="display:block; margin-bottom:8px;"><span style="display:block; font-size:11px; font-weight:700; margin-bottom:3px;">${escapeHtml(f.label)}${reqMark}</span><input type="${inputType}" data-consult-field-label="${escapeHtml(f.label)}"${reqAttr} placeholder="${escapeHtml(f.placeholder || '')}" style="width:100%; padding:8px 10px; border-radius:10px; border:1px solid #CBD5E1; font-size:12px; font-family:inherit; box-sizing:border-box;" /></label>`;
+        })
+        .join('\n');
+
+      const extraInfoHtml = extraInfo
+        ? `${indent}        <div style="margin-top:10px; padding:10px 12px; border-radius:11px; background:#F1F5F9; color:#334155; font-size:11.5px; line-height:1.45; white-space:pre-line;">${
+            extraInfoTitle ? `<div style="font-weight:700; margin-bottom:3px;">${escapeHtml(extraInfoTitle)}</div>` : ''
+          }${escapeHtml(extraInfo)}</div>\n`
+        : '';
+
+      return `${indent}<div data-consult-button="${escapeHtml(block.id)}" style="${css}; display:flex; align-items:center; justify-content:${
+        showInfo ? 'space-between' : 'center'
+      }; gap:10px; text-align:left;">
+${infoHtml ? `${indent}  ${infoHtml}\n` : ''}${indent}  <div style="flex-shrink:0;${
+        showInfo ? '' : ' width:100%; display:flex; justify-content:center;'
+      }">
+${indent}    <button type="button" data-sheet-open="${sheetId}" style="${
+        showInfo ? '' : 'width:100%; '
+      }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;">${chatSvg}<span>${btnLabel}</span></button>
+${indent}  </div>
+${indent}</div>
+${indent}<div id="${sheetId}" data-bottom-sheet data-sheet-pos="bottom" data-consult-modal="1" class="lynk-sheet-backdrop" role="dialog" aria-modal="true" aria-label="${modalTitle}">
+${indent}  <div class="lynk-sheet-panel" style="background:#FFFFFF; color:#0F172A; border-color:#E2E8F0;">
+${indent}    <div class="lynk-sheet-header" style="background:${accent}; color:#FFFFFF; border-color:transparent;">
+${indent}      <div class="lynk-sheet-handle" style="background:rgba(255,255,255,0.4);"></div>
+${indent}      <div class="lynk-sheet-header-row">
+${indent}        <div style="min-width:0; text-align:left;">
+${indent}          <h3 class="lynk-sheet-title" style="color:#FFFFFF;">${modalTitle}</h3>
+${indent}          <div style="font-size:11px; opacity:0.9; margin-top:2px;">${modalSubtitle}</div>
+${indent}        </div>
+${indent}        <button type="button" data-sheet-close class="lynk-sheet-close" style="background:rgba(255,255,255,0.2); color:#FFFFFF;" aria-label="Tutup">&times;</button>
+${indent}      </div>
+${indent}    </div>
+${indent}    <div class="lynk-sheet-body" style="text-align:left;">
+${indent}      <div style="margin-bottom:12px;">
+${indent}        <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#64748B; margin-bottom:6px;">Daftar Pertanyaan</div>
+${indent}        <div style="display:flex; flex-direction:column; gap:6px;">
+${questionsHtml}
+${indent}        </div>
+${indent}      </div>
+${indent}      <div style="margin-bottom:10px;">
+${indent}        <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#64748B; margin-bottom:6px;">Formulir</div>
+${fieldsHtml}
+${indent}      </div>
+${extraInfoHtml}${indent}      <div data-consult-error style="display:none; margin-bottom:8px; padding:7px 10px; border-radius:9px; background:#FEF2F2; color:#B91C1C; font-size:11px; font-weight:600;"></div>
+${indent}      <button type="button" data-consult-send data-wa-num="${escapeHtml(waNumber)}" data-wa-intro="${escapeHtml(waIntro)}" style="width:100%; display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:11px 16px; border-radius:12px; border:0; background:${accent}; color:#FFFFFF; font-size:13px; font-weight:800; cursor:pointer; font-family:inherit;">${chatSvg}<span>${sendLabel}</span></button>
 ${indent}    </div>
 ${indent}  </div>
 ${indent}</div>`;

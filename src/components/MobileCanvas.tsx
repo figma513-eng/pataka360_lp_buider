@@ -84,6 +84,12 @@ import {
   HeroProfileCard,
   fnbPriceSum,
 } from './DynamicBlocks';
+import {
+  ConsultButtonCard,
+  ConsultFloatingCapsule,
+  ConsultModal,
+  resolveProjectFloatingConsultConfig,
+} from './ConsultFloatingWidget';
 import { CulinarySpinSlider } from './CulinarySpinSlider';
 import { FloatingProductStudio } from './FloatingProductStudio';
 import { InteractiveBoxShowcase } from './InteractiveBoxShowcase';
@@ -249,6 +255,7 @@ export function MobileCanvas({
     button: CategoryJumpItem;
   } | null>(null);
   const [fnbPreviewQtys, setFnbPreviewQtys] = useState<Record<string, number>>({});
+  const [activeConsultBlock, setActiveConsultBlock] = useState<BuilderBlock | null>(null);
   const [rowActiveDots, setRowActiveDots] = useState<Record<string, number>>({});
   const [hoveredBlockId, setHoveredBlockId] = useState<string | null>(null);
   const [isZoomMenuOpen, setIsZoomMenuOpen] = useState(false);
@@ -965,6 +972,47 @@ export function MobileCanvas({
               {remoteEditors.length > 1 ? ` +${remoteEditors.length - 1}` : ''}
             </div>
           )}
+
+          {/* UI Standar Blok: Judul Bagian (Rata Kiri / Tengah / Kanan) */}
+          {block.content.sectionHeaderEnabled &&
+            (block.content.sectionHeaderTitle?.trim() ||
+              block.content.sectionHeaderLinkLabel?.trim()) && (() => {
+              const headerAlign = block.content.sectionHeaderAlign ?? 'left';
+              const headerColor = block.content.sectionHeaderColor || resolvedTextColor;
+              const headerSize = Math.max(12, Math.min(26, block.content.sectionHeaderSize ?? 15));
+              const linkLabel = block.content.sectionHeaderLinkLabel?.trim() || '';
+              return (
+                <div
+                  className={`mb-2.5 flex items-center gap-2 ${
+                    headerAlign === 'center'
+                      ? 'flex-col text-center'
+                      : headerAlign === 'right'
+                      ? 'flex-row-reverse justify-between text-right'
+                      : 'justify-between text-left'
+                  }`}
+                >
+                  {block.content.sectionHeaderTitle?.trim() && (
+                    <div
+                      style={{
+                        color: headerColor,
+                        fontSize: `${headerSize}px`,
+                      }}
+                      className="font-extrabold leading-snug tracking-tight"
+                    >
+                      {block.content.sectionHeaderTitle.trim()}
+                    </div>
+                  )}
+                  {linkLabel && (
+                    <span
+                      style={{ color: theme.accentColor || '#0284C7' }}
+                      className="text-xs font-semibold shrink-0"
+                    >
+                      {linkLabel}
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
 
           {block.type === 'container' && (() => {
             const layoutMode = block.content.containerLayoutMode || 'normal';
@@ -3144,6 +3192,17 @@ export function MobileCanvas({
           );
         })()}
 
+        {block.type === 'consult_button' && (
+          <ConsultButtonCard
+            block={block}
+            accentFallback={theme.accentColor || '#059669'}
+            onOpenConsult={(blk) => {
+              onSelectBlock(blk.id);
+              setActiveConsultBlock(blk);
+            }}
+          />
+        )}
+
         {block.type === 'showcase_card' && (() => {
           const cardVariant = block.content.cardVariant ?? 'news_banner';
           const bodyChildren = block.children ?? [];
@@ -3464,6 +3523,20 @@ export function MobileCanvas({
             </div>
           );
         })()}
+
+        {/* UI Standar Blok: Alat Bawah Blok (Keranjang, Konsultasi, Tombol, dll.) */}
+        {block.type !== 'showcase_card' &&
+          Array.isArray(block.content.cardFooterBlocks) &&
+          block.content.cardFooterBlocks.length > 0 && (
+            <div
+              data-block-footer-tools="1"
+              className="mt-2.5 pt-2 border-t border-black/8 space-y-2"
+            >
+              {block.content.cardFooterBlocks.map((footerChild) =>
+                renderBlockContent(footerChild, depth + 1, nextInheritedTextColor)
+              )}
+            </div>
+          )}
 
         </div>
 
@@ -4227,6 +4300,30 @@ export function MobileCanvas({
                     />
                   )}
 
+                {(() => {
+                  const consultFloat = resolveProjectFloatingConsultConfig(
+                    blocks,
+                    bottomNavbar.items,
+                    pages
+                  );
+                  if (!consultFloat || !isTopFloatingCartPosition(consultFloat.position)) {
+                    return null;
+                  }
+                  return (
+                    <ConsultFloatingCapsule
+                      label={consultFloat.label}
+                      bgColor={consultFloat.bgColor}
+                      position={consultFloat.position}
+                      questionCount={consultFloat.questionCount}
+                      positioning="sticky"
+                      onClick={() => {
+                        onSelectBlock(consultFloat.block.id);
+                        setActiveConsultBlock(consultFloat.block);
+                      }}
+                    />
+                  );
+                })()}
+
                 {/* Sub-page automatic Back Header Bar preview */}
                 {activeSubPage && activeSubPage.showBackButton !== false && (
                   <div
@@ -4274,6 +4371,34 @@ export function MobileCanvas({
                   )}
                 </div>
 
+                {(() => {
+                  const consultFloat = resolveProjectFloatingConsultConfig(
+                    blocks,
+                    bottomNavbar.items,
+                    pages
+                  );
+                  if (!consultFloat) return null;
+                  const isTopConsult = isTopFloatingCartPosition(consultFloat.position);
+                  const hasBottomCart =
+                    Boolean(floatingCartRenderData) &&
+                    !isTopFloatingCartPosition(floatingCartRenderData?.position);
+                  if (isTopConsult) return null;
+                  return (
+                    <ConsultFloatingCapsule
+                      label={consultFloat.label}
+                      bgColor={consultFloat.bgColor}
+                      position={consultFloat.position}
+                      questionCount={consultFloat.questionCount}
+                      extraBottomOffset={hasBottomCart ? 58 : 0}
+                      positioning="sticky"
+                      onClick={() => {
+                        onSelectBlock(consultFloat.block.id);
+                        setActiveConsultBlock(consultFloat.block);
+                      }}
+                    />
+                  );
+                })()}
+
                 {floatingCartRenderData &&
                   !isTopFloatingCartPosition(floatingCartRenderData.position) && (
                     <FnbFloatingCartCapsule
@@ -4286,6 +4411,13 @@ export function MobileCanvas({
                       onClick={onOpenPreview}
                     />
                   )}
+
+                {activeConsultBlock && (
+                  <ConsultModal
+                    block={activeConsultBlock}
+                    onClose={() => setActiveConsultBlock(null)}
+                  />
+                )}
 
                 {showNavbar && (
                   <div

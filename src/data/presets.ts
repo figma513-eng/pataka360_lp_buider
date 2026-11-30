@@ -1769,6 +1769,7 @@ export const BLOCK_TYPE_NAMES: Record<BlockType, string> = {
   category_tabs: 'Tombol Kategori',
   menu_icon: 'Ikon Menu',
   cart_button: 'Tombol Keranjang',
+  consult_button: 'Tombol Konsultasi',
   showcase_card: 'Kartu Serbaguna',
   back_button: 'Tombol Kembali',
 };
@@ -2982,6 +2983,74 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           cartFloatingLabel: 'Lihat Keranjang',
           cartFloatingBg: '#059669',
           cartFloatingPosition: 'bottom-floating',
+        },
+      };
+
+    case 'consult_button':
+      return {
+        id: createId('cns'),
+        type: 'consult_button',
+        label: 'Tombol Konsultasi',
+        style: {
+          ...baseStyle,
+          minHeight: 54,
+          padding: 12,
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: theme.borderColor,
+          backgroundColor: theme.cardBg,
+          textColor: theme.textColor,
+          shadow: 'sm',
+          align: 'left',
+          marginBottom: 10,
+        },
+        content: {
+          consultTitle: 'Konsultasi & Tanya Admin',
+          consultSubtitle: 'Pilih pertanyaan atau isi formulir, langsung terhubung ke WA',
+          consultButtonLabel: 'Tanya Admin',
+          consultShowInfo: true,
+          consultAccentColor: theme.accentColor || '#059669',
+          consultFloatingEnabled: true,
+          consultFloatingLabel: 'Tanya Admin',
+          consultFloatingBg: theme.accentColor || '#059669',
+          consultFloatingPosition: 'bottom-floating',
+          consultModalTitle: 'Pusat Konsultasi & Tanya Admin',
+          consultModalSubtitle: 'Pilih topik pertanyaan atau lengkapi formulir di bawah ini',
+          consultQuestions: [
+            { id: createId('cq'), text: 'Tanya harga & daftar paket', tag: 'Harga' },
+            { id: createId('cq'), text: 'Cek ketersediaan / jadwal', tag: 'Jadwal' },
+            { id: createId('cq'), text: 'Konsultasi kebutuhan saya', tag: 'Konsultasi' },
+            { id: createId('cq'), text: 'Cara pemesanan & pengiriman', tag: 'Pesan' },
+          ],
+          consultFormFields: [
+            {
+              id: createId('cf'),
+              label: 'Nama Lengkap',
+              placeholder: 'Masukkan nama Anda',
+              type: 'text',
+              required: true,
+            },
+            {
+              id: createId('cf'),
+              label: 'Nomor WhatsApp',
+              placeholder: 'Contoh: 0812xxxx',
+              type: 'tel',
+              required: false,
+            },
+            {
+              id: createId('cf'),
+              label: 'Pertanyaan / Catatan Tambahan',
+              placeholder: 'Tulis detail kebutuhan atau pertanyaan Anda...',
+              type: 'textarea',
+              required: false,
+            },
+          ],
+          consultExtraInfoTitle: 'Jam Layanan & Info Lainnya',
+          consultExtraInfoText:
+            'Admin aktif Senin–Sabtu, 08.00–21.00 WIB. Respon cepat via WhatsApp.',
+          consultWaNumber: '6281234567890',
+          consultWaIntro: 'Halo Admin, saya ingin berkonsultasi:',
+          consultSendButtonLabel: 'Kirim ke WhatsApp',
         },
       };
 

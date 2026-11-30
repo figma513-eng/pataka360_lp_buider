@@ -77,6 +77,7 @@ const BLOCK_TYPE_READABLE: Partial<Record<BlockType, string>> = {
   catalog: 'Katalog Produk',
   training_catalog: 'Katalog Pelatihan',
   cart_button: 'Tombol Keranjang',
+  consult_button: 'Tombol Konsultasi',
   form: 'Formulir WA',
   container: 'Wadah',
   image: 'Gambar',

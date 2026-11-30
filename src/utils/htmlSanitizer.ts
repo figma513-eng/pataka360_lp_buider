@@ -1603,6 +1603,21 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
       universalCartFloatingBg: c.universalCartFloatingBg
         ? sanitizeCssColor(c.universalCartFloatingBg, '#059669')
         : c.universalCartFloatingBg,
+      consultImage: c.consultImage
+        ? sanitizeImageOrMediaUrl(c.consultImage)
+        : c.consultImage,
+      consultAccentColor: c.consultAccentColor
+        ? sanitizeCssColor(c.consultAccentColor, '#059669')
+        : c.consultAccentColor,
+      consultFloatingBg: c.consultFloatingBg
+        ? sanitizeCssColor(c.consultFloatingBg, '#059669')
+        : c.consultFloatingBg,
+      sectionHeaderColor: c.sectionHeaderColor
+        ? sanitizeCssColor(c.sectionHeaderColor, '#0F172A')
+        : c.sectionHeaderColor,
+      sectionHeaderLinkUrl: c.sectionHeaderLinkUrl
+        ? sanitizeExternalUrl(c.sectionHeaderLinkUrl, '')
+        : c.sectionHeaderLinkUrl,
       universalCartFloatingPosition:
         c.universalCartFloatingPosition === 'bottom-floating' ||
         c.universalCartFloatingPosition === 'bottom-docked' ||
