@@ -2212,12 +2212,12 @@ ${bodyBlocks}
             var intro = (sendBtn.getAttribute('data-wa-intro') || 'Halo Admin, saya ingin konsultasi:').trim();
             var parts = [intro];
             if (selectedQs.length > 0) {
-              parts.push('\n*Pertanyaan:*\n' + selectedQs.map(function (x) { return '- ' + x; }).join('\n'));
+              parts.push('\\n*Pertanyaan:*\\n' + selectedQs.map(function (x) { return '- ' + x; }).join('\\n'));
             }
             if (fieldLines.length > 0) {
-              parts.push('\n*Data & Detail:*\n' + fieldLines.join('\n'));
+              parts.push('\\n*Data & Detail:*\\n' + fieldLines.join('\\n'));
             }
-            var url = 'https://wa.me/' + waNum + '?text=' + encodeURIComponent(parts.join('\n'));
+            var url = 'https://wa.me/' + waNum + '?text=' + encodeURIComponent(parts.join('\\n'));
             var a = document.createElement('a');
             a.href = url;
             a.target = '_blank';

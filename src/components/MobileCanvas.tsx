@@ -96,6 +96,14 @@ import {
   resolveGlobalCombinedCenter,
   resolveGlobalConsultCenter,
 } from '../utils/cartCheckoutCenter';
+import {
+  getStandardFooterTools,
+  hasBlockSectionHeader,
+  hasUnifiedBlockCardChrome,
+  resolveUnifiedCardSurface,
+  resolveUnifiedDividerColor,
+  resolveUnifiedHeaderTextColor,
+} from '../utils/unifiedBlockCard';
 import type { GlobalCartCheckoutConfig } from '../types/builder';
 import { CulinarySpinSlider } from './CulinarySpinSlider';
 import { FloatingProductStudio } from './FloatingProductStudio';
@@ -119,6 +127,7 @@ import {
 } from '../utils/formValidation';
 import { hydrateDefaultFormFields } from './inspector/DynamicFormBuilderEditor';
 import { useUiLabel } from '../contexts/UiLabelsContext';
+import { resolveShowcaseCardUnifiedOrder } from '../utils/layerStructure';
 
 interface MobileCanvasProps {
   blocks: BuilderBlock[];
@@ -165,7 +174,7 @@ interface MobileCanvasProps {
     type: BlockType,
     targetId?: string,
     position?: 'before' | 'after' | 'inside',
-    toolPreset?: 'png'
+    toolPreset?: 'png' | 'section_header'
   ) => void;
   onDropSection: (
     sectionId: string,
@@ -182,7 +191,11 @@ interface MobileCanvasProps {
     targetId: string,
     position: 'before' | 'after' | 'inside'
   ) => void;
-  onDropNewBlockToCardFooter?: (cardId: string, type: BlockType, toolPreset?: 'png') => void;
+  onDropNewBlockToCardFooter?: (
+    cardId: string,
+    type: BlockType,
+    toolPreset?: 'png' | 'section_header'
+  ) => void;
   onDropSectionToCardFooter?: (sectionId: string, cardId: string) => void;
   onDropItemTemplateToCardFooter?: (templateId: string, cardId: string) => void;
   onMoveBlockToCardFooter?: (draggedId: string, cardId: string) => void;
@@ -792,14 +805,19 @@ export function MobileCanvas({
 
       const existingId = e.dataTransfer.getData('application/lynk-existing-block');
       const newBlockType = e.dataTransfer.getData('application/lynk-block-type') as BlockType;
-      const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | '';
+      const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | 'section_header' | '';
       const sectionId = e.dataTransfer.getData('application/lynk-section-id');
       const itemTemplateId = e.dataTransfer.getData('application/lynk-item-template-id');
 
       if (existingId && existingId !== targetId) {
         onReorderBlock(existingId, targetId, pos);
       } else if (newBlockType) {
-        onDropNewBlock(newBlockType, targetId, pos, blockPreset === 'png' ? 'png' : undefined);
+        onDropNewBlock(
+          newBlockType,
+          targetId,
+          pos,
+          blockPreset === 'png' || blockPreset === 'section_header' ? blockPreset : undefined
+        );
       } else if (sectionId) {
         onDropSection(sectionId, targetId, pos);
       } else if (itemTemplateId) {
@@ -831,9 +849,27 @@ export function MobileCanvas({
         ? s.backgroundColor
         : theme.cardBg || '#FFFFFF');
 
+    const hasUnifiedSectionHeader = hasBlockSectionHeader(block);
+    const standardFooterTools = getStandardFooterTools(block);
+    const hasUnifiedCardChrome = hasUnifiedBlockCardChrome(block);
+    const unifiedCardSurfaceBg = hasUnifiedCardChrome
+      ? resolveUnifiedCardSurface(
+          block,
+          theme,
+          typeof inlineStyle.backgroundColor === 'string'
+            ? inlineStyle.backgroundColor
+            : undefined
+        )
+      : undefined;
+    const unifiedDividerColor = resolveUnifiedDividerColor(unifiedCardSurfaceBg);
+    const innerCardRadius = hasUnifiedCardChrome ? 0 : s.borderRadius;
+    const isZeroPadCard = padTop === 0 && padBottom === 0 && padLeft === 0 && padRight === 0;
+
+    const isHiddenBlock = s.visibility === 'hidden';
     return (
       <div
         key={block.id}
+        data-block-hidden={isHiddenBlock ? 'true' : undefined}
         style={
           isStickyCategoryHeader
             ? {
@@ -850,8 +886,13 @@ export function MobileCanvas({
               }
             : undefined
         }
-        className={`relative ${topLevelPadClass}`}
+        className={`relative ${topLevelPadClass} ${isHiddenBlock ? 'opacity-35 grayscale-[45%]' : ''}`}
       >
+        {isHiddenBlock && (
+          <div className="pointer-events-none absolute top-1 right-2 z-20 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold tracking-wide">
+            Tersembunyi
+          </div>
+        )}
         {isDropTarget && dragState.position === 'before' && (
           <div className="h-1 bg-blue-600 rounded-full mb-1.5 shadow-xs transition-all" />
         )}
@@ -938,21 +979,18 @@ export function MobileCanvas({
             onSelectBlock(block.id);
           }}
           style={(() => {
-            const hasUnifiedHeader = Boolean(
-              block.content.sectionHeaderEnabled &&
-                (block.content.sectionHeaderTitle?.trim() ||
-                  block.content.sectionHeaderLinkLabel?.trim())
-            );
-            const hasTransparentBg =
-              !inlineStyle.backgroundColor || inlineStyle.backgroundColor === 'transparent';
-            const unifiedCardStyle: React.CSSProperties = hasUnifiedHeader
+            const unifiedCardStyle: React.CSSProperties = hasUnifiedCardChrome
               ? {
-                  backgroundColor: hasTransparentBg
-                    ? theme.cardBg || '#FFFFFF'
-                    : inlineStyle.backgroundColor,
-                  borderRadius: `${Math.max(18, s.borderRadius || 20)}px`,
-                  border: inlineStyle.border || `1px solid ${theme.borderColor || 'rgba(15,23,42,0.08)'}`,
-                  boxShadow: inlineStyle.boxShadow || '0 6px 22px rgba(15, 23, 42, 0.06)',
+                  backgroundColor: unifiedCardSurfaceBg,
+                  borderRadius: `${Math.max(16, s.borderRadius || 20)}px`,
+                  border:
+                    inlineStyle.borderStyle && inlineStyle.borderStyle !== 'none'
+                      ? undefined
+                      : `1px solid ${theme.borderColor || 'rgba(15,23,42,0.08)'}`,
+                  boxShadow:
+                    inlineStyle.boxShadow && inlineStyle.boxShadow !== 'none'
+                      ? inlineStyle.boxShadow
+                      : '0 6px 22px rgba(15, 23, 42, 0.06)',
                   overflow: 'hidden',
                 }
               : {};
@@ -1009,17 +1047,29 @@ export function MobileCanvas({
             </div>
           )}
 
-          {/* UI Standar Blok: Judul Bagian Menyatu di Dalam Card (Rata Kiri / Tengah / Kanan) */}
-          {block.content.sectionHeaderEnabled &&
-            (block.content.sectionHeaderTitle?.trim() ||
-              block.content.sectionHeaderLinkLabel?.trim()) && (() => {
+          {/* UI Standar Semua Card & Blok: Judul Bagian Menyatu di Dalam Kartu */}
+          {hasUnifiedSectionHeader && (() => {
               const headerAlign = block.content.sectionHeaderAlign ?? 'left';
-              const headerColor = block.content.sectionHeaderColor || resolvedTextColor;
+              const headerColor = resolveUnifiedHeaderTextColor(
+                block,
+                theme,
+                resolvedTextColor,
+                unifiedCardSurfaceBg
+              );
               const headerSize = Math.max(12, Math.min(26, block.content.sectionHeaderSize ?? 15));
               const linkLabel = block.content.sectionHeaderLinkLabel?.trim() || '';
+              const isHeaderSelected = isSelected && selectedSubLayerId === 'section_header';
               return (
                 <div
-                  className={`px-3.5 pt-3 pb-2 flex items-center gap-2 ${
+                  data-canvas-sublayer="section_header"
+                  style={{
+                    borderBottomColor: unifiedDividerColor,
+                  }}
+                  className={`${
+                    isZeroPadCard ? 'px-4 pt-3.5 pb-2.5' : 'pb-2.5 mb-1'
+                  } flex items-center gap-2 transition-all ${
+                    isHeaderSelected ? 'ring-2 ring-[#00C98A] ring-inset rounded-t-xl' : ''
+                  } ${
                     headerAlign === 'center'
                       ? 'flex-col text-center'
                       : headerAlign === 'right'
@@ -2977,7 +3027,7 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             isEditor
             cartQtyMap={fnbPreviewQtys}
             onAddCart={(item: FnbHeroSlideItem) => {
@@ -3001,7 +3051,7 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             isEditor
             cartQtyMap={fnbPreviewQtys}
             onAddCart={(item: FnbHeroSlideItem) => {
@@ -3025,7 +3075,7 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             isEditor
             cartQtyMap={fnbPreviewQtys}
             onAddCart={(item: FnbHeroSlideItem) => {
@@ -3049,7 +3099,7 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             isEditor
             cartQtyMap={fnbPreviewQtys}
             onAddCart={(item: InteractiveBoxItem) => {
@@ -3064,7 +3114,7 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             isEditor
             cartQtyMap={fnbPreviewQtys}
             onAddCart={(item: ProductBoxRevealItem) => {
@@ -3088,7 +3138,7 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             isEditor
             onAddMixToCart={(payload) => {
               setFnbPreviewQtys((prev) => ({
@@ -3105,7 +3155,7 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             isEditor
             onAddMixToCart={(payload) => {
               setFnbPreviewQtys((prev) => ({
@@ -3271,7 +3321,7 @@ export function MobileCanvas({
             e.stopPropagation();
             const existingId = e.dataTransfer.getData('application/lynk-existing-block');
             const newBlockType = e.dataTransfer.getData('application/lynk-block-type') as BlockType;
-            const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | '';
+            const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | 'section_header' | '';
             const sectionId = e.dataTransfer.getData('application/lynk-section-id');
             const itemTemplateId = e.dataTransfer.getData('application/lynk-item-template-id');
             if (existingId && existingId !== block.id) {
@@ -3280,7 +3330,7 @@ export function MobileCanvas({
               onDropNewBlockToCardFooter?.(
                 block.id,
                 newBlockType,
-                blockPreset === 'png' ? 'png' : undefined
+                blockPreset === 'png' || blockPreset === 'section_header' ? blockPreset : undefined
               );
             } else if (sectionId) {
               onDropSectionToCardFooter?.(sectionId, block.id);
@@ -3398,11 +3448,15 @@ export function MobileCanvas({
           ) : undefined;
 
           const scKey = `sc_${block.id}`;
+          const allCardChildrenMap = new Map<string, BuilderBlock>();
+          for (const ch of bodyChildren) allCardChildrenMap.set(ch.id, ch);
+          for (const ch of footerChildren) allCardChildrenMap.set(ch.id, ch);
+          const unifiedOrder = resolveShowcaseCardUnifiedOrder(block);
           return (
             <ShowcaseCardView
               content={block.content}
               theme={theme}
-              borderRadius={s.borderRadius}
+              borderRadius={innerCardRadius}
               blockStyle={s}
               isEditor
               cartQty={fnbPreviewQtys[scKey] ?? 0}
@@ -3423,6 +3477,12 @@ export function MobileCanvas({
               onSelectSubLayer={(subId) => onSelectSubLayer?.(block.id, subId)}
               bodySlot={bodySlotNode}
               footerSlot={footerSlotNode}
+              unifiedOrder={unifiedOrder}
+              renderChildById={(childId) => {
+                const ch = allCardChildrenMap.get(childId);
+                if (!ch) return null;
+                return renderBlockContent(ch, depth + 1, bodyZoneTextColor);
+              }}
             />
           );
         })()}
@@ -3561,19 +3621,20 @@ export function MobileCanvas({
           );
         })()}
 
-        {/* UI Standar Blok: Alat Bawah Blok (Keranjang, Konsultasi, Tombol, dll.) */}
-        {block.type !== 'showcase_card' &&
-          Array.isArray(block.content.cardFooterBlocks) &&
-          block.content.cardFooterBlocks.length > 0 && (
-            <div
-              data-block-footer-tools="1"
-              className="mt-2.5 pt-2 border-t border-black/8 space-y-2"
-            >
-              {block.content.cardFooterBlocks.map((footerChild) =>
-                renderBlockContent(footerChild, depth + 1, nextInheritedTextColor)
-              )}
-            </div>
-          )}
+        {/* UI Standar Semua Card & Blok: Alat Bawah Menyatu di Bagian Bawah Dalam Kartu */}
+        {standardFooterTools.length > 0 && (
+          <div
+            data-block-footer-tools="1"
+            style={{ borderTopColor: unifiedDividerColor }}
+            className={`${
+              isZeroPadCard ? 'px-3.5 pb-3.5 pt-2.5' : 'mt-2.5 pt-2.5'
+            } border-t space-y-2`}
+          >
+            {standardFooterTools.map((footerChild) =>
+              renderBlockContent(footerChild, depth + 1, nextInheritedTextColor)
+            )}
+          </div>
+        )}
 
         </div>
 
@@ -3933,7 +3994,7 @@ export function MobileCanvas({
                           setZoom(nextPct / 100);
                         }}
                         style={{
-                          background: `linear-gradient(to right, #0F172A 0%, #0F172A ${sliderFill}%, #E2E8F0 ${sliderFill}%, #E2E8F0 100%)`,
+                          backgroundImage: `linear-gradient(to right, #0F172A 0%, #0F172A ${sliderFill}%, #E2E8F0 ${sliderFill}%, #E2E8F0 100%)`,
                         }}
                         className="flex-1 h-1.5 rounded-full cursor-pointer"
                       />
@@ -3986,7 +4047,7 @@ export function MobileCanvas({
 
             const existingId = e.dataTransfer.getData('application/lynk-existing-block');
             const droppedType = e.dataTransfer.getData('application/lynk-block-type') as BlockType;
-            const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | '';
+            const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | 'section_header' | '';
             const sectionId = e.dataTransfer.getData('application/lynk-section-id');
             const itemTemplateId = e.dataTransfer.getData('application/lynk-item-template-id');
 
@@ -4000,7 +4061,7 @@ export function MobileCanvas({
                 droppedType,
                 undefined,
                 'inside',
-                blockPreset === 'png' ? 'png' : undefined
+                blockPreset === 'png' || blockPreset === 'section_header' ? blockPreset : undefined
               );
             } else if (sectionId) {
               onDropSection(sectionId);
@@ -4435,9 +4496,11 @@ export function MobileCanvas({
                                 cartItems={[]}
                                 combinedConfig={globalCombined}
                                 consultConfig={globalConsult}
+                                cartCheckout={cartCheckout}
                                 fallbackWaNumber={fallbackWaNumber}
                                 businessName={projectTitle}
                                 shopIntro={cartCheckout?.whatsappIntro}
+                                isItemPreview
                                 onBack={() => setActiveConsultView(null)}
                               />
                             ) : (

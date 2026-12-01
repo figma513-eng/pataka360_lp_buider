@@ -19,6 +19,8 @@ interface ShowcaseCardViewProps {
   onDecCart?: () => void;
   bodySlot?: React.ReactNode;
   footerSlot?: React.ReactNode;
+  unifiedOrder?: string[];
+  renderChildById?: (childId: string) => React.ReactNode;
 }
 
 export function ShowcaseCardView({
@@ -36,6 +38,8 @@ export function ShowcaseCardView({
   onDecCart,
   bodySlot,
   footerSlot,
+  unifiedOrder,
+  renderChildById,
 }: ShowcaseCardViewProps) {
   const variant = content.cardVariant ?? 'news_banner';
   const gradFrom = content.cardGradientFrom || '#F59E0B';
@@ -241,6 +245,231 @@ export function ShowcaseCardView({
     opacity: typeof bodySubStyle?.opacity === 'number' ? bodySubStyle.opacity / 100 : undefined,
   };
 
+  // Unified dynamic order renderer when user has customized cardLayerOrder
+  const hasCustomOrder =
+    Array.isArray(content.cardLayerOrder) &&
+    content.cardLayerOrder.length > 0 &&
+    Array.isArray(unifiedOrder) &&
+    unifiedOrder.length > 0;
+
+  if (hasCustomOrder) {
+    const isDarkSurface =
+      variant === 'quote_banner' ||
+      variant === 'badge_tile' ||
+      variant === 'store_card' ||
+      variant === 'popout_product';
+    const outerStyle: React.CSSProperties = isDarkSurface
+      ? {
+          backgroundImage: `linear-gradient(160deg, ${gradFrom} 0%, ${gradTo} 100%)`,
+          borderRadius: `${radius}px`,
+          color: textColor,
+          minHeight: minHStyle,
+          maxHeight: maxHStyle,
+          letterSpacing,
+        }
+      : {
+          borderRadius: `${radius}px`,
+          backgroundColor: theme.cardBg || '#FFFFFF',
+          borderColor: variant === 'event_poster' ? accent : theme.borderColor || '#E2E8F0',
+          color: theme.textColor || '#17243D',
+          minHeight: minHStyle,
+          maxHeight: maxHStyle,
+          letterSpacing,
+        };
+
+    const titleSize = bodySubStyle?.fontSize ?? content.cardTitleSize ?? blockStyle?.fontSize ?? 13;
+    const subtitleSize = content.cardSubtitleSize ?? 10.5;
+    const mediaHeight = content.cardMediaHeight;
+    const mediaRadius = mediaSubStyle?.borderRadius ?? content.cardImageRadius ?? 10;
+    const feeItems = content.cardFeeItems ?? [];
+    const totalLabel = content.cardTotalLabel?.trim() || 'Total :';
+    const totalValue = content.cardTotalValue?.trim() || content.cardPrice?.trim() || '';
+
+    return wrapLink(
+      <div
+        style={outerStyle}
+        className={`relative overflow-hidden shadow-sm flex flex-col ${
+          variant === 'event_poster' ? 'border-2' : isDarkSurface ? '' : 'border'
+        }`}
+      >
+        {unifiedOrder!.map((entryKey) => {
+          if (entryKey === 'card_header') {
+            return <React.Fragment key={entryKey}>{renderCardHeaderBar(isDarkSurface)}</React.Fragment>;
+          }
+
+          if (entryKey === 'card_media') {
+            if (isMediaRemoved) return null;
+            const gallery = (content.cardGalleryImages ?? []).filter(Boolean).slice(0, 6);
+            if (!content.cardImage && gallery.length === 0) return null;
+            return (
+              <div
+                key={entryKey}
+                {...subSelectProps('card_media')}
+                className={`w-full ${subOutlineClass('card_media')}`}
+              >
+                {content.cardImage && (
+                  <div
+                    style={{
+                      height: mediaHeight ? `${mediaHeight}px` : undefined,
+                      borderRadius: isDarkSurface ? `${mediaRadius}px` : undefined,
+                    }}
+                    className={`w-full overflow-hidden bg-slate-100/20 ${
+                      mediaHeight ? '' : variant === 'event_poster' ? 'aspect-[3/4]' : 'aspect-[16/9]'
+                    }`}
+                  >
+                    <img
+                      src={content.cardImage}
+                      alt={content.cardTitle || 'Media Kartu'}
+                      referrerPolicy="no-referrer"
+                      style={imgStyle}
+                    />
+                  </div>
+                )}
+                {variant === 'activity_post' && gallery.length > 0 && (
+                  <div className="grid grid-cols-3 gap-1.5 px-3 py-2">
+                    {gallery.map((imgUrl, idx) => (
+                      <div
+                        key={`gal_${idx}`}
+                        style={{ borderRadius: `${mediaRadius}px` }}
+                        className="aspect-square overflow-hidden bg-slate-100"
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`Foto ${idx + 1}`}
+                          referrerPolicy="no-referrer"
+                          style={imgStyle}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          if (entryKey === 'card_body') {
+            if (hideDefaultContent) return null;
+            return (
+              <div
+                key={entryKey}
+                {...subSelectProps('card_body')}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: `${Math.max(4, textGap)}px`,
+                  ...bodyTextStyleOverride,
+                }}
+                className={`w-full px-3.5 py-2.5 ${subOutlineClass('card_body')}`}
+              >
+                {content.cardQuote?.trim() && (
+                  <p
+                    style={{
+                      fontSize: `${Math.max(10, titleSize - 0.5)}px`,
+                      lineHeight,
+                      ...buildLineClampStyle(titleLines),
+                    }}
+                    className="font-medium opacity-95"
+                  >
+                    {content.cardQuote}
+                  </p>
+                )}
+                {content.cardTitle?.trim() && (
+                  <div
+                    style={{
+                      fontSize: `${titleSize}px`,
+                      lineHeight,
+                      ...buildLineClampStyle(titleLines || 2),
+                    }}
+                    className="font-extrabold"
+                  >
+                    {content.cardTitle}
+                  </div>
+                )}
+                {content.cardSubtitle?.trim() && (
+                  <div
+                    style={{
+                      fontSize: `${subtitleSize}px`,
+                      lineHeight,
+                      ...buildLineClampStyle(subtitleLines || 2),
+                    }}
+                    className="opacity-85"
+                  >
+                    {content.cardSubtitle}
+                  </div>
+                )}
+                {content.cardPrice?.trim() && !content.universalCartEnabled && (
+                  <div className="text-[12px] font-bold opacity-95 tabular-nums">
+                    {content.cardPrice}
+                  </div>
+                )}
+                {variant === 'membership_ticket' && feeItems.length > 0 && (
+                  <div
+                    style={{ display: 'flex', flexDirection: 'column', gap: `${Math.max(3, textGap)}px` }}
+                    className="pt-0.5"
+                  >
+                    {feeItems.map((fee, feeIdx) => (
+                      <div
+                        key={fee.id}
+                        {...subSelectProps(`card_fee_${fee.id || feeIdx}`)}
+                        style={{ color: '#0284C7', fontSize: `${subtitleSize}px`, lineHeight }}
+                        className={`flex items-center justify-between gap-2 font-semibold ${subOutlineClass(
+                          `card_fee_${fee.id || feeIdx}`
+                        )}`}
+                      >
+                        <span className="truncate">{fee.label}</span>
+                        <span className="shrink-0 tabular-nums">: {fee.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          if (entryKey === 'card_footer') {
+            if (hideDefaultFooter) return null;
+            if (!totalValue && variant !== 'membership_ticket' && variant !== 'event_poster') return null;
+            return (
+              <div
+                key={entryKey}
+                {...subSelectProps('card_footer')}
+                style={{
+                  backgroundColor:
+                    footerSubStyle?.backgroundColor && footerSubStyle.backgroundColor !== 'transparent'
+                      ? footerSubStyle.backgroundColor
+                      : accent,
+                  color: footerSubStyle?.textColor || textColor,
+                }}
+                className={`w-full px-3.5 py-2.5 flex flex-col gap-1.5 ${subOutlineClass('card_footer')}`}
+              >
+                {(totalValue || variant === 'membership_ticket') && (
+                  <div className="flex items-center justify-center gap-2 font-extrabold text-[13px]">
+                    {variant === 'membership_ticket' && <Wallet className="w-4 h-4 shrink-0" />}
+                    <span>{totalLabel}</span>
+                    <span className="tabular-nums">{totalValue || 'Rp. 500.000,-'}</span>
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          if (entryKey.startsWith('child:') && renderChildById) {
+            const childId = entryKey.slice('child:'.length);
+            const rendered = renderChildById(childId);
+            if (!rendered) return null;
+            return (
+              <div key={entryKey} className="w-full px-3 py-1.5">
+                {rendered}
+              </div>
+            );
+          }
+
+          return null;
+        })}
+      </div>
+    );
+  }
+
   if (variant === 'quote_banner') {
     const imgPos = content.cardImagePosition === 'left' ? 'left' : 'right';
     const mediaW = content.cardMediaSize ?? 82;
@@ -251,7 +480,7 @@ export function ShowcaseCardView({
     return wrapLink(
       <div
         style={{
-          background: `linear-gradient(135deg, ${gradFrom}, ${gradTo})`,
+          backgroundImage: `linear-gradient(135deg, ${gradFrom}, ${gradTo})`,
           borderRadius: `${radius}px`,
           color: textColor,
           minHeight: minHStyle ?? '118px',
@@ -378,7 +607,7 @@ export function ShowcaseCardView({
               <div
                 {...subSelectProps('card_body')}
                 style={{
-                  background: `linear-gradient(180deg, rgba(0,0,0,0) 0%, ${accent}EE 62%, ${accent} 100%)`,
+                  backgroundImage: `linear-gradient(180deg, rgba(0,0,0,0) 0%, ${accent}EE 62%, ${accent} 100%)`,
                   color: bodySubStyle?.textColor || textColor,
                   display: 'flex',
                   flexDirection: 'column',
@@ -512,7 +741,7 @@ export function ShowcaseCardView({
     return wrapLink(
       <div
         style={{
-          background: `linear-gradient(180deg, ${gradFrom} 0%, ${gradTo} 100%)`,
+          backgroundImage: `linear-gradient(180deg, ${gradFrom} 0%, ${gradTo} 100%)`,
           borderRadius: `${radius}px`,
           color: textColor,
           minHeight: minHStyle ?? '124px',
@@ -591,7 +820,7 @@ export function ShowcaseCardView({
     return (
       <div
         style={{
-          background: `linear-gradient(180deg, ${gradFrom} 0%, ${gradTo} 100%)`,
+          backgroundImage: `linear-gradient(180deg, ${gradFrom} 0%, ${gradTo} 100%)`,
           borderRadius: `${radius}px`,
           color: textColor,
           minHeight: minHStyle ?? '168px',
@@ -748,7 +977,7 @@ export function ShowcaseCardView({
       popoutEnabled: true,
     });
     const cardSurfaceStyle: React.CSSProperties = {
-      background: `linear-gradient(160deg, ${gradFrom} 0%, ${gradTo} 100%)`,
+      backgroundImage: `linear-gradient(160deg, ${gradFrom} 0%, ${gradTo} 100%)`,
       borderRadius: `${radius}px`,
       color: textColor,
       minHeight: minHStyle ?? '208px',

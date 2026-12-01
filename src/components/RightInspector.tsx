@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
-  FileText,
   Layers,
   Plus,
   SlidersHorizontal,
@@ -65,8 +64,6 @@ interface RightInspectorProps {
   onOpenWaCheckoutCenter?: (tab: 'wa' | 'checkout') => void;
 }
 
-type ComponentInspectorTab = 'konten' | 'desain';
-
 export function RightInspector({
   selectedBlock,
   selectedSubLayer = null,
@@ -92,7 +89,6 @@ export function RightInspector({
   activeNavItemId = null,
   activeViewportBreakpoint = 'mobile',
   onChangeViewportBreakpoint,
-  contentFocusNonce = 0,
   onOpenNavbarSettings,
   onUpdateBottomNavbar,
   onSelectNavItem,
@@ -105,14 +101,7 @@ export function RightInspector({
   onOpenWaCheckoutCenter,
 }: RightInspectorProps) {
   const { label, isVisible, showInspectorGuide } = useUiLabel();
-  const [inspectorTab, setInspectorTab] = useState<ComponentInspectorTab>('konten');
   const [uploadError, setUploadError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (contentFocusNonce > 0) {
-      setInspectorTab('konten');
-    }
-  }, [contentFocusNonce]);
 
   const blockTypeDisplay = selectedBlock
     ? label(`komponen.type.${selectedBlock.type}`, BLOCK_TYPE_NAMES[selectedBlock.type])
@@ -183,54 +172,6 @@ export function RightInspector({
           </div>
         )}
 
-        {/* Strictly 2-Tab Bar: Konten (left) & Desain (right) */}
-        <div
-          role="tablist"
-          aria-label="Kategori Pengaturan Komponen"
-          className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#E8EFF6] border border-[#D4DFEB]"
-        >
-          {(
-            [
-              {
-                id: 'konten' as const,
-                label: label('konten.tab', 'Konten'),
-                icon: (active: boolean) => (
-                  <FileText
-                    className={`w-3.5 h-3.5 ${active ? 'text-[#00C98A]' : 'text-[#6B809B]'}`}
-                  />
-                ),
-              },
-              {
-                id: 'desain' as const,
-                label: label('desain.tab', 'Desain'),
-                icon: (active: boolean) => (
-                  <SlidersHorizontal
-                    className={`w-3.5 h-3.5 ${active ? 'text-[#00C98A]' : 'text-[#6B809B]'}`}
-                  />
-                ),
-              },
-            ] as const
-          ).map((tab) => {
-            const active = inspectorTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setInspectorTab(tab.id)}
-                className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-[11.5px] border transition-all cursor-pointer ${
-                  active
-                    ? 'bg-[#17243D] border-[#17243D] text-white font-bold shadow-sm'
-                    : 'bg-transparent border-transparent text-[#51637D] font-semibold hover:text-[#17243D] hover:bg-white/80'
-                }`}
-              >
-                {tab.icon(active)}
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* Dismissible upload warning banner */}
@@ -594,53 +535,59 @@ export function RightInspector({
         )
       ) : (
         <div
-          className="flex-1 overflow-y-auto inspector-compact"
+          className="flex-1 overflow-y-auto inspector-compact bg-[#F4F7FB]"
           data-inspector-guide={showInspectorGuide ? 'shown' : 'hidden'}
         >
-          {inspectorTab === 'konten' && (
-            <BlockContentTab
-              selectedBlock={selectedBlock}
-              selectedSubLayer={selectedSubLayer}
-              onClearSubLayer={onClearSubLayer}
-              onSelectSubLayer={onSelectSubLayer}
-              allBlocks={allBlocks}
-              pages={pages}
-              bottomNavbar={bottomNavbar}
-              activeSubPageId={activeSubPageId}
-              whatsappCenter={whatsappCenter}
-              onSelectSubPage={onSelectSubPage}
-              onAddSubPage={onAddSubPage}
-              onAddChildToActionSheet={onAddChildToActionSheet}
-              onAddChildToCardFooter={onAddChildToCardFooter}
-              theme={theme}
-              advanceOptions={advanceOptions}
-              onUpdateAdvanceOptions={onUpdateAdvanceOptions}
-              onUpdateBlock={onUpdateBlock}
-              onDuplicateBlock={onDuplicateBlock}
-              onAddChildToContainer={onAddChildToContainer}
-              onSelectBlock={onSelectBlock}
-              onSetUploadError={setUploadError}
-              onOpenWaCheckoutCenter={onOpenWaCheckoutCenter}
-            />
-          )}
-          {inspectorTab === 'desain' && (
-            <BlockDesignTab
-              selectedBlock={selectedBlock}
-              selectedSubLayer={selectedSubLayer}
-              onClearSubLayer={onClearSubLayer}
-              onSelectSubLayer={onSelectSubLayer}
-              allBlocks={allBlocks}
-              pages={pages}
-              bottomNavbar={bottomNavbar}
-              onSelectBlock={onSelectBlock}
-              theme={theme}
-              advanceOptions={advanceOptions}
-              activeViewportBreakpoint={activeViewportBreakpoint}
-              onChangeViewportBreakpoint={onChangeViewportBreakpoint}
-              onUpdateAdvanceOptions={onUpdateAdvanceOptions}
-              onUpdateBlock={onUpdateBlock}
-            />
-          )}
+          <BlockContentTab
+            selectedBlock={selectedBlock}
+            selectedSubLayer={selectedSubLayer}
+            onClearSubLayer={onClearSubLayer}
+            onSelectSubLayer={onSelectSubLayer}
+            allBlocks={allBlocks}
+            pages={pages}
+            bottomNavbar={bottomNavbar}
+            activeSubPageId={activeSubPageId}
+            whatsappCenter={whatsappCenter}
+            onSelectSubPage={onSelectSubPage}
+            onAddSubPage={onAddSubPage}
+            onAddChildToActionSheet={onAddChildToActionSheet}
+            onAddChildToCardFooter={onAddChildToCardFooter}
+            theme={theme}
+            advanceOptions={advanceOptions}
+            onUpdateAdvanceOptions={onUpdateAdvanceOptions}
+            onUpdateBlock={onUpdateBlock}
+            onDuplicateBlock={onDuplicateBlock}
+            onAddChildToContainer={onAddChildToContainer}
+            onSelectBlock={onSelectBlock}
+            onSetUploadError={setUploadError}
+            onOpenWaCheckoutCenter={onOpenWaCheckoutCenter}
+          />
+
+          <div className="px-3 pt-2 pb-1 flex items-center gap-2">
+            <div className="h-px flex-1 bg-[#DCE5EF]" />
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+              <SlidersHorizontal className="w-3 h-3 text-[#00A873]" />
+              <span>{label('desain.tab', 'Desain')}</span>
+            </span>
+            <div className="h-px flex-1 bg-[#DCE5EF]" />
+          </div>
+
+          <BlockDesignTab
+            selectedBlock={selectedBlock}
+            selectedSubLayer={selectedSubLayer}
+            onClearSubLayer={onClearSubLayer}
+            onSelectSubLayer={onSelectSubLayer}
+            allBlocks={allBlocks}
+            pages={pages}
+            bottomNavbar={bottomNavbar}
+            onSelectBlock={onSelectBlock}
+            theme={theme}
+            advanceOptions={advanceOptions}
+            activeViewportBreakpoint={activeViewportBreakpoint}
+            onChangeViewportBreakpoint={onChangeViewportBreakpoint}
+            onUpdateAdvanceOptions={onUpdateAdvanceOptions}
+            onUpdateBlock={onUpdateBlock}
+          />
         </div>
       )}
     </aside>

@@ -75,6 +75,7 @@ import {
   PrebuiltSection,
   createBlock,
   createPngImageBlock,
+  makeSectionHeaderRow,
 } from '../data/presets';
 import { useUiLabel } from '../contexts/UiLabelsContext';
 import { SocialGlyph } from './SocialIcon';
@@ -98,7 +99,7 @@ function hasBlockInTree(nodes: BuilderBlock[] | undefined, targetId: string): bo
 }
 
 interface LeftSidebarProps {
-  onAddBlock: (type: BlockType, toolPreset?: 'png') => void;
+  onAddBlock: (type: BlockType, toolPreset?: 'png' | 'section_header') => void;
   onAddSection: (section: PrebuiltSection) => void;
   itemTemplates?: SavedItemTemplate[];
   onAddItemTemplate?: (template: SavedItemTemplate) => void;
@@ -149,7 +150,7 @@ interface LeftSidebarProps {
     type: BlockType,
     targetId?: string,
     position?: 'before' | 'after' | 'inside',
-    toolPreset?: 'png'
+    toolPreset?: 'png' | 'section_header'
   ) => void;
   onDropSection?: (
     sectionId: string,
@@ -166,6 +167,7 @@ interface LeftSidebarProps {
   onUpdateBlock?: (id: string, updater: (block: BuilderBlock) => BuilderBlock) => void;
   onResetPageThemeOverrides?: () => void;
   onAddChildToContainer: (containerId: string, type: BlockType) => void;
+  onAddHeaderToContainer?: (containerId: string) => void;
   webTemplates?: SavedWebTemplate[];
   webTemplatesLoading?: boolean;
   currentUser?: AuthUser | null;
@@ -184,7 +186,7 @@ interface LeftSidebarProps {
 export interface ToolPaletteItem {
   key: string;
   type: BlockType;
-  toolPreset?: 'png';
+  toolPreset?: 'png' | 'section_header';
   sectionId?: string;
   label: string;
   desc: string;
@@ -267,6 +269,21 @@ export const TOOL_ITEMS: ToolPaletteItem[] = [
     label: 'Kotak Isi',
     desc: 'Kotak pembungkus untuk menaruh teks, foto & tombol',
     icon: <Square className="w-4 h-4" strokeWidth={1.85} />,
+  },
+  {
+    key: 'section_header',
+    type: 'row',
+    toolPreset: 'section_header',
+    label: 'Header Bagian',
+    desc: 'Baris judul bagian + tombol Lihat Semua untuk ditaruh di mana saja',
+    icon: <PanelTop className="w-4 h-4" strokeWidth={1.85} />,
+  },
+  {
+    key: 'showcase_card',
+    type: 'showcase_card',
+    label: 'Kartu Serbaguna',
+    desc: 'Kartu dinamis dengan foto, judul, harga & komponen bebas di dalamnya',
+    icon: <Layers className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'toggle_container',
@@ -480,6 +497,7 @@ export function LeftSidebar({
   onUpdateBlock,
   onResetPageThemeOverrides,
   onAddChildToContainer,
+  onAddHeaderToContainer,
   webTemplates = [],
   webTemplatesLoading = false,
   currentUser = null,
@@ -641,11 +659,18 @@ export function LeftSidebar({
     const previewBlock =
       item.toolPreset === 'png'
         ? createPngImageBlock(theme)
+        : item.toolPreset === 'section_header'
+        ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', theme)
         : createBlock(item.type, theme);
     setPreviewItem({
       title: displayLabel,
       description: item.desc,
-      badge: item.toolPreset === 'png' ? 'Gambar Tanpa Latar' : 'Bagian Dasar',
+      badge:
+        item.toolPreset === 'png'
+          ? 'Gambar Tanpa Latar'
+          : item.toolPreset === 'section_header'
+          ? 'Header Bagian'
+          : 'Bagian Dasar',
       icon: item.icon,
       blocks: [previewBlock],
       onInsert: () => onAddBlock(item.type, item.toolPreset),
@@ -813,7 +838,10 @@ export function LeftSidebar({
                           <div className="text-[11.5px] font-semibold text-[#17243D] truncate">
                             {tpl.name}
                           </div>
-                          <div className="text-[9.5px] text-[#8FA4BF] truncate">
+                          <div
+                            data-guide-desc="true"
+                            className="text-[9.5px] text-[#8FA4BF] truncate"
+                          >
                             {tpl.description
                               ? tpl.description
                               : `${typeLabel} · ${elementCount} lapisan`}
@@ -1078,6 +1106,7 @@ export function LeftSidebar({
           onUpdateBlock={onUpdateBlock}
           onResetPageThemeOverrides={onResetPageThemeOverrides}
           onAddChildToContainer={onAddChildToContainer}
+          onAddHeaderToContainer={onAddHeaderToContainer}
           webTemplates={webTemplates}
           webTemplatesLoading={webTemplatesLoading}
           currentUser={currentUser}
@@ -1101,7 +1130,7 @@ export function LeftSidebar({
 
             {/* Built-in Alat Mandiri */}
             <div className="space-y-2">
-              <div className="px-0.5 space-y-0.5">
+              <div data-guide-desc="true" className="px-0.5 space-y-0.5">
                 <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#51637D]">
                   <span>{label('alat.header', 'Bagian Dasar')} ({filteredTools.length})</span>
                   {isVisible('alat.hint.dragClick') && (
@@ -1203,7 +1232,7 @@ export function LeftSidebar({
             {/* Built-in Template Blok & Card */}
             {selectedBlockCategory !== 'item_template' && (
               <div className="space-y-2">
-                <div className="px-0.5 space-y-0.5">
+                <div data-guide-desc="true" className="px-0.5 space-y-0.5">
                   <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#51637D]">
                     <span>{label('blok.header', 'Contoh Siap Pakai')} ({filteredSections.length})</span>
                     {isVisible('blok.badge.ready') && (
@@ -1225,7 +1254,7 @@ export function LeftSidebar({
                     Blok tidak ditemukan.
                   </div>
                 ) : (
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-1">
                     {filteredSections.map((section) => {
                       const displayTitle = label(`blok.sec.${section.id}`, section.title);
                       const catLabel = CATEGORY_LABEL_MAP[section.category];
@@ -1253,21 +1282,27 @@ export function LeftSidebar({
                                 onAddSection(section);
                               }
                             }}
-                            className="flex-1 flex items-center gap-2.5 pl-2.5 pr-1.5 py-2.5 text-left cursor-pointer min-w-0"
+                            className="flex-1 flex items-center gap-2 pl-2 pr-1 py-2 text-left cursor-pointer min-w-0"
                           >
-                            <span className="w-7 h-7 rounded-md bg-[#F0F5FA] group-hover:bg-[#ECFDF6] text-[#8FA4BF] group-hover:text-[#00C98A] shrink-0 flex items-center justify-center transition-colors">
+                            <span className="w-6 h-6 rounded-md bg-[#F0F5FA] group-hover:bg-[#ECFDF6] text-[#8FA4BF] group-hover:text-[#00C98A] shrink-0 flex items-center justify-center transition-colors">
                               {getSectionIcon(section.id)}
                             </span>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
-                                <span className="text-[12px] font-semibold text-[#17243D] truncate">
+                                <span className="text-[11.5px] font-semibold text-[#17243D] truncate">
                                   {displayTitle}
                                 </span>
                               </div>
-                              <div className="text-[10.5px] text-[#8FA4BF] truncate">
+                              <div
+                                data-guide-desc="true"
+                                className="text-[10px] text-[#8FA4BF] truncate mt-0.5"
+                              >
                                 {section.description}
                               </div>
-                              <div className="flex items-center gap-1 mt-1 flex-wrap">
+                              <div
+                                data-guide-desc="true"
+                                className="flex items-center gap-1 mt-1 flex-wrap"
+                              >
                                 {selectedBlockCategory === 'semua' && catLabel && (
                                   <span className="inline-block px-1.5 py-0.5 rounded bg-[#F0F5FA] text-[9.5px] font-semibold text-[#5B708B]">
                                     {catLabel}

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type {
   UiAppearanceHiddenMap,
   UiAppearanceLabelsMap,
@@ -56,6 +56,12 @@ export function UiLabelsProvider({
   const hiddenKeys = settings.hiddenKeys ?? {};
   const updatedAt = settings.updatedAt;
   const [showInspectorGuide, setShowInspectorGuide] = useState<boolean>(readInitialInspectorGuide);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.appGuide = showInspectorGuide ? 'shown' : 'hidden';
+    }
+  }, [showInspectorGuide]);
 
   const toggleInspectorGuide = useCallback(() => {
     setShowInspectorGuide((prev) => {

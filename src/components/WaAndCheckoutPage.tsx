@@ -2722,9 +2722,11 @@ export function WaAndCheckoutPage({
                         }))}
                         combinedConfig={combinedCenter}
                         consultConfig={consultCenter}
+                        cartCheckout={checkout}
                         fallbackWaNumber={checkoutEffectivePhone}
                         businessName={project.title}
                         shopIntro={checkout.whatsappIntro}
+                        isItemPreview
                         onBack={() => {}}
                       />
                     </div>

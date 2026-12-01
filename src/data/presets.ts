@@ -3513,12 +3513,14 @@ function makeShowcaseCardBlock(
   };
 }
 
-function makeSectionHeaderRow(
+export function makeSectionHeaderRow(
   title: string,
   moreLabel: string,
   theme: PageTheme,
-  moreUrl = ''
+  moreUrl = '',
+  opts?: { titleColor?: string; moreColor?: string }
 ): BuilderBlock {
+  const hasCustomTitleColor = Boolean(opts?.titleColor);
   return {
     id: createId('hdr'),
     type: 'row',
@@ -3549,8 +3551,8 @@ function makeSectionHeaderRow(
           marginBottom: 0,
           minHeight: 20,
           fontSize: 15,
-          textColor: theme.textColor,
-          useThemeTextColor: true,
+          textColor: opts?.titleColor ?? theme.textColor,
+          useThemeTextColor: !hasCustomTitleColor,
         },
         content: { text: title, variant: 'h2', fontWeight: 'bold' },
       },
@@ -3573,10 +3575,78 @@ function makeSectionHeaderRow(
           label: moreLabel,
           url: moreUrl || '#selengkapnya',
           buttonBg: 'transparent',
-          buttonText: '#0284C7',
+          buttonText: opts?.moreColor ?? '#0284C7',
           buttonIcon: 'none',
         },
       },
+    ],
+  };
+}
+
+function flushInnerCardBlock(block: BuilderBlock): BuilderBlock {
+  return {
+    ...block,
+    style: {
+      ...block.style,
+      marginBottom: 0,
+      borderWidth: 0,
+      shadow: 'none',
+    },
+  };
+}
+
+function makeDynamicCardContainer(
+  containerLabel: string,
+  headerTitle: string,
+  moreLabel: string,
+  theme: PageTheme,
+  innerBlocks: BuilderBlock | BuilderBlock[],
+  opts?: {
+    backgroundColor?: string;
+    borderColor?: string;
+    textColor?: string;
+    moreColor?: string;
+    padding?: number;
+    borderRadius?: number;
+    borderWidth?: number;
+    shadow?: 'none' | 'sm' | 'md' | 'lg';
+    useThemeTextColor?: boolean;
+  }
+): BuilderBlock {
+  const list = Array.isArray(innerBlocks) ? innerBlocks : [innerBlocks];
+  const flushedChildren = list.map((child, idx) => ({
+    ...child,
+    style: {
+      ...child.style,
+      marginBottom: idx === list.length - 1 ? 0 : child.style.marginBottom ?? 8,
+    },
+  }));
+  const isCustomSurface = Boolean(opts?.backgroundColor);
+  return {
+    id: createId('cnt'),
+    type: 'container',
+    label: containerLabel,
+    style: {
+      ...DEFAULT_STYLE,
+      backgroundColor: opts?.backgroundColor ?? theme.cardBg,
+      borderColor: opts?.borderColor ?? theme.borderColor,
+      textColor: opts?.textColor ?? theme.textColor,
+      useThemeTextColor: opts?.useThemeTextColor ?? !isCustomSurface,
+      borderWidth: opts?.borderWidth ?? 1,
+      borderRadius: opts?.borderRadius ?? 20,
+      padding: opts?.padding ?? 12,
+      marginBottom: 14,
+      shadow: opts?.shadow ?? 'sm',
+      minHeight: 80,
+      align: 'left',
+    },
+    content: {},
+    children: [
+      makeSectionHeaderRow(headerTitle, moreLabel, theme, '', {
+        titleColor: opts?.textColor,
+        moreColor: opts?.moreColor,
+      }),
+      ...flushedChildren,
     ],
   };
 }
@@ -3589,58 +3659,64 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Kartu Kutipan & Testimoni',
     description: 'Kartu berwarna yang bisa digeser untuk menampilkan testimoni pelanggan atau kutipan singkat',
     createBlocks: (theme) => [
-      {
-        id: createId('row'),
-        type: 'row',
-        label: 'Geser Kutipan & Testimoni',
-        style: {
-          ...DEFAULT_STYLE,
-          padding: 4,
-          marginBottom: 14,
-          minHeight: 110,
-          backgroundColor: 'transparent',
-          borderWidth: 0,
-        },
-        content: {
-          rowLayoutMode: 'horizontal',
-          rowColumns: 3,
-          rowColumnWidth: 264,
-          rowColumnMinHeight: 122,
-          rowGap: 10,
-        },
-        children: [
-          makeShowcaseCardBlock('Testimoni 1', 'quote_banner', theme, {
-            cardQuote: '"Pelayanan ramah, pesanan cepat sampai, dan kualitasnya selalu memuaskan."',
-            cardTitle: 'Pelanggan Setia',
-            cardSubtitle: 'Pembeli Terverifikasi',
-            cardImage: HERO_LOGO_FOOD_SVG,
-            cardImagePosition: 'right',
-            cardGradientFrom: '#F59E0B',
-            cardGradientTo: '#D97706',
-            cardTextColor: '#FFFFFF',
-          }),
-          makeShowcaseCardBlock('Testimoni 2', 'quote_banner', theme, {
-            cardQuote: '"Cara pesannya praktis lewat HP, tidak perlu ribet dan langsung diproses."',
-            cardTitle: 'Pelanggan Harian',
-            cardSubtitle: 'Ulasan Bintang 5',
-            cardImage: CAROUSEL_SAMPLE_1_SVG,
-            cardImagePosition: 'right',
-            cardGradientFrom: '#1D4ED8',
-            cardGradientTo: '#3B82F6',
-            cardTextColor: '#FFFFFF',
-          }),
-          makeShowcaseCardBlock('Testimoni 3', 'quote_banner', theme, {
-            cardQuote: '"Harganya terjangkau dengan kualitas terbaik. Pasti pesan lagi di sini."',
-            cardTitle: 'Mitra Usaha',
-            cardSubtitle: 'Langganan Tetap',
-            cardImage: CAROUSEL_SAMPLE_2_SVG,
-            cardImagePosition: 'left',
-            cardGradientFrom: '#22C55E',
-            cardGradientTo: '#16A34A',
-            cardTextColor: '#FFFFFF',
-          }),
-        ],
-      },
+      makeDynamicCardContainer(
+        'Kutipan & Testimoni',
+        'Testimoni Pelanggan',
+        'Lihat Semua',
+        theme,
+        {
+          id: createId('row'),
+          type: 'row',
+          label: 'Geser Kutipan & Testimoni',
+          style: {
+            ...DEFAULT_STYLE,
+            padding: 2,
+            marginBottom: 0,
+            minHeight: 110,
+            backgroundColor: 'transparent',
+            borderWidth: 0,
+          },
+          content: {
+            rowLayoutMode: 'horizontal',
+            rowColumns: 3,
+            rowColumnWidth: 264,
+            rowColumnMinHeight: 122,
+            rowGap: 10,
+          },
+          children: [
+            makeShowcaseCardBlock('Testimoni 1', 'quote_banner', theme, {
+              cardQuote: '"Pelayanan ramah, pesanan cepat sampai, dan kualitasnya selalu memuaskan."',
+              cardTitle: 'Pelanggan Setia',
+              cardSubtitle: 'Pembeli Terverifikasi',
+              cardImage: HERO_LOGO_FOOD_SVG,
+              cardImagePosition: 'right',
+              cardGradientFrom: '#F59E0B',
+              cardGradientTo: '#D97706',
+              cardTextColor: '#FFFFFF',
+            }),
+            makeShowcaseCardBlock('Testimoni 2', 'quote_banner', theme, {
+              cardQuote: '"Cara pesannya praktis lewat HP, tidak perlu ribet dan langsung diproses."',
+              cardTitle: 'Pelanggan Harian',
+              cardSubtitle: 'Ulasan Bintang 5',
+              cardImage: CAROUSEL_SAMPLE_1_SVG,
+              cardImagePosition: 'right',
+              cardGradientFrom: '#1D4ED8',
+              cardGradientTo: '#3B82F6',
+              cardTextColor: '#FFFFFF',
+            }),
+            makeShowcaseCardBlock('Testimoni 3', 'quote_banner', theme, {
+              cardQuote: '"Harganya terjangkau dengan kualitas terbaik. Pasti pesan lagi di sini."',
+              cardTitle: 'Mitra Usaha',
+              cardSubtitle: 'Langganan Tetap',
+              cardImage: CAROUSEL_SAMPLE_2_SVG,
+              cardImagePosition: 'left',
+              cardGradientFrom: '#22C55E',
+              cardGradientTo: '#16A34A',
+              cardTextColor: '#FFFFFF',
+            }),
+          ],
+        }
+      ),
     ],
   },
   {
@@ -4049,33 +4125,39 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Kartu Cerita & 3 Foto',
     description: 'Foto profil, judul cerita, tanggal, 3 foto sejajar, dan tautan baca selengkapnya',
     createBlocks: (theme) => [
-      makeShowcaseCardBlock(
+      makeDynamicCardContainer(
         'Cerita & Kegiatan',
-        'activity_post',
+        'Cerita & Kegiatan',
+        'Lihat Semua',
         theme,
-        {
-          cardTitle: 'Admin Toko',
-          cardSubtitle: 'Pengelola',
-          cardQuote: 'Cerita & Dokumentasi Terbaru',
-          cardDate: '18/02/2026',
-          cardViews: '200',
-          cardMoreLabel: 'Selengkapnya',
-          cardImage: HERO_LOGO_FOOD_SVG,
-          cardGalleryImages: [
-            CAROUSEL_SAMPLE_1_SVG,
-            CAROUSEL_SAMPLE_2_SVG,
-            CAROUSEL_SAMPLE_3_SVG,
-          ],
-          cardAccentColor: '#0284C7',
-          cardTextColor: theme.textColor,
-        },
-        {
-          backgroundColor: theme.cardBg,
-          borderWidth: 1,
-          borderColor: theme.borderColor,
-          padding: 14,
-          marginBottom: 12,
-        }
+        makeShowcaseCardBlock(
+          'Postingan Kegiatan',
+          'activity_post',
+          theme,
+          {
+            cardTitle: 'Admin Toko',
+            cardSubtitle: 'Pengelola',
+            cardQuote: 'Cerita & Dokumentasi Terbaru',
+            cardDate: '18/02/2026',
+            cardViews: '200',
+            cardMoreLabel: 'Selengkapnya',
+            cardImage: HERO_LOGO_FOOD_SVG,
+            cardGalleryImages: [
+              CAROUSEL_SAMPLE_1_SVG,
+              CAROUSEL_SAMPLE_2_SVG,
+              CAROUSEL_SAMPLE_3_SVG,
+            ],
+            cardAccentColor: '#0284C7',
+            cardTextColor: theme.textColor,
+          },
+          {
+            backgroundColor: 'transparent',
+            borderWidth: 0,
+            padding: 4,
+            marginBottom: 0,
+            shadow: 'none',
+          }
+        )
       ),
     ],
   },
@@ -4085,61 +4167,67 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Kartu Daftar Harga & Paket',
     description: 'Kartu rincian biaya dan total harga yang mudah dibandingkan pelanggan',
     createBlocks: (theme) => [
-      {
-        id: createId('row'),
-        type: 'row',
-        label: 'Pilihan Paket Harga',
-        style: {
-          ...DEFAULT_STYLE,
-          padding: 4,
-          marginBottom: 14,
-          minHeight: 150,
-          backgroundColor: 'transparent',
-          borderWidth: 0,
-        },
-        content: {
-          rowLayoutMode: 'horizontal',
-          rowColumns: 3,
-          rowColumnWidth: 256,
-          rowColumnMinHeight: 158,
-          rowGap: 12,
-        },
-        children: [
-          makeShowcaseCardBlock('Paket Hemat', 'membership_ticket', theme, {
-            cardTitle: 'Paket Hemat',
-            cardFeeItems: [
-              { id: createId('fee'), label: 'Biaya Daftar', value: 'Rp 25.000' },
-              { id: createId('fee'), label: 'Biaya Paket', value: 'Rp 75.000' },
-            ],
-            cardTotalLabel: 'Total :',
-            cardTotalValue: 'Rp 100.000',
-            cardAccentColor: '#EF4444',
-            cardTextColor: '#FFFFFF',
-          }),
-          makeShowcaseCardBlock('Paket Standar', 'membership_ticket', theme, {
-            cardTitle: 'Paket Standar',
-            cardFeeItems: [
-              { id: createId('fee'), label: 'Biaya Daftar', value: 'Rp 25.000' },
-              { id: createId('fee'), label: 'Biaya Paket', value: 'Rp 125.000' },
-            ],
-            cardTotalLabel: 'Total :',
-            cardTotalValue: 'Rp 150.000',
-            cardAccentColor: '#FACC15',
-            cardTextColor: '#1E3A8A',
-          }),
-          makeShowcaseCardBlock('Paket Lengkap', 'membership_ticket', theme, {
-            cardTitle: 'Paket Lengkap',
-            cardFeeItems: [
-              { id: createId('fee'), label: 'Biaya Daftar', value: 'Rp 50.000' },
-              { id: createId('fee'), label: 'Biaya Paket', value: 'Rp 200.000' },
-            ],
-            cardTotalLabel: 'Total :',
-            cardTotalValue: 'Rp 250.000',
-            cardAccentColor: '#0284C7',
-            cardTextColor: '#FFFFFF',
-          }),
-        ],
-      },
+      makeDynamicCardContainer(
+        'Daftar Harga & Paket',
+        'Pilihan Paket',
+        'Lihat Semua',
+        theme,
+        {
+          id: createId('row'),
+          type: 'row',
+          label: 'Pilihan Paket Harga',
+          style: {
+            ...DEFAULT_STYLE,
+            padding: 2,
+            marginBottom: 0,
+            minHeight: 150,
+            backgroundColor: 'transparent',
+            borderWidth: 0,
+          },
+          content: {
+            rowLayoutMode: 'horizontal',
+            rowColumns: 3,
+            rowColumnWidth: 256,
+            rowColumnMinHeight: 158,
+            rowGap: 12,
+          },
+          children: [
+            makeShowcaseCardBlock('Paket Hemat', 'membership_ticket', theme, {
+              cardTitle: 'Paket Hemat',
+              cardFeeItems: [
+                { id: createId('fee'), label: 'Biaya Daftar', value: 'Rp 25.000' },
+                { id: createId('fee'), label: 'Biaya Paket', value: 'Rp 75.000' },
+              ],
+              cardTotalLabel: 'Total :',
+              cardTotalValue: 'Rp 100.000',
+              cardAccentColor: '#EF4444',
+              cardTextColor: '#FFFFFF',
+            }),
+            makeShowcaseCardBlock('Paket Standar', 'membership_ticket', theme, {
+              cardTitle: 'Paket Standar',
+              cardFeeItems: [
+                { id: createId('fee'), label: 'Biaya Daftar', value: 'Rp 25.000' },
+                { id: createId('fee'), label: 'Biaya Paket', value: 'Rp 125.000' },
+              ],
+              cardTotalLabel: 'Total :',
+              cardTotalValue: 'Rp 150.000',
+              cardAccentColor: '#FACC15',
+              cardTextColor: '#1E3A8A',
+            }),
+            makeShowcaseCardBlock('Paket Lengkap', 'membership_ticket', theme, {
+              cardTitle: 'Paket Lengkap',
+              cardFeeItems: [
+                { id: createId('fee'), label: 'Biaya Daftar', value: 'Rp 50.000' },
+                { id: createId('fee'), label: 'Biaya Paket', value: 'Rp 200.000' },
+              ],
+              cardTotalLabel: 'Total :',
+              cardTotalValue: 'Rp 250.000',
+              cardAccentColor: '#0284C7',
+              cardTextColor: '#FFFFFF',
+            }),
+          ],
+        }
+      ),
     ],
   },
   {
@@ -4412,84 +4500,92 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
         { title: 'Cemilan Sore', sub: 'Teman Santai', bg: '#FEF2F2', border: '#FECACA', accent: '#DC2626' },
       ];
       return [
-        {
-          id: createId('row'),
-          type: 'row',
-          label: 'Kartu Geser Samping',
-          style: {
-            ...DEFAULT_STYLE,
-            widthPercent: 100,
-            minHeight: 80,
-            padding: 8,
-            borderRadius: 16,
-            backgroundColor: 'transparent',
-            borderColor: theme.borderColor,
-            textColor: theme.textColor,
-          },
-          content: {
-            rowLayoutMode: 'horizontal',
-            rowColumns: 4,
-            rowColumnWidth: 146,
-            rowColumnMinHeight: 112,
-            rowGap: 10,
-          },
-          children: colData.map((col, idx) => ({
-            id: createId('cnt'),
-            type: 'container',
-            label: `Kotak ${idx + 1}`,
+        makeDynamicCardContainer(
+          'Kartu Geser Samping',
+          'Pilihan Populer',
+          'Lihat Semua',
+          theme,
+          {
+            id: createId('row'),
+            type: 'row',
+            label: 'Daftar Kotak Geser',
             style: {
               ...DEFAULT_STYLE,
               widthPercent: 100,
-              minHeight: 112,
-              padding: 12,
+              minHeight: 80,
+              padding: 2,
               marginBottom: 0,
               borderRadius: 16,
-              borderWidth: 1,
-              borderColor: col.border,
-              backgroundColor: col.bg,
-              textColor: '#0F172A',
-              useThemeTextColor: false,
-              shadow: 'sm',
-              hoverLift: true,
-              align: 'left',
+              backgroundColor: 'transparent',
+              borderWidth: 0,
+              borderColor: theme.borderColor,
+              textColor: theme.textColor,
             },
-            content: {},
-            children: [
-              {
-                id: createId('txt'),
-                type: 'text',
-                label: 'Judul Kotak',
-                style: {
-                  ...DEFAULT_STYLE,
-                  padding: 0,
-                  marginBottom: 4,
-                  minHeight: 20,
-                  fontSize: 13,
-                  textColor: col.accent,
-                  useThemeTextColor: false,
-                  align: 'left',
-                },
-                content: { text: col.title, variant: 'h2', fontWeight: 'bold' },
+            content: {
+              rowLayoutMode: 'horizontal',
+              rowColumns: 4,
+              rowColumnWidth: 146,
+              rowColumnMinHeight: 112,
+              rowGap: 10,
+            },
+            children: colData.map((col, idx) => ({
+              id: createId('cnt'),
+              type: 'container',
+              label: `Kotak ${idx + 1}`,
+              style: {
+                ...DEFAULT_STYLE,
+                widthPercent: 100,
+                minHeight: 112,
+                padding: 12,
+                marginBottom: 0,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: col.border,
+                backgroundColor: col.bg,
+                textColor: '#0F172A',
+                useThemeTextColor: false,
+                shadow: 'sm',
+                hoverLift: true,
+                align: 'left',
               },
-              {
-                id: createId('txt'),
-                type: 'text',
-                label: 'Keterangan',
-                style: {
-                  ...DEFAULT_STYLE,
-                  padding: 0,
-                  marginBottom: 0,
-                  minHeight: 16,
-                  fontSize: 11,
-                  textColor: '#475569',
-                  useThemeTextColor: false,
-                  align: 'left',
+              content: {},
+              children: [
+                {
+                  id: createId('txt'),
+                  type: 'text',
+                  label: 'Judul Kotak',
+                  style: {
+                    ...DEFAULT_STYLE,
+                    padding: 0,
+                    marginBottom: 4,
+                    minHeight: 20,
+                    fontSize: 13,
+                    textColor: col.accent,
+                    useThemeTextColor: false,
+                    align: 'left',
+                  },
+                  content: { text: col.title, variant: 'h2', fontWeight: 'bold' },
                 },
-                content: { text: col.sub, variant: 'body', fontWeight: 'normal' },
-              },
-            ],
-          })),
-        },
+                {
+                  id: createId('txt'),
+                  type: 'text',
+                  label: 'Keterangan',
+                  style: {
+                    ...DEFAULT_STYLE,
+                    padding: 0,
+                    marginBottom: 0,
+                    minHeight: 16,
+                    fontSize: 11,
+                    textColor: '#475569',
+                    useThemeTextColor: false,
+                    align: 'left',
+                  },
+                  content: { text: col.sub, variant: 'body', fontWeight: 'normal' },
+                },
+              ],
+            })),
+          }
+        ),
       ];
     },
   },
@@ -4499,7 +4595,16 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Geser Menu Makanan & Minuman',
     description:
       'Tampilan geser menu dengan warna latar berubah otomatis saat digeser dan detail produk saat diklik',
-    createBlocks: (theme) => [createBlock('fnb_hero_slider', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Geser Menu Makanan',
+        'Menu Pilihan',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('fnb_hero_slider', theme)),
+        { backgroundColor: '#FFFFFF' }
+      ),
+    ],
   },
   {
     id: 'slide-kuliner-putar',
@@ -4507,7 +4612,16 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Geser Menu Putar',
     description:
       'Tampilan piring makanan dari atas dengan efek berputar halus saat digeser',
-    createBlocks: (theme) => [createBlock('culinary_spin_slider', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Geser Menu Putar',
+        'Menu Andalan',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('culinary_spin_slider', theme)),
+        { backgroundColor: '#F8FAFC' }
+      ),
+    ],
   },
   {
     id: 'studio-produk-melayang',
@@ -4515,7 +4629,22 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Pajangan Produk Melayang',
     description:
       'Tampilan produk berlatar warna penuh dengan foto melayang dan pilihan warna cepat',
-    createBlocks: (theme) => [createBlock('floating_product_studio', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Pajangan Produk Melayang',
+        'Produk Unggulan',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('floating_product_studio', theme)),
+        {
+          backgroundColor: '#7A828E',
+          borderColor: 'rgba(255,255,255,0.18)',
+          textColor: '#FFFFFF',
+          moreColor: '#E2E8F0',
+          useThemeTextColor: false,
+        }
+      ),
+    ],
   },
   {
     id: 'interactive-box-showcase',
@@ -4523,7 +4652,16 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Kotak Produk Buka-Tutup',
     description:
       'Kotak produk yang terbuka otomatis saat digeser — tinggal ganti foto, warna kotak & harga',
-    createBlocks: (theme) => [createBlock('interactive_box_showcase', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Kotak Produk Interaktif',
+        'Koleksi Spesial',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('interactive_box_showcase', theme)),
+        { backgroundColor: '#F4F4F6' }
+      ),
+    ],
   },
   {
     id: 'animated-product-box-reveal',
@@ -4531,7 +4669,16 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Kotak Hadiah Buka Otomatis',
     description:
       'Kotak hadiah yang terbuka perlahan menampilkan produk di dalamnya — cocok untuk jam, perhiasan & kado',
-    createBlocks: (theme) => [createBlock('product_box_reveal', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Kotak Hadiah',
+        'Edisi Spesial',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('product_box_reveal', theme)),
+        { backgroundColor: '#EFEFEF' }
+      ),
+    ],
   },
   {
     id: 'mix-rasa',
@@ -4539,7 +4686,16 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Pilih Campur Rasa',
     description:
       'Pelanggan bisa memilih gabungan 2–4 rasa dalam satu pesanan, harga terhitung otomatis',
-    createBlocks: (theme) => [createBlock('mix_rasa', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Pilih Campur Rasa',
+        'Campur Rasa',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('mix_rasa', theme)),
+        { backgroundColor: '#FFFFFF' }
+      ),
+    ],
   },
   {
     id: 'slide-mix-rasa',
@@ -4547,14 +4703,31 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Geser Campur Rasa (Kiri & Kanan)',
     description:
       'Geser naik-turun sisi kiri dan kanan untuk memilih 2 rasa berbeda dalam satu pesanan',
-    createBlocks: (theme) => [createBlock('slide_mix_rasa', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Geser Campur Rasa',
+        'Mix Rasa Favorit',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('slide_mix_rasa', theme)),
+        { backgroundColor: '#FFFFFF' }
+      ),
+    ],
   },
   {
     id: 'katalog-fnb',
     category: 'katalog_store',
     title: 'Daftar Menu Makanan + Keranjang',
     description: 'Daftar makanan & minuman lengkap dengan foto, harga, dan tombol keranjang',
-    createBlocks: (theme) => [createBlock('fnb_catalog', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Daftar Menu Makanan',
+        'Daftar Menu',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('fnb_catalog', theme))
+      ),
+    ],
   },
   {
     id: 'kotak-outlet-dinamis',
@@ -4679,49 +4852,105 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     category: 'kontak_medsos',
     title: 'Kartu Lokasi & Ulasan',
     description: 'Kartu berisi foto tempat, rating bintang, alamat, dan tombol Google Maps',
-    createBlocks: (theme) => [createBlock('maps_place', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Lokasi & Ulasan',
+        'Lokasi Kami',
+        'Lihat Peta',
+        theme,
+        flushInnerCardBlock(createBlock('maps_place', theme))
+      ),
+    ],
   },
   {
     id: 'sosmed-postingan',
     category: 'kontak_medsos',
     title: 'Postingan Medsos (Geser)',
     description: 'Tampilkan profil akun medsos beserta deretan foto atau video terbaru',
-    createBlocks: (theme) => [createBlock('social_feed', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Postingan Medsos',
+        'Postingan Terbaru',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('social_feed', theme))
+      ),
+    ],
   },
   {
     id: 'sosmed-follower-cards',
     category: 'kontak_medsos',
     title: 'Kartu Akun Medsos & Pengikut',
     description: 'Kartu profil akun beserta jumlah pengikut di seluruh media sosial Anda',
-    createBlocks: (theme) => [createBlock('social_follower', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Akun Media Sosial',
+        'Ikuti Kami',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('social_follower', theme))
+      ),
+    ],
   },
   {
     id: 'foto-carousel',
     category: 'kartu_info',
     title: 'Galeri Foto Geser',
     description: 'Kumpulan foto yang bisa digeser ke samping lengkap dengan keterangan',
-    createBlocks: (theme) => [createBlock('carousel', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Galeri Foto',
+        'Galeri Foto',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('carousel', theme))
+      ),
+    ],
   },
   {
     id: 'katalog-produk-pelatihan',
     category: 'tarif_paket',
     title: 'Daftar Kelas & Pelatihan',
     description: 'Info kelas, foto kegiatan, harga promo, syarat daftar & tombol tanya WhatsApp',
-    createBlocks: (theme) => [createBlock('training_catalog', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Kelas & Pelatihan',
+        'Program & Kelas',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('training_catalog', theme))
+      ),
+    ],
   },
   {
     id: 'katalog-produk-fisik',
     category: 'katalog_store',
     title: 'Daftar Produk Fisik',
     description: 'Daftar produk lengkap dengan pilihan kirim/ambil dan pesan lewat WhatsApp',
-    createBlocks: (theme) => [createCatalogBlock('physical', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Daftar Produk Fisik',
+        'Produk Pilihan',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createCatalogBlock('physical', theme))
+      ),
+    ],
   },
   {
     id: 'katalog-produk-digital',
     category: 'katalog_store',
     title: 'Daftar Produk Digital',
     description: 'Daftar produk digital seperti buku panduan atau file siap pakai lewat WhatsApp',
-    createBlocks: (theme) => [createCatalogBlock('digital', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Daftar Produk Digital',
+        'Produk Digital',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createCatalogBlock('digital', theme))
+      ),
+    ],
   },
   {
     id: 'hero-profile',
@@ -4813,36 +5042,44 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Daftar Tombol Tautan',
     description: '3 tombol utama tersusun rapi ke bawah',
     createBlocks: (theme) => [
-      {
-        ...createBlock('button', theme),
-        label: 'Tombol Katalog',
-        content: {
-          label: 'Lihat Daftar Produk',
-          url: 'https://example.com/katalog',
-          buttonBg: theme.accentColor,
-          buttonText: '#FFFFFF',
-        },
-      },
-      {
-        ...createBlock('button', theme),
-        label: 'Tombol WhatsApp',
-        content: {
-          label: 'Tanya via WhatsApp',
-          url: 'https://wa.me/628123456789',
-          buttonBg: '#0F172A',
-          buttonText: '#FFFFFF',
-        },
-      },
-      {
-        ...createBlock('button', theme),
-        label: 'Tombol Info Lainnya',
-        content: {
-          label: 'Lihat Promo Minggu Ini',
-          url: 'https://example.com/promo',
-          buttonBg: '#334155',
-          buttonText: '#FFFFFF',
-        },
-      },
+      makeDynamicCardContainer(
+        'Daftar Tombol Tautan',
+        'Tautan Utama',
+        'Lihat Semua',
+        theme,
+        [
+          {
+            ...createBlock('button', theme),
+            label: 'Tombol Katalog',
+            content: {
+              label: 'Lihat Daftar Produk',
+              url: 'https://example.com/katalog',
+              buttonBg: theme.accentColor,
+              buttonText: '#FFFFFF',
+            },
+          },
+          {
+            ...createBlock('button', theme),
+            label: 'Tombol WhatsApp',
+            content: {
+              label: 'Tanya via WhatsApp',
+              url: 'https://wa.me/628123456789',
+              buttonBg: '#0F172A',
+              buttonText: '#FFFFFF',
+            },
+          },
+          {
+            ...createBlock('button', theme),
+            label: 'Tombol Info Lainnya',
+            content: {
+              label: 'Lihat Promo Minggu Ini',
+              url: 'https://example.com/promo',
+              buttonBg: '#334155',
+              buttonText: '#FFFFFF',
+            },
+          },
+        ]
+      ),
     ],
   },
   {
@@ -4851,23 +5088,12 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     title: 'Kartu Produk Unggulan',
     description: 'Kartu promosi 1 produk lengkap dengan foto, harga & tombol beli',
     createBlocks: (theme) => [
-      {
-        id: createId('cnt'),
-        type: 'container',
-        label: 'Kartu Produk',
-        style: {
-          ...DEFAULT_STYLE,
-          backgroundColor: theme.cardBg,
-          borderColor: theme.borderColor,
-          textColor: theme.textColor,
-          borderWidth: 1,
-          borderRadius: 16,
-          padding: 16,
-          shadow: 'sm',
-          align: 'left',
-        },
-        content: {},
-        children: [
+      makeDynamicCardContainer(
+        'Kartu Produk',
+        'Produk Unggulan',
+        'Lihat Semua',
+        theme,
+        [
           {
             id: createId('img'),
             type: 'image',
@@ -4897,7 +5123,8 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
             content: { label: 'Beli Sekarang', url: 'https://example.com/checkout', buttonBg: theme.accentColor, buttonText: '#FFFFFF' },
           },
         ],
-      },
+        { padding: 16, borderRadius: 16 }
+      ),
     ],
   },
   {
@@ -4905,7 +5132,15 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     category: 'kontak_medsos',
     title: 'Formulir Pesan & Daftar',
     description: 'Formulir siap pakai untuk pendaftaran, pesanan, atau pertanyaan pelanggan',
-    createBlocks: (theme) => [createBlock('form', theme)],
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Formulir Pesan & Daftar',
+        'Hubungi Kami',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('form', theme))
+      ),
+    ],
   },
 ];
 

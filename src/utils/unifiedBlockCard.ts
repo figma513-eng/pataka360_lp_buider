@@ -66,7 +66,8 @@ export function resolveUnifiedCardSurface(
       return c.fnbSliderCardBg?.trim() || styleBg || '#FFFFFF';
     case 'floating_product_studio':
       return (
-        c.floatingStudioItems?.[0]?.bgColor?.trim() ||
+        c.floatingStudioItems?.[0]?.gradientFrom?.trim() ||
+        c.floatingStudioItems?.[0]?.gradientTo?.trim() ||
         styleBg ||
         '#7A828E'
       );

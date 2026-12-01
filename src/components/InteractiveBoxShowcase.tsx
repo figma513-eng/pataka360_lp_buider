@@ -388,7 +388,7 @@ export function InteractiveBoxShowcase({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       style={{
-        background: `linear-gradient(180deg, ${stageBgColor} 0%, #FFFFFF 100%)`,
+        backgroundImage: `linear-gradient(180deg, ${stageBgColor} 0%, #FFFFFF 100%)`,
         borderRadius: `${borderRadius}px`,
         fontFamily: theme.fontFamily ? undefined : "'Plus Jakarta Sans', system-ui, sans-serif",
       }}
@@ -510,7 +510,7 @@ export function InteractiveBoxShowcase({
                   bottom: '-11px',
                   height: '18px',
                   borderRadius: '50%',
-                  background:
+                  backgroundImage:
                     'radial-gradient(ellipse at center, rgba(25,20,16,0.24) 0%, rgba(25,20,16,0.08) 54%, rgba(25,20,16,0) 78%)',
                   transform: `scaleX(${(0.96 + openProgress * 0.04).toFixed(3)})`,
                   pointerEvents: 'none',
@@ -524,7 +524,7 @@ export function InteractiveBoxShowcase({
                   width: '100%',
                   height: '100%',
                   borderRadius: '4px',
-                  background: `linear-gradient(180deg, ${palette.base} 0%, ${palette.midDark} 86%, ${palette.deep} 100%)`,
+                  backgroundImage: `linear-gradient(180deg, ${palette.base} 0%, ${palette.midDark} 86%, ${palette.deep} 100%)`,
                   boxShadow:
                     '0 10px 22px -6px rgba(18, 16, 14, 0.22), 0 2px 6px rgba(18, 16, 14, 0.12)',
                   padding: '5px 7px 9px 7px',
@@ -550,7 +550,7 @@ export function InteractiveBoxShowcase({
                     width: '100%',
                     height: '100%',
                     borderRadius: '2px',
-                    background:
+                    backgroundImage:
                       'linear-gradient(180deg, #D3B28C 0%, #E5CAAA 44%, #DFC19C 100%)',
                     boxShadow:
                       'inset 0 11px 16px rgba(72, 42, 16, 0.26), inset 7px 0 10px rgba(72, 42, 16, 0.16), inset -7px 0 10px rgba(72, 42, 16, 0.16), inset 0 -5px 8px rgba(72, 42, 16, 0.14)',
@@ -568,7 +568,7 @@ export function InteractiveBoxShowcase({
                       left: 0,
                       right: 0,
                       height: '14%',
-                      background:
+                      backgroundImage:
                         'linear-gradient(180deg, rgba(95,58,24,0.22) 0%, rgba(95,58,24,0.03) 100%)',
                       pointerEvents: 'none',
                     }}
@@ -639,7 +639,7 @@ export function InteractiveBoxShowcase({
                     position: 'absolute',
                     inset: 0,
                     borderRadius: '4px',
-                    background: `linear-gradient(160deg, ${palette.light} 0%, ${palette.base} 38%, ${palette.midDark} 100%)`,
+                    backgroundImage: `linear-gradient(160deg, ${palette.light} 0%, ${palette.base} 38%, ${palette.midDark} 100%)`,
                     boxShadow:
                       'inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -5px 0 rgba(0,0,0,0.14), 0 6px 14px rgba(0,0,0,0.16)',
                     backfaceVisibility: 'hidden',
@@ -658,7 +658,7 @@ export function InteractiveBoxShowcase({
                       right: 0,
                       bottom: '8px',
                       height: '1px',
-                      background: 'rgba(255,255,255,0.22)',
+                      backgroundColor: 'rgba(255,255,255,0.22)',
                     }}
                   />
                 </div>
@@ -672,7 +672,7 @@ export function InteractiveBoxShowcase({
                     transform: 'rotateX(180deg)',
                     backfaceVisibility: 'hidden',
                     WebkitBackfaceVisibility: 'hidden',
-                    background:
+                    backgroundImage:
                       'linear-gradient(180deg, #EAD4B8 0%, #E1C6A4 58%, #D4B38C 100%)',
                     boxShadow:
                       'inset 0 -10px 14px rgba(78, 48, 18, 0.16), inset 5px 0 8px rgba(78, 48, 18, 0.08), inset -5px 0 8px rgba(78, 48, 18, 0.08)',
@@ -687,7 +687,7 @@ export function InteractiveBoxShowcase({
                       left: 0,
                       right: 0,
                       height: '12px',
-                      background: `linear-gradient(180deg, ${palette.light} 0%, ${palette.base} 55%, ${palette.midDark} 100%)`,
+                      backgroundImage: `linear-gradient(180deg, ${palette.light} 0%, ${palette.base} 55%, ${palette.midDark} 100%)`,
                       boxShadow: '0 2px 4px rgba(65, 36, 12, 0.2)',
                     }}
                   />
@@ -699,7 +699,7 @@ export function InteractiveBoxShowcase({
                       left: '7px',
                       bottom: '4px',
                       width: '1px',
-                      background: 'rgba(110, 72, 34, 0.16)',
+                      backgroundColor: 'rgba(110, 72, 34, 0.16)',
                     }}
                   />
                   <div
@@ -709,7 +709,7 @@ export function InteractiveBoxShowcase({
                       right: '7px',
                       bottom: '4px',
                       width: '1px',
-                      background: 'rgba(110, 72, 34, 0.16)',
+                      backgroundColor: 'rgba(110, 72, 34, 0.16)',
                     }}
                   />
                   {/* Bottom hinge shadow crease */}
@@ -720,7 +720,7 @@ export function InteractiveBoxShowcase({
                       right: 0,
                       bottom: 0,
                       height: '8px',
-                      background:
+                      backgroundImage:
                         'linear-gradient(0deg, rgba(72, 42, 16, 0.22) 0%, rgba(72, 42, 16, 0) 100%)',
                     }}
                   />

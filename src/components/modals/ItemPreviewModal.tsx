@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, Monitor, Plus, Smartphone, X } from 'lucide-react';
 import { AdvanceOptions, BuilderBlock, BuilderProject, PageTheme } from '../../types/builder';
 import { createDefaultBottomNavbar } from '../../data/presets';
-import { generateProjectHtml } from '../../utils/htmlExporter';
 import { countNestedBlocks } from '../../utils/itemTemplateStorage';
+import { PageRuntimeRenderer } from '../PageRuntimeRenderer';
 
 export interface ItemPreviewPayload {
   title: string;
@@ -38,9 +38,9 @@ export function ItemPreviewModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [item, onClose]);
 
-  const previewHtml = useMemo(() => {
-    if (!item) return '';
-    const syntheticProject: BuilderProject = {
+  const syntheticProject = useMemo<BuilderProject | null>(() => {
+    if (!item) return null;
+    return {
       title: item.title,
       theme,
       blocks: item.blocks,
@@ -49,10 +49,9 @@ export function ItemPreviewModal({
       },
       bottomNavbar: createDefaultBottomNavbar(theme, false),
     };
-    return generateProjectHtml(syntheticProject);
   }, [item, theme, advanceOptions]);
 
-  if (!item) return null;
+  if (!item || !syntheticProject) return null;
 
   const totalElements = countNestedBlocks(item.blocks);
 
@@ -128,7 +127,7 @@ export function ItemPreviewModal({
           </div>
         </div>
 
-        {/* Live Rendered Preview */}
+        {/* Live Rendered Preview (Unified React Engine) */}
         <div className="flex-1 overflow-auto bg-[#EDF2F7] p-4 sm:p-6 flex items-start justify-center min-h-[380px]">
           <div
             className={`transition-all duration-200 overflow-hidden shadow-xl ${
@@ -142,20 +141,26 @@ export function ItemPreviewModal({
                 <div className="h-5 bg-[#17243D] flex items-center justify-center">
                   <div className="w-16 h-1.5 rounded-full bg-slate-700" />
                 </div>
-                <iframe
-                  title={`Pratinjau ${item.title}`}
-                  srcDoc={previewHtml}
-                  sandbox="allow-scripts allow-forms allow-popups"
-                  className="w-full h-[460px] border-0 bg-white block"
-                />
+                <div className="w-full h-[480px] overflow-hidden">
+                  <PageRuntimeRenderer
+                    key={`${item.title}-mobile`}
+                    projectId="item_preview"
+                    project={syntheticProject}
+                    mode="item_preview"
+                    viewportWidth={378}
+                  />
+                </div>
               </div>
             ) : (
-              <iframe
-                title={`Pratinjau ${item.title}`}
-                srcDoc={previewHtml}
-                sandbox="allow-scripts allow-forms allow-popups"
-                className="w-full h-[460px] border-0 bg-white block"
-              />
+              <div className="w-full h-[480px] overflow-hidden">
+                <PageRuntimeRenderer
+                  key={`${item.title}-desktop`}
+                  projectId="item_preview"
+                  project={syntheticProject}
+                  mode="item_preview"
+                  viewportWidth={680}
+                />
+              </div>
             )}
           </div>
         </div>

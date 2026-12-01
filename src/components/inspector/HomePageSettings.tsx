@@ -101,6 +101,9 @@ import {
   ExtractedSubLayer,
   SubLayerIconKind,
   extractBlockSubLayers,
+  moveShowcaseCardLayerEntry,
+  reorderShowcaseCardLayerEntry,
+  resolveShowcaseCardUnifiedEntries,
 } from '../../utils/layerStructure';
 import {
   moveFnbCatalogEntry,
@@ -157,7 +160,7 @@ interface HomePageSettingsProps {
     type: BlockType,
     targetId?: string,
     position?: 'before' | 'after' | 'inside',
-    toolPreset?: 'png'
+    toolPreset?: 'png' | 'section_header'
   ) => void;
   onDropSection?: (
     sectionId: string,
@@ -172,6 +175,7 @@ interface HomePageSettingsProps {
   onDuplicateBlock?: (id: string) => void;
   onDeleteBlock: (id: string) => void;
   onAddChildToContainer: (containerId: string, type: BlockType) => void;
+  onAddHeaderToContainer?: (containerId: string) => void;
   onUpdateBlock?: (id: string, updater: (block: BuilderBlock) => BuilderBlock) => void;
   onResetPageThemeOverrides?: () => void;
   panelMode?: 'all' | 'tema' | 'layer';
@@ -445,6 +449,7 @@ export function HomePageSettings({
   onDuplicateBlock,
   onDeleteBlock,
   onAddChildToContainer,
+  onAddHeaderToContainer,
   onUpdateBlock,
   onResetPageThemeOverrides,
   panelMode = 'all',
@@ -793,11 +798,16 @@ export function HomePageSettings({
     pos: 'before' | 'after' | 'inside'
   ): boolean => {
     const newBlockType = e.dataTransfer.getData('application/lynk-block-type') as BlockType;
-    const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | '';
+    const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | 'section_header' | '';
     const sectionId = e.dataTransfer.getData('application/lynk-section-id');
     const itemTemplateId = e.dataTransfer.getData('application/lynk-item-template-id');
     if (newBlockType && onDropNewBlock) {
-      onDropNewBlock(newBlockType, targetId, pos, blockPreset === 'png' ? 'png' : undefined);
+      onDropNewBlock(
+        newBlockType,
+        targetId,
+        pos,
+        blockPreset === 'png' || blockPreset === 'section_header' ? blockPreset : undefined
+      );
       return true;
     }
     if (sectionId && onDropSection) {
@@ -816,6 +826,7 @@ export function HomePageSettings({
     entryKey: string;
     unifiedIndex: number;
     unifiedCount: number;
+    mode?: 'fnb' | 'showcase_card';
   };
 
   const renderSubLayerRow = (
@@ -921,7 +932,9 @@ export function HomePageSettings({
               activeFnbDrag.entryKey !== fnbDragCtx.entryKey
             ) {
               onUpdateBlock?.(fnbDragCtx.catalogId, (prev) =>
-                reorderFnbCatalogEntries(prev, activeFnbDrag.entryKey, fnbDragCtx.entryKey, pos)
+                fnbDragCtx.mode === 'showcase_card'
+                  ? reorderShowcaseCardLayerEntry(prev, activeFnbDrag.entryKey, fnbDragCtx.entryKey, pos)
+                  : reorderFnbCatalogEntries(prev, activeFnbDrag.entryKey, fnbDragCtx.entryKey, pos)
               );
               return;
             }
@@ -1088,7 +1101,9 @@ export function HomePageSettings({
                   onClick={(e) => {
                     e.stopPropagation();
                     onUpdateBlock(fnbDragCtx.catalogId, (prev) =>
-                      moveFnbCatalogEntry(prev, fnbDragCtx.entryKey, 'up')
+                      fnbDragCtx.mode === 'showcase_card'
+                        ? moveShowcaseCardLayerEntry(prev, fnbDragCtx.entryKey, 'up')
+                        : moveFnbCatalogEntry(prev, fnbDragCtx.entryKey, 'up')
                     );
                   }}
                   title="Naikkan urutan item"
@@ -1105,7 +1120,9 @@ export function HomePageSettings({
                   onClick={(e) => {
                     e.stopPropagation();
                     onUpdateBlock(fnbDragCtx.catalogId, (prev) =>
-                      moveFnbCatalogEntry(prev, fnbDragCtx.entryKey, 'down')
+                      fnbDragCtx.mode === 'showcase_card'
+                        ? moveShowcaseCardLayerEntry(prev, fnbDragCtx.entryKey, 'down')
+                        : moveFnbCatalogEntry(prev, fnbDragCtx.entryKey, 'down')
                     );
                   }}
                   title="Turunkan urutan item"
@@ -1242,7 +1259,9 @@ export function HomePageSettings({
     const handleRowMove = (dir: 'up' | 'down') => {
       if (fnbParentCtx && onUpdateBlock) {
         onUpdateBlock(fnbParentCtx.catalogId, (prev) =>
-          moveFnbCatalogEntry(prev, fnbParentCtx.entryKey, dir)
+          fnbParentCtx.mode === 'showcase_card'
+            ? moveShowcaseCardLayerEntry(prev, fnbParentCtx.entryKey, dir)
+            : moveFnbCatalogEntry(prev, fnbParentCtx.entryKey, dir)
         );
       } else {
         onMoveBlock(blk.id, dir);
@@ -1367,7 +1386,9 @@ export function HomePageSettings({
                   ? activeFnbOver.pos
                   : 'after';
               onUpdateBlock?.(fnbParentCtx.catalogId, (prev) =>
-                reorderFnbCatalogEntries(prev, activeFnbDrag.entryKey, fnbParentCtx.entryKey, fnbPos)
+                fnbParentCtx.mode === 'showcase_card'
+                  ? reorderShowcaseCardLayerEntry(prev, activeFnbDrag.entryKey, fnbParentCtx.entryKey, fnbPos)
+                  : reorderFnbCatalogEntries(prev, activeFnbDrag.entryKey, fnbParentCtx.entryKey, fnbPos)
               );
               return;
             }
@@ -1793,17 +1814,48 @@ export function HomePageSettings({
                 <span className="text-[9px] font-bold text-[#008F63] uppercase tracking-wide mr-0.5">
                   + Anak:
                 </span>
+                {onAddHeaderToContainer && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddHeaderToContainer(blk.id);
+                    }}
+                    title={label(
+                      'layer.quickAdd.header',
+                      'Tambah Header (Judul & Selengkapnya) di atas kotak'
+                    )}
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[9.5px] font-semibold text-[#17243D] cursor-pointer"
+                  >
+                    <Plus className="w-2.5 h-2.5 text-[#00A873]" />
+                    <span>Header</span>
+                  </button>
+                )}
                 {(
                   [
                     { type: 'text', label: 'Teks' },
                     { type: 'image', label: 'Gambar' },
                     { type: 'button', label: 'Tombol' },
+                    {
+                      type: 'cart_button',
+                      label: 'Keranjang',
+                      title: label('layer.quickAdd.cart', 'Tambah Tombol Keranjang ke dalam kotak'),
+                    },
+                    {
+                      type: 'consult_button',
+                      label: 'Konsultasi',
+                      title: label(
+                        'layer.quickAdd.consult',
+                        'Tambah Tombol Konsultasi / Tanya Admin ke dalam kotak'
+                      ),
+                    },
                     { type: 'row', label: 'Kolom' },
-                  ] as { type: BlockType; label: string }[]
+                  ] as { type: BlockType; label: string; title?: string }[]
                 ).map((item) => (
                   <button
                     key={item.type}
                     type="button"
+                    title={item.title}
                     onClick={(e) => {
                       e.stopPropagation();
                       onAddChildToContainer(blk.id, item.type);
@@ -1844,31 +1896,49 @@ export function HomePageSettings({
                 {/* Add-ons aktif (Keranjang / Aksi Klik) */}
                 {heroExtraSubs.map((sub) => renderSubLayerRow(blk, sub))}
               </>
+            ) : blk.type === 'showcase_card' ? (
+              (() => {
+                const unifiedCardEntries = resolveShowcaseCardUnifiedEntries(blk);
+                return (
+                  <div className="space-y-1">
+                    {unifiedCardEntries.map((entry, uIdx) => {
+                      const cardCtx: FnbUnifiedLayerCtx = {
+                        catalogId: blk.id,
+                        entryKey: entry.key,
+                        unifiedIndex: uIdx,
+                        unifiedCount: unifiedCardEntries.length,
+                        mode: 'showcase_card',
+                      };
+                      if (entry.kind === 'part') {
+                        return renderSubLayerRow(blk, entry.subLayer, false, cardCtx);
+                      }
+                      return renderLayerNode(
+                        entry.block,
+                        uIdx,
+                        unifiedCardEntries.length,
+                        depth + 1,
+                        cardCtx
+                      );
+                    })}
+                    {itemSubLayers.length > 0 &&
+                      itemSubLayers.map((sub) => renderSubLayerRow(blk, sub))}
+                  </div>
+                );
+              })()
             ) : (
               <>
                 {/* Bagian Struktural Komponen */}
                 {partSubLayers.length > 0 && (
                   <div className="space-y-1">
-                    {(itemSubLayers.length > 0 ||
-                      (blk.type === 'fnb_catalog' && (blk.children?.length ?? 0) > 0)) && (
-                      <div className="text-[9px] font-bold uppercase tracking-wide text-[#51637D] px-1">
-                        Bagian Komponen ({partSubLayers.length})
-                      </div>
-                    )}
                     {partSubLayers.map((sub) => renderSubLayerRow(blk, sub))}
                   </div>
                 )}
 
-                {/* Komponen Anak Langsung (Wadah / Row / Kartu Dinamis / Sheet) — Katalog F&B menggabungkan card & blok ke Daftar Item */}
+                {/* Komponen Anak Langsung (Wadah / Row / Sheet) */}
                 {blk.type !== 'fnb_catalog' &&
                   Array.isArray(blk.children) &&
                   blk.children.length > 0 && (
                     <div className="space-y-1">
-                      <div className="text-[9px] font-bold uppercase tracking-wide text-[#51637D] px-1">
-                        {blk.type === 'showcase_card'
-                          ? `Zona Atas / Isi Kartu (${blk.children.length})`
-                          : `Isi Komponen (${blk.children.length})`}
-                      </div>
                       {blk.children.map((ch, cIdx) =>
                         renderLayerNode(ch, cIdx, blk.children!.length, depth + 1)
                       )}
@@ -2051,13 +2121,11 @@ export function HomePageSettings({
               </>
             )}
 
-            {/* Alat Bawah Kartu / Strip Bawah */}
-            {Array.isArray(blk.content?.cardFooterBlocks) &&
+            {/* Alat Bawah Kartu / Strip Bawah (hanya non-showcase_card karena showcase_card sudah flat unified di atas) */}
+            {blk.type !== 'showcase_card' &&
+              Array.isArray(blk.content?.cardFooterBlocks) &&
               blk.content.cardFooterBlocks.length > 0 && (
                 <div className="space-y-1 border-l border-dashed border-sky-500/70 pl-1.5">
-                  <div className="text-[9px] font-bold uppercase tracking-wide text-sky-700 px-1">
-                    {blk.type === 'showcase_card' ? 'Strip / Alat Bawah' : 'Alat Bawah'} ({blk.content.cardFooterBlocks.length})
-                  </div>
                   {blk.content.cardFooterBlocks.map((ch, cIdx) =>
                     renderLayerNode(ch, cIdx, blk.content.cardFooterBlocks!.length, depth + 1)
                   )}

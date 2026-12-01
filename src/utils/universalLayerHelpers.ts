@@ -32,11 +32,16 @@ export interface ResolvedBlockAction {
   type: UniversalActionType;
   url: string;
   openInNewTab: boolean;
+  whatsappNumber: string;
+  whatsappMessage: string;
   sheetPosition: MenuIconSheetPosition;
   sheetTitle: string;
   sheetBlocks: BuilderBlock[];
   targetPageId: string;
   targetBlockId: string;
+  cartName: string;
+  cartPrice: string;
+  cartImage: string;
 }
 
 export interface ResolvedProjectFloatingCart {
@@ -118,32 +123,112 @@ export function resolveUniversalCartMeta(
 
 export function resolveBlockAction(block: BuilderBlock): ResolvedBlockAction {
   const c = block.content || {};
+  const hasExplicitAction = c.actionType !== undefined;
   let type: UniversalActionType = c.actionType || 'none';
   let resolvedUrl = (c.actionUrl || '').trim();
+  let resolvedTargetPageId = (c.actionTargetPageId || '').trim();
+  let resolvedTargetBlockId = (c.actionTargetBlockId || '').trim();
+  let resolvedSheetPos: MenuIconSheetPosition = c.actionSheetPosition || 'bottom';
+  let resolvedSheetTitle = (c.actionSheetTitle || block.label || 'Detail Informasi').trim();
+  let resolvedSheetBlocks: BuilderBlock[] = Array.isArray(c.actionSheetBlocks)
+    ? c.actionSheetBlocks
+    : [];
 
-  // Keep seamless compatibility with back_button & legacy button.content.url
-  if (type === 'none' && block.type === 'back_button') {
-    type = 'back';
-  }
-  if (block.type === 'button') {
-    const legacyUrl = (c.url || '').trim();
-    if (!c.actionType && legacyUrl && legacyUrl !== '#') {
-      type = 'url';
+  // Seamless legacy mapping when actionType has not been explicitly configured yet
+  if (!hasExplicitAction) {
+    if (block.type === 'back_button') {
+      type = 'back';
+      if (!resolvedTargetPageId && c.backTargetPageId) {
+        resolvedTargetPageId = c.backTargetPageId.trim();
+      }
+    } else if (block.type === 'menu_icon') {
+      const legacyMenuAction = c.menuIconAction ?? 'sheet';
+      type = legacyMenuAction;
+      resolvedSheetPos = c.menuIconSheetPosition ?? resolvedSheetPos;
+      resolvedSheetTitle = (c.sheetTitle || c.menuIconLabel || resolvedSheetTitle).trim();
+      if (resolvedSheetBlocks.length === 0 && Array.isArray(block.children)) {
+        resolvedSheetBlocks = block.children;
+      }
+      if (!resolvedTargetBlockId && c.menuIconTargetBlockId) {
+        resolvedTargetBlockId = c.menuIconTargetBlockId.trim();
+      }
+    } else if (block.type === 'button') {
+      const legacyKind = c.buttonActionKind;
+      if (legacyKind === 'whatsapp') {
+        type = 'whatsapp';
+      } else if (legacyKind === 'page') {
+        type = 'page';
+      } else if (legacyKind === 'scroll') {
+        type = 'card';
+      } else if (legacyKind === 'form') {
+        type = 'sheet';
+      } else {
+        const legacyUrl = (c.url || '').trim();
+        if (legacyUrl && legacyUrl !== '#') {
+          type = 'url';
+        }
+      }
     }
-    if (type === 'url' && !resolvedUrl) {
-      resolvedUrl = legacyUrl;
+  } else if (block.type === 'menu_icon') {
+    if (!c.actionSheetPosition && c.menuIconSheetPosition) {
+      resolvedSheetPos = c.menuIconSheetPosition;
     }
+    if (!c.actionSheetTitle && c.sheetTitle) {
+      resolvedSheetTitle = c.sheetTitle.trim();
+    }
+    if (resolvedSheetBlocks.length === 0 && Array.isArray(block.children)) {
+      resolvedSheetBlocks = block.children;
+    }
+    if (!resolvedTargetBlockId && c.menuIconTargetBlockId) {
+      resolvedTargetBlockId = c.menuIconTargetBlockId.trim();
+    }
+  } else if (block.type === 'back_button' && !resolvedTargetPageId && c.backTargetPageId) {
+    resolvedTargetPageId = c.backTargetPageId.trim();
   }
+
+  if (type === 'url' && !resolvedUrl && block.type === 'button') {
+    resolvedUrl = (c.url || '').trim();
+  }
+
+  const whatsappNumber = (
+    c.actionWhatsappNumber ||
+    c.buttonWhatsappNumber ||
+    ''
+  ).trim();
+  const whatsappMessage = (
+    c.actionWhatsappMessage ||
+    c.buttonWhatsappMessage ||
+    ''
+  ).trim();
+
+  const cartName = String(
+    c.universalCartName ||
+      c.cardTitle ||
+      c.label ||
+      c.menuIconLabel ||
+      c.text ||
+      block.label ||
+      'Produk Pilihan'
+  ).trim();
+  const cartPrice = String(c.universalCartPrice || c.cardPrice || 'Rp 50.000').trim();
+  const cartImage = String(
+    c.universalCartImage || c.cardImage || c.src || c.menuIconImage || ''
+  ).trim();
 
   return {
     type,
     url: resolvedUrl,
     openInNewTab: c.buttonOpenInNewTab !== false,
-    sheetPosition: c.actionSheetPosition || 'bottom',
-    sheetTitle: (c.actionSheetTitle || block.label || 'Detail Informasi').trim(),
-    sheetBlocks: Array.isArray(c.actionSheetBlocks) ? c.actionSheetBlocks : [],
-    targetPageId: (c.actionTargetPageId || '').trim(),
-    targetBlockId: (c.actionTargetBlockId || '').trim(),
+    whatsappNumber,
+    whatsappMessage,
+    sheetPosition: resolvedSheetPos,
+    sheetTitle: resolvedSheetTitle,
+    sheetBlocks: resolvedSheetBlocks,
+    targetPageId: resolvedTargetPageId,
+    targetBlockId: resolvedTargetBlockId,
+    cartName,
+    cartPrice,
+    cartImage,
   };
 }
 
@@ -160,8 +245,10 @@ export function getActionBadgeLabel(block: BuilderBlock): string | null {
     return `${posMap[act.sheetPosition]} (${act.sheetBlocks.length})`;
   }
   if (act.type === 'page') return 'Buka Halaman';
-  if (act.type === 'card') return 'Ke Card';
+  if (act.type === 'card') return 'Ke Bagian';
   if (act.type === 'url') return 'Link URL';
+  if (act.type === 'whatsapp') return 'Chat WA';
+  if (act.type === 'cart') return 'Keranjang';
   if (act.type === 'back') return 'Kembali';
   return null;
 }
@@ -268,6 +355,9 @@ export function resolveProjectFloatingCartConfig(
         b.content.universalCartFloatingEnabled !== false &&
         supportsUniversalCart(b.type)
       ) {
+        totalSources += 1;
+        if (!universalCartMatch) universalCartMatch = b;
+      } else if (resolveBlockAction(b).type === 'cart') {
         totalSources += 1;
         if (!universalCartMatch) universalCartMatch = b;
       }

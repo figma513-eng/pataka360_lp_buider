@@ -13,6 +13,7 @@ import type {
   AccessRole,
   AccessSettingsConfig,
   AnalyticsEventRecord,
+  BuilderProject,
   CatalogCustomerField,
   FeaturePermissionKey,
   FormSubmissionRecord,
@@ -89,6 +90,7 @@ import {
   DEFAULT_ADS_CONFIG,
   createDefaultPublishingConfig,
   isReservedPublicSlug,
+  resolveProjectPublishing,
 } from './src/utils/publishingHelpers.ts';
 import { createDefaultWhatsappCenter } from './src/utils/whatsappBuilder.ts';
 import { validateDynamicFormSubmission } from './src/utils/formValidation.ts';
@@ -3001,9 +3003,99 @@ export async function createApp(options?: {
   );
 
   // ============================================================
-  // Published HTML Landing Page Routes — Browser Mode (/p/:slug)
-  // & Fullscreen Mode (/p/:slug/full) serving the exact same page
+  // Published Live Landing Page Routes — Unified React Engine
+  // (/p/:slug, /:slug, and /full) + ?format=static fallback
   // ============================================================
+  let viteDevServer: { transformIndexHtml: (url: string, html: string) => Promise<string> } | null =
+    null;
+  let cachedProdIndexHtml: string | null = null;
+
+  const escapeHtmlMeta = (raw: string): string =>
+    String(raw || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const serializeSafeInlineJson = (value: unknown): string =>
+    JSON.stringify(value)
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+
+  const buildLiveReactShellHtml = (params: {
+    baseHtml: string;
+    projectId: string;
+    slug: string;
+    project: BuilderProject;
+    canonicalUrl?: string;
+  }): string => {
+    const pub = resolveProjectPublishing(params.project);
+    const pageTitle = (pub.seoTitle || params.project.title || 'IDEA').trim();
+    const pageDesc = (
+      pub.seoDescription ||
+      `Halaman resmi ${params.project.title || 'IDEA'}`
+    ).trim();
+    const ogImage = (pub.seoImage || '').trim();
+    const canonical = (params.canonicalUrl || '').trim();
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: pageTitle,
+      description: pageDesc,
+      ...(canonical ? { url: canonical } : {}),
+      ...(ogImage ? { image: ogImage } : {}),
+    };
+
+    const metaBlock = [
+      `<title>${escapeHtmlMeta(pageTitle)}</title>`,
+      `<meta name="description" content="${escapeHtmlMeta(pageDesc)}" />`,
+      `<meta property="og:title" content="${escapeHtmlMeta(pageTitle)}" />`,
+      `<meta property="og:description" content="${escapeHtmlMeta(pageDesc)}" />`,
+      `<meta property="og:type" content="website" />`,
+      canonical ? `<meta property="og:url" content="${escapeHtmlMeta(canonical)}" />` : '',
+      canonical ? `<link rel="canonical" href="${escapeHtmlMeta(canonical)}" />` : '',
+      ogImage ? `<meta property="og:image" content="${escapeHtmlMeta(ogImage)}" />` : '',
+      `<meta name="twitter:card" content="summary_large_image" />`,
+      `<meta name="twitter:title" content="${escapeHtmlMeta(pageTitle)}" />`,
+      `<meta name="twitter:description" content="${escapeHtmlMeta(pageDesc)}" />`,
+      ogImage ? `<meta name="twitter:image" content="${escapeHtmlMeta(ogImage)}" />` : '',
+      `<script type="application/ld+json">${serializeSafeInlineJson(jsonLd)}</script>`,
+      `<script>window.__LYNK_LIVE_DATA__ = ${serializeSafeInlineJson({
+        projectId: params.projectId,
+        slug: params.slug,
+        project: params.project,
+      })};</script>`,
+    ]
+      .filter(Boolean)
+      .join('\n    ');
+
+    let html = params.baseHtml;
+    html = html.replace(/<title>[\s\S]*?<\/title>/i, '');
+    html = html.replace(/<meta\s+name="description"[^>]*>/gi, '');
+    html = html.replace(/<meta\s+property="og:[^"]*"[^>]*>/gi, '');
+    html = html.replace(/<meta\s+name="twitter:[^"]*"[^>]*>/gi, '');
+    html = html.replace(/<link\s+rel="canonical"[^>]*>/gi, '');
+    if (html.includes('</head>')) {
+      html = html.replace('</head>', `    ${metaBlock}\n  </head>`);
+    } else {
+      html = `${metaBlock}\n${html}`;
+    }
+    return html;
+  };
+
+  const loadAppBaseHtml = async (): Promise<string> => {
+    if (process.env.NODE_ENV === 'production') {
+      if (!cachedProdIndexHtml) {
+        cachedProdIndexHtml = await fs.readFile(path.join(__dirname, 'dist', 'index.html'), 'utf-8');
+      }
+      return cachedProdIndexHtml;
+    }
+    return fs.readFile(path.join(__dirname, 'index.html'), 'utf-8');
+  };
+
   const handlePublicSlugLandingPage = asyncHandler(
     async (req: AuthenticatedRequest, res) => {
       const slug = normalizeServerSlug(req.params.slug || '', '');
@@ -3016,10 +3108,12 @@ export async function createApp(options?: {
       }
 
       const isPreviewRequest = req.query.preview === '1';
+      const wantsStaticHtml = req.query.format === 'static';
       const requestOrigin = resolveRequestPublicOrigin(req);
+      const cacheSlugKey = wantsStaticHtml ? `${slug}::static` : slug;
 
       if (!isPreviewRequest) {
-        const cached = publicPageCache.getBySlug(slug, requestOrigin);
+        const cached = publicPageCache.getBySlug(cacheSlugKey, requestOrigin);
         if (cached) {
           res.setHeader('Content-Security-Policy', PUBLIC_PAGE_CSP);
           res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
@@ -3075,18 +3169,33 @@ export async function createApp(options?: {
           );
       }
 
-      const freshHtml = generateProjectHtml(
-        sanitizeBuilderProject(entry.record.project),
-        {
+      const sanitizedProject = sanitizeBuilderProject(entry.record.project);
+      const canonicalUrl = requestOrigin ? `${requestOrigin}/${slug}` : undefined;
+
+      let freshHtml: string;
+      if (wantsStaticHtml) {
+        freshHtml = generateProjectHtml(sanitizedProject, {
           projectId: entry.record.id,
           publicOrigin: requestOrigin,
-          canonicalUrl: requestOrigin ? `${requestOrigin}/${slug}` : undefined,
-        }
-      );
+          canonicalUrl,
+        });
+      } else {
+        const baseHtml = await loadAppBaseHtml();
+        const shellHtml = buildLiveReactShellHtml({
+          baseHtml,
+          projectId: entry.record.id,
+          slug,
+          project: sanitizedProject,
+          canonicalUrl,
+        });
+        freshHtml = viteDevServer
+          ? await viteDevServer.transformIndexHtml(req.originalUrl, shellHtml)
+          : shellHtml;
+      }
 
       if (entry.record.project.publishing?.isPublished && !isPreviewRequest) {
         const stored = publicPageCache.setBySlug(
-          slug,
+          cacheSlugKey,
           {
             projectId: entry.record.id,
             slug,
@@ -3419,6 +3528,7 @@ export async function createApp(options?: {
         },
         appType: 'spa',
       });
+      viteDevServer = vite;
       if (disableHmr) {
         const NO_HMR_VITE_CLIENT_SHIM = `// Vite client shim (HMR disabled — prevents unreachable WS port 24678 reload loops)
 const sheetsMap = new Map();

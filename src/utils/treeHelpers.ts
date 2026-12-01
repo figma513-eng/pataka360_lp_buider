@@ -385,7 +385,8 @@ export function moveBlockInTree(
 export function insertChildIntoContainer(
   blocks: BuilderBlock[],
   containerId: string,
-  newChild: BuilderBlock
+  newChild: BuilderBlock,
+  prepend = false
 ): BuilderBlock[] {
   return blocks.map((block) => {
     if (block.id === containerId && isContainerBlockType(block.type)) {
@@ -393,11 +394,15 @@ export function insertChildIntoContainer(
         block.type === 'fnb_catalog' && Array.isArray(block.content?.fnbItemOrder)
           ? block.content.fnbItemOrder.includes(`block:${newChild.id}`)
             ? block.content.fnbItemOrder
+            : prepend
+            ? [`block:${newChild.id}`, ...block.content.fnbItemOrder]
             : [...block.content.fnbItemOrder, `block:${newChild.id}`]
           : block.content?.fnbItemOrder;
       return {
         ...block,
-        children: [...(block.children ?? []), newChild],
+        children: prepend
+          ? [newChild, ...(block.children ?? [])]
+          : [...(block.children ?? []), newChild],
         content:
           nextOrder !== block.content?.fnbItemOrder
             ? { ...block.content, fnbItemOrder: nextOrder }
@@ -408,7 +413,7 @@ export function insertChildIntoContainer(
     if (block.children) {
       next = {
         ...next,
-        children: insertChildIntoContainer(block.children, containerId, newChild),
+        children: insertChildIntoContainer(block.children, containerId, newChild, prepend),
       };
     }
     if (block.content?.actionSheetBlocks?.length) {
@@ -419,7 +424,8 @@ export function insertChildIntoContainer(
           actionSheetBlocks: insertChildIntoContainer(
             block.content.actionSheetBlocks,
             containerId,
-            newChild
+            newChild,
+            prepend
           ),
         },
       };
@@ -432,7 +438,8 @@ export function insertChildIntoContainer(
           cardFooterBlocks: insertChildIntoContainer(
             block.content.cardFooterBlocks,
             containerId,
-            newChild
+            newChild,
+            prepend
           ),
         },
       };

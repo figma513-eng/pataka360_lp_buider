@@ -76,7 +76,7 @@ import {
   resolveFnbItemImageGeometry,
 } from '../../utils/fnbHelpers';
 import { DynamicFormBuilderEditor } from './DynamicFormBuilderEditor';
-import { ContainerSliderControls } from './ContainerSliderControls';
+import { UniversalClickActionEditor } from './UniversalClickActionEditor';
 import {
   BLOCK_TYPE_NAMES,
   BOX_REVEAL_WATCH_ROSE_SVG,
@@ -120,7 +120,9 @@ import {
   ExtractedSubLayer,
   isSubLayerDeleted,
   isSubLayerHidden,
+  resolveShowcaseCardUnifiedEntries,
   restoreSubLayer,
+  toggleSubLayerVisibility,
 } from '../../utils/layerStructure';
 import {
   isShowAllCategoryButton,
@@ -172,7 +174,7 @@ function rangeProgressStyle(current: number, min: number, max: number): CSSPrope
   const span = max - min;
   const pct = span > 0 ? Math.max(0, Math.min(100, ((current - min) / span) * 100)) : 0;
   return {
-    background: `linear-gradient(to right, #94A3B8 0%, #94A3B8 ${pct}%, #E2E8F0 ${pct}%, #E2E8F0 100%)`,
+    backgroundImage: `linear-gradient(to right, #94A3B8 0%, #94A3B8 ${pct}%, #E2E8F0 ${pct}%, #E2E8F0 100%)`,
   };
 }
 
@@ -293,7 +295,6 @@ export function BlockContentTab({
     useState<SocialPlatform>('tiktok');
   const [uploadingHeroCover, setUploadingHeroCover] = useState(false);
   const [uploadingHeroPhoto, setUploadingHeroPhoto] = useState(false);
-  const [openStandardUi, setOpenStandardUi] = useState(false);
 
   useEffect(() => {
     setActiveOpenSection(resolvePrimaryContentSection());
@@ -3538,193 +3539,103 @@ export function BlockContentTab({
           );
         }
 
-        // Parent Layer: Wadah Tombol (Struktur 3-Layer + Aksi Tombol)
-        const actionKind = c.buttonActionKind ?? 'url';
+        // Parent Layer: Tampilan Tombol (Teks + Ikon) & Perilaku Klik Universal
+        const showText = !textHidden && !textDeleted;
+        const showIcon = !iconHidden && !iconDeleted && (c.buttonIcon && c.buttonIcon !== 'none' || Boolean(c.buttonIconUrl));
         return (
           <div className="space-y-3">
-            {/* 3-Layer Quick Navigator & Restore */}
-            <div className="p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-1.5">
-              <div className="text-[10px] font-bold text-[#51637D] uppercase tracking-wide">
-                Struktur 3-Lapisan Tombol
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {iconDeleted ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateBlock(selectedBlock.id, (blk) => restoreSubLayer(blk, 'button_icon'))
-                    }
-                    className="px-2 py-1.5 rounded-md border border-dashed border-[#00C98A] bg-white text-[10.5px] font-semibold text-[#008F63] hover:bg-[#ECFDF6] cursor-pointer"
-                  >
-                    + Pulihkan Ikon
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onSelectSubLayer?.(selectedBlock.id, 'button_icon')}
-                    className="px-2 py-1.5 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] text-left cursor-pointer truncate"
-                  >
-                    Edit Ikon Tombol →
-                  </button>
-                )}
-                {textDeleted ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateBlock(selectedBlock.id, (blk) => restoreSubLayer(blk, 'button_text'))
-                    }
-                    className="px-2 py-1.5 rounded-md border border-dashed border-[#00C98A] bg-white text-[10.5px] font-semibold text-[#008F63] hover:bg-[#ECFDF6] cursor-pointer"
-                  >
-                    + Pulihkan Teks
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onSelectSubLayer?.(selectedBlock.id, 'button_text')}
-                    className="px-2 py-1.5 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] text-left cursor-pointer truncate"
-                  >
-                    Edit Teks Tombol →
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#17243D] mb-1">
-                {label('konten.field.teksTombol', 'Teks Tombol')}
-              </label>
-              <input
-                type="text"
-                value={c.label ?? ''}
-                onChange={(e) => updateContent({ label: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                Jenis Aksi Tombol
-              </label>
-              <select
-                value={actionKind}
-                onChange={(e) =>
-                  updateContent({
-                    buttonActionKind: e.target.value as NonNullable<
-                      BuilderBlock['content']['buttonActionKind']
-                    >,
-                  })
-                }
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
-              >
-                <option value="url">Buka URL / Tautan</option>
-                <option value="whatsapp">Kirim Pesan WhatsApp</option>
-                <option value="page">Pindah Halaman</option>
-                <option value="scroll">Gulir ke Bagian / Kartu</option>
-                <option value="form">Buka Form / Sheet</option>
-                <option value="action">Aksi Kustom</option>
-              </select>
-            </div>
-
-            {actionKind === 'url' && (
-              <div className="space-y-2">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    URL Tujuan
-                  </label>
-                  <input
-                    type="url"
-                    value={c.url ?? ''}
-                    placeholder="https://contoh.com"
-                    onChange={(e) => updateContent({ url: e.target.value })}
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-[#17243D]">Buka di Tab Baru</span>
-                  <ToggleSwitch
-                    checked={c.buttonOpenInNewTab !== false}
-                    onChange={(val) => updateContent({ buttonOpenInNewTab: val })}
-                    label="Buka di Tab Baru"
-                  />
-                </div>
-              </div>
-            )}
-
-            {actionKind === 'whatsapp' && (
-              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-1.5">
-                <p className="text-[10.5px] text-[#51637D] leading-snug">
-                  Nomor WhatsApp tujuan &amp; pesan otomatis untuk tombol ini diatur di{' '}
-                  <strong className="text-[#17243D]">Pusat WA &amp; Keranjang</strong>.
-                </p>
-                {onOpenWaCheckoutCenter && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenWaCheckoutCenter('wa')}
-                    className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#00A873] hover:underline cursor-pointer"
-                  >
-                    <span>Atur di Pusat WA &amp; Keranjang</span>
-                    <ArrowUpRight className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            )}
-
-            {actionKind === 'action' && (
-              <div>
-                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  Nama / Target Aksi Kustom
-                </label>
-                <input
-                  type="text"
-                  value={c.buttonCustomAction ?? ''}
-                  placeholder="Contoh: open-promo-modal"
-                  onChange={(e) => updateContent({ buttonCustomAction: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
-                />
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-2 pt-1 border-t border-[#E6EEF5]">
-              <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
-                  Tooltip Tombol (Opsional)
-                </label>
-                <input
-                  type="text"
-                  value={c.buttonTooltip ?? ''}
-                  placeholder="Muncul saat kursor diarahkan"
-                  onChange={(e) => updateContent({ buttonTooltip: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
-                />
-              </div>
+            {/* Teks Tombol */}
+            <div className="p-2.5 rounded-xl bg-white border border-[#DCE5EF] space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-[#17243D]">Nonaktifkan Tombol</span>
-                <ToggleSwitch
-                  checked={Boolean(c.buttonDisabled)}
-                  onChange={(val) => updateContent({ buttonDisabled: val })}
-                  label="Nonaktifkan Tombol"
-                />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-[#17243D]">
-                  Konfirmasi Sebelum Aksi
+                <span className="text-[11.5px] font-bold text-[#17243D]">
+                  {label('konten.field.teksTombol', 'Teks Tombol')}
                 </span>
                 <ToggleSwitch
-                  checked={Boolean(c.buttonConfirmAction)}
-                  onChange={(val) => updateContent({ buttonConfirmAction: val })}
-                  label="Konfirmasi Sebelum Aksi"
+                  checked={showText}
+                  onChange={(val) => {
+                    if (val && textDeleted) {
+                      onUpdateBlock(selectedBlock.id, (blk) => ({
+                        ...restoreSubLayer(blk, 'button_text'),
+                        content: { ...restoreSubLayer(blk, 'button_text').content, buttonHideText: false },
+                      }));
+                    } else {
+                      updateContent({ buttonHideText: !val });
+                    }
+                  }}
+                  label="Tampilkan Teks Tombol"
                 />
               </div>
-              {c.buttonConfirmAction && (
+              {showText && (
                 <input
                   type="text"
-                  value={c.buttonConfirmMessage ?? ''}
-                  placeholder="Pesan konfirmasi (mis. Lanjutkan ke tautan?)"
-                  onChange={(e) => updateContent({ buttonConfirmMessage: e.target.value })}
+                  value={c.label ?? ''}
+                  placeholder="Contoh: Lihat Semua"
+                  onChange={(e) => updateContent({ label: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
                 />
               )}
             </div>
+
+            {/* Ikon Tombol */}
+            <div className="p-2.5 rounded-xl bg-white border border-[#DCE5EF] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11.5px] font-bold text-[#17243D]">Ikon Tombol</span>
+                <ToggleSwitch
+                  checked={showIcon}
+                  onChange={(val) => {
+                    if (val) {
+                      onUpdateBlock(selectedBlock.id, (blk) => {
+                        const restored = iconDeleted ? restoreSubLayer(blk, 'button_icon') : blk;
+                        return {
+                          ...restored,
+                          content: {
+                            ...restored.content,
+                            buttonHideIcon: false,
+                            buttonIcon:
+                              !restored.content.buttonIcon || restored.content.buttonIcon === 'none'
+                                ? 'external-link'
+                                : restored.content.buttonIcon,
+                          },
+                        };
+                      });
+                    } else {
+                      updateContent({ buttonHideIcon: true });
+                    }
+                  }}
+                  label="Tampilkan Ikon Tombol"
+                />
+              </div>
+              {showIcon && (
+                <IconPicker
+                  selectedIcon={c.buttonIcon ?? 'external-link'}
+                  iconUrl={c.buttonIconUrl ?? ''}
+                  allowNone
+                  accentVariant="emerald"
+                  onSelectIcon={(icon) =>
+                    updateContent({ buttonIcon: icon, buttonHideIcon: icon === 'none' })
+                  }
+                  onChangeIconUrl={(url) =>
+                    updateContent({ buttonIconUrl: url, buttonHideIcon: false })
+                  }
+                />
+              )}
+            </div>
+
+            {/* Perilaku Klik Universal (Default Sistem IDEA) */}
+            <UniversalClickActionEditor
+              block={selectedBlock}
+              allBlocks={allBlocks}
+              pages={pages}
+              activeSubPageId={activeSubPageId}
+              defaultActiveAction="url"
+              onUpdateContent={updateContent}
+              onSelectBlock={onSelectBlock}
+              onSelectSubPage={onSelectSubPage}
+              onAddSubPage={onAddSubPage}
+              onAddChildToActionSheet={onAddChildToActionSheet}
+              onAddChildToContainer={onAddChildToContainer}
+              onOpenWaCheckoutCenter={onOpenWaCheckoutCenter}
+            />
           </div>
         );
       }
@@ -4553,210 +4464,93 @@ export function BlockContentTab({
               </div>
             )}
 
-            {showCardTypePicker && isVisible('konten.field.jenisTampilanKartu') && (
-              <div>
-                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  {label('konten.field.jenisTampilanKartu', 'Jenis Tampilan Kartu')}
-                </label>
-                <select
-                  value={variant}
-                  onChange={(e) =>
-                    updateContent({ cardVariant: e.target.value as ShowcaseCardVariant })
-                  }
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white font-semibold text-[#17243D]"
-                >
-                  <option value="quote_banner">Kutipan Tokoh (Banner Gradasi)</option>
-                  <option value="news_banner">Berita / Informasi Nasional</option>
-                  <option value="event_poster">Poster Even & Promo</option>
-                  <option value="badge_tile">Kartu Sertifikasi / Badge</option>
-                  <option value="store_card">Kartu Store Gradasi + Harga</option>
-                  <option value="popout_product">Kartu Produk 3D Pop-Out</option>
-                  <option value="activity_post">Feed Kegiatan + Galeri</option>
-                  <option value="membership_ticket">Kartu Tarif / Tiket Anggota</option>
-                </select>
-              </div>
-            )}
-
-            {/* Mode Dinamis & Drag-Drop Isi Kartu (Zona Atas & Strip Bawah) */}
-            {(showCardTopZone || showCardFooterZone) && (
-            <div className="p-2.5 rounded-xl bg-[#F0F7FF] border border-sky-200/80 space-y-2.5">
-              {(isVisible('konten.field.modeDinamisKartu') ||
-                isVisible('konten.desc.modeDinamisKartu')) && (
-                <div>
-                  {isVisible('konten.field.modeDinamisKartu') && (
-                    <div className="text-[11px] font-bold text-[#17243D]">
-                      {label('konten.field.modeDinamisKartu', 'Mode Dinamis & Drag-Drop Isi Kartu')}
-                    </div>
-                  )}
-                  {isVisible('konten.desc.modeDinamisKartu') && (
-                    <p className="text-[10px] text-[#51637D] leading-snug mt-0.5">
-                      {label(
-                        'konten.desc.modeDinamisKartu',
-                        'Tarik langsung alat/blok ke kartu di kanvas, atau tambah komponen di Zona Atas & Strip Bawah di bawah ini.'
-                      )}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {(isVisible('konten.field.tampilkanKontenBawaan') ||
-                isVisible('konten.field.tampilkanStripBawaan')) && (
-                <div className="space-y-1.5 bg-white rounded-lg border border-[#DCE5EF] p-2">
-                  {isVisible('konten.field.tampilkanKontenBawaan') && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-semibold text-[#17243D]">
-                        {label(
-                          'konten.field.tampilkanKontenBawaan',
-                          'Tampilkan Konten Bawaan (Atas)'
-                        )}
-                      </span>
-                      <ToggleSwitch
-                        checked={!c.cardHideDefaultContent}
-                        onChange={(show) => updateContent({ cardHideDefaultContent: !show })}
-                        label="Tampilkan konten template bawaan pada bagian atas kartu"
-                      />
-                    </div>
-                  )}
-                  {isVisible('konten.field.tampilkanStripBawaan') && (
-                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#F0F5FA]">
-                      <span className="text-[10.5px] font-semibold text-[#17243D]">
-                        {label(
-                          'konten.field.tampilkanStripBawaan',
-                          'Tampilkan Total / Strip Bawaan (Bawah)'
-                        )}
-                      </span>
-                      <ToggleSwitch
-                        checked={!c.cardHideDefaultFooter}
-                        onChange={(show) => updateContent({ cardHideDefaultFooter: !show })}
-                        label="Tampilkan teks total bawaan pada strip warna bawah"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Zona Atas / Bagian Putih */}
-              {showCardTopZone && isVisible('konten.field.zonaAtasKartu') && (
-                <div className="bg-white rounded-lg border border-[#DCE5EF] p-2 space-y-1.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10.5px] font-bold text-[#17243D]">
-                      {label('konten.field.zonaAtasKartu', 'Zona Atas')} ({bodyChildren.length})
-                    </span>
-                    <span data-guide-desc="true" className="text-[9.5px] text-[#64748B]">Gambar, teks, icon, dll</span>
+            {/* Isi Komponen Kartu — Sederhana: Nama Layer (klik untuk edit) + Toggle ON/OFF */}
+            {(() => {
+              const unifiedEntries = resolveShowcaseCardUnifiedEntries(selectedBlock);
+              return (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold text-[#17243D]">
+                    Isi Komponen ({unifiedEntries.length})
                   </div>
-                  {bodyChildren.length > 0 && (
+                  {unifiedEntries.length === 0 ? (
+                    <SectionEmptyNote message="Belum ada elemen di dalam kartu. Tambah dari Tab Layer (+ Anak) atau seret komponen ke kartu." />
+                  ) : (
                     <div className="space-y-1">
-                      {bodyChildren.map((child) => (
-                        <div
-                          key={child.id}
-                          className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-md bg-[#F8FAFC] border border-[#DCE5EF]"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onSelectBlock?.(child.id)}
-                            className="min-w-0 flex-1 text-left text-[10.5px] font-semibold text-[#17243D] hover:text-[#00A873] truncate cursor-pointer"
+                      {unifiedEntries.map((entry) => {
+                        if (entry.kind === 'part') {
+                          const partVisible = !entry.subLayer.isHidden;
+                          return (
+                            <div
+                              key={entry.key}
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] transition-colors"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => onSelectSubLayer?.(selectedBlock.id, entry.subLayer.id)}
+                                title={entry.subLayer.label}
+                                className={`min-w-0 flex-1 text-left text-[11.5px] font-semibold truncate cursor-pointer ${
+                                  partVisible
+                                    ? 'text-[#17243D] hover:text-[#00A873]'
+                                    : 'text-[#8FA4BF] line-through'
+                                }`}
+                              >
+                                {entry.subLayer.label}
+                              </button>
+                              <ToggleSwitch
+                                checked={partVisible}
+                                onChange={() =>
+                                  onUpdateBlock(selectedBlock.id, (blk) =>
+                                    toggleSubLayerVisibility(blk, entry.subLayer.id)
+                                  )
+                                }
+                                label={`Tampilkan ${entry.subLayer.label}`}
+                              />
+                            </div>
+                          );
+                        }
+                        const child = entry.block;
+                        const childVisible = child.style?.visibility !== 'hidden';
+                        const childName =
+                          child.label?.trim() ||
+                          label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type]);
+                        return (
+                          <div
+                            key={entry.key}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] transition-colors"
                           >
-                            {child.label?.trim() || BLOCK_TYPE_NAMES[child.type]}
-                          </button>
-                          <button
-                            type="button"
-                            title="Hapus komponen ini"
-                            onClick={() =>
-                              onUpdateBlock(selectedBlock.id, (blk) => ({
-                                ...blk,
-                                children: (blk.children ?? []).filter((item) => item.id !== child.id),
-                              }))
-                            }
-                            className="p-0.5 text-[#8FA4BF] hover:text-red-600 cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      ))}
+                            <button
+                              type="button"
+                              onClick={() => onSelectBlock?.(child.id)}
+                              title={childName}
+                              className={`min-w-0 flex-1 text-left text-[11.5px] font-semibold truncate cursor-pointer ${
+                                childVisible
+                                  ? 'text-[#17243D] hover:text-[#00A873]'
+                                  : 'text-[#8FA4BF] line-through'
+                              }`}
+                            >
+                              {childName}
+                            </button>
+                            <ToggleSwitch
+                              checked={childVisible}
+                              onChange={(visible) =>
+                                onUpdateBlock(child.id, (blk) => ({
+                                  ...blk,
+                                  style: {
+                                    ...blk.style,
+                                    visibility: visible ? 'visible' : 'hidden',
+                                  },
+                                }))
+                              }
+                              label={`Tampilkan ${childName}`}
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
-                  <div className="flex flex-wrap gap-1 pt-0.5">
-                    {topQuickTypes.map((qt) => (
-                      <button
-                        key={qt.type}
-                        type="button"
-                        onClick={() => onAddChildToContainer(selectedBlock.id, qt.type)}
-                        className="px-2 py-1 rounded-md bg-[#F0F5FA] hover:bg-[#ECFDF6] border border-[#DCE5EF] hover:border-[#00C98A] text-[10px] font-semibold text-[#17243D] cursor-pointer transition-colors"
-                      >
-                        {qt.label}
-                      </button>
-                    ))}
-                  </div>
                 </div>
-              )}
-
-              {/* Zona Bawah / Strip Warna (Biru/Merah/Aksen) */}
-              {showCardFooterZone && (
-              <div className="bg-white rounded-lg border border-sky-200 p-2 space-y-1.5">
-                <div className="flex items-center justify-between gap-1">
-                  {isVisible('konten.field.stripBawahKartu') && (
-                    <span className="text-[10.5px] font-bold text-sky-900">
-                      {label('konten.field.stripBawahKartu', 'Strip Bawah')} ({footerChildren.length})
-                    </span>
-                  )}
-                  <span data-guide-desc="true" className="text-[9.5px] text-sky-700">Keranjang, tombol, sheet, hal. 2</span>
-                </div>
-                {footerChildren.length > 0 && (
-                  <div className="space-y-1">
-                    {footerChildren.map((child) => (
-                      <div
-                        key={child.id}
-                        className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-md bg-sky-50/70 border border-sky-200"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onSelectBlock?.(child.id)}
-                          className="min-w-0 flex-1 text-left text-[10.5px] font-semibold text-[#17243D] hover:text-sky-700 truncate cursor-pointer"
-                        >
-                          {child.label?.trim() || BLOCK_TYPE_NAMES[child.type]}
-                        </button>
-                        <button
-                          type="button"
-                          title="Hapus komponen strip bawah"
-                          onClick={() =>
-                            updateContent({
-                              cardFooterBlocks: footerChildren.filter((item) => item.id !== child.id),
-                            })
-                          }
-                          className="p-0.5 text-[#8FA4BF] hover:text-red-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {onAddChildToCardFooter && (
-                  <div className="flex flex-wrap gap-1 pt-0.5">
-                    {footerQuickTypes.map((qt) => (
-                      <button
-                        key={qt.type}
-                        type="button"
-                        onClick={() => onAddChildToCardFooter(selectedBlock.id, qt.type)}
-                        className="px-2 py-1 rounded-md bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[10px] font-semibold text-sky-900 cursor-pointer transition-colors"
-                      >
-                        {qt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {isVisible('konten.desc.stripBawahKartu') && (
-                  <div data-guide-desc="true" className="text-[9.5px] text-[#64748B] leading-snug">
-                    {label(
-                      'konten.desc.stripBawahKartu',
-                      'Klik komponen di strip bawah untuk atur Aksi: Keranjang, Bottom/Left/Right/Top Sheet, Halaman 2, atau Link.'
-                    )}
-                  </div>
-                )}
-              </div>
-              )}
-            </div>
-            )}
+              );
+            })()}
 
             {showCardTextFields && (
               <>
@@ -5505,24 +5299,20 @@ export function BlockContentTab({
                 onChangeIconUrl={(url) => updateContent({ buttonIconUrl: url })}
               />
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                Tujuan Saat Diklik
-              </label>
-              <select
-                value={c.backTargetPageId ?? ''}
-                onChange={(e) => updateContent({ backTargetPageId: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white text-[#17243D]"
-              >
-                <option value="">Otomatis Kembali ke Halaman Sebelumnya</option>
-                <option value="home">Kembali ke Beranda (Utama)</option>
-                {pages.map((pg) => (
-                  <option key={pg.id} value={pg.id}>
-                    Ke Halaman: {pg.title}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <UniversalClickActionEditor
+              block={selectedBlock}
+              allBlocks={allBlocks}
+              pages={pages}
+              activeSubPageId={activeSubPageId}
+              defaultActiveAction="back"
+              onUpdateContent={updateContent}
+              onSelectBlock={onSelectBlock}
+              onSelectSubPage={onSelectSubPage}
+              onAddSubPage={onAddSubPage}
+              onAddChildToActionSheet={onAddChildToActionSheet}
+              onAddChildToContainer={onAddChildToContainer}
+              onOpenWaCheckoutCenter={onOpenWaCheckoutCenter}
+            />
           </div>
         );
 
@@ -6176,7 +5966,7 @@ export function BlockContentTab({
                       <span
                         className="w-3 h-3 rounded-full shrink-0"
                         style={{
-                          background: `linear-gradient(135deg, ${preset.from}, ${preset.to})`,
+                          backgroundImage: `linear-gradient(135deg, ${preset.from}, ${preset.to})`,
                         }}
                       />
                       <span>{preset.name}</span>
@@ -6262,7 +6052,7 @@ export function BlockContentTab({
               >
                 <div
                   style={{
-                    background: `linear-gradient(135deg, ${item.gradientFrom || '#FF7C76'}, ${item.gradientTo || '#F8B088'})`,
+                    backgroundImage: `linear-gradient(135deg, ${item.gradientFrom || '#FF7C76'}, ${item.gradientTo || '#F8B088'})`,
                   }}
                   className="w-9 h-9 rounded-lg border border-black/5 overflow-hidden shrink-0 flex items-center justify-center p-1"
                 >
@@ -6770,7 +6560,7 @@ export function BlockContentTab({
                       <span
                         className="w-3 h-3 rounded-full shrink-0"
                         style={{
-                          background: `radial-gradient(circle, ${preset.from}, ${preset.to})`,
+                          backgroundImage: `radial-gradient(circle, ${preset.from}, ${preset.to})`,
                         }}
                       />
                       <span>{preset.name}</span>
@@ -6845,7 +6635,7 @@ export function BlockContentTab({
               >
                 <div
                   style={{
-                    background: `radial-gradient(circle, ${item.gradientFrom || '#A3A8B2'}, ${item.gradientTo || '#828894'})`,
+                    backgroundImage: `radial-gradient(circle, ${item.gradientFrom || '#A3A8B2'}, ${item.gradientTo || '#828894'})`,
                   }}
                   className="w-9 h-9 rounded-lg border border-black/10 overflow-hidden shrink-0 flex items-center justify-center p-1"
                 >
@@ -11270,56 +11060,43 @@ export function BlockContentTab({
                 </div>
               )}
               {rowChildren.length === 0 ? (
-                <SectionEmptyNote message="Baris ini masih kosong. Pilih elemen atau template blok di bawah untuk menambah kolom / slide." />
+                <SectionEmptyNote message="Baris ini masih kosong. Tambah komponen di bawah atau dari Tab Layer." />
               ) : (
-                rowChildren.map((child, idx) => (
-                  <div
-                    key={child.id}
-                    onClick={() => onSelectBlock?.(child.id)}
-                    className="p-2 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#17243D] truncate">
-                        {idx + 1}.{' '}
-                        {child.label ||
-                          label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type])}
-                      </div>
-                      <div className="text-[10.5px] text-[#8FA4BF]">
-                        {label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type])} · Klik
-                        untuk edit
-                      </div>
-                    </div>
+                rowChildren.map((child) => {
+                  const isChildVisible = child.style?.visibility !== 'hidden';
+                  const childName =
+                    child.label?.trim() ||
+                    label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type]);
+                  return (
                     <div
-                      className="flex items-center gap-0.5 shrink-0"
-                      onClick={(e) => e.stopPropagation()}
+                      key={child.id}
+                      className="px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] flex items-center justify-between gap-2 transition-colors"
                     >
-                      <ItemOverflowMenu
-                        onEdit={() => onSelectBlock?.(child.id)}
-                        editLabel="Buka Komponen"
-                        onDuplicate={() => {
-                          if (rowChildren.length >= 20) return;
-                          const dup = cloneBlockDeep(child);
-                          dup.label = `${
-                            child.label ||
-                            label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type])
-                          } Salinan`;
-                          const next = [...rowChildren];
-                          next.splice(idx + 1, 0, dup);
-                          updateRowChildren(next);
-                        }}
-                        onMoveUp={() => updateRowChildren(moveArrayItem(rowChildren, idx, -1))}
-                        onMoveDown={() => updateRowChildren(moveArrayItem(rowChildren, idx, 1))}
-                        disableMoveUp={idx === 0}
-                        disableMoveDown={idx === rowChildren.length - 1}
-                        onDelete={() =>
-                          updateRowChildren(
-                            removeSelectedItemByIdOrIndex(rowChildren, child.id, idx)
-                          )
+                      <button
+                        type="button"
+                        onClick={() => onSelectBlock?.(child.id)}
+                        title={childName}
+                        className={`min-w-0 flex-1 text-left text-[11.5px] font-semibold truncate cursor-pointer ${
+                          isChildVisible
+                            ? 'text-[#17243D] hover:text-[#00A873]'
+                            : 'text-[#8FA4BF] line-through'
+                        }`}
+                      >
+                        {childName}
+                      </button>
+                      <ToggleSwitch
+                        checked={isChildVisible}
+                        onChange={(visible) =>
+                          onUpdateBlock(child.id, (blk) => ({
+                            ...blk,
+                            style: { ...blk.style, visibility: visible ? 'visible' : 'hidden' },
+                          }))
                         }
+                        label={`Tampilkan ${childName}`}
                       />
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
 
@@ -11587,58 +11364,41 @@ export function BlockContentTab({
                   />
                 ) : null
               ) : (
-                children.map((child, idx) => (
-                  <div
-                    key={child.id}
-                    onClick={() => onSelectBlock?.(child.id)}
-                    className="p-2 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#17243D] truncate">
-                        {idx + 1}.{' '}
-                        {child.label.trim() ||
-                          label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type])}
-                      </div>
-                      <div className="text-[10.5px] text-[#8FA4BF]">
-                        {label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type])} · Klik
-                        untuk edit
-                      </div>
-                    </div>
+                children.map((child) => {
+                  const isChildVisible = child.style?.visibility !== 'hidden';
+                  const childName =
+                    child.label.trim() ||
+                    label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type]);
+                  return (
                     <div
-                      className="flex items-center gap-0.5 shrink-0"
-                      onClick={(e) => e.stopPropagation()}
+                      key={child.id}
+                      className="px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] flex items-center justify-between gap-2 transition-colors"
                     >
-                      <ItemOverflowMenu
-                        onEdit={() => onSelectBlock?.(child.id)}
-                        editLabel="Buka Komponen"
-                        onMoveUp={() =>
-                          onUpdateBlock(selectedBlock.id, (blk) => ({
+                      <button
+                        type="button"
+                        onClick={() => onSelectBlock?.(child.id)}
+                        title={childName}
+                        className={`min-w-0 flex-1 text-left text-[11.5px] font-semibold truncate cursor-pointer ${
+                          isChildVisible
+                            ? 'text-[#17243D] hover:text-[#00A873]'
+                            : 'text-[#8FA4BF] line-through'
+                        }`}
+                      >
+                        {childName}
+                      </button>
+                      <ToggleSwitch
+                        checked={isChildVisible}
+                        onChange={(visible) =>
+                          onUpdateBlock(child.id, (blk) => ({
                             ...blk,
-                            children: moveArrayItem(blk.children ?? [], idx, -1),
+                            style: { ...blk.style, visibility: visible ? 'visible' : 'hidden' },
                           }))
                         }
-                        onMoveDown={() =>
-                          onUpdateBlock(selectedBlock.id, (blk) => ({
-                            ...blk,
-                            children: moveArrayItem(blk.children ?? [], idx, 1),
-                          }))
-                        }
-                        disableMoveUp={idx === 0}
-                        disableMoveDown={idx === children.length - 1}
-                        onDelete={() =>
-                          onUpdateBlock(selectedBlock.id, (blk) => ({
-                            ...blk,
-                            children: removeSelectedItemByIdOrIndex(
-                              blk.children ?? [],
-                              child.id,
-                              idx
-                            ),
-                          }))
-                        }
+                        label={`Tampilkan ${childName}`}
                       />
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
 
@@ -11719,166 +11479,21 @@ export function BlockContentTab({
         return null;
 
       case 'menu_icon': {
-        const action: MenuIconAction = c.menuIconAction ?? 'sheet';
-        const sheetPos: MenuIconSheetPosition = c.menuIconSheetPosition ?? 'bottom';
-        const targetCandidates = flattenTargetBlocks(allBlocks, selectedBlock.id);
         return (
-          <div className="space-y-2.5">
-            {action === 'sheet' && (
-              <div>
-                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  {label('konten.nav.label.judulSheet', 'Judul Panel Sheet')}
-                </label>
-                <input
-                  type="text"
-                  value={c.sheetTitle ?? 'Menu Panel'}
-                  onChange={(e) => updateContent({ sheetTitle: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="block text-[11px] font-semibold text-[#17243D] mb-1.5">
-                {label('konten.nav.label.fungsiKlikMenu', 'Fungsi Saat Diklik')}
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(
-                  [
-                    { id: 'sheet' as const, label: 'Tampilkan Sheet' },
-                    { id: 'card' as const, label: 'Menuju Card Lain' },
-                    { id: 'page' as const, label: 'Buka Halaman Baru' },
-                    { id: 'url' as const, label: 'Tautan Link URL' },
-                    { id: 'back' as const, label: 'Kembali (Back)' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => updateContent({ menuIconAction: opt.id })}
-                    className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer ${
-                      action === opt.id
-                        ? 'bg-[#17243D] text-white border-[#17243D]'
-                        : 'bg-white text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {action === 'sheet' && (
-              <div>
-                <label className="block text-[11px] font-semibold text-[#17243D] mb-1.5">
-                  {label('konten.nav.label.arahSheet', 'Arah Muncul Sheet')}
-                </label>
-                <div className="grid grid-cols-4 gap-1">
-                  {(
-                    [
-                      { id: 'bottom' as const, label: 'Bawah' },
-                      { id: 'right' as const, label: 'Kanan' },
-                      { id: 'left' as const, label: 'Kiri' },
-                      { id: 'top' as const, label: 'Atas' },
-                    ] as const
-                  ).map((pos) => (
-                    <button
-                      key={pos.id}
-                      type="button"
-                      onClick={() => updateContent({ menuIconSheetPosition: pos.id })}
-                      className={`py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${
-                        sheetPos === pos.id
-                          ? 'bg-[#17243D] text-white border-[#17243D]'
-                          : 'bg-[#F0F5FA] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
-                      }`}
-                    >
-                      {pos.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {action === 'card' && (
-              <div className="space-y-1.5 pt-1 border-t border-[#DCE5EF]">
-                <label className="block text-[11px] font-semibold text-[#17243D]">
-                  {label('konten.nav.label.pilihCardTujuan', 'Pilih Card / Komponen Tujuan')}
-                </label>
-                <select
-                  value={c.menuIconTargetBlockId ?? ''}
-                  onChange={(e) => updateContent({ menuIconTargetBlockId: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white text-[#17243D]"
-                >
-                  <option value="">-- Pilih card / blok tujuan --</option>
-                  {targetCandidates.map((cand, idx) => (
-                    <option key={cand.id} value={cand.id}>
-                      {cand.depth > 0 ? '↳ '.repeat(cand.depth) : `${idx + 1}. `}
-                      {cand.label} ({BLOCK_TYPE_NAMES[cand.type]})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {action === 'page' && (
-              <div className="space-y-2 pt-1 border-t border-[#DCE5EF]">
-                <label className="block text-[11px] font-semibold text-[#17243D]">
-                  {label('konten.nav.label.pilihHalamanTujuan', 'Pilih Halaman Tujuan')}
-                </label>
-                <select
-                  value={c.actionTargetPageId ?? ''}
-                  onChange={(e) => updateContent({ actionTargetPageId: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white text-[#17243D]"
-                >
-                  <option value="">-- Pilih halaman --</option>
-                  <option value="home">Beranda (Utama)</option>
-                  {pages.map((pg) => (
-                    <option key={pg.id} value={pg.id}>
-                      {pg.title}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex gap-1.5">
-                  {onAddSubPage && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const newId = onAddSubPage();
-                        if (newId) updateContent({ actionTargetPageId: newId });
-                      }}
-                      className="flex-1 py-1.5 px-2 rounded-lg border border-dashed border-[#00C98A] bg-[#ECFDF6] text-[11px] font-bold text-[#0F766E] cursor-pointer"
-                    >
-                      + Buat Halaman Baru
-                    </button>
-                  )}
-                  {c.actionTargetPageId && c.actionTargetPageId !== 'home' && onSelectSubPage && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectSubPage(c.actionTargetPageId || null)}
-                      className="py-1.5 px-2 rounded-lg border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] cursor-pointer"
-                    >
-                      Edit Halaman
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {action === 'url' && (
-              <div className="space-y-1 pt-1 border-t border-[#DCE5EF]">
-                <label className="block text-[11px] font-semibold text-[#17243D]">
-                  URL Tautan Tujuan
-                </label>
-                <input
-                  type="url"
-                  value={c.actionUrl ?? ''}
-                  placeholder="https://..."
-                  onChange={(e) => updateContent({ actionUrl: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-                />
-              </div>
-            )}
-          </div>
+          <UniversalClickActionEditor
+            block={selectedBlock}
+            allBlocks={allBlocks}
+            pages={pages}
+            activeSubPageId={activeSubPageId}
+            defaultActiveAction="sheet"
+            onUpdateContent={updateContent}
+            onSelectBlock={onSelectBlock}
+            onSelectSubPage={onSelectSubPage}
+            onAddSubPage={onAddSubPage}
+            onAddChildToActionSheet={onAddChildToActionSheet}
+            onAddChildToContainer={onAddChildToContainer}
+            onOpenWaCheckoutCenter={onOpenWaCheckoutCenter}
+          />
         );
       }
 
@@ -12748,8 +12363,32 @@ export function BlockContentTab({
           </div>
         );
 
-      default:
+      case 'button':
+      case 'menu_icon':
+      case 'back_button':
+      case 'form':
+      case 'divider':
+      case 'bottom_sheet':
+      case 'category_tabs':
         return null;
+
+      default:
+        return (
+          <UniversalClickActionEditor
+            block={selectedBlock}
+            allBlocks={allBlocks}
+            pages={pages}
+            activeSubPageId={activeSubPageId}
+            defaultActiveAction="url"
+            onUpdateContent={updateContent}
+            onSelectBlock={onSelectBlock}
+            onSelectSubPage={onSelectSubPage}
+            onAddSubPage={onAddSubPage}
+            onAddChildToActionSheet={onAddChildToActionSheet}
+            onAddChildToContainer={onAddChildToContainer}
+            onOpenWaCheckoutCenter={onOpenWaCheckoutCenter}
+          />
+        );
     }
   };
 
@@ -12785,6 +12424,7 @@ export function BlockContentTab({
     selectedBlock.type === 'button' ||
     selectedBlock.type === 'training_catalog' ||
     selectedBlock.type === 'form' ||
+    c.actionType === 'whatsapp' ||
     ((selectedBlock.type === 'fnb_hero_slider' ||
       selectedBlock.type === 'culinary_spin_slider' ||
       selectedBlock.type === 'floating_product_studio' ||
@@ -12805,12 +12445,13 @@ export function BlockContentTab({
     selectedBlock.type === 'slide_mix_rasa' ||
     (selectedBlock.type === 'showcase_card' && Boolean(c.cardEnableCart)) ||
     selectedBlock.type === 'cart_button' ||
+    c.actionType === 'cart' ||
     Boolean(c.universalCartEnabled);
 
   const supportsWaCenterIntegration = supportsConsultationShortcut || supportsGlobalCartShortcut;
 
   return (
-    <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2 bg-[#F4F7FB]">
+    <div className="px-2.5 pt-2 pb-1 space-y-2 bg-[#F4F7FB]">
       {onOpenWaCheckoutCenter && supportsWaCenterIntegration && (
         <div className="rounded-xl border border-[#DCE5EF] bg-white px-2.5 py-2 shadow-2xs space-y-1.5">
           <div data-guide-title="true" className="flex items-center justify-between gap-2">
@@ -12906,292 +12547,7 @@ export function BlockContentTab({
         </AccordionSection>
       )}
 
-      {/* 3. UI STANDAR BLOK: Judul Bagian (Rata Kiri/Tengah/Kanan) & Alat Bawah Blok */}
-      {!selectedSubLayer && (() => {
-        const footerTools = c.cardFooterBlocks ?? [];
-        const headerAlign: TextAlign = c.sectionHeaderAlign ?? 'left';
-        const showFooterToolEditor = selectedBlock.type !== 'showcase_card';
-        const addStandardFooterTool = (toolType: BlockType) => {
-          if (onAddChildToCardFooter) {
-            onAddChildToCardFooter(selectedBlock.id, toolType);
-          } else {
-            const created = createBlock(toolType, theme);
-            updateContent({ cardFooterBlocks: [...footerTools, created] });
-            onSelectBlock?.(created.id);
-          }
-        };
-        const moveStandardFooterTool = (idx: number, dir: -1 | 1) => {
-          const targetIdx = idx + dir;
-          if (targetIdx < 0 || targetIdx >= footerTools.length) return;
-          const next = [...footerTools];
-          const [moved] = next.splice(idx, 1);
-          next.splice(targetIdx, 0, moved);
-          updateContent({ cardFooterBlocks: next });
-        };
-        const standardBadge =
-          (c.sectionHeaderEnabled ? 1 : 0) + (showFooterToolEditor ? footerTools.length : 0);
-
-        return (
-          <AccordionSection
-            id="standard_block_ui"
-            title="Judul & Alat Bawah"
-            icon={<Type className="w-3.5 h-3.5" />}
-            badge={standardBadge > 0 ? `${standardBadge}` : undefined}
-            isOpen={openStandardUi}
-            onToggle={() => setOpenStandardUi((prev) => !prev)}
-          >
-            <div className="space-y-3">
-              {/* Judul Bagian */}
-              <div className="p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#17243D]">Judul Bagian</span>
-                  <ToggleSwitch
-                    checked={Boolean(c.sectionHeaderEnabled)}
-                    onChange={(val) =>
-                      updateContent({
-                        sectionHeaderEnabled: val,
-                        ...(val && !c.sectionHeaderTitle
-                          ? {
-                              sectionHeaderTitle:
-                                selectedBlock.label?.trim() ||
-                                BLOCK_TYPE_NAMES[selectedBlock.type] ||
-                                'Judul Bagian',
-                            }
-                          : {}),
-                      })
-                    }
-                    label="Tampilkan Judul Bagian"
-                  />
-                </div>
-
-                {c.sectionHeaderEnabled && (
-                  <div className="space-y-2 pt-1.5 border-t border-[#DCE5EF]">
-                    <input
-                      type="text"
-                      value={c.sectionHeaderTitle ?? ''}
-                      onChange={(e) => updateContent({ sectionHeaderTitle: e.target.value })}
-                      placeholder="Contoh: Event dan Promo"
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
-                    />
-
-                    {/* Rata Kiri / Tengah / Kanan (Ikon) */}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-semibold text-[#51637D]">Perataan</span>
-                      <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-white border border-[#DCE5EF]">
-                        {(
-                          [
-                            { id: 'left', title: 'Rata Kiri', icon: <AlignLeft className="w-3.5 h-3.5" /> },
-                            { id: 'center', title: 'Rata Tengah', icon: <AlignCenter className="w-3.5 h-3.5" /> },
-                            { id: 'right', title: 'Rata Kanan', icon: <AlignRight className="w-3.5 h-3.5" /> },
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            title={opt.title}
-                            aria-label={opt.title}
-                            onClick={() => updateContent({ sectionHeaderAlign: opt.id })}
-                            className={`p-1.5 rounded-md cursor-pointer transition-colors ${
-                              headerAlign === opt.id
-                                ? 'bg-[#17243D] text-white'
-                                : 'text-[#51637D] hover:bg-[#F0F5FA]'
-                            }`}
-                          >
-                            {opt.icon}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        type="text"
-                        value={c.sectionHeaderLinkLabel ?? ''}
-                        onChange={(e) => updateContent({ sectionHeaderLinkLabel: e.target.value })}
-                        placeholder="Teks kanan (Selengkapnya)"
-                        className="w-full px-2 py-1 text-[11px] rounded-lg border border-[#DCE5EF] bg-white"
-                      />
-                      <input
-                        type="url"
-                        value={c.sectionHeaderLinkUrl ?? ''}
-                        onChange={(e) => updateContent({ sectionHeaderLinkUrl: e.target.value })}
-                        placeholder="Link (opsional)"
-                        className="w-full px-2 py-1 text-[11px] rounded-lg border border-[#DCE5EF] bg-white"
-                      />
-                    </div>
-
-                    <ColorLibraryPicker
-                      label="Warna Judul"
-                      compact
-                      value={c.sectionHeaderColor || theme.textColor || '#0F172A'}
-                      fallback={theme.textColor || '#0F172A'}
-                      recommendedColors={[theme.textColor, theme.accentColor, '#0F172A', '#FFFFFF']}
-                      onChange={(hex) => updateContent({ sectionHeaderColor: hex })}
-                    />
-
-                    <SliderRow
-                      label="Ukuran Judul"
-                      value={`${c.sectionHeaderSize ?? 15}px`}
-                      min={12}
-                      max={26}
-                      step={1}
-                      current={c.sectionHeaderSize ?? 15}
-                      onChange={(val) => updateContent({ sectionHeaderSize: val })}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Alat Bawah Blok (Keranjang, Konsultasi, Tombol, Teks) */}
-              {showFooterToolEditor && (
-                <div className="p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-[#17243D]">
-                      Alat Bawah Blok ({footerTools.length})
-                    </span>
-                  </div>
-
-                  {footerTools.length > 0 && (
-                    <div className="space-y-1">
-                      {footerTools.map((tool, idx) => (
-                        <div
-                          key={tool.id}
-                          className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg bg-white border border-[#DCE5EF]"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onSelectBlock?.(tool.id)}
-                            className="flex-1 min-w-0 text-left text-[11px] font-semibold text-[#17243D] hover:text-[#00A873] truncate cursor-pointer"
-                            title="Klik untuk edit alat ini"
-                          >
-                            {tool.label || BLOCK_TYPE_NAMES[tool.type] || tool.type}
-                          </button>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => moveStandardFooterTool(idx, -1)}
-                              title="Geser ke atas"
-                              className="p-1 rounded text-[#8FA4BF] hover:text-[#17243D] disabled:opacity-30 cursor-pointer"
-                            >
-                              <ArrowUp className="w-3 h-3" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === footerTools.length - 1}
-                              onClick={() => moveStandardFooterTool(idx, 1)}
-                              title="Geser ke bawah"
-                              className="p-1 rounded text-[#8FA4BF] hover:text-[#17243D] disabled:opacity-30 cursor-pointer"
-                            >
-                              <ArrowDown className="w-3 h-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateContent({
-                                  cardFooterBlocks: footerTools.filter((item) => item.id !== tool.id),
-                                })
-                              }
-                              title="Hapus alat"
-                              className="p-1 rounded text-[#8FA4BF] hover:text-red-600 cursor-pointer"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(
-                      [
-                        { type: 'cart_button', label: '+ Keranjang' },
-                        { type: 'consult_button', label: '+ Konsultasi' },
-                        { type: 'button', label: '+ Tombol' },
-                        { type: 'text', label: '+ Teks' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.type}
-                        type="button"
-                        onClick={() => addStandardFooterTool(opt.type)}
-                        className="px-2 py-1.5 rounded-lg border border-dashed border-[#B8C7D9] bg-white hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] cursor-pointer transition-colors"
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </AccordionSection>
-        );
-      })()}
-
-      {/* 4. PENGATURAN UMUM */}
-      {!isProductBoxReveal && !isMixFamily && isVisible('konten.sec.general') && isContentSectionAllowed('general') && (
-        <AccordionSection
-          id="general"
-          title={label('konten.sec.general', 'Umum')}
-          icon={<Settings2 className="w-3.5 h-3.5" />}
-          isOpen={openSections.general}
-          onToggle={() => toggleSection('general')}
-        >
-          <div className="space-y-2.5">
-            {isVisible('konten.field.namaLapisan') && (
-              <div>
-                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  {label('konten.field.namaLapisan', 'Nama')}
-                </label>
-                <input
-                  type="text"
-                  value={selectedBlock.label}
-                  onChange={(e) =>
-                    onUpdateBlock(selectedBlock.id, (blk) => ({ ...blk, label: e.target.value }))
-                  }
-                  placeholder={BLOCK_TYPE_NAMES[selectedBlock.type] || selectedBlock.type}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
-                />
-              </div>
-            )}
-
-            {isVisible('konten.field.visibilitasKomponen') && (
-              <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF]">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-[#17243D]">
-                    {label('konten.field.visibilitasKomponen', 'Tampilkan')}
-                  </div>
-                  {(s.visibility === 'hidden'
-                    ? isVisible('konten.desc.visibilitasSembunyi')
-                    : isVisible('konten.desc.visibilitasAktif')) && (
-                    <div data-guide-desc="true" className="text-[10px] text-[#51637D]">
-                      {s.visibility === 'hidden'
-                        ? label(
-                            'konten.desc.visibilitasSembunyi',
-                            'Disembunyikan pada halaman publik'
-                          )
-                        : label('konten.desc.visibilitasAktif', 'Tampil aktif pada halaman')}
-                    </div>
-                  )}
-                </div>
-                <ToggleSwitch
-                  checked={s.visibility !== 'hidden'}
-                  onChange={(visible) => updateStyle({ visibility: visible ? 'visible' : 'hidden' })}
-                  label={label('konten.field.visibilitasKomponen', 'Tampilkan')}
-                />
-              </div>
-            )}
-
-            {selectedBlock.type === 'container' && (
-              <ContainerSliderControls
-                selectedBlock={selectedBlock}
-                onUpdateBlock={onUpdateBlock}
-              />
-            )}
-          </div>
-        </AccordionSection>
-      )}
+      {/* 3. PENGATURAN UMUM DIHAPUS — Nama & Visibilitas dikelola langsung di Tab Layer, Mode Wadah dipindah ke Desain -> Khusus */}
 
       {/* 5. AKSI & INTERAKSI */}
       {!isProductBoxReveal &&
@@ -13201,7 +12557,14 @@ export function BlockContentTab({
         isContentSectionAllowed('actions') && (
           <AccordionSection
             id="actions"
-            title={label('konten.sec.actions', 'Aksi')}
+            title={
+              selectedBlock.type === 'catalog' ||
+              selectedBlock.type === 'fnb_catalog' ||
+              selectedBlock.type === 'social_feed' ||
+              selectedBlock.type === 'training_catalog'
+                ? label('konten.sec.actions', 'Aksi')
+                : label('konten.sec.clickBehavior', 'Perilaku Klik')
+            }
             icon={<MousePointerClick className="w-3.5 h-3.5" />}
             isOpen={openSections.actions}
             onToggle={() => toggleSection('actions')}

@@ -1551,13 +1551,23 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
       actionType:
         c.actionType === 'none' ||
         c.actionType === 'url' ||
+        c.actionType === 'whatsapp' ||
         c.actionType === 'sheet' ||
         c.actionType === 'page' ||
         c.actionType === 'card' ||
+        c.actionType === 'cart' ||
         c.actionType === 'back'
           ? c.actionType
           : c.actionType,
       actionUrl: c.actionUrl ? sanitizeExternalUrl(c.actionUrl, '') : c.actionUrl,
+      actionWhatsappNumber:
+        typeof c.actionWhatsappNumber === 'string'
+          ? c.actionWhatsappNumber.replace(/[^\d+\s-]/g, '').slice(0, 32)
+          : c.actionWhatsappNumber,
+      actionWhatsappMessage:
+        typeof c.actionWhatsappMessage === 'string'
+          ? c.actionWhatsappMessage.slice(0, 1000)
+          : c.actionWhatsappMessage,
       buttonOpenInNewTab:
         typeof c.buttonOpenInNewTab === 'boolean' ? c.buttonOpenInNewTab : c.buttonOpenInNewTab,
       actionSheetPosition:
@@ -1893,6 +1903,71 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
         : rawAdv.mobileFitScale,
   };
 
+  const rawCheckout = raw.cartCheckout;
+  const safeCartCheckout = rawCheckout
+    ? {
+        ...rawCheckout,
+        enabled: rawCheckout.enabled !== false,
+        whatsappNumber:
+          typeof rawCheckout.whatsappNumber === 'string'
+            ? rawCheckout.whatsappNumber.replace(/[^\d+\s-]/g, '').slice(0, 24)
+            : '',
+        storeName:
+          typeof rawCheckout.storeName === 'string'
+            ? rawCheckout.storeName.replace(/<[^>]+>/g, '').slice(0, 120)
+            : undefined,
+        whatsappIntro:
+          typeof rawCheckout.whatsappIntro === 'string'
+            ? rawCheckout.whatsappIntro.replace(/<[^>]+>/g, '').slice(0, 1000)
+            : undefined,
+        askCustomerInfo: rawCheckout.askCustomerInfo !== false,
+        customerFields: Array.isArray(rawCheckout.customerFields)
+          ? rawCheckout.customerFields.slice(0, 20).map((f, idx) => ({
+              id: String(f.id || `cf_${idx + 1}`).replace(/[^\w-]/g, '').slice(0, 64),
+              label: String(f.label || `Kolom ${idx + 1}`).replace(/<[^>]+>/g, '').slice(0, 80),
+              placeholder: String(f.placeholder || '').replace(/<[^>]+>/g, '').slice(0, 140),
+              type:
+                f.type === 'tel' || f.type === 'email' || f.type === 'textarea' || f.type === 'text'
+                  ? f.type
+                  : ('text' as const),
+              required: Boolean(f.required),
+            }))
+          : undefined,
+        shippingEnabled: rawCheckout.shippingEnabled !== false,
+        shippingSectionTitle:
+          typeof rawCheckout.shippingSectionTitle === 'string'
+            ? rawCheckout.shippingSectionTitle.replace(/<[^>]+>/g, '').slice(0, 80)
+            : undefined,
+        shippingNote:
+          typeof rawCheckout.shippingNote === 'string'
+            ? rawCheckout.shippingNote.replace(/<[^>]+>/g, '').slice(0, 500)
+            : undefined,
+        floatingCartEnabled: rawCheckout.floatingCartEnabled !== false,
+        floatingCartOffsetY:
+          typeof rawCheckout.floatingCartOffsetY === 'number' &&
+          Number.isFinite(rawCheckout.floatingCartOffsetY)
+            ? Math.max(0, Math.min(120, Math.round(rawCheckout.floatingCartOffsetY)))
+            : undefined,
+        floatingCartLabel:
+          typeof rawCheckout.floatingCartLabel === 'string'
+            ? rawCheckout.floatingCartLabel.replace(/<[^>]+>/g, '').slice(0, 60)
+            : undefined,
+        floatingCartBg: rawCheckout.floatingCartBg
+          ? sanitizeCssColor(rawCheckout.floatingCartBg, '#059669')
+          : undefined,
+        floatingCartAlwaysShow: Boolean(rawCheckout.floatingCartAlwaysShow),
+        checkoutAccentColor: rawCheckout.checkoutAccentColor
+          ? sanitizeCssColor(rawCheckout.checkoutAccentColor, '#059669')
+          : undefined,
+        checkoutButtonLabel:
+          typeof rawCheckout.checkoutButtonLabel === 'string'
+            ? rawCheckout.checkoutButtonLabel.replace(/<[^>]+>/g, '').slice(0, 80)
+            : undefined,
+        updatedAt:
+          typeof rawCheckout.updatedAt === 'number' ? rawCheckout.updatedAt : Date.now(),
+      }
+    : undefined;
+
   return {
     ...raw,
     title: String(raw.title || 'Halaman Usaha').slice(0, 120),
@@ -1904,5 +1979,6 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
     publishing,
     adsConfig: ads,
     whatsappCenter: safeWhatsappCenter,
+    cartCheckout: safeCartCheckout,
   };
 }

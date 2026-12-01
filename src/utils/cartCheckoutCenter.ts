@@ -969,25 +969,25 @@ export function extractCanvasWaItems(project: BuilderProject): CanvasWaItemEntry
       }
 
       // 11. Universal Cart on any block (Belanja)
-      if (c.universalCartEnabled) {
+      if (c.universalCartEnabled || c.actionType === 'cart') {
         pushEntry({
           entryId: `${blk.id}::uc_wa`,
           blockId: blk.id,
           blockType: blk.type,
           blockTypeLabel: typeLabel,
           locationLabel,
-          itemName: c.universalCartName?.trim() || baseName,
+          itemName: c.universalCartName?.trim() || c.label?.trim() || baseName,
           waCategory: 'belanja',
           waKind: 'universal_cart',
-          waKindLabel: 'Keranjang Universal',
+          waKindLabel: c.actionType === 'cart' ? 'Perilaku Klik: Keranjang' : 'Keranjang Universal',
           enabled: true,
-          labelField: 'universalCartButtonLabel',
+          labelField: c.actionType === 'cart' ? 'label' : 'universalCartButtonLabel',
           phoneField: 'universalCartWhatsappNumber',
-          label: c.universalCartButtonLabel?.trim() || 'Tambah',
+          label: c.universalCartButtonLabel?.trim() || c.label?.trim() || 'Tambah',
           phone: c.universalCartWhatsappNumber ?? '',
           message: '',
           defaultMessage: 'Halo, saya ingin memesan produk berikut:',
-          sampleProduct: c.universalCartName?.trim() || baseName,
+          sampleProduct: c.universalCartName?.trim() || c.label?.trim() || baseName,
           samplePrice: String(c.universalCartPrice ?? 'Rp 50.000'),
           supportsPlaceholder: false,
         });
@@ -1045,6 +1045,13 @@ export function extractSampleCartItems(project: BuilderProject): SampleCartPrevi
         for (const it of c.fnbSliderItems ?? []) push(it.id, it.title, it.price, it.image);
       } else if (blk.type === 'showcase_card' && c.cardEnableCart) {
         push(blk.id, c.cardTitle, c.cardPrice, c.cardImage);
+      } else if (c.actionType === 'cart' || c.universalCartEnabled) {
+        push(
+          blk.id,
+          c.universalCartName || c.cardTitle || c.label || blk.label,
+          c.universalCartPrice || c.cardPrice || 'Rp 50.000',
+          c.universalCartImage || c.cardImage || c.src
+        );
       }
       if (blk.children?.length) scan(blk.children);
       if (found.length >= 2) return;

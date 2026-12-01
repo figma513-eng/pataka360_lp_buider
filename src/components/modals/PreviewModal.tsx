@@ -41,10 +41,12 @@ import {
   CustomerOrderInfo,
   DEFAULT_SHIPPING_NOTE,
   ShippingMethodId,
+  buildWhatsappOrderMessage,
   buildWhatsappOrderUrl,
   collectCartPickupNotes,
   createCartEntry,
   formatRupiah,
+  hasConfiguredWhatsappNumber,
   isPhysicalProductType,
   normalizeWhatsappNumber,
   parseVariants,
@@ -53,6 +55,7 @@ import {
   resolveCatalogShippingOptions,
   resolveShippingOptionChecklistItems,
   resolveShippingOptionNotes,
+  validateCheckoutSubmission,
 } from '../../utils/cartHelpers';
 import { sanitizeExternalUrl } from '../../utils/urlHelpers';
 import { DevicePreset } from '../../utils/devicePresets';
@@ -87,6 +90,14 @@ import {
   validateDynamicFormField,
 } from '../../utils/formValidation';
 import { hydrateDefaultFormFields } from '../inspector/DynamicFormBuilderEditor';
+import {
+  getStandardFooterTools,
+  hasBlockSectionHeader,
+  hasUnifiedBlockCardChrome,
+  resolveUnifiedCardSurface,
+  resolveUnifiedDividerColor,
+  resolveUnifiedHeaderTextColor,
+} from '../../utils/unifiedBlockCard';
 import { ButtonGlyph } from '../ButtonIcon';
 import { CleanVideoEmbed } from '../CleanVideoEmbed';
 import { DeviceViewportSelector } from '../DeviceViewportSelector';
@@ -133,7 +144,11 @@ import {
   resolveGlobalCombinedCenter,
   resolveGlobalConsultCenter,
 } from '../../utils/cartCheckoutCenter';
-import { isSubLayerDeleted, isSubLayerHidden } from '../../utils/layerStructure';
+import {
+  isSubLayerDeleted,
+  isSubLayerHidden,
+  resolveShowcaseCardUnifiedOrder,
+} from '../../utils/layerStructure';
 import { blockHasPopoutVisual, resolveImagePopoutMetrics } from '../../utils/popoutHelpers';
 import type { BuilderSubPage } from '../../types/builder';
 
@@ -201,7 +216,8 @@ function findFirstCatalogBlock(
         (blk.content.cardVariant === 'store_card' ||
           blk.content.cardVariant === 'popout_product') &&
         Boolean(blk.content.cardEnableCart)) ||
-      (supportsUniversalCart(blk.type) && Boolean(blk.content.universalCartEnabled))
+      (supportsUniversalCart(blk.type) && Boolean(blk.content.universalCartEnabled)) ||
+      resolveBlockAction(blk).type === 'cart'
     ) {
       return blk;
     }
@@ -330,20 +346,37 @@ function resolveBlockCartMeta(
 
 
 
-export function PreviewModal({
-  projectId,
-  project,
-  onClose,
-}: {
+export type PageRuntimeMode = 'preview' | 'item_preview' | 'live';
+
+export interface PageRuntimeRendererProps {
   projectId: string;
   project: BuilderProject;
-  onClose: () => void;
-}) {
+  mode?: PageRuntimeMode;
+  onClose?: () => void;
+  viewportWidth?: number;
+}
+
+export function PageRuntimeRenderer({
+  projectId,
+  project,
+  mode = 'preview',
+  onClose,
+  viewportWidth,
+}: PageRuntimeRendererProps) {
+  const isLive = mode === 'live';
+  const isItemPreview = mode === 'item_preview';
+  const isPreviewModal = mode === 'preview';
+  const overlayPos = isLive ? 'fixed' : 'absolute';
   const [submittedForms, setSubmittedForms] = useState<Record<string, boolean>>({});
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('mobile-440');
-  const [previewSize, setPreviewSize] = useState<{ width: number; height: number }>({
-    width: 440,
-    height: 844,
+  const [previewSize, setPreviewSize] = useState<{ width: number; height: number }>(() => {
+    if (isLive && typeof window !== 'undefined') {
+      return { width: window.innerWidth, height: window.innerHeight };
+    }
+    if (isItemPreview && viewportWidth) {
+      return { width: viewportWidth, height: 640 };
+    }
+    return { width: 440, height: 844 };
   });
   const [rotated, setRotated] = useState(false);
   const [customDevices, setCustomDevices] = useState<DevicePreset[]>([]);
@@ -353,7 +386,18 @@ export function PreviewModal({
   const [sheetEntered, setSheetEntered] = useState(false);
   const [subPage, setSubPage] = useState<PreviewSubPage>({ type: 'home' });
   const [pageHistory, setPageHistory] = useState<string[]>(['home']);
-  const [cart, setCart] = useState<CartEntry[]>([]);
+  const cartStorageKey = `idea_cart_v1_${projectId || 'default'}`;
+  const [cart, setCart] = useState<CartEntry[]>(() => {
+    if (!isLive || typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(cartStorageKey);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [activeCategoryTabs, setActiveCategoryTabs] = useState<Record<string, string>>({});
   const [activePreviewCategoryFilter, setActivePreviewCategoryFilter] = useState<{
     tabBlockId: string;
@@ -380,6 +424,21 @@ export function PreviewModal({
   const [formFieldErrorsMap, setFormFieldErrorsMap] = useState<Record<string, Record<string, string>>>({});
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [cartCheckoutError, setCartCheckoutError] = useState<string>('');
+  const [cartCopiedKey, setCartCopiedKey] = useState<string | null>(null);
+  const [cartOrderSent, setCartOrderSent] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isLive || typeof window === 'undefined') return;
+    try {
+      if (cart.length === 0) {
+        window.localStorage.removeItem(cartStorageKey);
+      } else {
+        window.localStorage.setItem(cartStorageKey, JSON.stringify(cart));
+      }
+    } catch {
+      // Ignore storage quota or private mode restrictions
+    }
+  }, [cart, isLive, cartStorageKey]);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const sheetCloseTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -403,15 +462,42 @@ export function PreviewModal({
   }, []);
 
   useEffect(() => {
+    if (isItemPreview && viewportWidth) {
+      setPreviewSize((prev) =>
+        prev.width === viewportWidth ? prev : { ...prev, width: viewportWidth }
+      );
+    }
+  }, [isItemPreview, viewportWidth]);
+
+  useEffect(() => {
+    if (!isLive || typeof window === 'undefined') return;
+    const syncViewport = () => {
+      setPreviewSize({ width: window.innerWidth, height: window.innerHeight });
+    };
+    const syncScroll = () => {
+      setPreviewScrollTop(window.scrollY || document.documentElement.scrollTop || 0);
+    };
+    syncViewport();
+    syncScroll();
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('scroll', syncScroll, { passive: true });
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('scroll', syncScroll);
+    };
+  }, [isLive]);
+
+  useEffect(() => {
+    if (isItemPreview) return;
     void trackAnalyticsEvent({
       projectId,
       projectTitle: project.title,
       slug: pub.slug,
       eventType: 'page_view',
       channel: 'organic',
-      isTest: true,
+      isTest: !isLive,
     });
-  }, [projectId, project.title, pub.slug]);
+  }, [projectId, project.title, pub.slug, isItemPreview, isLive]);
 
   useEffect(() => {
     if (!activeSheetBlockId && !activeNavSheetId) {
@@ -546,6 +632,10 @@ export function PreviewModal({
   };
 
   const scrollToTop = () => {
+    if (isLive && typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     scrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -655,7 +745,32 @@ export function PreviewModal({
     }, 1800);
   };
 
+  const openExternalLinkSafe = (
+    rawUrl: string | undefined,
+    emptyMessage = 'Tautan belum diisi',
+    openInNewTab = true
+  ) => {
+    const safe = sanitizeExternalUrl(rawUrl, '');
+    if (!safe || safe === '#') {
+      showToast(emptyMessage);
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = safe;
+    if (openInNewTab) {
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+    }
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+
   const recordPreviewWaClick = (ctaLabel: string, href: string, orderValue?: number) => {
+    if (isItemPreview) {
+      showToast('Klik WhatsApp aktif (Pratinjau Item)');
+      return;
+    }
     void trackAnalyticsEvent({
       projectId,
       projectTitle: project.title,
@@ -665,9 +780,11 @@ export function PreviewModal({
       ctaLabel,
       waPhone: extractWhatsappPhoneFromUrl(href),
       orderValue,
-      isTest: true,
+      isTest: !isLive,
     });
-    showToast('Klik WA tercatat di Dashboard (Uji Preview)');
+    if (isPreviewModal) {
+      showToast('Klik WA tercatat di Dashboard (Uji Preview)');
+    }
   };
 
   const openProductDetail = (block: BuilderBlock, item: CatalogItem) => {
@@ -846,25 +963,57 @@ export function PreviewModal({
     if (!action || action.type === 'none') return;
     if (e) {
       const target = e.target as HTMLElement | null;
-      if (target && target.closest('button, a, input, textarea, select, [data-universal-cart-box]')) {
+      if (
+        block.type !== 'button' &&
+        block.type !== 'menu_icon' &&
+        block.type !== 'back_button' &&
+        target &&
+        target.closest('button, a, input, textarea, select, [data-universal-cart-box]')
+      ) {
         return;
       }
     }
     if (action.type === 'url') {
-      const safe = sanitizeExternalUrl(action.url, '');
-      if (safe && safe !== '#') {
-        const a = document.createElement('a');
-        a.href = safe;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.click();
+      openExternalLinkSafe(action.url, 'Tautan tujuan belum diisi', action.openInNewTab);
+    } else if (action.type === 'whatsapp') {
+      const rawPhone =
+        action.whatsappNumber ||
+        resolveWhatsappCenter(project).mainPhone ||
+        '6281234567890';
+      const digits = normalizeWhatsappNumber(rawPhone);
+      if (!digits) {
+        showToast('Nomor WhatsApp belum diisi');
+        return;
       }
+      const msg =
+        action.whatsappMessage ||
+        `Halo ${project.title || 'Admin'}, saya tertarik dengan ${block.content.label || block.label || 'penawaran Anda'}.`;
+      const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+      recordPreviewWaClick(block.content.label || block.label || 'Chat WhatsApp', waHref);
+      openExternalLinkSafe(waHref, 'Nomor WhatsApp belum diisi', true);
     } else if (action.type === 'sheet') {
       openBottomSheet(block.id);
     } else if (action.type === 'page') {
-      openCustomPage(action.targetPageId);
+      openCustomPage(action.targetPageId || 'home');
     } else if (action.type === 'card') {
-      jumpToBlockId(action.targetBlockId);
+      if (action.targetBlockId) {
+        jumpToBlockId(action.targetBlockId);
+      } else {
+        showToast('Bagian tujuan belum dipilih');
+      }
+    } else if (action.type === 'cart') {
+      const cartItem: CatalogItem = {
+        id: `act_${block.id}`,
+        title: action.cartName,
+        subtitle: '',
+        description: '',
+        price: action.cartPrice,
+        ctaLabel: 'Tambah',
+        url: '',
+        image: action.cartImage,
+        unitSold: 0,
+      };
+      addToCart(block.id, cartItem, '', 1);
     } else if (action.type === 'back') {
       goBackPage(action.targetPageId);
     }
@@ -902,11 +1051,8 @@ export function PreviewModal({
       productTitle,
       productPrice
     );
-    const a = document.createElement('a');
-    a.href = waUrl;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.click();
+    recordPreviewWaClick(`Admin CTA · ${productTitle || block.label || 'WA'}`, waUrl);
+    openExternalLinkSafe(waUrl, 'Nomor WhatsApp admin belum diisi');
   };
 
   const renderPreviewBlock = (
@@ -914,7 +1060,18 @@ export function PreviewModal({
     depth = 0,
     inheritedTextColor?: string
   ): React.ReactNode => {
-    const rendered = renderPreviewBlockInner(block, depth, inheritedTextColor);
+    if (block.style?.visibility === 'hidden') return null;
+    const hasSectionHeader = hasBlockSectionHeader(block);
+    const standardFooterTools = getStandardFooterTools(block);
+    const hasStandardFooterTools = standardFooterTools.length > 0;
+    const shouldFrameUnifiedCard = hasUnifiedBlockCardChrome(block);
+
+    const rendered = renderPreviewBlockInner(
+      block,
+      depth,
+      inheritedTextColor,
+      shouldFrameUnifiedCard
+    );
     const rawAction =
       block.type === 'menu_icon' || block.type === 'back_button' || block.type === 'button'
         ? null
@@ -935,17 +1092,6 @@ export function PreviewModal({
             : jumpSearchText,
       });
     }
-
-    const hasSectionHeader = Boolean(
-      block.content.sectionHeaderEnabled &&
-        (block.content.sectionHeaderTitle?.trim() ||
-          block.content.sectionHeaderLinkLabel?.trim())
-    );
-    const standardFooterTools =
-      block.type !== 'showcase_card' && Array.isArray(block.content.cardFooterBlocks)
-        ? block.content.cardFooterBlocks
-        : [];
-    const hasStandardFooterTools = standardFooterTools.length > 0;
 
     if (!action && !uc && !hasSectionHeader && !hasStandardFooterTools) return node;
 
@@ -970,22 +1116,22 @@ export function PreviewModal({
         }
       : null;
 
+    const effStyle = resolveEffectiveBlockStyle(block.style, activePreviewBreakpoint);
+    const unifiedCardBg = resolveUnifiedCardSurface(block, project.theme);
+    const unifiedDividerColor = resolveUnifiedDividerColor(unifiedCardBg);
+    const unifiedCardRadius = Math.max(16, effStyle.borderRadius || 20);
+    const unifiedShadow =
+      shadowToCss(effStyle.shadow, effStyle.shadowColor, effStyle.shadowSize);
     const headerAlign = block.content.sectionHeaderAlign ?? 'left';
-    const headerColor =
-      block.content.sectionHeaderColor ||
-      inheritedTextColor ||
-      project.theme.textColor ||
-      '#0F172A';
+    const headerColor = resolveUnifiedHeaderTextColor(
+      block,
+      project.theme,
+      inheritedTextColor || project.theme.textColor || '#0F172A',
+      unifiedCardBg
+    );
     const headerSize = Math.max(12, Math.min(26, block.content.sectionHeaderSize ?? 15));
     const headerLinkLabel = block.content.sectionHeaderLinkLabel?.trim() || '';
     const headerLinkHref = sanitizeExternalUrl(block.content.sectionHeaderLinkUrl, '');
-
-    const unifiedCardBg =
-      block.style.backgroundColor && block.style.backgroundColor !== 'transparent'
-        ? block.style.backgroundColor
-        : project.theme.cardBg || '#FFFFFF';
-    const unifiedCardRadius = Math.max(18, block.style.borderRadius || 20);
-    const shouldFrameUnifiedCard = hasSectionHeader;
 
     return (
       <div
@@ -996,15 +1142,21 @@ export function PreviewModal({
         style={
           shouldFrameUnifiedCard
             ? {
-                width: `${block.style.widthPercent}%`,
+                width: `${effStyle.widthPercent}%`,
                 marginLeft: 'auto',
                 marginRight: 'auto',
-                marginTop: `${block.style.marginTop ?? 0}px`,
-                marginBottom: `${block.style.marginBottom ?? 12}px`,
+                marginTop: `${effStyle.marginTop ?? 0}px`,
+                marginBottom: `${effStyle.marginBottom ?? 12}px`,
                 backgroundColor: unifiedCardBg,
                 borderRadius: `${unifiedCardRadius}px`,
-                border: `1px solid ${project.theme.borderColor || 'rgba(15,23,42,0.08)'}`,
-                boxShadow: '0 6px 22px rgba(15, 23, 42, 0.06)',
+                border:
+                  effStyle.borderWidth > 0
+                    ? `${effStyle.borderWidth}px ${effStyle.borderStyle || 'solid'} ${effStyle.borderColor}`
+                    : `1px solid ${project.theme.borderColor || 'rgba(15,23,42,0.08)'}`,
+                boxShadow:
+                  unifiedShadow && unifiedShadow !== 'none'
+                    ? unifiedShadow
+                    : '0 6px 22px rgba(15, 23, 42, 0.06)',
                 overflow: 'hidden',
               }
             : undefined
@@ -1013,7 +1165,8 @@ export function PreviewModal({
       >
         {hasSectionHeader && (
           <div
-            className={`px-4 pt-3.5 pb-2 flex items-center gap-2 ${
+            style={{ borderBottomColor: unifiedDividerColor }}
+            className={`px-4 pt-3.5 pb-2.5 flex items-center gap-2 ${
               headerAlign === 'center'
                 ? 'flex-col text-center'
                 : headerAlign === 'right'
@@ -1056,9 +1209,15 @@ export function PreviewModal({
           <div
             data-universal-cart-box="1"
             onClick={(e) => e.stopPropagation()}
-            style={shouldFrameUnifiedCard ? undefined : { width: `${block.style.widthPercent}%` }}
+            style={
+              shouldFrameUnifiedCard
+                ? { borderTopColor: unifiedDividerColor }
+                : { width: `${effStyle.widthPercent}%` }
+            }
             className={`${
-              shouldFrameUnifiedCard ? 'px-3.5 py-2.5 border-t border-black/5' : 'mx-auto -mt-1 mb-2 px-2.5 py-2 rounded-b-xl border border-t-0 border-black/10 shadow-xs'
+              shouldFrameUnifiedCard
+                ? 'px-3.5 py-2.5 border-t'
+                : 'mx-auto -mt-1 mb-2 px-2.5 py-2 rounded-b-xl border border-t-0 border-black/10 shadow-xs'
             } bg-white/95 text-[#0F172A] flex flex-wrap items-center justify-between gap-2`}
           >
             <div className="min-w-0 text-left">
@@ -1112,8 +1271,16 @@ export function PreviewModal({
           <div
             data-block-footer-tools="1"
             onClick={(e) => e.stopPropagation()}
-            style={shouldFrameUnifiedCard ? undefined : { width: `${block.style.widthPercent}%` }}
-            className={shouldFrameUnifiedCard ? 'px-3 pb-3 pt-1 space-y-2' : 'mx-auto mt-1.5 mb-2 space-y-2'}
+            style={
+              shouldFrameUnifiedCard
+                ? { borderTopColor: unifiedDividerColor }
+                : { width: `${effStyle.widthPercent}%` }
+            }
+            className={
+              shouldFrameUnifiedCard
+                ? 'px-3.5 pb-3.5 pt-2.5 border-t space-y-2'
+                : 'mx-auto mt-1.5 mb-2 space-y-2'
+            }
           >
             {standardFooterTools.map((footerChild) =>
               renderPreviewBlock(footerChild, depth + 1, inheritedTextColor)
@@ -1129,9 +1296,11 @@ export function PreviewModal({
   const renderPreviewBlockInner = (
     block: BuilderBlock,
     depth = 0,
-    inheritedTextColor?: string
+    inheritedTextColor?: string,
+    inUnifiedCard = false
   ): React.ReactNode => {
     const s = resolveEffectiveBlockStyle(block.style, activePreviewBreakpoint);
+    const innerCardRadius = inUnifiedCard ? 0 : s.borderRadius;
     const padX = s.paddingX ?? s.padding;
     const padTop = s.paddingTop ?? s.padding;
     const padBottom = s.paddingBottom ?? s.padding;
@@ -1156,7 +1325,9 @@ export function PreviewModal({
       isCircleImage || isHeroBanner
         ? { backgroundColor: 'transparent' }
         : resolveBackgroundInlineProps(s);
-    const resolvedRadius = isHeroCompact
+    const resolvedRadius = inUnifiedCard
+      ? '0px'
+      : isHeroCompact
       ? `${block.content.heroCardRadius ?? s.borderRadius}px`
       : isHeroBanner
       ? '0px'
@@ -1166,27 +1337,30 @@ export function PreviewModal({
       ? '0px'
       : `${s.borderRadius}px`;
     const style: React.CSSProperties = {
-      width: `${s.widthPercent}%`,
+      width: inUnifiedCard ? '100%' : `${s.widthPercent}%`,
       minHeight: isCircleImage ? '0px' : `${s.minHeight}px`,
       maxHeight: !isCircleImage && s.maxHeight && s.maxHeight > 0 ? `${s.maxHeight}px` : undefined,
       overflow: !isCircleImage && s.maxHeight && s.maxHeight > 0 ? 'hidden' : undefined,
       borderRadius: resolvedRadius,
       padding: isHeroBanner ? '0px' : `${padTop}px ${padRight}px ${padBottom}px ${padLeft}px`,
-      marginTop: `${marginTop}px`,
-      marginBottom: `${s.marginBottom}px`,
+      marginTop: inUnifiedCard ? '0px' : `${marginTop}px`,
+      marginBottom: inUnifiedCard ? '0px' : `${s.marginBottom}px`,
       textAlign: s.align,
-      ...bgProps,
+      ...(inUnifiedCard && !buildLinearGradientCss(s) ? { backgroundColor: 'transparent' } : bgProps),
       color: resolvedTextColor,
       fontFamily: resolvedFontFamily,
       fontSize: s.fontSize ? `${s.fontSize}px` : undefined,
       fontWeight: s.fontWeightCss ? Number(s.fontWeightCss) : undefined,
       lineHeight: s.lineHeight ? String(s.lineHeight) : undefined,
       letterSpacing: s.letterSpacing ? `${s.letterSpacing}px` : undefined,
-      borderWidth: isCircleImage || isHeroBanner ? '0px' : `${s.borderWidth}px`,
-      borderStyle: !isCircleImage && !isHeroBanner && s.borderWidth > 0 ? 'solid' : 'none',
+      borderWidth: inUnifiedCard || isCircleImage || isHeroBanner ? '0px' : `${s.borderWidth}px`,
+      borderStyle:
+        !inUnifiedCard && !isCircleImage && !isHeroBanner && s.borderWidth > 0 ? 'solid' : 'none',
       borderColor: s.borderColor,
       boxShadow:
-        isCircleImage || isHeroBanner ? 'none' : shadowToCss(s.shadow, s.shadowColor, s.shadowSize),
+        inUnifiedCard || isCircleImage || isHeroBanner
+          ? 'none'
+          : shadowToCss(s.shadow, s.shadowColor, s.shadowSize),
       backdropFilter: !isCircleImage && s.blur > 0 ? `blur(${s.blur}px)` : undefined,
       boxSizing: 'border-box',
       marginLeft: 'auto',
@@ -1259,6 +1433,10 @@ export function PreviewModal({
                   {renderPreviewBlock(child, depth + 1, nextInheritedTextColor)}
                 </div>
               ))}
+            </div>
+          ) : children.length === 0 && isItemPreview ? (
+            <div className="rounded-xl border-2 border-dashed border-slate-300/80 bg-slate-50/70 px-4 py-6 text-center text-xs font-medium text-slate-500">
+              Kotak Isi · Tarik teks, gambar, atau tombol ke sini
             </div>
           ) : (
             children.map((child) =>
@@ -1505,8 +1683,8 @@ export function PreviewModal({
         : block.content.fontWeight === 'normal'
         ? 400
         : 600;
-      const action = block.content.menuIconAction ?? 'sheet';
-      const targetId = (block.content.menuIconTargetBlockId ?? '').trim();
+      const resolvedMenuAction = resolveBlockAction(block);
+      const isMenuPassive = resolvedMenuAction.type === 'none';
       const justifyClass =
         s.align === 'left'
           ? 'justify-start'
@@ -1519,26 +1697,11 @@ export function PreviewModal({
           <button
             type="button"
             onClick={() => {
-              if (action === 'card') {
-                if (targetId) jumpToBlockId(targetId);
-              } else if (action === 'page') {
-                openCustomPage(block.content.actionTargetPageId || 'home');
-              } else if (action === 'url') {
-                const safe = sanitizeExternalUrl(block.content.actionUrl, '');
-                if (safe && safe !== '#') {
-                  const a = document.createElement('a');
-                  a.href = safe;
-                  a.target = '_blank';
-                  a.rel = 'noopener noreferrer';
-                  a.click();
-                }
-              } else if (action === 'back') {
-                goBackPage(block.content.backTargetPageId);
-              } else {
-                openBottomSheet(block.id);
-              }
+              if (!isMenuPassive) triggerUniversalBlockAction(block);
             }}
-            className="inline-flex flex-col items-center gap-1.5 cursor-pointer group"
+            className={`inline-flex flex-col items-center gap-1.5 group ${
+              isMenuPassive ? 'cursor-default' : 'cursor-pointer'
+            }`}
           >
             <span
               style={{
@@ -1753,15 +1916,24 @@ export function PreviewModal({
             alignItems: 'stretch',
           }}
         >
-          {rowChildren.map((child) => (
-            <div
-              key={child.id}
-              style={{ minHeight: rowColMinH > 0 ? `${rowColMinH}px` : undefined }}
-              className="min-w-0 flex flex-col [&>*]:h-full"
-            >
-              {renderPreviewBlock(child, depth + 1, nextInheritedTextColor)}
-            </div>
-          ))}
+          {rowChildren.length === 0 && isItemPreview
+            ? Array.from({ length: Math.min(rowCols, 4) }).map((_, colIdx) => (
+                <div
+                  key={`empty-col-${colIdx}`}
+                  className="min-w-0 rounded-xl border-2 border-dashed border-slate-300/80 bg-slate-50/70 px-3 py-5 text-center text-[11px] font-medium text-slate-500"
+                >
+                  Kolom {colIdx + 1}
+                </div>
+              ))
+            : rowChildren.map((child) => (
+                <div
+                  key={child.id}
+                  style={{ minHeight: rowColMinH > 0 ? `${rowColMinH}px` : undefined }}
+                  className="min-w-0 flex flex-col [&>*]:h-full"
+                >
+                  {renderPreviewBlock(child, depth + 1, nextInheritedTextColor)}
+                </div>
+              ))}
         </div>
       );
     }
@@ -2025,16 +2197,6 @@ export function PreviewModal({
         </span>
       );
 
-      const waDigits = normalizeWhatsappNumber(block.content.buttonWhatsappNumber || '');
-      const isWaDirect = block.content.buttonActionKind === 'whatsapp' && Boolean(waDigits);
-      const waDirectHref = isWaDirect
-        ? `https://wa.me/${waDigits}${
-            block.content.buttonWhatsappMessage?.trim()
-              ? `?text=${encodeURIComponent(block.content.buttonWhatsappMessage.trim())}`
-              : ''
-          }`
-        : '';
-
       if (isDisabled) {
         return (
           <button
@@ -2051,24 +2213,27 @@ export function PreviewModal({
         );
       }
 
-      if (isWaDirect || action.type === 'url') {
-        const safeHref = isWaDirect ? waDirectHref : sanitizeExternalUrl(action.url, '#');
-        const openNew = isWaDirect ? true : action.openInNewTab;
-        return (
-          <a
-            key={block.id}
-            href={safeHref}
-            target={openNew ? '_blank' : undefined}
-            rel={openNew ? 'noopener noreferrer' : undefined}
-            title={block.content.buttonTooltip || undefined}
-            style={btnInlineStyle}
-            className="flex items-center justify-center gap-2 py-3 px-4 font-semibold text-sm hover:opacity-90 transition-opacity"
-          >
-            {iconNode}
-            {textNode}
-            {openNew && textVisible && <ExternalLink className="w-3.5 h-3.5 opacity-75 shrink-0" />}
-          </a>
-        );
+      if (action.type === 'url') {
+        const safeHref = sanitizeExternalUrl(action.url, '');
+        if (safeHref && safeHref !== '#') {
+          return (
+            <a
+              key={block.id}
+              href={safeHref}
+              target={action.openInNewTab ? '_blank' : undefined}
+              rel={action.openInNewTab ? 'noopener noreferrer' : undefined}
+              title={block.content.buttonTooltip || undefined}
+              style={btnInlineStyle}
+              className="flex items-center justify-center gap-2 py-3 px-4 font-semibold text-sm hover:opacity-90 transition-opacity"
+            >
+              {iconNode}
+              {textNode}
+              {action.openInNewTab && textVisible && (
+                <ExternalLink className="w-3.5 h-3.5 opacity-75 shrink-0" />
+              )}
+            </a>
+          );
+        }
       }
 
       return (
@@ -2077,10 +2242,7 @@ export function PreviewModal({
           type="button"
           title={block.content.buttonTooltip || undefined}
           onClick={() => {
-            if (action.type === 'sheet') openBottomSheet(block.id);
-            else if (action.type === 'page') openCustomPage(action.targetPageId);
-            else if (action.type === 'card') jumpToBlockId(action.targetBlockId);
-            else if (action.type === 'back') goBackPage(action.targetPageId);
+            if (action.type !== 'none') triggerUniversalBlockAction(block);
           }}
           style={btnInlineStyle}
           className={`flex items-center justify-center gap-2 py-3 px-4 font-semibold text-sm transition-opacity ${
@@ -2162,14 +2324,16 @@ export function PreviewModal({
             }
             setFormErrors((prev) => ({ ...prev, [block.id]: '' }));
             setSubmittedForms((prev) => ({ ...prev, [block.id]: true }));
-            void trackAnalyticsEvent({
-              projectId,
-              projectTitle: project.title,
-              slug: pub.slug,
-              eventType: 'form_submit',
-              ctaLabel: block.content.formTitle || 'Form Isian',
-              isTest: true,
-            });
+            if (!isItemPreview) {
+              void trackAnalyticsEvent({
+                projectId,
+                projectTitle: project.title,
+                slug: pub.slug,
+                eventType: 'form_submit',
+                ctaLabel: block.content.formTitle || 'Form Isian',
+                isTest: !isLive,
+              });
+            }
           }}
           className="space-y-2.5 text-left"
         >
@@ -3162,7 +3326,7 @@ export function PreviewModal({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             cartQtyMap={sliderQtyMap}
             totalCartCount={totalCartBadge}
             onAddCart={(item, variant) => {
@@ -3209,7 +3373,7 @@ export function PreviewModal({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             cartQtyMap={sliderQtyMap}
             totalCartCount={totalCartBadge}
             onAddCart={(item, variant) => {
@@ -3256,7 +3420,7 @@ export function PreviewModal({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             cartQtyMap={sliderQtyMap}
             totalCartCount={totalCartBadge}
             onAddCart={(item, variant) => {
@@ -3300,7 +3464,7 @@ export function PreviewModal({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             cartQtyMap={boxQtyMap}
             onAddCart={(item) => {
               addToCart(block.id, toBoxCatalogItem(item), '', 1);
@@ -3341,7 +3505,7 @@ export function PreviewModal({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             cartQtyMap={revealQtyMap}
             onAddCart={(item, selectedVariant) => {
               addToCart(block.id, toRevealCatalogItem(item), selectedVariant || '', 1);
@@ -3381,7 +3545,7 @@ export function PreviewModal({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             onAddMixToCart={(payload: MixRasaCartPayload) => {
               const catalogLikeItem: CatalogItem = {
                 id: payload.itemId,
@@ -3426,7 +3590,7 @@ export function PreviewModal({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             onAddMixToCart={(payload: MixRasaCartPayload) => {
               const catalogLikeItem: CatalogItem = {
                 id: payload.itemId,
@@ -3608,6 +3772,15 @@ export function PreviewModal({
           : block.content.cardTextColor || '#FFFFFF';
       const footerZoneTextColor = block.content.cardTextColor || '#FFFFFF';
 
+      const allCardChildrenMap = new Map<string, { block: BuilderBlock; textColor: string }>();
+      for (const ch of bodyChildren) {
+        allCardChildrenMap.set(ch.id, { block: ch, textColor: bodyZoneTextColor });
+      }
+      for (const ch of footerChildren) {
+        allCardChildrenMap.set(ch.id, { block: ch, textColor: footerZoneTextColor });
+      }
+      const unifiedCardOrder = resolveShowcaseCardUnifiedOrder(block);
+
       const bodySlotNode =
         bodyChildren.length > 0 ? (
           <div className="w-full space-y-1.5">
@@ -3626,7 +3799,7 @@ export function PreviewModal({
           <ShowcaseCardView
             content={block.content}
             theme={project.theme}
-            borderRadius={s.borderRadius}
+            borderRadius={innerCardRadius}
             blockStyle={s}
             cartQty={cardQty}
             onAddCart={() => addToCart(block.id, cardItemObj, '', 1)}
@@ -3634,6 +3807,12 @@ export function PreviewModal({
             onDecCart={() => updateCartQty(`${block.id}::${cardItemId}::`, -1)}
             bodySlot={bodySlotNode}
             footerSlot={footerSlotNode}
+            unifiedOrder={unifiedCardOrder}
+            renderChildById={(childId) => {
+              const found = allCardChildrenMap.get(childId);
+              if (!found) return null;
+              return renderPreviewBlock(found.block, depth + 1, found.textColor);
+            }}
           />
         </div>
       );
@@ -3664,7 +3843,10 @@ export function PreviewModal({
         >
           <button
             type="button"
-            onClick={() => goBackPage(block.content.backTargetPageId)}
+            onClick={() => {
+              const resolvedBack = resolveBlockAction(block);
+              if (resolvedBack.type !== 'none') triggerUniversalBlockAction(block);
+            }}
             style={{
               backgroundColor: block.content.backButtonBg || '#F1F5F9',
               color: backTextColor,
@@ -3723,6 +3905,7 @@ export function PreviewModal({
   const globalWaFallback =
     globalCartCheckout.whatsappNumber?.trim() ||
     resolveWhatsappCenter(project).mainPhone?.trim() ||
+    ads.waAddonNumber?.trim() ||
     '';
   const activeAskCustomerInfo = useGlobalCheckout
     ? globalCartCheckout.askCustomerInfo ?? true
@@ -3896,8 +4079,15 @@ export function PreviewModal({
                 : {}),
             }
           : undefined;
+      const waMessage = buildWhatsappOrderMessage({
+        storeName: grp.storeName,
+        intro: grp.intro,
+        items: grp.entries,
+        customer: customerPayload,
+      });
       return {
         ...grp,
+        waMessage,
         waUrl: buildWhatsappOrderUrl({
           phone: grp.rawPhone,
           storeName: grp.storeName,
@@ -3932,191 +4122,24 @@ export function PreviewModal({
   const isWidePreview = previewSize.width >= 576;
   const containerPaddingClass = 'px-4';
 
-  return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{ width: `min(${previewSize.width}px, 96vw)`, height: `min(${previewSize.height}px, 90vh)` }}
-        className={`flex flex-col bg-white shadow-2xl border border-slate-200 transition-all relative ${
-          isWidePreview ? 'rounded-2xl' : 'rounded-3xl'
-        }`}
-      >
-        <div className="px-3 sm:px-4 py-2 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50 shrink-0 flex-wrap rounded-t-[inherit] relative z-20">
-          <div className="flex items-center gap-2 min-w-0">
-            {subPage.type !== 'home' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSubPage({ type: 'home' });
-                  scrollToTop();
-                }}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
-              >
-                <ArrowLeft className="w-3 h-3" />
-                <span>Halaman Utama</span>
-              </button>
-            )}
-            <div className="text-xs font-bold text-slate-700 truncate">
-              {subPage.type === 'detail'
-                ? 'Detail Produk'
-                : subPage.type === 'cart'
-                ? 'Keranjang WA'
-                : subPage.type === 'consult'
-                ? globalConsultCenter.pageTitle || 'Konsultasi & Tanya Admin'
-                : subPage.type === 'combined'
-                ? globalCombinedCenter.pageTitle || 'Pesanan & Konsultasi'
-                : `Pratinjau · ${project.title}`}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-            {hasCartFeature && (
-              <button
-                type="button"
-                onClick={() => openCartPage()}
-                title="Buka Keranjang Belanja"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer transition-colors"
-              >
-                <ShoppingCart className="w-3.5 h-3.5" />
-                <span className="tabular-nums">{totalCartCount}</span>
-              </button>
-            )}
-
-            <div className="inline-flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-lg p-0.5">
-              {(
-                [
-                  { id: 'mobile-440', bp: 'mobile' as const, label: 'Mobile 440' },
-                  { id: 'tablet-768', bp: 'tablet' as const, label: 'Tablet 768' },
-                  { id: 'desktop-1024', bp: 'desktop' as const, label: 'Desktop 1024' },
-                ] as const
-              ).map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedDeviceId(preset.id);
-                    setRotated(false);
-                    setPreviewSize({
-                      width: VIEWPORT_PRESET_WIDTHS[preset.bp],
-                      height: VIEWPORT_PRESET_HEIGHTS[preset.bp],
-                    });
-                  }}
-                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    activePreviewBreakpoint === preset.bp
-                      ? 'bg-[#17243D] text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            <DeviceViewportSelector
-              selectedDeviceId={selectedDeviceId}
-              width={previewSize.width}
-              height={previewSize.height}
-              rotated={rotated}
-              customDevices={customDevices}
-              onSelectDevice={(dev) => {
-                setSelectedDeviceId(dev.id);
-                setRotated(false);
-                setPreviewSize({ width: dev.width, height: dev.height });
-              }}
-              onChangeDimensions={(w, h) => {
-                setSelectedDeviceId('responsive');
-                setPreviewSize({ width: w, height: h });
-              }}
-              onToggleRotate={() => {
-                setRotated((prev) => !prev);
-                setPreviewSize((prev) => ({ width: prev.height, height: prev.width }));
-              }}
-              onAddCustomDevice={(dev) => setCustomDevices((prev) => [...prev, dev])}
-              compact
-              menuAlign="right"
-            />
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1 rounded-lg hover:bg-slate-200 text-slate-500 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex-1 min-h-0 relative overflow-hidden flex flex-col rounded-b-[inherit]">
-          <div
-            ref={scrollBodyRef}
-            onClickCapture={(e) => {
-              const target = e.target as HTMLElement | null;
-              const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
-              if (!anchor) return;
-              const href = anchor.getAttribute('href') || '';
-              if (!isWhatsappHref(href)) return;
-              if (anchor.dataset.waTracked === '1') return;
-              const label =
-                anchor.getAttribute('data-wa-label') ||
-                anchor.textContent?.trim().slice(0, 60) ||
-                'Tombol WhatsApp';
-              recordPreviewWaClick(label, href);
-            }}
-            onScroll={(e) => {
-              setPreviewScrollTop(e.currentTarget.scrollTop);
-            }}
-            className="flex-1 overflow-y-auto relative"
-          style={{
-            backgroundColor: project.theme.canvasBg,
-            color: project.theme.textColor,
-            fontFamily: resolveCssFontFamily(project.theme.fontFamily),
-            paddingTop: `${
-              project.advanceOptions.pageTopPadding ??
-              (project.blocks[0]?.style.fullBleed ? 0 : 12)
-            }px`,
-            paddingBottom:
-              bottomNavbar.enabled && enabledNavItems.length > 0
-                ? `${(() => {
-                    const nm = resolveNavbarMetrics(bottomNavbar);
-                    return (
-                      nm.bottomOffset +
-                      nm.barPaddingY * 2 +
-                      nm.iconSize +
-                      nm.labelSize +
-                      36
-                    );
-                  })()}px`
-                : isWidePreview
-                ? '32px'
-                : '24px',
-          }}
-        >
-          {subPage.type === 'home' && (() => {
-            const rawBlocks = currentCustomPage ? currentCustomPage.blocks : project.blocks;
-            const secondaryHeroBar = rawBlocks.find(
-              (blk) =>
-                blk.type === 'hero_profile' &&
-                blk.content.heroVariant === 'brand_bar' &&
-                blk.content.heroBarRole === 'secondary'
-            );
-            if (!secondaryHeroBar) return null;
-            const threshold = Math.max(40, secondaryHeroBar.content.heroBarScrollThreshold ?? 120);
-            const visible = previewScrollTop >= threshold;
-            const topOff = Math.max(0, secondaryHeroBar.content.heroBarTopOffset ?? 0);
+  const secondaryHeroBarNode =
+    subPage.type === 'home'
+      ? (() => {
+          const rawBlocks = currentCustomPage ? currentCustomPage.blocks : project.blocks;
+          const secondaryHeroBar = rawBlocks.find(
+            (blk) =>
+              blk.style?.visibility !== 'hidden' &&
+              blk.type === 'hero_profile' &&
+              blk.content.heroVariant === 'brand_bar' &&
+              blk.content.heroBarRole === 'secondary'
+          );
+          if (!secondaryHeroBar) return null;
+          const threshold = Math.max(40, secondaryHeroBar.content.heroBarScrollThreshold ?? 120);
+          const visible = isItemPreview ? true : previewScrollTop >= threshold;
+          const topOff = Math.max(0, secondaryHeroBar.content.heroBarTopOffset ?? 0);
+          if (isItemPreview) {
             return (
-              <div
-                style={{
-                  top: `${topOff}px`,
-                  opacity: visible ? 1 : 0,
-                  transform: visible ? 'translateY(0)' : 'translateY(-110%)',
-                  pointerEvents: visible ? 'auto' : 'none',
-                  transition: 'opacity 220ms ease, transform 220ms ease',
-                }}
-                className="sticky z-30 w-full mx-auto max-w-[576px]"
-              >
+              <div className="w-full mx-auto max-w-[576px] z-30">
                 <HeroProfileCard
                   block={secondaryHeroBar}
                   theme={project.theme}
@@ -4128,7 +4151,94 @@ export function PreviewModal({
                 />
               </div>
             );
-          })()}
+          }
+          return (
+            <div
+              style={{
+                top: `${topOff}px`,
+                opacity: visible ? 1 : 0,
+                transform: visible ? 'translateY(0)' : 'translateY(-110%)',
+                transition: 'opacity 220ms ease, transform 220ms ease',
+              }}
+              className={`${overlayPos} inset-x-0 z-30 flex justify-center pointer-events-none`}
+            >
+              <div
+                style={{ pointerEvents: visible ? 'auto' : 'none' }}
+                className="w-full max-w-[576px]"
+              >
+                <HeroProfileCard
+                  block={secondaryHeroBar}
+                  theme={project.theme}
+                  resolvedTextColor={secondaryHeroBar.content.heroBarTextColor || '#FFFFFF'}
+                  cartCount={totalCartCount}
+                  onOpenCart={() => setSubPage({ type: 'cart' })}
+                  onOpenWa={() => openHeroBarWa(secondaryHeroBar)}
+                  onOpenConsult={() => openFirstConsultOrWa(secondaryHeroBar)}
+                />
+              </div>
+            </div>
+          );
+        })()
+      : null;
+
+  const viewportCore = (
+    <div
+      className={
+        isLive
+          ? 'flex-1 min-h-screen relative flex flex-col'
+          : 'flex-1 min-h-0 relative overflow-hidden flex flex-col rounded-b-[inherit]'
+      }
+    >
+      {!isItemPreview && secondaryHeroBarNode}
+      <div
+        ref={scrollBodyRef}
+        onClickCapture={(e) => {
+          const target = e.target as HTMLElement | null;
+          const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
+          if (!anchor) return;
+          const href = anchor.getAttribute('href') || '';
+          if (!isWhatsappHref(href)) return;
+          if (anchor.dataset.waTracked === '1') return;
+          const label =
+            anchor.getAttribute('data-wa-label') ||
+            anchor.textContent?.trim().slice(0, 60) ||
+            'Tombol WhatsApp';
+          recordPreviewWaClick(label, href);
+        }}
+        onScroll={
+          isLive
+            ? undefined
+            : (e) => {
+                setPreviewScrollTop(e.currentTarget.scrollTop);
+              }
+        }
+        className={isLive ? 'flex-1 relative' : 'flex-1 overflow-y-auto relative'}
+        style={{
+          backgroundColor: project.theme.canvasBg,
+          color: project.theme.textColor,
+          fontFamily: resolveCssFontFamily(project.theme.fontFamily),
+          paddingTop: `${
+            project.advanceOptions.pageTopPadding ??
+            (project.blocks[0]?.style.fullBleed ? 0 : 12)
+          }px`,
+          paddingBottom:
+            bottomNavbar.enabled && enabledNavItems.length > 0
+              ? `${(() => {
+                  const nm = resolveNavbarMetrics(bottomNavbar);
+                  return (
+                    nm.bottomOffset +
+                    nm.barPaddingY * 2 +
+                    nm.iconSize +
+                    nm.labelSize +
+                    36
+                  );
+                })()}px`
+              : isWidePreview
+              ? '32px'
+              : '24px',
+        }}
+      >
+        {isItemPreview && secondaryHeroBarNode}
           {subPage.type === 'home' && (
             <div
               className={`app-container w-full mx-auto box-border ${
@@ -4268,12 +4378,13 @@ export function PreviewModal({
               blockProductType
             );
             const detailMeta = resolveBlockCartMeta(block, project.title);
+            const detailTargetPhone = useGlobalCheckout
+              ? hasExplicitGlobalPhone
+                ? globalWaFallback || detailMeta.phone
+                : detailMeta.phone || globalWaFallback
+              : detailMeta.phone || globalWaFallback;
             const directWaUrl = buildWhatsappOrderUrl({
-              phone: useGlobalCheckout
-                ? hasExplicitGlobalPhone
-                  ? globalWaFallback || detailMeta.phone
-                  : detailMeta.phone || globalWaFallback
-                : detailMeta.phone,
+              phone: detailTargetPhone,
               storeName: useGlobalCheckout
                 ? hasExplicitGlobalStore
                   ? globalCartCheckout.storeName?.trim() || detailMeta.storeName
@@ -4487,13 +4598,27 @@ export function PreviewModal({
                           target="_blank"
                           rel="noopener noreferrer"
                           data-wa-tracked="1"
-                          onClick={() =>
+                          onClick={(e) => {
+                            if (!hasConfiguredWhatsappNumber(detailTargetPhone)) {
+                              e.preventDefault();
+                              showToast(
+                                isLive
+                                  ? 'Nomor WhatsApp toko belum tersedia'
+                                  : 'Nomor WhatsApp tujuan belum diatur di Pusat WA & Keranjang'
+                              );
+                              return;
+                            }
+                            if (isItemPreview) {
+                              e.preventDefault();
+                              showToast('Pesan langsung WhatsApp aktif (Pratinjau Item)');
+                              return;
+                            }
                             recordPreviewWaClick(
                               `Pesan Langsung: ${item.title} x${detailQty}`,
                               directWaUrl,
                               singleEntry.unitPrice * detailQty
-                            )
-                          }
+                            );
+                          }}
                           className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 flex items-center justify-center gap-2 transition-colors"
                         >
                           <MessageCircle className="w-4 h-4" />
@@ -4552,16 +4677,20 @@ export function PreviewModal({
                 }))}
                 onUpdateQty={(key, delta) => updateCartQty(key, delta)}
                 onRemoveItem={(key) => removeFromCart(key)}
+                onClearCart={() => setCart([])}
                 combinedConfig={globalCombinedCenter}
                 consultConfig={globalConsultCenter}
+                cartCheckout={globalCartCheckout}
                 fallbackWaNumber={globalWaFallback || ads.waAddonNumber}
                 businessName={project.title}
                 shopIntro={globalCartCheckout.whatsappIntro}
+                isLive={isLive}
+                isItemPreview={isItemPreview}
                 onBack={() => {
                   setSubPage({ type: 'home' });
                   scrollToTop();
                 }}
-                onWaSent={(lbl, href) => recordPreviewWaClick(lbl, href)}
+                onWaSent={(lbl, href, orderVal) => recordPreviewWaClick(lbl, href, orderVal)}
               />
             </div>
           )}
@@ -4637,12 +4766,18 @@ export function PreviewModal({
                         style={{ borderColor: project.theme.borderColor }}
                         className="p-3 flex items-start gap-3"
                       >
-                        <img
-                          src={entry.image}
-                          alt={entry.title}
-                          referrerPolicy="no-referrer"
-                          className="w-14 h-14 rounded-xl object-cover bg-slate-100 shrink-0"
-                        />
+                        {entry.image ? (
+                          <img
+                            src={entry.image}
+                            alt={entry.title}
+                            referrerPolicy="no-referrer"
+                            className="w-14 h-14 rounded-xl object-cover bg-slate-100 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-14 h-14 rounded-xl bg-slate-500/10 flex items-center justify-center shrink-0">
+                            <ShoppingBag className="w-5 h-5 opacity-50" />
+                          </div>
+                        )}
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -4669,8 +4804,12 @@ export function PreviewModal({
                               style={{ color: project.theme.accentColor }}
                             >
                               {entry.unitPrice > 0
-                                ? formatRupiah(entry.unitPrice * entry.qty)
-                                : entry.priceText}
+                                ? entry.qty > 1
+                                  ? `${entry.qty} × ${formatRupiah(entry.unitPrice)} = ${formatRupiah(
+                                      entry.unitPrice * entry.qty
+                                    )}`
+                                  : formatRupiah(entry.unitPrice * entry.qty)
+                                : entry.priceText || 'Sesuai konfirmasi WA'}
                             </div>
 
                             <div className="inline-flex items-center gap-1.5">
@@ -4721,12 +4860,13 @@ export function PreviewModal({
                               rows={2}
                               value={customFieldValues[field.id] ?? ''}
                               placeholder={field.placeholder || field.label}
-                              onChange={(e) =>
+                              onChange={(e) => {
                                 setCustomFieldValues((prev) => ({
                                   ...prev,
                                   [field.id]: e.target.value,
-                                }))
-                              }
+                                }));
+                                if (cartCheckoutError) setCartCheckoutError('');
+                              }}
                               style={{ borderColor: project.theme.borderColor }}
                               className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none resize-none"
                             />
@@ -4735,12 +4875,13 @@ export function PreviewModal({
                               type={field.type}
                               value={customFieldValues[field.id] ?? ''}
                               placeholder={field.placeholder || field.label}
-                              onChange={(e) =>
+                              onChange={(e) => {
                                 setCustomFieldValues((prev) => ({
                                   ...prev,
                                   [field.id]: e.target.value,
-                                }))
-                              }
+                                }));
+                                if (cartCheckoutError) setCartCheckoutError('');
+                              }}
                               style={{ borderColor: project.theme.borderColor }}
                               className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none"
                             />
@@ -5002,85 +5143,121 @@ export function PreviewModal({
                         {cartCheckoutError}
                       </div>
                     )}
+                    {cartOrderSent && (
+                      <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 flex items-center justify-between gap-2">
+                        <span className="font-semibold">
+                          Pesan pesanan siap dikirim via WhatsApp.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCart([]);
+                            setCartOrderSent(false);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-bold hover:bg-emerald-100 cursor-pointer shrink-0"
+                        >
+                          Kosongkan Keranjang
+                        </button>
+                      </div>
+                    )}
                     {(() => {
-                      const validateCheckout = (): boolean => {
-                        if (activeAskCustomerInfo) {
-                          const missingField = activeCustomerFields.find(
-                            (f) => f.required && !(customFieldValues[f.id] ?? '').trim()
-                          );
-                          if (missingField) {
-                            setCartCheckoutError(`Mohon lengkapi kolom wajib: ${missingField.label}`);
-                            return false;
-                          }
-                        }
-                        if (shouldShowChoices && activeSelectedShipOpt) {
-                          if (
-                            activeSelectedShipOpt.askArrivalTime &&
-                            activeSelectedShipOpt.arrivalTimeRequired &&
-                            !(customer.arrivalTime ?? '').trim()
-                          ) {
-                            setCartCheckoutError(
-                              `Mohon lengkapi kolom wajib: ${activeSelectedShipOpt.arrivalTimeLabel || 'Waktu'}`
-                            );
-                            return false;
-                          }
-                          if (
-                            activeSelectedShipOpt.askGuestCount &&
-                            activeSelectedShipOpt.guestCountRequired &&
-                            !(customer.guestCount ?? '').trim()
-                          ) {
-                            setCartCheckoutError(
-                              `Mohon lengkapi kolom wajib: ${activeSelectedShipOpt.guestCountLabel || 'Jumlah Orang'}`
-                            );
-                            return false;
-                          }
-                          if (
-                            activeSelectedShipOpt.checklistEnabled &&
-                            activeSelectedShipOpt.checklistRequired
-                          ) {
-                            const reqItems = resolveShippingOptionChecklistItems(activeSelectedShipOpt);
-                            const allOk = reqItems.every((_, idx) => Boolean(checklistCheckedMap[idx]));
-                            if (reqItems.length > 0 && !allOk) {
-                              setCartCheckoutError('Mohon centang seluruh checklist wajib sebelum mengirim pesanan.');
-                              return false;
-                            }
-                          }
+                      const validateCheckout = (targetPhone?: string): boolean => {
+                        const err = validateCheckoutSubmission({
+                          askCustomerInfo: activeAskCustomerInfo,
+                          customerFields: activeCustomerFields,
+                          customFieldValues,
+                          shouldShowChoices,
+                          selectedShippingOption: activeSelectedShipOpt,
+                          arrivalTime: customer.arrivalTime,
+                          guestCount: customer.guestCount,
+                          checklistCheckedMap,
+                          targetPhone,
+                          isLive,
+                        });
+                        if (err) {
+                          setCartCheckoutError(err);
+                          return false;
                         }
                         setCartCheckoutError('');
                         return true;
                       };
 
+                      const copyOrderSummary = async (key: string, message: string) => {
+                        try {
+                          await navigator.clipboard.writeText(message);
+                          setCartCopiedKey(key);
+                          showToast('Ringkasan pesanan disalin');
+                          window.setTimeout(() => setCartCopiedKey(null), 2200);
+                        } catch {
+                          showToast('Gagal menyalin ringkasan pesanan');
+                        }
+                      };
+
+                      const primaryGroup = cartStoreGroups[0];
                       return cartStoreGroups.length <= 1 ? (
-                        <a
-                          href={cartWaUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          data-wa-tracked="1"
-                          onClick={(e) => {
-                            if (!validateCheckout()) {
-                              e.preventDefault();
-                              return;
+                        <div className="space-y-2">
+                          <a
+                            href={cartWaUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-wa-tracked="1"
+                            onClick={(e) => {
+                              if (!validateCheckout(primaryGroup?.rawPhone)) {
+                                e.preventDefault();
+                                return;
+                              }
+                              if (isItemPreview) {
+                                e.preventDefault();
+                                showToast('Checkout WhatsApp siap digunakan (Pratinjau Item)');
+                                return;
+                              }
+                              recordPreviewWaClick(
+                                `Keranjang WA (${totalCartCount} item)`,
+                                cartWaUrl,
+                                totalCartAmount
+                              );
+                              setCartOrderSent(true);
+                            }}
+                            style={
+                              useGlobalCheckout && globalCartCheckout.checkoutAccentColor
+                                ? { backgroundColor: globalCartCheckout.checkoutAccentColor }
+                                : undefined
                             }
-                            recordPreviewWaClick(
-                              `Keranjang WA (${totalCartCount} item)`,
-                              cartWaUrl,
-                              totalCartAmount
-                            );
-                          }}
-                          style={
-                            useGlobalCheckout && globalCartCheckout.checkoutAccentColor
-                              ? { backgroundColor: globalCartCheckout.checkoutAccentColor }
-                              : undefined
-                          }
-                          className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:opacity-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
-                        >
-                          <MessageCircle className="w-4 h-4" />
-                          <span>
-                            {useGlobalCheckout && globalCartCheckout.checkoutButtonLabel?.trim()
-                              ? globalCartCheckout.checkoutButtonLabel
-                              : 'Kirim Pesanan via WhatsApp'}
-                          </span>
-                        </a>
+                            className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:opacity-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                            <span>
+                              {useGlobalCheckout && globalCartCheckout.checkoutButtonLabel?.trim()
+                                ? globalCartCheckout.checkoutButtonLabel
+                                : 'Kirim Pesanan via WhatsApp'}
+                            </span>
+                          </a>
+                          {primaryGroup && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copyOrderSummary('single', primaryGroup.waMessage)
+                              }
+                              style={{
+                                borderColor: project.theme.borderColor,
+                                color: project.theme.textColor,
+                              }}
+                              className="w-full py-2 px-3 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 opacity-80 hover:opacity-100 cursor-pointer transition-opacity"
+                            >
+                              {cartCopiedKey === 'single' ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span className="text-emerald-600">Ringkasan Pesanan Tersalin</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>Salin Ringkasan Pesanan</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
                       ) : (
                         <div className="space-y-2 pt-1">
                           <div className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 leading-snug">
@@ -5093,35 +5270,65 @@ export function PreviewModal({
                               0
                             );
                             return (
-                              <a
-                                key={grp.normalizedPhone}
-                                href={grp.waUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                data-wa-tracked="1"
-                                onClick={(e) => {
-                                  if (!validateCheckout()) {
-                                    e.preventDefault();
-                                    return;
+                              <div key={grp.normalizedPhone} className="space-y-1">
+                                <a
+                                  href={grp.waUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  data-wa-tracked="1"
+                                  onClick={(e) => {
+                                    if (!validateCheckout(grp.rawPhone)) {
+                                      e.preventDefault();
+                                      return;
+                                    }
+                                    if (isItemPreview) {
+                                      e.preventDefault();
+                                      showToast('Checkout WhatsApp siap digunakan (Pratinjau Item)');
+                                      return;
+                                    }
+                                    recordPreviewWaClick(
+                                      `Keranjang ${grp.storeName} (${grpCount} item)`,
+                                      grp.waUrl,
+                                      grpTotal
+                                    );
+                                    setCartOrderSent(true);
+                                  }}
+                                  style={
+                                    useGlobalCheckout && globalCartCheckout.checkoutAccentColor
+                                      ? { backgroundColor: globalCartCheckout.checkoutAccentColor }
+                                      : undefined
                                   }
-                                  recordPreviewWaClick(
-                                    `Keranjang ${grp.storeName} (${grpCount} item)`,
-                                    grp.waUrl,
-                                    grpTotal
-                                  );
-                                }}
-                                style={
-                                  useGlobalCheckout && globalCartCheckout.checkoutAccentColor
-                                    ? { backgroundColor: globalCartCheckout.checkoutAccentColor }
-                                    : undefined
-                                }
-                                className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:opacity-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
-                              >
-                                <MessageCircle className="w-4 h-4 shrink-0" />
-                                <span className="truncate">
-                                  Kirim ke {grp.storeName} ({grpCount} item)
-                                </span>
-                              </a>
+                                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:opacity-95 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
+                                >
+                                  <MessageCircle className="w-4 h-4 shrink-0" />
+                                  <span className="truncate">
+                                    Kirim ke {grp.storeName} ({grpCount} item)
+                                  </span>
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void copyOrderSummary(grp.normalizedPhone, grp.waMessage)
+                                  }
+                                  style={{
+                                    borderColor: project.theme.borderColor,
+                                    color: project.theme.textColor,
+                                  }}
+                                  className="w-full py-1.5 px-3 rounded-lg border text-[10.5px] font-semibold flex items-center justify-center gap-1.5 opacity-75 hover:opacity-100 cursor-pointer"
+                                >
+                                  {cartCopiedKey === grp.normalizedPhone ? (
+                                    <>
+                                      <Check className="w-3 h-3 text-emerald-600" />
+                                      <span className="text-emerald-600">Tersalin</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-3 h-3" />
+                                      <span>Salin Pesan {grp.storeName}</span>
+                                    </>
+                                  )}
+                                </button>
+                              </div>
                             );
                           })}
                         </div>
@@ -5166,7 +5373,7 @@ export function PreviewModal({
               <div
                 onClick={closeBottomSheet}
                 data-preview-sheet-pos={pos}
-                className={`absolute inset-0 z-30 flex ${backdropAlign} transition-colors duration-200 ${
+                className={`${overlayPos} inset-0 z-30 flex ${backdropAlign} transition-colors duration-200 ${
                   sheetEntered ? 'bg-slate-950/55 backdrop-blur-[2px]' : 'bg-slate-950/0'
                 }`}
               >
@@ -5221,7 +5428,7 @@ export function PreviewModal({
             return (
               <div
                 style={{ paddingBottom: `${navMetrics.bottomOffset}px` }}
-                className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center"
+                className={`pointer-events-none ${overlayPos} inset-x-0 bottom-0 z-20 flex justify-center`}
               >
                 {navMetrics.layoutStyle === 'icon_tiles' ? (
                   <nav
@@ -5475,7 +5682,7 @@ export function PreviewModal({
                   cartTotal={totalCartAmount}
                   config={globalCombinedCenter}
                   extraBottomOffset={navPad}
-                  positioning="absolute"
+                  positioning={overlayPos}
                   onOpenCombined={(focus) => {
                     setSubPage({ type: 'combined', focus });
                     scrollToTop();
@@ -5501,7 +5708,7 @@ export function PreviewModal({
                     offsetY={consultFloat.offsetY}
                     questionCount={consultFloat.questionCount}
                     extraBottomOffset={consultExtraBottom}
-                    positioning="absolute"
+                    positioning={overlayPos}
                     onClick={() => {
                       setSubPage({ type: 'consult', block: consultFloat.block });
                       scrollToTop();
@@ -5515,7 +5722,7 @@ export function PreviewModal({
                     position={floatingCartConfig.position}
                     offsetY={floatingCartConfig.offsetY}
                     extraBottomOffset={navPad}
-                    positioning="absolute"
+                    positioning={overlayPos}
                     bgColor={floatingCartConfig.bgColor}
                     actionLabel={floatingCartConfig.actionLabel}
                     alwaysShowWhenEmpty={floatingCartConfig.alwaysShowWhenEmpty}
@@ -5525,70 +5732,238 @@ export function PreviewModal({
               </>
             );
           })()}
+
+      {/* Floating Add-On WA Meta */}
+      {ads.waAddonEnabled && !isItemPreview && (() => {
+        const waPhone = normalizeWhatsappNumber(ads.waAddonNumber);
+        const msg =
+          (ads.waAddonGreeting ?? '').trim() ||
+          `Halo ${project.title}, saya tertarik dengan penawaran di halaman ini.`;
+        const waHref = `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`;
+        const hasNav = bottomNavbar.enabled && enabledNavItems.length > 0;
+        const hasCart = subPage.type !== 'cart' && hasCartFeature && totalCartCount > 0;
+        const nm = resolveNavbarMetrics(bottomNavbar);
+        const navReservedHeight = hasNav
+          ? nm.bottomOffset + nm.barPaddingY * 2 + nm.iconSize + nm.labelSize + 24
+          : 0;
+        const floatBottomPx = (hasCart ? 64 : 16) + navReservedHeight;
+        return (
+          <a
+            href={waHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-wa-tracked="1"
+            onClick={() => recordPreviewWaClick('Add-On WA Meta (Floating)', waHref)}
+            style={{ bottom: `${floatBottomPx}px` }}
+            className={`${overlayPos} right-4 z-20 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-lg transition-all`}
+          >
+            <MessageCircle className="w-4 h-4 shrink-0" />
+            <span>Chat WhatsApp</span>
+          </a>
+        );
+      })()}
+
+      {/* Toast Notifikasi */}
+      {toastText && (
+        <div
+          className={`pointer-events-none ${overlayPos} bottom-20 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-full bg-slate-900/90 text-white text-[11px] font-semibold shadow-lg whitespace-nowrap`}
+        >
+          {toastText}
         </div>
+      )}
 
-        {/* Floating Add-On WA Meta */}
-        {ads.waAddonEnabled && (() => {
-          const waPhone = normalizeWhatsappNumber(ads.waAddonNumber);
-          const msg =
-            (ads.waAddonGreeting ?? '').trim() ||
-            `Halo ${project.title}, saya tertarik dengan penawaran di halaman ini.`;
-          const waHref = `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`;
-          const hasNav = bottomNavbar.enabled && enabledNavItems.length > 0;
-          const hasCart = subPage.type !== 'cart' && hasCartFeature && totalCartCount > 0;
-          const nm = resolveNavbarMetrics(bottomNavbar);
-          const navReservedHeight = hasNav
-            ? nm.bottomOffset + nm.barPaddingY * 2 + nm.iconSize + nm.labelSize + 24
-            : 0;
-          const floatBottomPx = (hasCart ? 64 : 16) + navReservedHeight;
-          return (
-            <a
-              href={waHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-wa-tracked="1"
-              onClick={() => recordPreviewWaClick('Add-On WA Meta (Floating)', waHref)}
-              style={{ bottom: `${floatBottomPx}px` }}
-              className="absolute right-4 z-20 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-lg transition-all"
+      {/* Floating Keranjang Bar (Standard catalog, hidden when Floating Cart Capsule is active) */}
+      {subPage.type !== 'cart' &&
+        hasCartFeature &&
+        totalCartCount > 0 &&
+        !floatingCartConfig && (
+          <div
+            className={`${
+              isLive ? 'sticky bottom-0 z-20' : ''
+            } px-4 py-2.5 border-t border-slate-200 bg-white flex items-center justify-between gap-3 shrink-0 shadow-sm`}
+          >
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                {totalCartCount} item di keranjang
+              </div>
+              <div className="text-sm font-bold text-slate-900 tabular-nums truncate">
+                {totalCartAmount > 0 ? formatRupiah(totalCartAmount) : 'Siap pesan via WA'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => openCartPage()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shrink-0 transition-colors"
             >
-              <MessageCircle className="w-4 h-4 shrink-0" />
-              <span>Chat WhatsApp</span>
-            </a>
-          );
-        })()}
-
-        {/* Toast Notifikasi */}
-        {toastText && (
-          <div className="pointer-events-none absolute bottom-20 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-full bg-slate-900/90 text-white text-[11px] font-semibold shadow-lg whitespace-nowrap">
-            {toastText}
+              <ShoppingCart className="w-3.5 h-3.5" />
+              <span>Lihat Keranjang</span>
+            </button>
           </div>
         )}
+    </div>
+  );
 
-        {/* Floating Keranjang Bar (Standard catalog, hidden when Floating Cart Capsule is active) */}
-        {subPage.type !== 'cart' &&
-          hasCartFeature &&
-          totalCartCount > 0 &&
-          !floatingCartConfig && (
-            <div className="px-4 py-2.5 border-t border-slate-200 bg-white flex items-center justify-between gap-3 shrink-0 shadow-sm">
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold text-slate-500 tabular-nums">
-                  {totalCartCount} item di keranjang
-                </div>
-                <div className="text-sm font-bold text-slate-900 tabular-nums truncate">
-                  {totalCartAmount > 0 ? formatRupiah(totalCartAmount) : 'Siap pesan via WA'}
-                </div>
-              </div>
+  if (isItemPreview) {
+    return (
+      <div className="w-full h-full flex flex-col relative overflow-hidden">
+        {viewportCore}
+      </div>
+    );
+  }
+
+  if (isLive) {
+    return (
+      <div
+        className="min-h-screen w-full flex flex-col relative"
+        style={{
+          backgroundColor: project.theme.canvasBg,
+          color: project.theme.textColor,
+          fontFamily: resolveCssFontFamily(project.theme.fontFamily),
+        }}
+      >
+        {viewportCore}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ width: `min(${previewSize.width}px, 96vw)`, height: `min(${previewSize.height}px, 90vh)` }}
+        className={`flex flex-col bg-white shadow-2xl border border-slate-200 transition-all relative ${
+          isWidePreview ? 'rounded-2xl' : 'rounded-3xl'
+        }`}
+      >
+        <div className="px-3 sm:px-4 py-2 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50 shrink-0 flex-wrap rounded-t-[inherit] relative z-20">
+          <div className="flex items-center gap-2 min-w-0">
+            {subPage.type !== 'home' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSubPage({ type: 'home' });
+                  scrollToTop();
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-3 h-3" />
+                <span>Halaman Utama</span>
+              </button>
+            )}
+            <div className="text-xs font-bold text-slate-700 truncate">
+              {subPage.type === 'detail'
+                ? 'Detail Produk'
+                : subPage.type === 'cart'
+                ? 'Keranjang WA'
+                : subPage.type === 'consult'
+                ? globalConsultCenter.pageTitle || 'Konsultasi & Tanya Admin'
+                : subPage.type === 'combined'
+                ? globalCombinedCenter.pageTitle || 'Pesanan & Konsultasi'
+                : `Pratinjau · ${project.title}`}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+            {hasCartFeature && (
               <button
                 type="button"
                 onClick={() => openCartPage()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shrink-0 transition-colors"
+                title="Buka Keranjang Belanja"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer transition-colors"
               >
                 <ShoppingCart className="w-3.5 h-3.5" />
-                <span>Lihat Keranjang</span>
+                <span className="tabular-nums">{totalCartCount}</span>
               </button>
+            )}
+
+            <div className="inline-flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-lg p-0.5">
+              {(
+                [
+                  { id: 'mobile-440', bp: 'mobile' as const, label: 'Mobile 440' },
+                  { id: 'tablet-768', bp: 'tablet' as const, label: 'Tablet 768' },
+                  { id: 'desktop-1024', bp: 'desktop' as const, label: 'Desktop 1024' },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDeviceId(preset.id);
+                    setRotated(false);
+                    setPreviewSize({
+                      width: VIEWPORT_PRESET_WIDTHS[preset.bp],
+                      height: VIEWPORT_PRESET_HEIGHTS[preset.bp],
+                    });
+                  }}
+                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    activePreviewBreakpoint === preset.bp
+                      ? 'bg-[#17243D] text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
-          )}
+
+            <DeviceViewportSelector
+              selectedDeviceId={selectedDeviceId}
+              width={previewSize.width}
+              height={previewSize.height}
+              rotated={rotated}
+              customDevices={customDevices}
+              onSelectDevice={(dev) => {
+                setSelectedDeviceId(dev.id);
+                setRotated(false);
+                setPreviewSize({ width: dev.width, height: dev.height });
+              }}
+              onChangeDimensions={(w, h) => {
+                setSelectedDeviceId('responsive');
+                setPreviewSize({ width: w, height: h });
+              }}
+              onToggleRotate={() => {
+                setRotated((prev) => !prev);
+                setPreviewSize((prev) => ({ width: prev.height, height: prev.width }));
+              }}
+              onAddCustomDevice={(dev) => setCustomDevices((prev) => [...prev, dev])}
+              compact
+              menuAlign="right"
+            />
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1 rounded-lg hover:bg-slate-200 text-slate-500 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {viewportCore}
       </div>
     </div>
+  );
+}
+
+export function PreviewModal({
+  projectId,
+  project,
+  onClose,
+}: {
+  projectId: string;
+  project: BuilderProject;
+  onClose: () => void;
+}) {
+  return (
+    <PageRuntimeRenderer
+      projectId={projectId}
+      project={project}
+      mode="preview"
+      onClose={onClose}
+    />
   );
 }

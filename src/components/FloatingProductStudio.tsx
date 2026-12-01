@@ -394,7 +394,7 @@ export function FloatingProductStudio({
         e.stopPropagation();
       }}
       style={{
-        background: `radial-gradient(circle at 50% 42%, ${morphedSpotlight} 0%, ${morphedBackdrop} 78%)`,
+        backgroundImage: `radial-gradient(circle at 50% 42%, ${morphedSpotlight} 0%, ${morphedBackdrop} 78%)`,
         borderRadius: `${Math.max(0, borderRadius)}px`,
         minHeight: `${minHeight}px`,
         color: textColor,
@@ -543,7 +543,7 @@ export function FloatingProductStudio({
               width: `${Math.round(productSize * 0.56)}px`,
               height: '14px',
               borderRadius: '9999px',
-              background:
+              backgroundImage:
                 'radial-gradient(ellipse at center, rgba(0,0,0,0.48) 0%, rgba(0,0,0,0.18) 55%, rgba(0,0,0,0) 78%)',
               filter: 'blur(4px)',
               transform: 'translateX(-50%)',
@@ -608,7 +608,7 @@ export function FloatingProductStudio({
                   height: '6px',
                   marginTop: '2px',
                   borderRadius: '9999px',
-                  background:
+                  backgroundImage:
                     'radial-gradient(ellipse at center, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0) 76%)',
                   filter: 'blur(2px)',
                 }}
@@ -669,7 +669,7 @@ export function FloatingProductStudio({
                     title={it.title}
                     onClick={() => animateToItemIndex(idx)}
                     style={{
-                      background: `linear-gradient(135deg, ${it.gradientFrom || '#CBD5E1'}, ${it.gradientTo || '#475569'})`,
+                      backgroundImage: `linear-gradient(135deg, ${it.gradientFrom || '#CBD5E1'}, ${it.gradientTo || '#475569'})`,
                       boxShadow: isCur ? '0 0 0 2px #FFFFFF, 0 3px 10px rgba(0,0,0,0.35)' : 'none',
                     }}
                     className={`w-5 h-5 rounded-full border border-white/60 transition-transform cursor-pointer ${

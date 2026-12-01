@@ -950,8 +950,7 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
       const variantHasNativeFooter =
         variant === 'membership_ticket' ||
         variant === 'event_poster' ||
-        Boolean(c.cardTotalLabel?.trim() || c.cardTotalValue?.trim()) ||
-        (Array.isArray(c.cardFooterBlocks) && c.cardFooterBlocks.length > 0);
+        Boolean(c.cardTotalLabel?.trim() || c.cardTotalValue?.trim());
 
       if (variantHasNativeFooter) {
         const footerPreview = [c.cardTotalLabel, c.cardTotalValue].filter(Boolean).join(' ').trim();
@@ -1017,104 +1016,11 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
     }
 
 
-    // 3-Layer Button Standard: Parent (Wadah Tombol) -> Ikon Tombol + Teks Tombol
-    case 'button': {
-      const hasIconSelected =
-        Boolean(c.buttonIconUrl?.trim()) || (Boolean(c.buttonIcon) && c.buttonIcon !== 'none');
-      pushIfNotDeleted({
-        id: 'button_icon',
-        label: hasIconSelected ? 'Ikon Tombol' : 'Ikon Tombol (Kosong)',
-        typeLabel: hasIconSelected
-          ? `${c.buttonIconSize ?? 16}px · Layer Ikon`
-          : 'Pilih ikon atau sembunyikan',
-        kind: 'part',
-        icon: 'sparkles',
-        isHidden: isSubLayerHidden(block, 'button_icon'),
-        contentSections: ['main'],
-        designSections: ['specific', 'visual', 'layout', 'effects'],
-      });
-      pushIfNotDeleted({
-        id: 'button_text',
-        label: c.label?.trim() ? `Teks · ${snippet(c.label, 20)}` : 'Teks Tombol',
-        typeLabel: 'Label & Tipografi Tombol',
-        kind: 'part',
-        icon: 'text',
-        isHidden: isSubLayerHidden(block, 'button_text'),
-        contentSections: ['main', 'typo'],
-        designSections: ['typo', 'layout', 'effects'],
-      });
-      break;
-    }
-
-    case 'cart_button': {
-      pushIfNotDeleted({
-        id: 'cart_product',
-        label: c.cartProductName?.trim()
-          ? `Produk · ${snippet(c.cartProductName, 18)}`
-          : 'Info Produk & Harga',
-        typeLabel: c.cartProductPrice?.trim() || 'Nama, Foto & Harga',
-        kind: 'part',
-        icon: 'card',
-        isHidden: isSubLayerHidden(block, 'cart_product'),
-        contentSections: ['main', 'typo'],
-        designSections: ['specific', 'visual', 'typo'],
-      });
-      pushIfNotDeleted({
-        id: 'cart_action',
-        label: c.cartButtonLabel?.trim()
-          ? `Tombol · ${snippet(c.cartButtonLabel, 18)}`
-          : 'Tombol Keranjang & Checkout WA',
-        typeLabel: 'Tambah ke Keranjang & WA',
-        kind: 'part',
-        icon: 'cart',
-        canDelete: false,
-        contentSections: ['main', 'actions', 'general'],
-        designSections: ['specific', 'visual', 'layout'],
-      });
-      break;
-    }
-
-    case 'consult_button': {
-      pushIfNotDeleted({
-        id: 'consult_info',
-        label: c.consultTitle?.trim()
-          ? `Info · ${snippet(c.consultTitle, 18)}`
-          : 'Info Konsultasi',
-        typeLabel: 'Judul & Keterangan Admin',
-        kind: 'part',
-        icon: 'card',
-        isHidden: isSubLayerHidden(block, 'consult_info'),
-        contentSections: ['main', 'typo'],
-        designSections: ['specific', 'visual', 'typo'],
-      });
-      pushIfNotDeleted({
-        id: 'consult_action',
-        label: c.consultButtonLabel?.trim()
-          ? `Tombol · ${snippet(c.consultButtonLabel, 18)}`
-          : 'Tombol Tanya Admin & WA',
-        typeLabel: 'Pertanyaan, Formulir & WA',
-        kind: 'part',
-        icon: 'form',
-        canDelete: false,
-        contentSections: ['main', 'actions', 'general'],
-        designSections: ['specific', 'visual', 'layout'],
-      });
-      break;
-    }
-
+    // Leaf button tools remain single flat rows (no pseudo sub-layers or fake chevron)
+    case 'button':
+    case 'cart_button':
+    case 'consult_button':
     case 'back_button': {
-      pushIfNotDeleted({
-        id: 'back_label',
-        label: c.backButtonLabel?.trim()
-          ? `Teks · ${snippet(c.backButtonLabel, 20)}`
-          : 'Teks & Ikon Kembali',
-        typeLabel: 'Label & Ikon Tombol Kembali',
-        kind: 'part',
-        icon: 'back',
-        canDelete: false,
-        contentSections: ['main', 'typo'],
-        designSections: ['specific', 'visual', 'layout', 'typo', 'effects'],
-      });
       break;
     }
 
@@ -2433,175 +2339,18 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
       break;
     }
 
-    case 'text': {
-      pushIfNotDeleted({
-        id: 'text_body',
-        label: c.text?.trim() ? `Teks · ${snippet(c.text, 22)}` : 'Isi Teks & Tipografi',
-        typeLabel: 'Konten Teks Utama',
-        kind: 'part',
-        icon: 'text',
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['main', 'typo'],
-        designSections: ['typo', 'visual'],
-      });
-      pushIfNotDeleted({
-        id: 'text_box',
-        label: 'Wadah & Latar Teks',
-        typeLabel: 'Padding, Radius & Warna',
-        kind: 'part',
-        icon: 'card',
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['general'],
-        designSections: ['visual', 'layout', 'effects'],
-      });
-      break;
-    }
-
-    case 'image': {
-      pushIfNotDeleted({
-        id: 'image_media',
-        label: c.alt?.trim() ? `Gambar · ${snippet(c.alt, 20)}` : 'Media Gambar',
-        typeLabel: c.objectFit ? `Fit: ${c.objectFit}` : 'Foto & Bentuk',
-        kind: 'part',
-        icon: 'image',
-        thumbnailUrl: c.src?.trim() || undefined,
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['main'],
-        designSections: ['specific', 'visual', 'effects'],
-      });
-      pushIfNotDeleted({
-        id: 'image_frame',
-        label: 'Bingkai, Ukuran & Aksi Klik',
-        typeLabel: c.url?.trim() ? 'Tautan Aktif' : 'Rasio, Radius & Spasi',
-        kind: 'part',
-        icon: 'sliders',
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['nav', 'general'],
-        designSections: ['layout', 'visual'],
-      });
-      break;
-    }
-
-    case 'divider': {
-      pushIfNotDeleted({
-        id: 'divider_line',
-        label: 'Garis Pemisah',
-        typeLabel: `${block.style?.borderStyle || 'solid'} · ${block.style?.borderWidth ?? 1}px`,
-        kind: 'part',
-        icon: 'sliders',
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['main'],
-        designSections: ['specific', 'layout'],
-      });
-      break;
-    }
-
+    // Leaf & container blocks do not emit pseudo-property sub-layers;
+    // clicking the block itself opens its Content & Design directly.
+    case 'text':
+    case 'image':
+    case 'divider':
     case 'youtube':
     case 'facebook_video':
     case 'tiktok_video':
-    case 'instagram_video': {
-      const platformName =
-        block.type === 'youtube'
-          ? 'YouTube'
-          : block.type === 'facebook_video'
-          ? 'Facebook'
-          : block.type === 'tiktok_video'
-          ? 'TikTok'
-          : 'Instagram';
-      pushIfNotDeleted({
-        id: 'video_embed',
-        label: `Pemutar Video ${platformName}`,
-        typeLabel: c.videoUrl?.trim() ? snippet(c.videoUrl, 22) : `URL ${platformName}`,
-        kind: 'part',
-        icon: 'video',
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['main'],
-        designSections: ['specific', 'visual'],
-      });
-      pushIfNotDeleted({
-        id: 'video_frame',
-        label: 'Bingkai & Rasio Video',
-        typeLabel: c.videoAspectRatio || '16:9',
-        kind: 'part',
-        icon: 'sliders',
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['general'],
-        designSections: ['layout', 'visual', 'effects'],
-      });
-      break;
-    }
-
-    case 'container': {
-      pushIfNotDeleted({
-        id: 'container_surface',
-        label: 'Wadah & Latar Grup',
-        typeLabel: 'Warna, Gradasi & Border',
-        kind: 'part',
-        icon: 'card',
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['main', 'general'],
-        designSections: ['visual', 'effects'],
-      });
-      pushIfNotDeleted({
-        id: 'container_layout',
-        label: 'Tata Letak & Spasi Grup',
-        typeLabel: `${(block.children ?? []).length} Blok di Dalam`,
-        kind: 'part',
-        icon: 'sliders',
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['nav'],
-        designSections: ['layout', 'specific'],
-      });
-      break;
-    }
-
-    case 'row': {
-      pushIfNotDeleted({
-        id: 'row_layout',
-        label: 'Tata Letak Baris / Kolom',
-        typeLabel: `${(block.children ?? []).length} Elemen Sejajar`,
-        kind: 'part',
-        icon: 'sliders',
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['main'],
-        designSections: ['layout', 'specific'],
-      });
-      pushIfNotDeleted({
-        id: 'row_surface',
-        label: 'Wadah & Latar Baris',
-        typeLabel: 'Latar, Radius & Spasi',
-        kind: 'part',
-        icon: 'card',
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['general'],
-        designSections: ['visual', 'effects'],
-      });
-      break;
-    }
-
+    case 'instagram_video':
+    case 'container':
+    case 'row':
     default: {
-      pushIfNotDeleted({
-        id: 'block_content_core',
-        label: 'Konten Utama Blok',
-        typeLabel: block.label || 'Pengaturan Konten',
-        kind: 'part',
-        icon: 'card',
-        canDelete: false,
-        canToggleVisibility: false,
-        contentSections: ['main'],
-        designSections: ['specific', 'visual', 'layout'],
-      });
       break;
     }
   }
@@ -2671,3 +2420,147 @@ export function countTotalExtractedLayers(blocks: BuilderBlock[]): number {
     return sum + 1 + subCount + childCount + footerCount + sheetCount;
   }, 0);
 }
+
+export type ShowcaseCardUnifiedEntry =
+  | { kind: 'part'; key: string; subLayer: ExtractedSubLayer }
+  | { kind: 'child'; key: string; block: BuilderBlock; source: 'children' | 'footer' };
+
+/**
+ * Resolves a single flat, dynamically ordered list of all built-in parts and
+ * added child blocks inside a `showcase_card`, respecting `content.cardLayerOrder`.
+ */
+export function resolveShowcaseCardUnifiedEntries(
+  block: BuilderBlock
+): ShowcaseCardUnifiedEntry[] {
+  if (block.type !== 'showcase_card') return [];
+  const subLayers = extractBlockSubLayers(block).filter(
+    (s) => s.kind === 'part' && s.id !== 'section_header'
+  );
+  const directChildren = Array.isArray(block.children) ? block.children : [];
+  const footerChildren = Array.isArray(block.content?.cardFooterBlocks)
+    ? block.content.cardFooterBlocks
+    : [];
+
+  const byKey = new Map<string, ShowcaseCardUnifiedEntry>();
+  const defaultKeys: string[] = [];
+
+  // Default logical order: card_header -> card_media -> card_body -> direct children -> card_footer -> legacy footer children -> extra parts
+  const partMap = new Map<string, ExtractedSubLayer>();
+  for (const s of subLayers) {
+    partMap.set(s.id, s);
+  }
+
+  const pushPartIfPresent = (partId: string) => {
+    const s = partMap.get(partId);
+    if (!s) return;
+    byKey.set(s.id, { kind: 'part', key: s.id, subLayer: s });
+    defaultKeys.push(s.id);
+    partMap.delete(partId);
+  };
+
+  pushPartIfPresent('card_header');
+  pushPartIfPresent('card_media');
+  pushPartIfPresent('card_body');
+
+  for (const ch of directChildren) {
+    const key = `child:${ch.id}`;
+    if (!byKey.has(key)) {
+      byKey.set(key, { kind: 'child', key, block: ch, source: 'children' });
+      defaultKeys.push(key);
+    }
+  }
+
+  pushPartIfPresent('card_footer');
+
+  for (const ch of footerChildren) {
+    const key = `child:${ch.id}`;
+    if (!byKey.has(key)) {
+      byKey.set(key, { kind: 'child', key, block: ch, source: 'footer' });
+      defaultKeys.push(key);
+    }
+  }
+
+  for (const s of partMap.values()) {
+    byKey.set(s.id, { kind: 'part', key: s.id, subLayer: s });
+    defaultKeys.push(s.id);
+  }
+
+  const explicitOrder = Array.isArray(block.content?.cardLayerOrder)
+    ? block.content.cardLayerOrder
+    : [];
+
+  if (explicitOrder.length === 0) {
+    return defaultKeys.map((k) => byKey.get(k)!).filter(Boolean);
+  }
+
+  const seen = new Set<string>();
+  const ordered: ShowcaseCardUnifiedEntry[] = [];
+  for (const rawKey of explicitOrder) {
+    const entry = byKey.get(rawKey);
+    if (entry && !seen.has(rawKey)) {
+      ordered.push(entry);
+      seen.add(rawKey);
+    }
+  }
+  for (const k of defaultKeys) {
+    if (!seen.has(k)) {
+      const entry = byKey.get(k);
+      if (entry) {
+        ordered.push(entry);
+        seen.add(k);
+      }
+    }
+  }
+  return ordered;
+}
+
+export function resolveShowcaseCardUnifiedOrder(block: BuilderBlock): string[] {
+  return resolveShowcaseCardUnifiedEntries(block).map((e) => e.key);
+}
+
+export function moveShowcaseCardLayerEntry(
+  block: BuilderBlock,
+  entryKey: string,
+  dir: 'up' | 'down'
+): BuilderBlock {
+  const keys = resolveShowcaseCardUnifiedOrder(block);
+  const idx = keys.indexOf(entryKey);
+  if (idx < 0) return block;
+  const nextIdx = dir === 'up' ? idx - 1 : idx + 1;
+  if (nextIdx < 0 || nextIdx >= keys.length) return block;
+  const nextKeys = [...keys];
+  const [moved] = nextKeys.splice(idx, 1);
+  nextKeys.splice(nextIdx, 0, moved);
+  return {
+    ...block,
+    content: {
+      ...block.content,
+      cardLayerOrder: nextKeys,
+    },
+  };
+}
+
+export function reorderShowcaseCardLayerEntry(
+  block: BuilderBlock,
+  sourceKey: string,
+  targetKey: string,
+  pos: 'before' | 'after'
+): BuilderBlock {
+  if (sourceKey === targetKey) return block;
+  const keys = resolveShowcaseCardUnifiedOrder(block);
+  const srcIdx = keys.indexOf(sourceKey);
+  if (srcIdx < 0) return block;
+  const nextKeys = [...keys];
+  const [moved] = nextKeys.splice(srcIdx, 1);
+  const tgtIdx = nextKeys.indexOf(targetKey);
+  if (tgtIdx < 0) return block;
+  nextKeys.splice(pos === 'before' ? tgtIdx : tgtIdx + 1, 0, moved);
+  return {
+    ...block,
+    content: {
+      ...block.content,
+      cardLayerOrder: nextKeys,
+    },
+  };
+}
+

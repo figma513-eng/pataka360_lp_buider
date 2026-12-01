@@ -501,7 +501,7 @@ export function FnbHeroSlider({
           height: detailOpen ? '100%' : `${archHeight}px`,
           borderBottomLeftRadius: detailOpen ? '0px' : `50% ${archRadiusBottomY}`,
           borderBottomRightRadius: detailOpen ? '0px' : `50% ${archRadiusBottomY}`,
-          background: `linear-gradient(155deg, ${morphedGradFrom}, ${morphedGradTo})`,
+          backgroundImage: `linear-gradient(155deg, ${morphedGradFrom}, ${morphedGradTo})`,
           transition:
             'left 440ms cubic-bezier(0.22, 1, 0.36, 1), width 440ms cubic-bezier(0.22, 1, 0.36, 1), height 440ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 440ms cubic-bezier(0.22, 1, 0.36, 1)',
           willChange: 'height, border-radius',

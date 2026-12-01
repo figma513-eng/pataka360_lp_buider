@@ -115,7 +115,15 @@ export type MenuIconShape = 'circle' | 'rounded' | 'square' | 'pill';
 export type BlockShapePreset = 'circle' | 'rounded' | 'square' | 'pill';
 export type MenuIconAction = 'sheet' | 'card' | 'page' | 'url' | 'back';
 export type MenuIconSheetPosition = 'bottom' | 'right' | 'left' | 'top';
-export type UniversalActionType = 'none' | 'url' | 'sheet' | 'page' | 'card' | 'back';
+export type UniversalActionType =
+  | 'none'
+  | 'url'
+  | 'whatsapp'
+  | 'page'
+  | 'sheet'
+  | 'card'
+  | 'cart'
+  | 'back';
 
 export type HeroProfileVariant = 'compact' | 'banner' | 'brand_bar';
 export type HeroBarRole = 'primary' | 'secondary';
@@ -1158,16 +1166,20 @@ export interface BlockContent {
   cardHideDefaultContent?: boolean;
   cardHideDefaultFooter?: boolean;
   cardFooterBlocks?: BuilderBlock[];
+  /** Urutan dinamis gabungan (bagian bawaan 'card_header'|'card_media'|'card_body'|'card_footer' & blok anak 'child:<id>') */
+  cardLayerOrder?: string[];
   /** Garis vertikal aksen halus di kiri bawah harga pada Kartu Produk 3D Pop-Out */
   cardPopoutAccentLine?: boolean;
   /** Posisi tombol keranjang kompak pada Kartu Produk 3D Pop-Out */
   cardPopoutCartPosition?: 'bottom-left' | 'top-right';
   /** Arah tampilan stepper kuantitas (- 1 +) pada Kartu Produk 3D Pop-Out */
   cardPopoutCartLayout?: 'horizontal' | 'vertical';
-  // Aksi Universal (Berlaku pada semua lapisan: Link, Sheet 4 Arah, Halaman Baru, Card Lain, Back)
+  // Aksi Universal (Berlaku pada semua lapisan: URL, WhatsApp, Halaman, Sheet 4 Arah, Bagian/Card, Keranjang, Kembali)
   actionType?: UniversalActionType;
   actionUrl?: string;
   buttonOpenInNewTab?: boolean;
+  actionWhatsappNumber?: string;
+  actionWhatsappMessage?: string;
   actionSheetPosition?: MenuIconSheetPosition;
   actionSheetTitle?: string;
   actionSheetBlocks?: BuilderBlock[];

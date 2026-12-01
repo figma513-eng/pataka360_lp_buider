@@ -535,6 +535,68 @@ export function normalizeWhatsappNumber(raw?: string): string {
   return digits;
 }
 
+export function hasConfiguredWhatsappNumber(raw?: string): boolean {
+  const digits = (raw ?? '').replace(/[^\d]/g, '');
+  return digits.length >= 8;
+}
+
+export function validateCheckoutSubmission(params: {
+  askCustomerInfo: boolean;
+  customerFields: CatalogCustomerField[];
+  customFieldValues: Record<string, string>;
+  shouldShowChoices: boolean;
+  selectedShippingOption?: CatalogShippingOptionConfig | null;
+  arrivalTime?: string;
+  guestCount?: string;
+  checklistCheckedMap?: Record<number, boolean>;
+  targetPhone?: string;
+  isLive?: boolean;
+}): string | null {
+  if (!hasConfiguredWhatsappNumber(params.targetPhone)) {
+    return params.isLive
+      ? 'Nomor WhatsApp toko belum tersedia. Silakan hubungi admin toko.'
+      : 'Nomor WhatsApp tujuan checkout belum diatur. Atur di Pusat WA & Keranjang.';
+  }
+
+  if (params.askCustomerInfo) {
+    for (const field of params.customerFields) {
+      const val = (params.customFieldValues[field.id] ?? '').trim();
+      if (field.required && !val) {
+        return `Mohon lengkapi kolom wajib: ${field.label}`;
+      }
+      if (val && field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+        return `Format email tidak valid pada kolom: ${field.label}`;
+      }
+      if (val && field.type === 'tel') {
+        const digits = val.replace(/[^\d]/g, '');
+        if (digits.length < 8) {
+          return `Nomor telepon/WA minimal 8 digit pada kolom: ${field.label}`;
+        }
+      }
+    }
+  }
+
+  const shipOpt = params.selectedShippingOption;
+  if (params.shouldShowChoices && shipOpt) {
+    if (shipOpt.askArrivalTime && shipOpt.arrivalTimeRequired && !(params.arrivalTime ?? '').trim()) {
+      return `Mohon lengkapi kolom wajib: ${shipOpt.arrivalTimeLabel || 'Waktu'}`;
+    }
+    if (shipOpt.askGuestCount && shipOpt.guestCountRequired && !(params.guestCount ?? '').trim()) {
+      return `Mohon lengkapi kolom wajib: ${shipOpt.guestCountLabel || 'Jumlah Orang'}`;
+    }
+    if (shipOpt.checklistEnabled && shipOpt.checklistRequired) {
+      const reqItems = resolveShippingOptionChecklistItems(shipOpt);
+      const checkedMap = params.checklistCheckedMap ?? {};
+      const allOk = reqItems.every((_, idx) => Boolean(checkedMap[idx]));
+      if (reqItems.length > 0 && !allOk) {
+        return 'Mohon centang seluruh checklist wajib sebelum mengirim pesanan.';
+      }
+    }
+  }
+
+  return null;
+}
+
 export function makeCartKey(blockId: string, itemId: string, variant = ''): string {
   return `${blockId}::${itemId}::${variant}`;
 }

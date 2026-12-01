@@ -56,6 +56,14 @@ import { resolveFieldRequiredRule } from './formValidation.ts';
 import { blockHasPopoutVisual, resolveImagePopoutMetrics } from './popoutHelpers.ts';
 import { buildWaMeUrl, resolveWhatsappDispatch } from './whatsappBuilder.ts';
 import {
+  getStandardFooterTools,
+  hasBlockSectionHeader,
+  hasUnifiedBlockCardChrome,
+  resolveUnifiedCardSurface,
+  resolveUnifiedDividerColor,
+  resolveUnifiedHeaderTextColor,
+} from './unifiedBlockCard.ts';
+import {
   extractBlockSearchText,
   isShowAllCategoryButton,
   isStructuralCategoryBlock,
@@ -147,7 +155,7 @@ export function escapeHtml(str?: string | number | null): string {
 function styleObjectToCss(
   style: BlockStyle,
   resolvedTextColor?: string,
-  options?: { isHeroBanner?: boolean; themeFontFamily?: string }
+  options?: { isHeroBanner?: boolean; themeFontFamily?: string; inUnifiedCard?: boolean }
 ): string {
   const padX = style.paddingX ?? style.padding;
   const padTop = style.paddingTop ?? style.padding;
@@ -155,22 +163,24 @@ function styleObjectToCss(
   const padLeft = style.paddingLeft ?? padX;
   const padRight = style.paddingRight ?? padX;
   const marginTop = style.marginTop ?? 0;
-  const radiusCss =
-    style.shapePreset === 'circle' || style.shapePreset === 'pill'
-      ? '9999px'
-      : style.shapePreset === 'square'
-      ? '0px'
-      : `${style.borderRadius}px`;
+  const inUnified = Boolean(options?.inUnifiedCard);
+  const radiusCss = inUnified
+    ? '0px'
+    : style.shapePreset === 'circle' || style.shapePreset === 'pill'
+    ? '9999px'
+    : style.shapePreset === 'square'
+    ? '0px'
+    : `${style.borderRadius}px`;
   const gradCss = options?.isHeroBanner ? null : buildLinearGradientCss(style);
   const parts: string[] = [
-    `width: ${style.widthPercent}%`,
-    `margin: ${marginTop}px auto ${style.marginBottom}px auto`,
+    `width: ${inUnified ? '100%' : `${style.widthPercent}%`}`,
+    `margin: ${inUnified ? '0 auto' : `${marginTop}px auto ${style.marginBottom}px auto`}`,
     `padding: ${padTop}px ${padRight}px ${padBottom}px ${padLeft}px`,
     `min-height: ${style.minHeight}px`,
     `border-radius: ${radiusCss}`,
     `text-align: ${style.align}`,
     `color: ${resolvedTextColor ?? style.textColor}`,
-    ...(options?.isHeroBanner
+    ...(options?.isHeroBanner || (inUnified && !gradCss)
       ? ['background-color: transparent']
       : gradCss
       ? [
@@ -203,7 +213,7 @@ function styleObjectToCss(
     parts.push(`letter-spacing: ${style.letterSpacing}px`);
   }
 
-  if (!options?.isHeroBanner) {
+  if (!options?.isHeroBanner && !inUnified) {
     if (style.borderWidth > 0) {
       const bStyle = style.borderStyle || 'solid';
       parts.push(`border: ${style.borderWidth}px ${bStyle} ${style.borderColor}`);
@@ -276,13 +286,18 @@ export function renderBlockHtml(
   inheritedTextColor?: string,
   whatsappCenter?: WhatsappCenterConfig
 ): string {
+  if (block.style?.visibility === 'hidden') {
+    return '';
+  }
+  const hasUnifiedChrome = hasUnifiedBlockCardChrome(block);
   const rawHtml = renderBlockHtmlInner(
     block,
     theme,
     advance,
     indent,
     inheritedTextColor,
-    whatsappCenter
+    whatsappCenter,
+    hasUnifiedChrome
   );
   if (!rawHtml) return rawHtml;
   const catSearchText = extractBlockSearchText(block);
@@ -318,14 +333,27 @@ export function renderBlockHtml(
         block.type === 'floating_product_studio')
   );
 
+  const unifiedSurfaceBg = hasUnifiedChrome
+    ? sanitizeCssColor(resolveUnifiedCardSurface(block, theme), theme.cardBg || '#FFFFFF')
+    : sanitizeCssColor(theme.cardBg, '#FFFFFF');
+  const unifiedDividerCss = resolveUnifiedDividerColor(unifiedSurfaceBg);
+
   const sectionHeaderHtml = (() => {
-    if (!block.content.sectionHeaderEnabled) return '';
+    if (!hasBlockSectionHeader(block)) return '';
     const title = (block.content.sectionHeaderTitle ?? '').trim();
     const linkLabel = (block.content.sectionHeaderLinkLabel ?? '').trim();
     const linkUrl = sanitizeExternalUrl(block.content.sectionHeaderLinkUrl, '');
     if (!title && !linkLabel) return '';
     const align = block.content.sectionHeaderAlign ?? 'left';
-    const color = sanitizeCssColor(block.content.sectionHeaderColor, inheritedTextColor || theme.textColor || '#0F172A');
+    const color = sanitizeCssColor(
+      resolveUnifiedHeaderTextColor(
+        block,
+        theme,
+        inheritedTextColor || theme.textColor || '#0F172A',
+        unifiedSurfaceBg
+      ),
+      '#0F172A'
+    );
     const size = Math.max(11, Math.min(26, block.content.sectionHeaderSize ?? 15));
     const justify = align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'space-between';
     const linkHtml = linkLabel
@@ -334,31 +362,31 @@ export function renderBlockHtml(
         : `<span style="font-size:12px; font-weight:700; color:${sanitizeCssColor(theme.accentColor, '#0284C7')}; flex-shrink:0;">${escapeHtml(linkLabel)}</span>`
       : '';
     if (align === 'center') {
-      return `${indent}  <div data-section-header="1" style="padding:14px 16px 8px 16px; display:flex; align-items:center; justify-content:center; gap:8px; position:relative; text-align:center;">
+      return `${indent}  <div data-section-header="1" style="padding:14px 16px 10px 16px; display:flex; align-items:center; justify-content:center; gap:8px; position:relative; text-align:center;">
 ${indent}    <div style="font-size:${size}px; font-weight:800; color:${color}; line-height:1.25;">${escapeHtml(title)}</div>${
         linkHtml ? `\n${indent}    <div style="position:absolute; right:16px;">${linkHtml}</div>` : ''
       }
 ${indent}  </div>\n`;
     }
-    return `${indent}  <div data-section-header="1" style="padding:14px 16px 8px 16px; display:flex; align-items:center; justify-content:${justify}; gap:8px; text-align:${align};">
+    return `${indent}  <div data-section-header="1" style="padding:14px 16px 10px 16px; display:flex; align-items:center; justify-content:${justify}; gap:8px; text-align:${align};">
 ${indent}    <div style="font-size:${size}px; font-weight:800; color:${color}; line-height:1.25; min-width:0;">${escapeHtml(title)}</div>${
       linkHtml ? `\n${indent}    ${linkHtml}` : ''
     }
 ${indent}  </div>\n`;
   })();
 
+  const standardFooterTools = getStandardFooterTools(block);
   const footerBlocksHtml =
-    block.type !== 'showcase_card' && (block.content.cardFooterBlocks ?? []).length > 0
+    standardFooterTools.length > 0
       ? (() => {
-          const innerFooter = (block.content.cardFooterBlocks ?? [])
+          const innerFooter = standardFooterTools
             .map((ch) =>
               renderBlockHtml(ch, theme, advance, indent + '    ', inheritedTextColor || theme.textColor, whatsappCenter)
             )
             .filter(Boolean)
             .join('\n');
           if (!innerFooter) return '';
-          const padStyle = sectionHeaderHtml ? 'padding:4px 12px 12px 12px;' : `width:${block.style.widthPercent}%; margin:6px auto 0 auto;`;
-          return `\n${indent}  <div data-block-footer-tools="1" style="${padStyle} display:flex; flex-direction:column; gap:6px;">
+          return `\n${indent}  <div data-block-footer-tools="1" style="padding:10px 14px 14px 14px; border-top:1px solid ${unifiedDividerCss}; display:flex; flex-direction:column; gap:8px;">
 ${innerFooter}
 ${indent}  </div>`;
         })()
@@ -366,18 +394,16 @@ ${indent}  </div>`;
 
   const wrapWithStandardChrome = (coreHtml: string): string => {
     if (!sectionHeaderHtml && !footerBlocksHtml) return coreHtml;
-    if (sectionHeaderHtml) {
-      const cardBg =
-        block.style.backgroundColor && block.style.backgroundColor !== 'transparent'
-          ? sanitizeCssColor(block.style.backgroundColor, theme.cardBg || '#FFFFFF')
-          : sanitizeCssColor(theme.cardBg, '#FFFFFF');
-      const cardBorder = sanitizeCssColor(theme.borderColor, 'rgba(15,23,42,0.08)');
-      const cardRadius = Math.max(18, block.style.borderRadius || 20);
-      const mt = block.style.marginTop ?? 0;
-      const mb = block.style.marginBottom ?? 12;
-      return `${indent}<div data-standard-block-wrap="${escapeHtml(block.id)}" style="width:${block.style.widthPercent}%; margin:${mt}px auto ${mb}px auto; background:${cardBg}; border-radius:${cardRadius}px; border:1px solid ${cardBorder}; box-shadow:0 6px 22px rgba(15,23,42,0.06); overflow:hidden;">\n${sectionHeaderHtml}${coreHtml}${footerBlocksHtml}\n${indent}</div>`;
-    }
-    return `${indent}<div data-standard-block-wrap="${escapeHtml(block.id)}">\n${coreHtml}${footerBlocksHtml}\n${indent}</div>`;
+    const cardBorder =
+      block.style.borderWidth > 0
+        ? `${block.style.borderWidth}px ${block.style.borderStyle || 'solid'} ${sanitizeCssColor(block.style.borderColor, theme.borderColor || 'rgba(15,23,42,0.08)')}`
+        : `1px solid ${sanitizeCssColor(theme.borderColor, 'rgba(15,23,42,0.08)')}`;
+    const cardRadius = Math.max(16, block.style.borderRadius || 20);
+    const mt = block.style.marginTop ?? 0;
+    const mb = block.style.marginBottom ?? 12;
+    const cardShadow = shadowToCss(block.style.shadow, block.style.shadowColor, block.style.shadowSize);
+    const shadowCss = cardShadow !== 'none' ? cardShadow : '0 6px 22px rgba(15,23,42,0.06)';
+    return `${indent}<div data-standard-block-wrap="${escapeHtml(block.id)}" style="width:${block.style.widthPercent}%; margin:${mt}px auto ${mb}px auto; background:${unifiedSurfaceBg}; border-radius:${cardRadius}px; border:${cardBorder}; box-shadow:${shadowCss}; overflow:hidden; box-sizing:border-box;">\n${sectionHeaderHtml}${coreHtml}${footerBlocksHtml}\n${indent}</div>`;
   };
 
   if (!action && !uc && !needsAdminSheet) return wrapWithStandardChrome(html);
@@ -431,6 +457,14 @@ ${indent}</div>`;
         const safeUrl = sanitizeExternalUrl(action.url, '');
         if (safeUrl) {
           actionAttr = ` data-action-url="${escapeHtml(safeUrl)}" style="cursor: pointer;"`;
+        }
+      } else if (action.type === 'whatsapp') {
+        const waDigits = normalizeWhatsappNumber(
+          action.whatsappNumber || whatsappCenter?.mainPhone || ''
+        );
+        if (waDigits) {
+          const waHref = buildWaMeUrl(waDigits, action.whatsappMessage || '');
+          actionAttr = ` data-action-url="${escapeHtml(waHref)}" style="cursor: pointer;"`;
         }
       } else if (action.type === 'page') {
         actionAttr = ` data-open-page="${escapeHtml(action.targetPageId)}" style="cursor: pointer;"`;
@@ -533,7 +567,8 @@ function renderBlockHtmlInner(
   advance: AdvanceOptions,
   indent = '      ',
   inheritedTextColor?: string,
-  whatsappCenter?: WhatsappCenterConfig
+  whatsappCenter?: WhatsappCenterConfig,
+  inUnifiedCard = false
 ): string {
   const resolvedTextColor = resolveBlockTextColor(block.style, theme, inheritedTextColor);
   const nextInheritedTextColor =
@@ -549,6 +584,7 @@ function renderBlockHtmlInner(
   const css = styleObjectToCss(block.style, resolvedTextColor, {
     isHeroBanner,
     themeFontFamily: theme.fontFamily,
+    inUnifiedCard,
   });
   const hoverCls = block.style.hoverLift ? ' class="lynk-hover-lift"' : '';
 
@@ -1143,9 +1179,14 @@ ${indent}</div>`;
       let hasWaOverride = false;
       let waTrackAttrs = ` data-lynk-component-id="${escapeHtml(block.id)}" data-lynk-component-type="button" data-lynk-wa-source="${label}"`;
 
-      const directWaDigits = normalizeWhatsappNumber(block.content.buttonWhatsappNumber || '');
-      if (block.content.buttonActionKind === 'whatsapp' && directWaDigits) {
-        resolvedHref = buildWaMeUrl(directWaDigits, block.content.buttonWhatsappMessage || '');
+      const directWaDigits = normalizeWhatsappNumber(
+        action.whatsappNumber || block.content.buttonWhatsappNumber || whatsappCenter?.mainPhone || ''
+      );
+      if (action.type === 'whatsapp' && directWaDigits) {
+        resolvedHref = buildWaMeUrl(
+          directWaDigits,
+          action.whatsappMessage || block.content.buttonWhatsappMessage || ''
+        );
         hasWaOverride = true;
       } else if (
         whatsappCenter &&
@@ -3583,7 +3624,7 @@ ${indent}</div>`;
       const items = c.fnbSliderItems ?? [];
       if (items.length === 0) return '';
       const first = items[0];
-      const radius = Math.max(0, block.style.borderRadius ?? 24);
+      const radius = inUnifiedCard ? 0 : Math.max(0, block.style.borderRadius ?? 24);
       const archHeight = Math.max(140, Math.min(320, c.fnbSliderArchHeight ?? 205));
       const archCurve = Math.max(30, Math.min(140, c.fnbSliderArchCurve ?? 100));
       const productSize = Math.max(120, Math.min(300, c.fnbSliderProductSize ?? 215));
@@ -3702,7 +3743,7 @@ ${indent}</div>`;
       const items = c.culinarySpinItems ?? [];
       if (items.length === 0) return '';
       const first = items[0];
-      const radius = Math.max(0, block.style.borderRadius ?? 24);
+      const radius = inUnifiedCard ? 0 : Math.max(0, block.style.borderRadius ?? 24);
       const plateSize = Math.max(140, Math.min(290, c.culinaryPlateSize ?? 220));
       const imageZoom = Math.max(60, Math.min(180, c.culinaryImageZoom ?? 100));
       const spinAngle = Math.max(0, Math.min(120, c.culinarySpinAngle ?? 58));
@@ -3824,7 +3865,7 @@ ${showCartButton ? `${indent}    <div data-css-cart-actions style="display:flex;
       if (items.length === 0) return '';
       const first = items[0];
       const nextPreviewItem = items.length > 1 ? items[1] : null;
-      const radius = Math.max(0, block.style.borderRadius ?? 24);
+      const radius = inUnifiedCard ? 0 : Math.max(0, block.style.borderRadius ?? 24);
       const productSize = Math.max(140, Math.min(290, c.studioProductSize ?? 224));
       const imageZoom = Math.max(60, Math.min(180, c.studioImageZoom ?? 100));
       const cornerSize = Math.max(56, Math.min(124, c.studioCornerSize ?? 86));
@@ -3925,7 +3966,7 @@ ${indent}    <div data-fps-variants style="display:flex; flex-wrap:wrap; align-i
       const items = c.boxShowcaseItems ?? [];
       if (items.length === 0) return '';
       const first = items[0];
-      const radius = Math.max(0, block.style.borderRadius ?? 24);
+      const radius = inUnifiedCard ? 0 : Math.max(0, block.style.borderRadius ?? 24);
       const slideMode = c.boxShowcaseSlideMode === 'auto' ? 'auto' : 'manual';
       const intervalMs = Math.round(
         Math.max(1.4, Math.min(8, c.boxShowcaseAutoIntervalSec ?? 2.5)) * 1000
@@ -4002,7 +4043,7 @@ ${actionsRowHtml}${adminCtaHtml}${indent}</div>`;
       if (items.length === 0) return '';
       const defaultBoxColor = sanitizeCssColor(c.boxRevealColor, '#5C3626');
       const stageBg = sanitizeCssColor(c.boxRevealBgColor, '#EFEFEF');
-      const radius = Math.max(12, block.style.borderRadius || 24);
+      const radius = inUnifiedCard ? 0 : Math.max(12, block.style.borderRadius || 24);
       const showCart =
         c.boxRevealShowCartButton !== false && c.boxRevealFloatingCartEnabled !== false;
       const cartButtonBg = sanitizeCssColor(c.boxRevealFloatingCartBg, '#8E6D5B');
@@ -5232,7 +5273,7 @@ ${indent}</div>`;
       const gradTo = sanitizeCssColor(c.cardGradientTo, '#D97706');
       const accent = sanitizeCssColor(c.cardAccentColor, theme.accentColor || '#2563EB');
       const fg = sanitizeCssColor(c.cardTextColor, '#FFFFFF');
-      const radius = Math.max(8, block.style.borderRadius || 14);
+      const radius = inUnifiedCard ? 0 : Math.max(8, block.style.borderRadius || 14);
       const hiddenSubs = c.hiddenSubLayers ?? [];
       const deletedSubs = c.deletedSubLayers ?? [];
       const isSubOff = (id: string) => hiddenSubs.includes(id) || deletedSubs.includes(id);

@@ -51,6 +51,7 @@ import {
   createId,
   createPngImageBlock,
   createSubPage,
+  makeSectionHeaderRow,
   resolveBottomNavbar,
 } from './data/presets';
 import {
@@ -1315,7 +1316,7 @@ export default function App() {
   const handleAddChildToCardFooter = (
     cardId: string,
     type: BlockType,
-    toolPreset?: 'png'
+    toolPreset?: 'png' | 'section_header'
   ) => {
     if (!project) return;
     if (!effectivePermissions.editor) {
@@ -1325,6 +1326,8 @@ export default function App() {
     const rawChild =
       type === 'image' && toolPreset === 'png'
         ? createPngImageBlock(project.theme)
+        : toolPreset === 'section_header'
+        ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', project.theme)
         : createBlock(type, project.theme);
     const newChild: BuilderBlock = {
       ...rawChild,
@@ -1441,7 +1444,7 @@ export default function App() {
     type: BlockType,
     targetId?: string,
     position: 'before' | 'after' | 'inside' = 'inside',
-    toolPreset?: 'png'
+    toolPreset?: 'png' | 'section_header'
   ) => {
     if (!project) return;
     if (!effectivePermissions.editor) {
@@ -1451,6 +1454,8 @@ export default function App() {
     const newBlock =
       type === 'image' && toolPreset === 'png'
         ? createPngImageBlock(project.theme)
+        : toolPreset === 'section_header'
+        ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', project.theme)
         : createBlock(type, project.theme);
     const activePageTargetId = activeSubPage?.id ?? null;
     commitProject((prev) => {
@@ -1500,6 +1505,56 @@ export default function App() {
       };
     });
     setSelectedId(newBlock.id);
+    setInspectorMode('element');
+  };
+
+  const handleAddHeaderToContainer = (containerId: string) => {
+    if (!project) return;
+    if (!effectivePermissions.editor) {
+      showSaveToast('warn', 'Akun Anda tidak memiliki izin menambah blok.');
+      return;
+    }
+    const headerRow = makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', project.theme);
+    const activePageTargetId = activeSubPage?.id ?? null;
+    commitProject((prev) => {
+      const curNav = resolveBottomNavbar(prev);
+      const isNavTarget = curNav.items.some((it) => it.id === containerId);
+      if (isNavTarget) {
+        return {
+          ...prev,
+          bottomNavbar: {
+            ...curNav,
+            items: curNav.items.map((it) =>
+              it.id === containerId ? { ...it, children: [headerRow, ...it.children] } : it
+            ),
+          },
+        };
+      }
+      if (activePageTargetId && prev.pages?.some((pg) => pg.id === activePageTargetId)) {
+        return {
+          ...prev,
+          pages: prev.pages.map((pg) =>
+            pg.id === activePageTargetId
+              ? { ...pg, blocks: insertChildIntoContainer(pg.blocks, containerId, headerRow, true) }
+              : pg
+          ),
+        };
+      }
+      return {
+        ...prev,
+        blocks: insertChildIntoContainer(prev.blocks, containerId, headerRow, true),
+        bottomNavbar: prev.bottomNavbar
+          ? {
+              ...curNav,
+              items: curNav.items.map((it) => ({
+                ...it,
+                children: insertChildIntoContainer(it.children, containerId, headerRow, true),
+              })),
+            }
+          : prev.bottomNavbar,
+      };
+    });
+    setSelectedId(headerRow.id);
     setInspectorMode('element');
   };
 
@@ -3656,6 +3711,7 @@ export default function App() {
             });
           }}
           onAddChildToContainer={(containerId, type) => handleAddBlock(type, containerId)}
+          onAddHeaderToContainer={handleAddHeaderToContainer}
           webTemplates={webTemplates}
           webTemplatesLoading={webTemplatesLoading}
           currentUser={authUser}

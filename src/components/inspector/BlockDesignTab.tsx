@@ -67,6 +67,7 @@ import {
   ToggleSwitch,
 } from './InspectorPrimitives';
 import { ColorLibraryPicker, GradientLibraryBar } from './ColorLibraryPicker';
+import { ContainerSliderControls } from './ContainerSliderControls';
 
 interface BlockDesignTabProps {
   selectedBlock: BuilderBlock;
@@ -91,7 +92,7 @@ function rangeProgressStyle(current: number, min: number, max: number): CSSPrope
   const span = max - min;
   const pct = span > 0 ? Math.max(0, Math.min(100, ((current - min) / span) * 100)) : 0;
   return {
-    background: `linear-gradient(to right, #94A3B8 0%, #94A3B8 ${pct}%, #E2E8F0 ${pct}%, #E2E8F0 100%)`,
+    backgroundImage: `linear-gradient(to right, #94A3B8 0%, #94A3B8 ${pct}%, #E2E8F0 ${pct}%, #E2E8F0 100%)`,
   };
 }
 
@@ -193,38 +194,15 @@ export function BlockDesignTab({
   const isShowcaseSubLayer =
     selectedBlock.type === 'showcase_card' && Boolean(selectedSubLayer?.id);
   const hasSpecificVisualControls =
-    selectedBlock.type !== 'container' &&
     selectedBlock.type !== 'text' &&
     selectedBlock.type !== 'cart_button' &&
     selectedBlock.type !== 'consult_button';
 
-  const resolveDefaultOpenSection = (): DesignSectionId => {
-    if (selectedSubLayer) {
-      if (selectedBlock.type === 'button' && selectedSubLayer.id === 'button_text') {
-        return 'typo';
-      }
-      if (selectedBlock.type === 'button' && selectedSubLayer.id === 'button_icon') {
-        return 'specific';
-      }
-      if (isShowcaseSubLayer) {
-        return 'specific';
-      }
-      const firstAllowed = selectedSubLayer.designSections[0];
-      if (firstAllowed) return firstAllowed;
-    }
-    if (hasSpecificVisualControls) return 'specific';
-    if (caps.showTypographyAccordion && selectedBlock.type === 'text') return 'typo';
-    if (caps.showVisualAccordion) return 'visual';
-    return 'layout';
-  };
-
-  // Single-Accordion Discipline: hanya 1 grup desain terbuka dalam satu waktu
-  const [activeOpenSection, setActiveOpenSection] = useState<DesignSectionId | null>(
-    resolveDefaultOpenSection
-  );
+  // Semua grup Desain default TERTUTUP agar panel tunggal Konten + Desain bersih & fokus
+  const [activeOpenSection, setActiveOpenSection] = useState<DesignSectionId | null>(null);
 
   useEffect(() => {
-    setActiveOpenSection(resolveDefaultOpenSection());
+    setActiveOpenSection(null);
   }, [selectedBlock.id, selectedSubLayer?.id]);
 
   const isDesignSectionAllowed = (sec: DesignSectionId) =>
@@ -5911,8 +5889,15 @@ export function BlockDesignTab({
         );
       }
 
-      case 'text':
       case 'container':
+        return (
+          <ContainerSliderControls
+            selectedBlock={selectedBlock}
+            onUpdateBlock={onUpdateBlock}
+          />
+        );
+
+      case 'text':
       default:
         return null;
     }
@@ -5931,7 +5916,7 @@ export function BlockDesignTab({
   const isTransparentBg = s.backgroundColor === 'transparent';
 
   return (
-    <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2 bg-[#F4F7FB]">
+    <div className="px-2.5 pt-1 pb-4 space-y-2 bg-[#F4F7FB]">
       {/* 1. PENGATURAN KHUSUS KOMPONEN — Paling atas pada tab Desain */}
       {hasSpecificVisualControls && isVisible('desain.sec.specific') && isDesignSectionAllowed('specific') && (
         <AccordionSection

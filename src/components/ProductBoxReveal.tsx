@@ -651,7 +651,7 @@ export function ProductBoxReveal({
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
-          background:
+          backgroundImage:
             'radial-gradient(circle at 50% 34%, rgba(255,255,255,0.68) 0%, rgba(235,233,230,0.22) 58%, rgba(210,206,202,0.24) 100%)',
         }}
       />
@@ -710,7 +710,7 @@ export function ProductBoxReveal({
               style={{
                 borderRadius: isCircleBox ? '50%' : outerRadiusCss,
                 transform: 'translate(10px, 18px) scale(0.96)',
-                background: `rgba(24, 16, 12, ${(0.28 * shadowFactor).toFixed(3)})`,
+                backgroundColor: `rgba(24, 16, 12, ${(0.28 * shadowFactor).toFixed(3)})`,
                 filter: 'blur(20px)',
               }}
             />
@@ -721,7 +721,7 @@ export function ProductBoxReveal({
               style={{
                 borderRadius: outerRadiusCss,
                 padding: `${borderThicknessPx}px`,
-                background: wood.frameBackground,
+                backgroundImage: wood.frameBackground,
                 boxShadow: `inset 0 2px 2px rgba(255,255,255,0.22), inset 0 -3px 6px rgba(0,0,0,0.45), 0 14px 28px -8px rgba(20,14,10,${(
                   0.34 * shadowFactor
                 ).toFixed(3)})`,
@@ -733,7 +733,7 @@ export function ProductBoxReveal({
                 className="relative w-full h-full overflow-hidden flex items-center justify-center"
                 style={{
                   borderRadius: cavityRadiusCss,
-                  background: wood.cavityBackground,
+                  backgroundImage: wood.cavityBackground,
                   border: innerRimAccent ? `1.5px solid ${innerRimColor}` : 'none',
                   boxShadow:
                     'inset 0 10px 22px rgba(0,0,0,0.78), inset 0 2px 6px rgba(0,0,0,0.65), 0 1px 0 rgba(255,255,255,0.14)',
@@ -746,7 +746,7 @@ export function ProductBoxReveal({
                   style={{
                     borderRadius: isCircleBox ? '50%' : cavityRadiusCss,
                     border: '1px solid rgba(255,255,255,0.04)',
-                    background:
+                    backgroundImage:
                       'radial-gradient(circle at 50% 48%, rgba(255,255,255,0.05) 0%, rgba(0,0,0,0.35) 100%)',
                   }}
                 />
@@ -805,7 +805,7 @@ export function ProductBoxReveal({
               className="absolute inset-0 z-20 flex items-center justify-center"
               style={{
                 borderRadius: outerRadiusCss,
-                background: wood.lidBackground,
+                backgroundImage: wood.lidBackground,
                 transformOrigin: lidMotion.origin,
                 transform: isOpen ? lidMotion.open : lidMotion.closed,
                 opacity: isOpen ? 0 : 1,
@@ -835,7 +835,7 @@ export function ProductBoxReveal({
               {!isCircleBox && lidOpenStyle === 'hinge_top' && (
                 <div
                   className="pointer-events-none absolute top-0 left-3 right-3 h-[2px]"
-                  style={{ background: 'rgba(0,0,0,0.28)' }}
+                  style={{ backgroundColor: 'rgba(0,0,0,0.28)' }}
                 />
               )}
               {/* Custom Lid Logo / Image (uploadable per-box or globally, adjustable down to 0px inset) */}
@@ -959,7 +959,9 @@ export function ProductBoxReveal({
                   style={{
                     width: isSelected ? '26px' : '20px',
                     height: isSelected ? '26px' : '20px',
-                    background: `radial-gradient(circle at 35% 30%, rgba(255,255,255,0.26) 0%, transparent 55%), ${dotColor}`,
+                    backgroundColor: dotColor,
+                    backgroundImage:
+                      'radial-gradient(circle at 35% 30%, rgba(255,255,255,0.26) 0%, transparent 55%)',
                     boxShadow: isSelected
                       ? '0 0 0 2px #EFEFEF, 0 0 0 3.5px #5C3626, 0 4px 10px rgba(0,0,0,0.18)'
                       : '0 2px 6px rgba(0,0,0,0.16)',

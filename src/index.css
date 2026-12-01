@@ -164,7 +164,9 @@ input[type="range"]::-moz-range-thumb {
   margin-right: auto;
 }
 
-/* Mode Panduan Sembunyi (default): sembunyikan seluruh deskripsi & judul non-prioritas pada Konten & Desain */
+/* Mode Panduan Sembunyi (default): sembunyikan seluruh deskripsi, tips, & lencana berulang di seluruh aplikasi */
+[data-app-guide="hidden"] [data-guide-desc]:not([data-guide-keep="true"]),
+[data-app-guide="hidden"] [data-guide-title]:not([data-guide-keep="true"]),
 .inspector-compact[data-inspector-guide="hidden"] [data-guide-desc],
 .inspector-compact[data-inspector-guide="hidden"] [data-guide-title],
 .inspector-compact[data-inspector-guide="hidden"] [data-accordion-body] p:not([data-guide-keep="true"]) {
