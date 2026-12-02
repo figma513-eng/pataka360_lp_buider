@@ -3,6 +3,10 @@ import type {
   BlockType,
   BuilderBlock,
   BuilderProject,
+  CatalogCustomerField,
+  CatalogShippingOptionConfig,
+  CheckoutActionMode,
+  CheckoutTrackId,
   ConsultFormField,
   ConsultQuestionItem,
   GlobalCartCheckoutConfig,
@@ -203,8 +207,30 @@ function inferLegacyCheckoutFromProject(
         });
       }
       if (blk.children?.length) walk(blk.children);
+      if (c.topSlotBlocks?.length) walk(c.topSlotBlocks);
       if (c.cardFooterBlocks?.length) walk(c.cardFooterBlocks);
       if (c.actionSheetBlocks?.length) walk(c.actionSheetBlocks);
+      const itemArrays = [
+        c.floatingStudioItems,
+        c.fnbSliderItems,
+        c.culinarySpinItems,
+        c.catalogItems,
+        c.fnbItems,
+        c.boxShowcaseItems,
+        c.boxRevealItems,
+        c.trainingPrograms,
+        c.carouselItems,
+        c.mixRasaFlavors,
+        c.slideMixFlavors,
+      ];
+      for (const arr of itemArrays) {
+        if (!Array.isArray(arr)) continue;
+        for (const it of arr) {
+          if (Array.isArray(it?.extraBlocks) && it.extraBlocks.length) {
+            walk(it.extraBlocks);
+          }
+        }
+      }
     }
   };
   walk(project.blocks);
@@ -260,6 +286,8 @@ export function resolveGlobalCartCheckout(
     ...defaults,
     ...existing,
     enabled: existing.enabled !== false,
+    checkoutTrack: existing.checkoutTrack ?? defaults.checkoutTrack ?? 'belanja_fisik',
+    checkoutActionMode: existing.checkoutActionMode ?? defaults.checkoutActionMode ?? 'cart',
     storeName:
       typeof existing.storeName === 'string' && existing.storeName.trim()
         ? existing.storeName
@@ -993,10 +1021,32 @@ export function extractCanvasWaItems(project: BuilderProject): CanvasWaItemEntry
         });
       }
 
-      // Recurse nested blocks
+      // Recurse nested blocks (termasuk Zona A topSlotBlocks & Zona B item.extraBlocks)
       if (blk.children?.length) visitList(blk.children, locationLabel);
+      if (c.topSlotBlocks?.length) visitList(c.topSlotBlocks, `${locationLabel} • Atas Visual`);
       if (c.cardFooterBlocks?.length) visitList(c.cardFooterBlocks, locationLabel);
       if (c.actionSheetBlocks?.length) visitList(c.actionSheetBlocks, locationLabel);
+      const itemArrays = [
+        c.floatingStudioItems,
+        c.fnbSliderItems,
+        c.culinarySpinItems,
+        c.catalogItems,
+        c.fnbItems,
+        c.boxShowcaseItems,
+        c.boxRevealItems,
+        c.trainingPrograms,
+        c.carouselItems,
+        c.mixRasaFlavors,
+        c.slideMixFlavors,
+      ];
+      for (const arr of itemArrays) {
+        if (!Array.isArray(arr)) continue;
+        for (const it of arr) {
+          if (Array.isArray(it?.extraBlocks) && it.extraBlocks.length) {
+            visitList(it.extraBlocks, `${locationLabel} • Bawah Foto`);
+          }
+        }
+      }
     }
   };
 
@@ -1318,3 +1368,399 @@ export function buildPreviewWaMessageForItem(
     url: buildWaMeUrl(effectivePhone, message),
   };
 }
+
+// ============================================================================
+// MESIN INTI: 6 JALUR CHECKOUT UNIVERSAL (Fix Pesanan/Keranjang)
+// ============================================================================
+
+export interface CheckoutTrackMeta {
+  id: CheckoutTrackId;
+  title: string;
+  shortTitle: string;
+  description: string;
+  suitableFor: string;
+  capsuleKind: 'cart' | 'consult' | 'combined';
+  supportsActionMode: boolean;
+  defaultActionMode: CheckoutActionMode;
+  primaryButtonLabelCart: string;
+  primaryButtonLabelDirect: string;
+  defaultFloatingLabel: string;
+  defaultCheckoutBtnLabel: string;
+  defaultWhatsappIntro: string;
+}
+
+export const CHECKOUT_TRACKS: CheckoutTrackMeta[] = [
+  {
+    id: 'belanja_fisik',
+    title: 'Belanja Fisik / Toko',
+    shortTitle: 'Toko Fisik',
+    description: 'Keranjang belanja + data penerima + pilihan kurir atau ekspedisi pengiriman.',
+    suitableFor: 'Fashion, skincare, aksesoris, sembako, UMKM retail',
+    capsuleKind: 'cart',
+    supportsActionMode: true,
+    defaultActionMode: 'cart',
+    primaryButtonLabelCart: 'Tambah ke Keranjang',
+    primaryButtonLabelDirect: 'Pesan Sekarang',
+    defaultFloatingLabel: 'Lihat Keranjang',
+    defaultCheckoutBtnLabel: 'Kirim Pesanan via WhatsApp',
+    defaultWhatsappIntro: 'Halo Admin, saya ingin memesan produk berikut:',
+  },
+  {
+    id: 'kuliner_fnb',
+    title: 'Kuliner / F&B',
+    shortTitle: 'Kuliner F&B',
+    description: 'Keranjang menu + pilihan Makan di Tempat, Ambil Sendiri, atau Kurir/Ojol.',
+    suitableFor: 'Kafe, resto, catering, kue, minuman kekinian',
+    capsuleKind: 'cart',
+    supportsActionMode: true,
+    defaultActionMode: 'cart',
+    primaryButtonLabelCart: 'Tambah Menu',
+    primaryButtonLabelDirect: 'Pesan Menu',
+    defaultFloatingLabel: 'Lihat Pesanan',
+    defaultCheckoutBtnLabel: 'Kirim Pesanan Kuliner via WA',
+    defaultWhatsappIntro: 'Halo Kak, saya mau pesan menu berikut:',
+  },
+  {
+    id: 'produk_digital',
+    title: 'Produk Digital / Jasa',
+    shortTitle: 'Digital & Jasa',
+    description: 'Ringkas tanpa alamat & ongkir. Fokus Nama, Email penerima file, dan WhatsApp.',
+    suitableFor: 'Ebook, template, kelas online, desain, jasa digital',
+    capsuleKind: 'cart',
+    supportsActionMode: true,
+    defaultActionMode: 'direct_checkout',
+    primaryButtonLabelCart: 'Tambah ke Keranjang',
+    primaryButtonLabelDirect: 'Beli Sekarang',
+    defaultFloatingLabel: 'Lihat Pesanan',
+    defaultCheckoutBtnLabel: 'Konfirmasi Pesanan via WA',
+    defaultWhatsappIntro: 'Halo Admin, saya ingin membeli produk digital / layanan berikut:',
+  },
+  {
+    id: 'booking_reservasi',
+    title: 'Booking / Reservasi',
+    shortTitle: 'Booking & Jadwal',
+    description: 'Pilih layanan + tanggal, jam, jumlah peserta, serta lokasi/mode layanan.',
+    suitableFor: 'Salon, barbershop, klinik, studio foto, workshop, pelatihan',
+    capsuleKind: 'cart',
+    supportsActionMode: true,
+    defaultActionMode: 'direct_checkout',
+    primaryButtonLabelCart: 'Pilih Layanan',
+    primaryButtonLabelDirect: 'Booking Sekarang',
+    defaultFloatingLabel: 'Lihat Booking',
+    defaultCheckoutBtnLabel: 'Konfirmasi Booking via WA',
+    defaultWhatsappIntro: 'Halo Admin, saya ingin melakukan reservasi / booking berikut:',
+  },
+  {
+    id: 'konsultasi_admin',
+    title: 'Konsultasi / Tanya Admin',
+    shortTitle: 'Tanya Admin',
+    description: 'Tanpa keranjang harga. Pengunjung pilih topik pertanyaan & kirim langsung ke WA.',
+    suitableFor: 'Properti, konsultan, layanan custom, pendaftaran program',
+    capsuleKind: 'consult',
+    supportsActionMode: false,
+    defaultActionMode: 'direct_checkout',
+    primaryButtonLabelCart: 'Tanya Admin WA',
+    primaryButtonLabelDirect: 'Tanya Admin WA',
+    defaultFloatingLabel: 'Tanya Admin',
+    defaultCheckoutBtnLabel: 'Kirim Pertanyaan via WhatsApp',
+    defaultWhatsappIntro: 'Halo Admin, saya ingin berkonsultasi mengenai:',
+  },
+  {
+    id: 'kombinasi',
+    title: 'Kombinasi (Belanja + Tanya Admin)',
+    shortTitle: 'Kombinasi',
+    description: 'Kapsul Melayang Ganda (Keranjang + Tanya Admin) dan halaman checkout terpadu.',
+    suitableFor: 'Toko sekaligus konsultasi ukuran, resep, paket custom, atau grosir',
+    capsuleKind: 'combined',
+    supportsActionMode: true,
+    defaultActionMode: 'cart',
+    primaryButtonLabelCart: 'Tambah ke Keranjang',
+    primaryButtonLabelDirect: 'Pesan Sekarang',
+    defaultFloatingLabel: 'Lihat Pesanan',
+    defaultCheckoutBtnLabel: 'Kirim Pesanan & Konsultasi via WA',
+    defaultWhatsappIntro: 'Halo Admin, berikut pesanan & pertanyaan saya:',
+  },
+];
+
+export function getCheckoutTrackMeta(trackId?: CheckoutTrackId): CheckoutTrackMeta {
+  return CHECKOUT_TRACKS.find((t) => t.id === trackId) ?? CHECKOUT_TRACKS[0];
+}
+
+export function resolveCheckoutTrack(checkout?: GlobalCartCheckoutConfig): CheckoutTrackId {
+  if (checkout?.checkoutTrack) return checkout.checkoutTrack;
+  if (checkout?.combinedCenter?.mode === 'always') return 'kombinasi';
+  if (checkout?.floatingCartEnabled === false && checkout?.consultCenter?.floatingEnabled) {
+    return 'konsultasi_admin';
+  }
+  return 'belanja_fisik';
+}
+
+export function resolveTrackPrimaryButtonDefaults(checkout?: GlobalCartCheckoutConfig): {
+  trackId: CheckoutTrackId;
+  actionMode: CheckoutActionMode;
+  label: string;
+  isConsultOnly: boolean;
+} {
+  const trackId = resolveCheckoutTrack(checkout);
+  const meta = getCheckoutTrackMeta(trackId);
+  const actionMode: CheckoutActionMode = meta.supportsActionMode
+    ? checkout?.checkoutActionMode ?? meta.defaultActionMode
+    : 'direct_checkout';
+  return {
+    trackId,
+    actionMode,
+    label:
+      actionMode === 'direct_checkout'
+        ? meta.primaryButtonLabelDirect
+        : meta.primaryButtonLabelCart,
+    isConsultOnly: trackId === 'konsultasi_admin',
+  };
+}
+
+function buildTrackCustomerFields(trackId: CheckoutTrackId): CatalogCustomerField[] {
+  switch (trackId) {
+    case 'kuliner_fnb':
+      return [
+        { id: 'name', label: 'Nama Pemesan', placeholder: 'Masukkan nama Anda', type: 'text', required: true },
+        { id: 'phone', label: 'Nomor WhatsApp', placeholder: 'Contoh: 0812xxxx', type: 'tel', required: true },
+        { id: 'note', label: 'Catatan Rasa / Permintaan', placeholder: 'Contoh: Level pedas sedang, tanpa es...', type: 'textarea', required: false },
+      ];
+    case 'produk_digital':
+      return [
+        { id: 'name', label: 'Nama Lengkap', placeholder: 'Masukkan nama Anda', type: 'text', required: true },
+        { id: 'email', label: 'Email Penerima File / Akses', placeholder: 'nama@email.com', type: 'email', required: true },
+        { id: 'phone', label: 'Nomor WhatsApp', placeholder: 'Contoh: 0812xxxx', type: 'tel', required: true },
+        { id: 'note', label: 'Catatan Tambahan', placeholder: 'Opsional', type: 'textarea', required: false },
+      ];
+    case 'booking_reservasi':
+      return [
+        { id: 'name', label: 'Nama Lengkap', placeholder: 'Masukkan nama Anda', type: 'text', required: true },
+        { id: 'phone', label: 'Nomor WhatsApp', placeholder: 'Contoh: 0812xxxx', type: 'tel', required: true },
+        { id: 'schedule', label: 'Tanggal & Jam Pilihan', placeholder: 'Contoh: Sabtu, 14.00 WIB', type: 'text', required: true },
+        { id: 'guests', label: 'Jumlah Orang / Peserta', placeholder: 'Contoh: 2 orang', type: 'text', required: false },
+        { id: 'note', label: 'Catatan / Kebutuhan Khusus', placeholder: 'Opsional', type: 'textarea', required: false },
+      ];
+    default:
+      return resolveCatalogCustomerFields({ catalogProductType: 'physical' });
+  }
+}
+
+function buildTrackShippingOptions(trackId: CheckoutTrackId): {
+  enabled: boolean;
+  title: string;
+  options: CatalogShippingOptionConfig[];
+  note: string;
+} {
+  if (trackId === 'produk_digital' || trackId === 'konsultasi_admin') {
+    return {
+      enabled: false,
+      title: 'Opsi Pengiriman / Layanan',
+      options: cloneDefaultCatalogShippingOptions(),
+      note: 'Akses file / konfirmasi layanan akan dikirim melalui Email atau WhatsApp setelah pesanan diverifikasi.',
+    };
+  }
+  if (trackId === 'kuliner_fnb') {
+    return {
+      enabled: true,
+      title: 'Cara Pesan & Antar',
+      options: [
+        {
+          id: 'dine_in',
+          label: 'Makan di Tempat (Dine-in)',
+          enabled: true,
+          askArrivalTime: true,
+          arrivalTimeLabel: 'Perkiraan Jam Datang',
+          arrivalTimePlaceholder: 'Contoh: 18.30 WIB',
+          askGuestCount: true,
+          guestCountLabel: 'Jumlah Orang / Meja',
+          guestCountPlaceholder: 'Contoh: 3 orang',
+          checklistEnabled: false,
+          checklistItems: [],
+          noteTitle: 'Catatan Dine-in:',
+          noteText: 'Pesanan akan disiapkan menjelang jam kedatangan Anda.',
+          notes: [
+            {
+              id: 'note_dine_in',
+              title: 'Catatan Dine-in:',
+              items: ['Pesanan akan disiapkan menjelang jam kedatangan Anda.'],
+            },
+          ],
+        },
+        {
+          id: 'pickup',
+          label: 'Ambil Sendiri (Take Away)',
+          enabled: true,
+          askArrivalTime: true,
+          arrivalTimeLabel: 'Jam Pengambilan',
+          arrivalTimePlaceholder: 'Contoh: 12.30 WIB',
+          askGuestCount: false,
+          checklistEnabled: true,
+          checklistItems: ['Saya akan mengambil pesanan tepat waktu di outlet'],
+          checklistText: 'Saya akan mengambil pesanan tepat waktu di outlet',
+          noteTitle: 'Catatan Take Away:',
+          noteText: 'Tunjukkan chat konfirmasi WA saat mengambil pesanan di kasir.',
+          notes: [
+            {
+              id: 'note_pickup',
+              title: 'Catatan Take Away:',
+              items: ['Tunjukkan chat konfirmasi WA saat mengambil pesanan di kasir.'],
+            },
+          ],
+        },
+        {
+          id: 'local_courier',
+          label: 'Kurir Sendiri / Ojol',
+          enabled: true,
+          askArrivalTime: false,
+          askGuestCount: false,
+          checklistEnabled: false,
+          checklistItems: [],
+          noteTitle: 'Catatan Pengantaran:',
+          noteText: 'Ongkir disesuaikan jarak & dikonfirmasi admin via WhatsApp.',
+          notes: [
+            {
+              id: 'note_courier',
+              title: 'Catatan Pengantaran:',
+              items: ['Ongkir disesuaikan jarak & dikonfirmasi admin via WhatsApp.'],
+            },
+          ],
+        },
+      ],
+      note: 'Pesanan akan langsung diproses setelah konfirmasi dengan kasir/admin di WhatsApp.',
+    };
+  }
+  if (trackId === 'booking_reservasi') {
+    return {
+      enabled: true,
+      title: 'Mode / Lokasi Layanan',
+      options: [
+        {
+          id: 'on_site',
+          label: 'Datang ke Lokasi / Studio',
+          enabled: true,
+          askArrivalTime: true,
+          arrivalTimeLabel: 'Tanggal & Jam Booking',
+          arrivalTimePlaceholder: 'Contoh: Sabtu, 14.00 WIB',
+          askGuestCount: true,
+          guestCountLabel: 'Jumlah Peserta / Orang',
+          guestCountPlaceholder: 'Contoh: 2 orang',
+          checklistEnabled: true,
+          checklistItems: ['Saya bersedia hadir 10 menit sebelum jadwal dimulai'],
+          checklistText: 'Saya bersedia hadir 10 menit sebelum jadwal dimulai',
+          noteTitle: 'Info Jadwal:',
+          noteText: 'Slot jadwal akan dikunci setelah dikonfirmasi admin melalui WhatsApp.',
+          notes: [
+            {
+              id: 'note_onsite',
+              title: 'Info Jadwal:',
+              items: ['Slot jadwal akan dikunci setelah dikonfirmasi admin melalui WhatsApp.'],
+            },
+          ],
+        },
+        {
+          id: 'home_service',
+          label: 'Home Service / Kunjungan',
+          enabled: true,
+          askArrivalTime: true,
+          arrivalTimeLabel: 'Jadwal Kunjungan',
+          arrivalTimePlaceholder: 'Contoh: Minggu, 10.00 WIB',
+          askGuestCount: false,
+          checklistEnabled: false,
+          checklistItems: [],
+          noteTitle: 'Info Home Service:',
+          noteText: 'Mohon tulis alamat lengkap di kolom catatan atau kirim shareloc via WA.',
+          notes: [
+            {
+              id: 'note_home',
+              title: 'Info Home Service:',
+              items: ['Mohon tulis alamat lengkap di kolom catatan atau kirim shareloc via WA.'],
+            },
+          ],
+        },
+        {
+          id: 'online_session',
+          label: 'Sesi Online (Zoom / Google Meet)',
+          enabled: true,
+          askArrivalTime: true,
+          arrivalTimeLabel: 'Pilihan Jadwal Sesi',
+          arrivalTimePlaceholder: 'Contoh: Jumat, 19.30 WIB',
+          askGuestCount: false,
+          checklistEnabled: false,
+          checklistItems: [],
+          noteTitle: 'Info Sesi Online:',
+          noteText: 'Tautan meeting akan dikirim melalui WhatsApp sebelum sesi dimulai.',
+          notes: [
+            {
+              id: 'note_online',
+              title: 'Info Sesi Online:',
+              items: ['Tautan meeting akan dikirim melalui WhatsApp sebelum sesi dimulai.'],
+            },
+          ],
+        },
+      ],
+      note: 'Jadwal akan dikunci setelah dikonfirmasi oleh admin melalui WhatsApp.',
+    };
+  }
+  return {
+    enabled: true,
+    title: 'Opsi Pengiriman / Kurir',
+    options: cloneDefaultCatalogShippingOptions(),
+    note: DEFAULT_SHIPPING_NOTE,
+  };
+}
+
+/**
+ * Terapkan preset cerdas untuk salah satu dari 6 Jalur Checkout Universal.
+ * Nomor WhatsApp dan Nama Toko yang sudah diisi pengguna TIDAK pernah ditimpa.
+ */
+export function applyCheckoutTrackPreset(
+  current: GlobalCartCheckoutConfig,
+  trackId: CheckoutTrackId,
+  project?: Partial<BuilderProject>
+): GlobalCartCheckoutConfig {
+  const meta = getCheckoutTrackMeta(trackId);
+  const ship = buildTrackShippingOptions(trackId);
+  const fields = buildTrackCustomerFields(trackId);
+  const curConsult = resolveGlobalConsultCenter({
+    ...project,
+    cartCheckout: current,
+  });
+  const curCombined = resolveGlobalCombinedCenter({
+    ...project,
+    cartCheckout: current,
+  });
+
+  const nextConsult: GlobalConsultCenterConfig = {
+    ...curConsult,
+    whatsappNumber: curConsult.whatsappNumber || current.whatsappNumber || '',
+    floatingEnabled: trackId === 'konsultasi_admin' || trackId === 'kombinasi',
+    floatingAlwaysShow: trackId === 'konsultasi_admin',
+  };
+
+  const nextCombined: GlobalCombinedCenterConfig = {
+    ...curCombined,
+    mode: trackId === 'kombinasi' ? 'always' : 'off',
+    shopActionLabel: meta.defaultFloatingLabel,
+  };
+
+  return {
+    ...current,
+    enabled: true,
+    checkoutTrack: trackId,
+    checkoutActionMode: meta.defaultActionMode,
+    whatsappIntro: meta.defaultWhatsappIntro,
+    askCustomerInfo: trackId !== 'konsultasi_admin',
+    customerFields: fields,
+    shippingEnabled: ship.enabled,
+    shippingSectionTitle: ship.title,
+    shippingOptions: ship.options,
+    shippingNote: ship.note,
+    floatingCartEnabled: trackId !== 'konsultasi_admin',
+    floatingCartLabel: meta.defaultFloatingLabel,
+    checkoutButtonLabel: meta.defaultCheckoutBtnLabel,
+    consultCenter: nextConsult,
+    combinedCenter: nextCombined,
+    updatedAt: Date.now(),
+  };
+}
+

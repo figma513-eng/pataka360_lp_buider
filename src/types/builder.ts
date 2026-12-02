@@ -59,6 +59,8 @@ export interface InteractiveBoxItem {
   boxColorOverride?: string;
   variants?: string;
   description?: string;
+  /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
+  extraBlocks?: BuilderBlock[];
 }
 
 export interface ProductBoxRevealItem {
@@ -74,6 +76,8 @@ export interface ProductBoxRevealItem {
   boxShapeOverride?: 'square' | 'rounded' | 'circle';
   boxColorOverride?: string;
   variants?: string;
+  /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
+  extraBlocks?: BuilderBlock[];
 }
 
 export interface MixRasaFlavorItem {
@@ -84,6 +88,8 @@ export interface MixRasaFlavorItem {
   image?: string;
   imageScale?: number;
   accentColor?: string;
+  /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
+  extraBlocks?: BuilderBlock[];
 }
 
 export type ShowcaseCardVariant =
@@ -185,6 +191,8 @@ export interface FnbMenuItem {
   badgeBgColor?: string;
   /** Override warna teks badge item */
   badgeTextColor?: string;
+  /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
+  extraBlocks?: BuilderBlock[];
 }
 
 export interface FnbHeroSlideItem {
@@ -200,6 +208,8 @@ export interface FnbHeroSlideItem {
   titleColor?: string;
   variants?: string;
   url?: string;
+  /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
+  extraBlocks?: BuilderBlock[];
 }
 
 export interface CategoryJumpItem {
@@ -229,6 +239,8 @@ export interface CarouselItem {
   title: string;
   caption: string;
   url?: string;
+  /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
+  extraBlocks?: BuilderBlock[];
 }
 
 export interface SocialPostItem {
@@ -467,6 +479,8 @@ export interface TrainingProgramItem {
   price: string;
   discountLabel?: string;
   cashbackLabel?: string;
+  /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
+  extraBlocks?: BuilderBlock[];
 }
 
 export interface TrainingCustomBox {
@@ -527,6 +541,8 @@ export interface CatalogItem {
   imageAspectRatio?: 'auto' | '16/9' | '4/3' | '1/1';
   imageObjectFit?: 'cover' | 'contain';
   unitSold: number;
+  /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
+  extraBlocks?: BuilderBlock[];
 }
 
 export type FullscreenButtonPosition = 'top_auto_hide' | 'bottom_right' | 'bottom_left' | 'hidden';
@@ -1165,9 +1181,21 @@ export interface BlockContent {
   cardLetterSpacing?: number;
   cardHideDefaultContent?: boolean;
   cardHideDefaultFooter?: boolean;
+  /** Zona A: Blok tambahan universal di atas visual / panggung (berlaku global untuk blok ini) */
+  topSlotBlocks?: BuilderBlock[];
   cardFooterBlocks?: BuilderBlock[];
   /** Urutan dinamis gabungan (bagian bawaan 'card_header'|'card_media'|'card_body'|'card_footer' & blok anak 'child:<id>') */
   cardLayerOrder?: string[];
+  /** Fix Drag (Mode Susun Rapi vs Bebas X/Y di dalam kartu/blok) */
+  subLayerLayoutMode?: 'flow' | 'free';
+  /** Urutan sub-elemen internal (mode Susun Rapi) */
+  subLayerOrder?: string[];
+  /** Koordinat persen bebas X/Y (0–100) untuk sub-elemen internal di dalam kartu/blok */
+  subLayerPositions?: Record<string, SubLayerPosition>;
+  /** Koordinat persen bebas X/Y (0–100) untuk blok tambahan yang dimasukkan ke dalam kartu/blok */
+  freePosition?: BlockFreePosition;
+  /** Fix Pesanan/Keranjang: Opsi Tombol Seragam di Setiap Item Card */
+  cardActionButtons?: CardActionButtonsConfig;
   /** Garis vertikal aksen halus di kiri bawah harga pada Kartu Produk 3D Pop-Out */
   cardPopoutAccentLine?: boolean;
   /** Posisi tombol keranjang kompak pada Kartu Produk 3D Pop-Out */
@@ -1563,8 +1591,48 @@ export interface GlobalCombinedCenterConfig {
   accentColor: string;
 }
 
+export interface SubLayerPosition {
+  x: number;
+  y: number;
+  mode?: 'flow' | 'free';
+  zIndex?: number;
+}
+
+export interface BlockFreePosition {
+  enabled: boolean;
+  x: number;
+  y: number;
+  zIndex?: number;
+}
+
+export type CardActionSecondaryKind = 'whatsapp' | 'detail' | 'url' | 'direct_wa';
+export type CardActionLayoutStyle = 'full' | 'side_by_side' | 'compact' | 'card_click';
+
+export interface CardActionButtonsConfig {
+  primaryEnabled?: boolean;
+  primaryLabel?: string;
+  secondaryEnabled?: boolean;
+  secondaryKind?: CardActionSecondaryKind;
+  secondaryLabel?: string;
+  secondaryUrl?: string;
+  secondaryWhatsappMessage?: string;
+  layout?: CardActionLayoutStyle;
+}
+
+export type CheckoutTrackId =
+  | 'belanja_fisik'
+  | 'kuliner_fnb'
+  | 'produk_digital'
+  | 'booking_reservasi'
+  | 'konsultasi_admin'
+  | 'kombinasi';
+
+export type CheckoutActionMode = 'cart' | 'direct_checkout';
+
 export interface GlobalCartCheckoutConfig {
   enabled: boolean;
+  checkoutTrack?: CheckoutTrackId;
+  checkoutActionMode?: CheckoutActionMode;
   whatsappNumber?: string;
   storeName?: string;
   whatsappIntro?: string;

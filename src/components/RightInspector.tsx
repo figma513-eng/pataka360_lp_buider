@@ -15,6 +15,7 @@ import {
   BottomNavbarItemAction,
   BuilderBlock,
   BuilderSubPage,
+  GlobalCartCheckoutConfig,
   MenuIconSheetPosition,
   PageTheme,
   ViewportBreakpoint,
@@ -35,6 +36,7 @@ interface RightInspectorProps {
   pages?: BuilderSubPage[];
   activeSubPageId?: string | null;
   whatsappCenter?: WhatsappCenterConfig;
+  cartCheckout?: GlobalCartCheckoutConfig;
   canPaste?: boolean;
   onCopyBlock?: (id: string) => void;
   onPasteBlock?: () => void;
@@ -61,7 +63,7 @@ interface RightInspectorProps {
   onSaveAsItemTemplate?: (id: string) => void;
   onAddChildToContainer: (containerId: string, type: BlockType) => void;
   onSelectBlock: (id: string | null) => void;
-  onOpenWaCheckoutCenter?: (tab: 'wa' | 'checkout') => void;
+  onOpenWaCheckoutCenter?: (tab?: 'wa' | 'checkout' | 'jalur' | 'kapsul' | 'terhubung') => void;
 }
 
 export function RightInspector({
@@ -73,6 +75,7 @@ export function RightInspector({
   pages = [],
   activeSubPageId = null,
   whatsappCenter,
+  cartCheckout,
   canPaste = false,
   onCopyBlock,
   onPasteBlock,
@@ -548,6 +551,7 @@ export function RightInspector({
             bottomNavbar={bottomNavbar}
             activeSubPageId={activeSubPageId}
             whatsappCenter={whatsappCenter}
+            cartCheckout={cartCheckout}
             onSelectSubPage={onSelectSubPage}
             onAddSubPage={onAddSubPage}
             onAddChildToActionSheet={onAddChildToActionSheet}

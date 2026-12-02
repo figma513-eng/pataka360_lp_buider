@@ -54,6 +54,7 @@ import {
 import { buildSectionDInlineCss } from './blockStyleCss.ts';
 import { resolveFieldRequiredRule } from './formValidation.ts';
 import { blockHasPopoutVisual, resolveImagePopoutMetrics } from './popoutHelpers.ts';
+import { getBlockPrimaryItems, MULTI_ITEM_CONTENT_KEYS } from './treeHelpers.ts';
 import { buildWaMeUrl, resolveWhatsappDispatch } from './whatsappBuilder.ts';
 import {
   getStandardFooterTools,
@@ -376,10 +377,43 @@ ${indent}  </div>\n`;
   })();
 
   const standardFooterTools = getStandardFooterTools(block);
-  const footerBlocksHtml =
-    standardFooterTools.length > 0
+  const topSlotList = block.content?.topSlotBlocks ?? [];
+  const nonStudioTopFlow =
+    block.type !== 'floating_product_studio'
+      ? topSlotList.filter((ch) => !ch.content?.freePosition?.enabled)
+      : [];
+  const primaryItems = getBlockPrimaryItems(block);
+  const activePrimaryExtras = primaryItems[0]?.extraBlocks ?? [];
+  const nonStudioItemFlow =
+    block.type !== 'floating_product_studio'
+      ? activePrimaryExtras.filter((ch) => !ch.content?.freePosition?.enabled)
+      : [];
+  const flowFooterTools = [
+    ...nonStudioItemFlow,
+    ...standardFooterTools.filter((ch) => !ch.content?.freePosition?.enabled),
+  ];
+  const freeFooterTools = [
+    ...topSlotList.filter((ch) => Boolean(ch.content?.freePosition?.enabled)),
+    ...activePrimaryExtras.filter((ch) => Boolean(ch.content?.freePosition?.enabled)),
+    ...standardFooterTools.filter((ch) => Boolean(ch.content?.freePosition?.enabled)),
+  ];
+  const topSlotHtml =
+    nonStudioTopFlow.length > 0
       ? (() => {
-          const innerFooter = standardFooterTools
+          const innerTop = nonStudioTopFlow
+            .map((ch) =>
+              renderBlockHtml(ch, theme, advance, indent + '    ', inheritedTextColor || theme.textColor, whatsappCenter)
+            )
+            .filter(Boolean)
+            .join('\n');
+          if (!innerTop) return '';
+          return `${indent}  <div data-block-top-slot="1" style="padding:10px 14px 8px 14px; border-bottom:1px solid ${unifiedDividerCss}; display:flex; flex-direction:column; gap:8px;">\n${innerTop}\n${indent}  </div>\n`;
+        })()
+      : '';
+  const footerBlocksHtml =
+    flowFooterTools.length > 0
+      ? (() => {
+          const innerFooter = flowFooterTools
             .map((ch) =>
               renderBlockHtml(ch, theme, advance, indent + '    ', inheritedTextColor || theme.textColor, whatsappCenter)
             )
@@ -391,9 +425,30 @@ ${innerFooter}
 ${indent}  </div>`;
         })()
       : '';
+  const freeFooterBlocksHtml =
+    freeFooterTools.length > 0
+      ? freeFooterTools
+          .map((ch) => {
+            const inner = renderBlockHtml(
+              ch,
+              theme,
+              advance,
+              indent + '    ',
+              inheritedTextColor || theme.textColor,
+              whatsappCenter
+            );
+            if (!inner) return '';
+            const pos = ch.content?.freePosition;
+            const x = Math.max(4, Math.min(96, pos?.x ?? 50));
+            const y = Math.max(4, Math.min(96, pos?.y ?? 50));
+            return `\n${indent}  <div data-free-footer-child="1" style="position:absolute; left:${x}%; top:${y}%; transform:translate(-50%,-50%); z-index:25; max-width:92%;">\n${inner}\n${indent}  </div>`;
+          })
+          .filter(Boolean)
+          .join('')
+      : '';
 
   const wrapWithStandardChrome = (coreHtml: string): string => {
-    if (!sectionHeaderHtml && !footerBlocksHtml) return coreHtml;
+    if (!sectionHeaderHtml && !topSlotHtml && !footerBlocksHtml && !freeFooterBlocksHtml) return coreHtml;
     const cardBorder =
       block.style.borderWidth > 0
         ? `${block.style.borderWidth}px ${block.style.borderStyle || 'solid'} ${sanitizeCssColor(block.style.borderColor, theme.borderColor || 'rgba(15,23,42,0.08)')}`
@@ -403,7 +458,8 @@ ${indent}  </div>`;
     const mb = block.style.marginBottom ?? 12;
     const cardShadow = shadowToCss(block.style.shadow, block.style.shadowColor, block.style.shadowSize);
     const shadowCss = cardShadow !== 'none' ? cardShadow : '0 6px 22px rgba(15,23,42,0.06)';
-    return `${indent}<div data-standard-block-wrap="${escapeHtml(block.id)}" style="width:${block.style.widthPercent}%; margin:${mt}px auto ${mb}px auto; background:${unifiedSurfaceBg}; border-radius:${cardRadius}px; border:${cardBorder}; box-shadow:${shadowCss}; overflow:hidden; box-sizing:border-box;">\n${sectionHeaderHtml}${coreHtml}${footerBlocksHtml}\n${indent}</div>`;
+    const posCss = freeFooterBlocksHtml ? ' position:relative; overflow:visible;' : ' overflow:hidden;';
+    return `${indent}<div data-standard-block-wrap="${escapeHtml(block.id)}" style="width:${block.style.widthPercent}%; margin:${mt}px auto ${mb}px auto; background:${unifiedSurfaceBg}; border-radius:${cardRadius}px; border:${cardBorder}; box-shadow:${shadowCss};${posCss} box-sizing:border-box;">\n${sectionHeaderHtml}${topSlotHtml}${coreHtml}${footerBlocksHtml}${freeFooterBlocksHtml}\n${indent}</div>`;
   };
 
   if (!action && !uc && !needsAdminSheet) return wrapWithStandardChrome(html);
@@ -3934,7 +3990,43 @@ ${groundShadow ? `${indent}      <span aria-hidden="true" style="width:${Math.ro
           )
         : '';
 
+      const studioTopSlotFlow = (c.topSlotBlocks ?? []).filter(
+        (ch) => !ch.content?.freePosition?.enabled
+      );
+      const studioTopSlotHtml =
+        studioTopSlotFlow.length > 0
+          ? (() => {
+              const inner = studioTopSlotFlow
+                .map((ch) =>
+                  renderBlockHtml(ch, theme, advance, indent + '    ', textColor, whatsappCenter)
+                )
+                .filter(Boolean)
+                .join('\n');
+              if (!inner) return '';
+              return `${indent}  <div data-fps-top-slot="1" style="position:relative; z-index:24; padding:10px 18px 2px; display:flex; flex-direction:column; gap:6px; text-align:left;">\n${inner}\n${indent}  </div>\n`;
+            })()
+          : '';
+
+      const studioItemExtrasHtml = items
+        .map((it, idx) => {
+          const itemFlow = (it.extraBlocks ?? []).filter(
+            (ch) => !ch.content?.freePosition?.enabled
+          );
+          if (itemFlow.length === 0) return '';
+          const inner = itemFlow
+            .map((ch) =>
+              renderBlockHtml(ch, theme, advance, indent + '      ', textColor, whatsappCenter)
+            )
+            .filter(Boolean)
+            .join('\n');
+          if (!inner) return '';
+          return `${indent}    <div data-fps-item-extras="${escapeHtml(it.id)}" style="display:${idx === 0 ? 'flex' : 'none'}; flex-direction:column; gap:6px; margin-bottom:10px; text-align:left;">\n${inner}\n${indent}    </div>\n`;
+        })
+        .filter(Boolean)
+        .join('');
+
       const hasBottomSection =
+        Boolean(studioItemExtrasHtml) ||
         showInfo ||
         showPrice ||
         showSwatches ||
@@ -3946,12 +4038,12 @@ ${groundShadow ? `${indent}      <span aria-hidden="true" style="width:${Math.ro
       return `${indent}<div data-floating-product-studio="${escapeHtml(block.id)}" data-fps-items="${safeItemsJson}" data-fps-size="${productSize}" data-fps-zoom="${imageZoom}" data-fps-corner-size="${cornerSize}" data-fps-text="${textColor}" data-fps-levitate="${levitate ? '1' : '0'}" data-fps-shadow="${groundShadow ? '1' : '0'}" data-fps-show-info="${showInfo ? '1' : '0'}" data-fps-show-price="${showPrice ? '1' : '0'}" data-fps-show-swatches="${showSwatches ? '1' : '0'}" data-fps-show-desc="${showDescription ? '1' : '0'}" data-fps-show-cart="${showCartButton ? '1' : '0'}" data-fps-autoplay="${autoplay ? '1' : '0'}" data-fps-dots="${showDots ? dotsPos : 'none'}" style="${css}; position:relative; overflow:hidden; background:radial-gradient(circle at 50% 42%, ${firstFrom} 0%, ${firstTo} 78%); border-radius:${radius}px; min-height:${minHeight}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
 ${indent}  <div aria-hidden="true" style="position:absolute; inset:0; pointer-events:none; background:radial-gradient(circle at 50% 34%, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 58%); z-index:1;"></div>
 ${headerHtml}
-${indent}  <div style="position:relative; z-index:15; width:100%; height:${stageHeight}px; flex:1 1 auto; min-height:${stageHeight}px; display:flex; align-items:center; justify-content:center;">
+${studioTopSlotHtml}${indent}  <div style="position:relative; z-index:15; width:100%; height:${stageHeight}px; flex:1 1 auto; min-height:${stageHeight}px; display:flex; align-items:center; justify-content:center;">
 ${indent}    <div data-fps-stage style="position:absolute; inset:0;">${ssrHeroHtml}</div>
 ${cornerHtml}
 ${showDots && dotsPos === 'overlay' ? `${indent}    <div data-fps-dots-overlay style="position:absolute; bottom:10px; left:50%; transform:translateX(-50%); z-index:25; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:9999px; background:rgba(0,0,0,0.28); backdrop-filter:blur(4px);"></div>\n` : ''}${indent}  </div>
 ${hasBottomSection ? `${indent}  <div data-fps-info style="position:relative; z-index:20; padding:0 20px 20px; text-align:center; color:${textColor};">
-${showSwatches ? `${indent}    <div data-fps-swatches style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:10px;"></div>\n` : ''}${indent}    <span data-fps-badge style="display:${showInfo && first.badge ? 'inline-block' : 'none'}; margin-bottom:5px; padding:2px 10px; border-radius:9999px; background:rgba(255,255,255,0.2); backdrop-filter:blur(4px); font-size:9.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em;">${escapeHtml(first.badge || '')}</span>
+${studioItemExtrasHtml}${showSwatches ? `${indent}    <div data-fps-swatches style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:10px;"></div>\n` : ''}${indent}    <span data-fps-badge style="display:${showInfo && first.badge ? 'inline-block' : 'none'}; margin-bottom:5px; padding:2px 10px; border-radius:9999px; background:rgba(255,255,255,0.2); backdrop-filter:blur(4px); font-size:9.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em;">${escapeHtml(first.badge || '')}</span>
 ${showInfo || showPrice ? `${indent}    <div style="position:relative; min-height:${showInfo && showPrice ? 48 : 26}px;">
 ${indent}      <div data-fps-label-a style="will-change:transform, opacity;">
 ${showInfo ? `${indent}        <div data-fps-title-a style="font-size:18px; font-weight:700; line-height:1.25;">${escapeHtml(first.title)}</div>\n` : ''}${showPrice ? `${indent}        <div data-fps-price-a style="font-size:15px; font-weight:800; margin-top:2px; opacity:0.94; font-variant-numeric:tabular-nums;">${escapeHtml(first.price)}</div>\n` : ''}${indent}      </div>
@@ -6263,6 +6355,18 @@ export function collectCatalogData(
     }
     if (blk.content.cardFooterBlocks?.length) {
       collectCatalogData(blk.content.cardFooterBlocks, out);
+    }
+    if (blk.content.topSlotBlocks?.length) {
+      collectCatalogData(blk.content.topSlotBlocks, out);
+    }
+    for (const key of MULTI_ITEM_CONTENT_KEYS) {
+      const arr = blk.content[key] as Array<{ extraBlocks?: BuilderBlock[] }> | undefined;
+      if (!Array.isArray(arr)) continue;
+      for (const item of arr) {
+        if (item.extraBlocks?.length) {
+          collectCatalogData(item.extraBlocks, out);
+        }
+      }
     }
   });
 }

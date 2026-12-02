@@ -49,6 +49,7 @@ import {
   FnbHeroSlideItem,
   FnbImageShape,
   FnbMenuItem,
+  GlobalCartCheckoutConfig,
   InteractiveBoxItem,
   MenuIconAction,
   MenuIconSheetPosition,
@@ -138,6 +139,7 @@ import {
   ToggleSwitch,
 } from './InspectorPrimitives';
 import { ColorLibraryPicker } from './ColorLibraryPicker';
+import { CardActionButtonsEditor } from './CardActionButtonsEditor';
 import {
   DEFAULT_CONSULT_FORM_FIELDS,
   DEFAULT_CONSULT_QUESTIONS,
@@ -153,6 +155,7 @@ interface BlockContentTabProps {
   bottomNavbar?: BottomNavbarConfig;
   activeSubPageId?: string | null;
   whatsappCenter?: WhatsappCenterConfig;
+  cartCheckout?: GlobalCartCheckoutConfig;
   theme: PageTheme;
   advanceOptions: AdvanceOptions;
   onUpdateAdvanceOptions: (patch: Partial<AdvanceOptions>) => void;
@@ -165,7 +168,7 @@ interface BlockContentTabProps {
   onAddSubPage?: () => string | null;
   onSelectBlock?: (id: string) => void;
   onSetUploadError: (msg: string | null) => void;
-  onOpenWaCheckoutCenter?: (tab: 'wa' | 'checkout') => void;
+  onOpenWaCheckoutCenter?: (tab?: 'wa' | 'checkout' | 'jalur' | 'kapsul' | 'terhubung') => void;
 }
 
 type ContentSectionId = ContentSectionKey;
@@ -230,6 +233,7 @@ export function BlockContentTab({
   bottomNavbar,
   activeSubPageId = null,
   whatsappCenter,
+  cartCheckout,
   theme,
   advanceOptions,
   onUpdateAdvanceOptions,
@@ -12450,13 +12454,25 @@ export function BlockContentTab({
 
   const supportsWaCenterIntegration = supportsConsultationShortcut || supportsGlobalCartShortcut;
 
+  const supportsUniformCardButtons =
+    selectedBlock.type === 'floating_product_studio' ||
+    selectedBlock.type === 'showcase_card' ||
+    selectedBlock.type === 'catalog' ||
+    selectedBlock.type === 'fnb_catalog' ||
+    selectedBlock.type === 'fnb_hero_slider' ||
+    selectedBlock.type === 'culinary_spin_slider' ||
+    selectedBlock.type === 'interactive_box_showcase' ||
+    selectedBlock.type === 'product_box_reveal' ||
+    selectedBlock.type === 'mix_rasa' ||
+    selectedBlock.type === 'slide_mix_rasa';
+
   return (
     <div className="px-2.5 pt-2 pb-1 space-y-2 bg-[#F4F7FB]">
       {onOpenWaCheckoutCenter && supportsWaCenterIntegration && (
         <div className="rounded-xl border border-[#DCE5EF] bg-white px-2.5 py-2 shadow-2xs space-y-1.5">
           <div data-guide-title="true" className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold text-[#17243D]">
-              WA &amp; Keranjang
+              Pusat Pesanan &amp; WA
             </span>
             <span data-guide-desc="true" className="text-[9.5px] text-[#5B708B]">Atur terpusat</span>
           </div>
@@ -12470,27 +12486,36 @@ export function BlockContentTab({
             {supportsGlobalCartShortcut && (
               <button
                 type="button"
-                onClick={() => onOpenWaCheckoutCenter('checkout')}
+                onClick={() => onOpenWaCheckoutCenter('jalur')}
                 className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer"
               >
                 <ShoppingCart className="w-3 h-3 text-[#00A873] shrink-0" />
-                <span className="truncate">Keranjang</span>
+                <span className="truncate">Jalur &amp; Kapsul</span>
                 <ArrowUpRight className="w-3 h-3 text-[#8FA4BF] shrink-0" />
               </button>
             )}
             {supportsConsultationShortcut && (
               <button
                 type="button"
-                onClick={() => onOpenWaCheckoutCenter('wa')}
+                onClick={() => onOpenWaCheckoutCenter('kapsul')}
                 className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer"
               >
                 <MessageCircle className="w-3 h-3 text-[#00A873] shrink-0" />
-                <span className="truncate">Chat WA</span>
+                <span className="truncate">Kapsul &amp; WA</span>
                 <ArrowUpRight className="w-3 h-3 text-[#8FA4BF] shrink-0" />
               </button>
             )}
           </div>
         </div>
+      )}
+
+      {supportsUniformCardButtons && (
+        <CardActionButtonsEditor
+          content={c}
+          cartCheckout={cartCheckout}
+          onChange={updateContent}
+          onOpenWaCheckoutCenter={onOpenWaCheckoutCenter}
+        />
       )}
 
       {/* 1. DATA & DAFTAR ITEM — Tampil paling atas jika tersedia */}

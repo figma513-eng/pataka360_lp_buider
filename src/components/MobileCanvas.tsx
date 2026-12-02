@@ -93,8 +93,10 @@ import {
   resolveProjectFloatingConsultConfig,
 } from './ConsultFloatingWidget';
 import {
+  resolveCheckoutTrack,
   resolveGlobalCombinedCenter,
   resolveGlobalConsultCenter,
+  resolveTrackPrimaryButtonDefaults,
 } from '../utils/cartCheckoutCenter';
 import {
   getStandardFooterTools,
@@ -104,6 +106,27 @@ import {
   resolveUnifiedDividerColor,
   resolveUnifiedHeaderTextColor,
 } from '../utils/unifiedBlockCard';
+import {
+  DropPosition,
+  LONG_PRESS_DRAG_MS,
+  LONG_PRESS_MOVE_TOLERANCE_PX,
+  autoScrollEdgeContainer,
+  clearActiveDragSession,
+  computeSmartDropPosition,
+  computeSnapPercentage,
+  formatDropIndicatorLabel,
+  getActiveDragSession,
+  isInteractiveDragTarget,
+  isTargetInsideDragged,
+  readUnifiedDragPayload,
+  writeExistingBlockDrag,
+} from '../utils/dragHelpers';
+import {
+  MULTI_ITEM_CONTENT_KEYS,
+  getBlockPrimaryItems,
+  getPrimaryItemArrayKey,
+  isContainerBlockType,
+} from '../utils/treeHelpers';
 import type { GlobalCartCheckoutConfig } from '../types/builder';
 import { CulinarySpinSlider } from './CulinarySpinSlider';
 import { FloatingProductStudio } from './FloatingProductStudio';
@@ -199,6 +222,33 @@ interface MobileCanvasProps {
   onDropSectionToCardFooter?: (sectionId: string, cardId: string) => void;
   onDropItemTemplateToCardFooter?: (templateId: string, cardId: string) => void;
   onMoveBlockToCardFooter?: (draggedId: string, cardId: string) => void;
+  onAddBlockToZone?: (
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null,
+    type: BlockType,
+    toolPreset?: 'png' | 'section_header'
+  ) => void;
+  onMoveBlockToZone?: (
+    draggedId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => void;
+  onDropSectionToZone?: (
+    sectionId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => void;
+  onDropItemTemplateToZone?: (
+    templateId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => void;
+  onUpdateBlock?: (id: string, updater: (block: BuilderBlock) => BuilderBlock) => void;
+  onMoveBlockToRoot?: (draggedId: string) => void;
 }
 
 export function MobileCanvas({
@@ -249,6 +299,12 @@ export function MobileCanvas({
   onDropSectionToCardFooter,
   onDropItemTemplateToCardFooter,
   onMoveBlockToCardFooter,
+  onAddBlockToZone,
+  onMoveBlockToZone,
+  onDropSectionToZone,
+  onDropItemTemplateToZone,
+  onUpdateBlock,
+  onMoveBlockToRoot,
 }: MobileCanvasProps) {
   const { label, isVisible } = useUiLabel();
   const activeSubPage = activeSubPageId
@@ -265,8 +321,25 @@ export function MobileCanvas({
   const [dragState, setDragState] = useState<{
     draggedId: string | null;
     targetId: string | null;
-    position: 'before' | 'after' | 'inside' | null;
-  }>({ draggedId: null, targetId: null, position: null });
+    position: DropPosition | null;
+    isHorizontal?: boolean;
+  }>({ draggedId: null, targetId: null, position: null, isHorizontal: false });
+  const [pointerBlockDrag, setPointerBlockDrag] = useState<{
+    blockId: string;
+    label: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const suppressNextBlockClickUntilRef = useRef<number>(0);
+  const [activeItemIdByBlockId, setActiveItemIdByBlockId] = useState<Record<string, string>>({});
+  const [freeChildDrag, setFreeChildDrag] = useState<{
+    parentId: string;
+    childId: string;
+    x: number;
+    y: number;
+    snapX: number | null;
+    snapY: number | null;
+  } | null>(null);
   const [dragOverCardZone, setDragOverCardZone] = useState<{
     cardId: string;
     zone: 'body' | 'footer';
@@ -319,10 +392,23 @@ export function MobileCanvas({
       if (item.id === targetId) return item;
       const inChildren = findBlockByIdInCanvas(item.children, targetId);
       if (inChildren) return inChildren;
+      const inTop = findBlockByIdInCanvas(item.content?.topSlotBlocks, targetId);
+      if (inTop) return inTop;
       const inSheet = findBlockByIdInCanvas(item.content?.actionSheetBlocks, targetId);
       if (inSheet) return inSheet;
       const inFooter = findBlockByIdInCanvas(item.content?.cardFooterBlocks, targetId);
       if (inFooter) return inFooter;
+      const rec = item.content as Record<string, unknown> | undefined;
+      if (rec) {
+        for (const key of MULTI_ITEM_CONTENT_KEYS) {
+          const arr = rec[key];
+          if (!Array.isArray(arr)) continue;
+          for (const entry of arr as { extraBlocks?: BuilderBlock[] }[]) {
+            const inExtra = findBlockByIdInCanvas(entry?.extraBlocks, targetId);
+            if (inExtra) return inExtra;
+          }
+        }
+      }
     }
     return null;
   };
@@ -683,10 +769,249 @@ export function MobileCanvas({
     window.addEventListener('pointerup', onUp);
   };
 
+  const startFreeChildPointerDrag = (
+    parentId: string,
+    child: BuilderBlock,
+    e: React.PointerEvent<HTMLElement>
+  ) => {
+    if (!onUpdateBlock) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const parentEl = (e.currentTarget.closest(`[data-block-id="${parentId}"]`) as HTMLElement | null);
+    if (!parentEl) return;
+    e.stopPropagation();
+
+    const targetRect = e.currentTarget.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const offsetX = e.clientX - (targetRect.left + targetRect.width / 2);
+    const offsetY = e.clientY - (targetRect.top + targetRect.height / 2);
+    let started = false;
+    let latest: { x: number; y: number } | null = null;
+
+    const onMove = (ev: PointerEvent) => {
+      if (!started && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
+      started = true;
+      const parentRect = parentEl.getBoundingClientRect();
+      const rawX = ((ev.clientX - offsetX - parentRect.left) / Math.max(1, parentRect.width)) * 100;
+      const rawY = ((ev.clientY - offsetY - parentRect.top) / Math.max(1, parentRect.height)) * 100;
+      const snapped = computeSnapPercentage(rawX, rawY);
+      latest = { x: snapped.x, y: snapped.y };
+      setFreeChildDrag({
+        parentId,
+        childId: child.id,
+        x: snapped.x,
+        y: snapped.y,
+        snapX: snapped.snappedX,
+        snapY: snapped.snappedY,
+      });
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      setFreeChildDrag(null);
+      if (started && latest) {
+        const finalPos = latest;
+        onUpdateBlock(child.id, (prev) => ({
+          ...prev,
+          content: {
+            ...prev.content,
+            freePosition: {
+              enabled: true,
+              x: finalPos.x,
+              y: finalPos.y,
+              zIndex: Math.max(28, prev.content.freePosition?.zIndex ?? 30),
+            },
+          },
+        }));
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  /**
+   * 350ms Long-Press Pointer Drag untuk semua blok di Kanvas:
+   * - Klik cepat (< 350ms) → langsung memilih blok / sub-layer & buka Inspektor.
+   * - Tahan ≥ 350ms (gerak < 8px) → aktifkan seret blok (mendukung mouse & sentuh).
+   * - Gerak > 8px sebelum 350ms → batal timer agar scroll & swipe slider tetap mulus.
+   */
+  const startBlockLongPressDrag = (
+    block: BuilderBlock,
+    isLocked: boolean,
+    e: React.PointerEvent<HTMLElement>
+  ) => {
+    if (isLocked) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (isInteractiveDragTarget(e.target)) return;
+    const targetEl = e.target as HTMLElement | null;
+    if (
+      targetEl?.closest('[data-sub-draggable="true"]') ||
+      targetEl?.closest('[data-free-child-id]')
+    ) {
+      return;
+    }
+    e.stopPropagation();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const dragLabel = block.label?.trim() || BLOCK_TYPE_NAMES[block.type] || 'Blok';
+    let armed = false;
+    let latestTarget: { id: string; pos: DropPosition; isHorizontal: boolean } | null = null;
+    let latestOverRoot = false;
+
+    const holdTimer = window.setTimeout(() => {
+      armed = true;
+      setPointerBlockDrag({
+        blockId: block.id,
+        label: dragLabel,
+        x: startX,
+        y: startY,
+      });
+      setDragState({
+        draggedId: block.id,
+        targetId: null,
+        position: null,
+        isHorizontal: false,
+      });
+    }, LONG_PRESS_DRAG_MS);
+
+    const onMove = (ev: PointerEvent) => {
+      if (!armed) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > LONG_PRESS_MOVE_TOLERANCE_PX) {
+          window.clearTimeout(holdTimer);
+          cleanup();
+        }
+        return;
+      }
+
+      autoScrollEdgeContainer(scrollAreaRef.current, ev.clientY);
+      setPointerBlockDrag({
+        blockId: block.id,
+        label: dragLabel,
+        x: ev.clientX,
+        y: ev.clientY,
+      });
+
+      const hits = document.elementsFromPoint(ev.clientX, ev.clientY);
+      let hitRoot = false;
+      let hitBlockEl: HTMLElement | null = null;
+      let hitBlockId: string | null = null;
+
+      for (const el of hits) {
+        if (el.closest('[data-canvas-root-drop="1"]')) {
+          hitRoot = true;
+          break;
+        }
+        const bEl = el.closest<HTMLElement>('[data-block-id]');
+        if (bEl) {
+          const cid = bEl.getAttribute('data-block-id');
+          if (cid && cid !== block.id && !isTargetInsideDragged(blocks, block.id, cid)) {
+            hitBlockEl = bEl;
+            hitBlockId = cid;
+            break;
+          }
+        }
+      }
+
+      if (hitRoot) {
+        latestOverRoot = true;
+        latestTarget = null;
+        setDragOverRoot(true);
+        setDragState({ draggedId: block.id, targetId: null, position: null, isHorizontal: false });
+        return;
+      }
+
+      latestOverRoot = false;
+      setDragOverRoot(false);
+
+      if (hitBlockEl && hitBlockId) {
+        const targetObj = findBlockByIdInCanvas(blocks, hitBlockId);
+        const isHoriz = hitBlockEl.getAttribute('data-parent-horizontal') === '1';
+        const allowDualZones = targetObj ? !isContainerBlockType(targetObj.type) : false;
+        const pos = computeSmartDropPosition(
+          hitBlockEl.getBoundingClientRect(),
+          ev.clientX,
+          ev.clientY,
+          {
+            isHorizontalParent: isHoriz,
+            allowInside: true,
+            allowDualZones,
+            insideRatio: targetObj?.type === 'fnb_catalog' ? 0.14 : allowDualZones ? 0.18 : 0.24,
+          }
+        );
+        latestTarget = { id: hitBlockId, pos, isHorizontal: isHoriz };
+        setDragState((prev) =>
+          prev.draggedId === block.id &&
+          prev.targetId === hitBlockId &&
+          prev.position === pos &&
+          prev.isHorizontal === isHoriz
+            ? prev
+            : { draggedId: block.id, targetId: hitBlockId, position: pos, isHorizontal: isHoriz }
+        );
+      } else {
+        latestTarget = null;
+        setDragState((prev) =>
+          prev.targetId === null ? prev : { draggedId: block.id, targetId: null, position: null, isHorizontal: false }
+        );
+      }
+    };
+
+    const cleanup = () => {
+      window.clearTimeout(holdTimer);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+
+    const onUp = () => {
+      cleanup();
+      if (!armed) return;
+      suppressNextBlockClickUntilRef.current = Date.now() + 280;
+      setPointerBlockDrag(null);
+      setDragState({ draggedId: null, targetId: null, position: null, isHorizontal: false });
+      setDragOverRoot(false);
+
+      if (latestOverRoot) {
+        if (onMoveBlockToRoot) {
+          onMoveBlockToRoot(block.id);
+        } else if (blocks.length > 0) {
+          const lastId = blocks[blocks.length - 1].id;
+          if (block.id !== lastId) onReorderBlock(block.id, lastId, 'after');
+        }
+        return;
+      }
+
+      if (latestTarget) {
+        const { id: targetId, pos } = latestTarget;
+        if (pos === 'inside_top' && onMoveBlockToZone) {
+          onMoveBlockToZone(block.id, targetId, 'top', null);
+        } else if (pos === 'inside_item' && onMoveBlockToZone) {
+          const targetObj = findBlockByIdInCanvas(blocks, targetId);
+          const firstItemId = targetObj ? getBlockPrimaryItems(targetObj)[0]?.id ?? null : null;
+          const resolvedItemId = activeItemIdByBlockId[targetId] ?? firstItemId;
+          onMoveBlockToZone(block.id, targetId, 'item', resolvedItemId);
+        } else {
+          const normalizedPos: 'before' | 'after' | 'inside' =
+            pos === 'before' || pos === 'after' ? pos : 'inside';
+          onReorderBlock(block.id, targetId, normalizedPos);
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
   const renderBlockContent = (
     block: BuilderBlock,
     depth = 0,
-    inheritedTextColor?: string
+    inheritedTextColor?: string,
+    isHorizontalParent = false
   ) => {
     const s = resolveEffectiveBlockStyle(block.style, activeBreakpoint);
     const isSelected = block.id === selectedId;
@@ -798,33 +1123,67 @@ export function MobileCanvas({
     const handleBlockDrop = (
       e: React.DragEvent,
       targetId: string,
-      pos: 'before' | 'after' | 'inside'
+      pos: DropPosition
     ) => {
       e.preventDefault();
       e.stopPropagation();
 
-      const existingId = e.dataTransfer.getData('application/lynk-existing-block');
-      const newBlockType = e.dataTransfer.getData('application/lynk-block-type') as BlockType;
-      const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | 'section_header' | '';
-      const sectionId = e.dataTransfer.getData('application/lynk-section-id');
-      const itemTemplateId = e.dataTransfer.getData('application/lynk-item-template-id');
+      const payload = readUnifiedDragPayload(e.dataTransfer);
+      const existingId = payload.existingBlockId;
+      const targetObj = findBlockByIdInCanvas(blocks, targetId);
+      const firstPrimaryItemId = targetObj ? getBlockPrimaryItems(targetObj)[0]?.id ?? null : null;
+      const resolvedItemId = activeItemIdByBlockId[targetId] ?? firstPrimaryItemId;
 
-      if (existingId && existingId !== targetId) {
-        onReorderBlock(existingId, targetId, pos);
-      } else if (newBlockType) {
-        onDropNewBlock(
-          newBlockType,
-          targetId,
-          pos,
-          blockPreset === 'png' || blockPreset === 'section_header' ? blockPreset : undefined
-        );
-      } else if (sectionId) {
-        onDropSection(sectionId, targetId, pos);
-      } else if (itemTemplateId) {
-        onDropItemTemplate?.(itemTemplateId, targetId, pos);
+      if (pos === 'inside_top' || pos === 'inside_item') {
+        const zone: 'top' | 'item' = pos === 'inside_top' ? 'top' : 'item';
+        const targetItemId = zone === 'item' ? resolvedItemId : null;
+        if (
+          existingId &&
+          existingId !== targetId &&
+          !isTargetInsideDragged(blocks, existingId, targetId) &&
+          onMoveBlockToZone
+        ) {
+          onMoveBlockToZone(existingId, targetId, zone, targetItemId);
+        } else if (payload.newBlockType && onAddBlockToZone) {
+          onAddBlockToZone(
+            targetId,
+            zone,
+            targetItemId,
+            payload.newBlockType,
+            payload.blockPreset === 'png' || payload.blockPreset === 'section_header'
+              ? payload.blockPreset
+              : undefined
+          );
+        } else if (payload.sectionId && onDropSectionToZone) {
+          onDropSectionToZone(payload.sectionId, targetId, zone, targetItemId);
+        } else if (payload.itemTemplateId && onDropItemTemplateToZone) {
+          onDropItemTemplateToZone(payload.itemTemplateId, targetId, zone, targetItemId);
+        }
+        clearActiveDragSession();
+        setDragState({ draggedId: null, targetId: null, position: null, isHorizontal: false });
+        setDragOverRoot(false);
+        return;
       }
 
-      setDragState({ draggedId: null, targetId: null, position: null });
+      if (existingId && existingId !== targetId && !isTargetInsideDragged(blocks, existingId, targetId)) {
+        onReorderBlock(existingId, targetId, pos);
+      } else if (payload.newBlockType) {
+        onDropNewBlock(
+          payload.newBlockType,
+          targetId,
+          pos,
+          payload.blockPreset === 'png' || payload.blockPreset === 'section_header'
+            ? payload.blockPreset
+            : undefined
+        );
+      } else if (payload.sectionId) {
+        onDropSection(payload.sectionId, targetId, pos);
+      } else if (payload.itemTemplateId) {
+        onDropItemTemplate?.(payload.itemTemplateId, targetId, pos);
+      }
+
+      clearActiveDragSession();
+      setDragState({ draggedId: null, targetId: null, position: null, isHorizontal: false });
       setDragOverRoot(false);
     };
 
@@ -894,53 +1253,63 @@ export function MobileCanvas({
           </div>
         )}
         {isDropTarget && dragState.position === 'before' && (
-          <div className="h-1 bg-blue-600 rounded-full mb-1.5 shadow-xs transition-all" />
+          isHorizontalParent ? (
+            <div className="pointer-events-none absolute top-0 bottom-0 -left-1.5 z-40 flex flex-col items-center justify-center">
+              <div className="w-1 h-full bg-[#00C98A] rounded-full shadow-sm" />
+              <span className="absolute -top-5 left-0 px-1.5 py-0.5 rounded bg-[#17243D] text-white text-[9px] font-bold whitespace-nowrap shadow-md">
+                {formatDropIndicatorLabel('before', block.label || BLOCK_TYPE_NAMES[block.type] || 'Blok', true)}
+              </span>
+            </div>
+          ) : (
+            <div className="relative mb-1.5 pointer-events-none z-40">
+              <div className="h-1 bg-[#00C98A] rounded-full shadow-xs transition-all" />
+              <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#17243D] text-white text-[9px] font-bold whitespace-nowrap shadow-md">
+                {formatDropIndicatorLabel('before', block.label || BLOCK_TYPE_NAMES[block.type] || 'Blok', false)}
+              </span>
+            </div>
+          )
         )}
 
         <div
           data-block-id={block.id}
+          data-parent-horizontal={isHorizontalParent ? '1' : undefined}
           data-jump-title={jumpSearchText || undefined}
-          draggable={interactionMode === 'drag' && !s.locked}
-          onDragStart={(e) => {
-            if (interactionMode !== 'drag' || s.locked) {
-              e.preventDefault();
-              return;
-            }
-            e.stopPropagation();
-            e.dataTransfer.setData('application/lynk-existing-block', block.id);
-            e.dataTransfer.effectAllowed = 'move';
-            setDragState({ draggedId: block.id, targetId: null, position: null });
-          }}
+          onPointerDown={(e) => startBlockLongPressDrag(block, Boolean(s.locked), e)}
           onDragOver={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            if (dragState.draggedId === block.id) return;
+            autoScrollEdgeContainer(scrollAreaRef.current, e.clientY);
 
-            const rect = e.currentTarget.getBoundingClientRect();
-            const relY = e.clientY - rect.top;
-            let pos: 'before' | 'after' | 'inside' =
-              relY < rect.height / 2 ? 'before' : 'after';
-
-            if (block.type === 'fnb_catalog') {
-              if (relY < rect.height * 0.14) pos = 'before';
-              else if (relY > rect.height * 0.86) pos = 'after';
-              else pos = 'inside';
-            } else if (
-              block.type === 'container' ||
-              block.type === 'row' ||
-              block.type === 'toggle_container' ||
-              block.type === 'bottom_sheet' ||
-              block.type === 'menu_icon' ||
-              block.type === 'showcase_card' ||
-              block.type === 'hero_profile'
-            ) {
-              if (relY < rect.height * 0.25) pos = 'before';
-              else if (relY > rect.height * 0.75) pos = 'after';
-              else pos = 'inside';
+            const activeDraggedId = dragState.draggedId || getActiveDragSession().blockId;
+            if (activeDraggedId && isTargetInsideDragged(blocks, activeDraggedId, block.id)) {
+              if (dragState.targetId === block.id) {
+                setDragState((prev) => ({ ...prev, targetId: null, position: null }));
+              }
+              return;
             }
 
-            if (dragState.targetId !== block.id || dragState.position !== pos) {
-              setDragState((prev) => ({ ...prev, targetId: block.id, position: pos }));
+            const rect = e.currentTarget.getBoundingClientRect();
+            const allowDualZones = !isContainerBlockType(block.type);
+            const insideRatio =
+              block.type === 'fnb_catalog' ? 0.14 : allowDualZones ? 0.18 : 0.24;
+            const pos = computeSmartDropPosition(rect, e.clientX, e.clientY, {
+              isHorizontalParent,
+              allowInside: true,
+              allowDualZones,
+              insideRatio,
+            });
+
+            if (
+              dragState.targetId !== block.id ||
+              dragState.position !== pos ||
+              dragState.isHorizontal !== isHorizontalParent
+            ) {
+              setDragState((prev) => ({
+                ...prev,
+                targetId: block.id,
+                position: pos,
+                isHorizontal: isHorizontalParent,
+              }));
             }
           }}
           onDrop={(e) => {
@@ -952,7 +1321,8 @@ export function MobileCanvas({
             handleBlockDrop(e, block.id, pos);
           }}
           onDragEnd={() => {
-            setDragState({ draggedId: null, targetId: null, position: null });
+            clearActiveDragSession();
+            setDragState({ draggedId: null, targetId: null, position: null, isHorizontal: false });
             setDragOverRoot(false);
             setDragOverCardZone(null);
           }}
@@ -964,7 +1334,11 @@ export function MobileCanvas({
           }}
           onClick={(e) => {
             e.stopPropagation();
-            if (interactionMode === 'pointer' && onSelectSubLayer) {
+            if (Date.now() < suppressNextBlockClickUntilRef.current) {
+              e.preventDefault();
+              return;
+            }
+            if (onSelectSubLayer) {
               const targetEl = e.target as HTMLElement | null;
               const subEl = targetEl?.closest<HTMLElement>('[data-canvas-sublayer]');
               if (subEl) {
@@ -979,6 +1353,11 @@ export function MobileCanvas({
             onSelectBlock(block.id);
           }}
           style={(() => {
+            const isInsideHighlight =
+              isDropTarget &&
+              (dragState.position === 'inside' ||
+                dragState.position === 'inside_top' ||
+                dragState.position === 'inside_item');
             const unifiedCardStyle: React.CSSProperties = hasUnifiedCardChrome
               ? {
                   backgroundColor: unifiedCardSurfaceBg,
@@ -998,8 +1377,10 @@ export function MobileCanvas({
               ...inlineStyle,
               ...unifiedCardStyle,
               outline:
-                isDropTarget && dragState.position === 'inside'
-                  ? '2px dashed #2563EB'
+                pointerBlockDrag?.blockId === block.id
+                  ? '2.5px solid #00C98A'
+                  : isInsideHighlight
+                  ? '2px dashed #00C98A'
                   : isSelected
                   ? '2px solid #2563EB'
                   : hoveredBlockId === block.id
@@ -1008,7 +1389,7 @@ export function MobileCanvas({
                   ? `2px dashed ${primaryRemoteEditor.color}`
                   : inlineStyle.outline,
               outlineOffset:
-                isDropTarget && dragState.position === 'inside'
+                isInsideHighlight
                   ? '5px'
                   : isSelected
                   ? s.fullBleed
@@ -1024,19 +1405,66 @@ export function MobileCanvas({
             };
           })()}
           className={`relative transition-all ${
-            interactionMode === 'drag'
-              ? s.locked
-                ? 'cursor-not-allowed'
-                : 'cursor-grab active:cursor-grabbing'
+            pointerBlockDrag?.blockId === block.id
+              ? 'cursor-grabbing opacity-60 scale-[0.985]'
               : 'cursor-pointer'
           } ${
             isSelected ? 'z-30' : hoveredBlockId === block.id ? 'z-20' : 'z-0'
           } ${
             s.hoverLift ? 'hover:-translate-y-0.5 hover:shadow-lg' : ''
           } ${isDraggingThis ? 'opacity-40 scale-[0.99]' : isDimmedByCategoryFilter ? 'opacity-25' : ''} ${
-            isDropTarget && dragState.position === 'inside' ? 'bg-blue-50/20' : ''
+            isDropTarget &&
+            (dragState.position === 'inside' ||
+              dragState.position === 'inside_top' ||
+              dragState.position === 'inside_item')
+              ? 'bg-emerald-50/15'
+              : ''
           }`}
         >
+          {isDropTarget &&
+            (dragState.position === 'inside' ||
+              dragState.position === 'inside_top' ||
+              dragState.position === 'inside_item') && (
+              <div
+                className={`pointer-events-none absolute inset-x-0 z-40 rounded-inherit border-2 border-dashed border-[#00C98A] bg-[#00C98A]/12 flex justify-center ${
+                  dragState.position === 'inside_top'
+                    ? 'top-0 h-[44%] items-start pt-1.5'
+                    : dragState.position === 'inside_item'
+                    ? 'bottom-0 h-[56%] items-end pb-1.5'
+                    : 'inset-y-0 items-start pt-1.5'
+                }`}
+              >
+                <span className="px-2 py-0.5 rounded bg-[#17243D] text-white text-[9.5px] font-bold shadow-md">
+                  {formatDropIndicatorLabel(
+                    dragState.position,
+                    block.label || BLOCK_TYPE_NAMES[block.type] || 'Blok',
+                    false,
+                    Boolean(getPrimaryItemArrayKey(block.type))
+                  )}
+                </span>
+              </div>
+            )}
+
+          {freeChildDrag?.parentId === block.id && (
+            <div className="pointer-events-none absolute inset-0 z-45">
+              {freeChildDrag.snapX !== null && (
+                <div
+                  style={{ left: `${freeChildDrag.snapX}%` }}
+                  className="absolute top-0 bottom-0 w-px border-l border-dashed border-[#00C98A]"
+                />
+              )}
+              {freeChildDrag.snapY !== null && (
+                <div
+                  style={{ top: `${freeChildDrag.snapY}%` }}
+                  className="absolute left-0 right-0 h-px border-t border-dashed border-[#00C98A]"
+                />
+              )}
+              <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#17243D]/90 text-white text-[9.5px] font-mono tabular-nums">
+                X {Math.round(freeChildDrag.x)}% · Y {Math.round(freeChildDrag.y)}%
+              </div>
+            </div>
+          )}
+
           {primaryRemoteEditor && !isSelected && (
             <div
               style={{ backgroundColor: primaryRemoteEditor.color }}
@@ -1099,6 +1527,43 @@ export function MobileCanvas({
                 </div>
               );
             })()}
+
+          {/* Zona A Universal (Atas Visual) untuk semua blok selain floating_product_studio (yang merendernya di dalam panggung warna) */}
+          {block.type !== 'floating_product_studio' &&
+            Array.isArray(block.content.topSlotBlocks) &&
+            block.content.topSlotBlocks.some((ch) => !ch.content.freePosition?.enabled) && (
+              <div
+                data-block-top-slot="1"
+                className={`${isZeroPadCard ? 'px-3.5 pt-3 pb-1' : 'mb-2'} space-y-1.5`}
+              >
+                {block.content.topSlotBlocks
+                  .filter((ch) => !ch.content.freePosition?.enabled)
+                  .map((topChild) => (
+                    <div key={topChild.id} className="relative group/extra">
+                      {renderBlockContent(topChild, depth + 1, nextInheritedTextColor)}
+                      {onUpdateBlock && (isSelected || selectedId === topChild.id) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onUpdateBlock(topChild.id, (prev) => ({
+                              ...prev,
+                              content: {
+                                ...prev.content,
+                                freePosition: { enabled: true, x: 50, y: 18, zIndex: 30 },
+                              },
+                            }));
+                          }}
+                          title="Ubah elemen Atas Visual ini menjadi Melayang (Bebas X/Y)"
+                          className="absolute -top-2 right-1 z-35 px-1.5 py-0.5 rounded bg-[#17243D] text-white text-[9px] font-semibold opacity-0 group-hover/extra:opacity-100 transition-opacity shadow-sm cursor-pointer"
+                        >
+                          Bebas X/Y
+                        </button>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            )}
 
           {block.type === 'container' && (() => {
             const layoutMode = block.content.containerLayoutMode || 'normal';
@@ -1810,7 +2275,7 @@ export function MobileCanvas({
                       }}
                       className="flex flex-col [&>*]:flex-1"
                     >
-                      {renderBlockContent(child, depth + 1, nextInheritedTextColor)}
+                      {renderBlockContent(child, depth + 1, nextInheritedTextColor, true)}
                     </div>
                   ))}
                 </div>
@@ -1908,7 +2373,7 @@ export function MobileCanvas({
                   }}
                   className="min-w-0 flex flex-col [&>*]:flex-1"
                 >
-                  {renderBlockContent(child, depth + 1, nextInheritedTextColor)}
+                  {renderBlockContent(child, depth + 1, nextInheritedTextColor, rowCols > 1)}
                 </div>
               ))}
             </div>
@@ -3077,7 +3542,42 @@ export function MobileCanvas({
             theme={theme}
             borderRadius={innerCardRadius}
             isEditor
+            isSelected={isSelected}
+            defaultPrimaryLabel={resolveTrackPrimaryButtonDefaults(cartCheckout).label}
             cartQtyMap={fnbPreviewQtys}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
+            renderExtraBlock={(extraChild) => (
+              <div className="relative group/extra">
+                {renderBlockContent(
+                  extraChild,
+                  depth + 1,
+                  block.content.studioTextColor || '#FFFFFF'
+                )}
+                {onUpdateBlock && (isSelected || selectedId === extraChild.id) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onUpdateBlock(extraChild.id, (prev) => ({
+                        ...prev,
+                        content: {
+                          ...prev.content,
+                          freePosition: { enabled: true, x: 50, y: 50, zIndex: 32 },
+                        },
+                      }));
+                    }}
+                    title="Ubah elemen ini menjadi Melayang (Bebas X/Y)"
+                    className="absolute -top-2 right-1 z-35 px-1.5 py-0.5 rounded bg-[#17243D] text-white text-[9px] font-semibold opacity-0 group-hover/extra:opacity-100 transition-opacity shadow-sm cursor-pointer"
+                  >
+                    Bebas X/Y
+                  </button>
+                )}
+              </div>
+            )}
             onAddCart={(item: FnbHeroSlideItem) => {
               setFnbPreviewQtys((prev) => ({ ...prev, [item.id]: (prev[item.id] ?? 0) + 1 }));
             }}
@@ -3091,6 +3591,18 @@ export function MobileCanvas({
               }));
             }}
             onOpenCart={onOpenPreview}
+            onUpdateSubLayerLayout={
+              onUpdateBlock
+                ? (patch) =>
+                    onUpdateBlock(block.id, (prev) => ({
+                      ...prev,
+                      content: {
+                        ...prev.content,
+                        ...patch,
+                      },
+                    }))
+                : undefined
+            }
           />
         )}
 
@@ -3549,7 +4061,7 @@ export function MobileCanvas({
               data-canvas-sublayer="universal_cart"
               onClick={(e) => {
                 e.stopPropagation();
-                if (interactionMode === 'pointer' && onSelectSubLayer) {
+                if (onSelectSubLayer) {
                   onSelectSubLayer(block.id, 'universal_cart');
                 } else {
                   onSelectBlock(block.id);
@@ -3621,25 +4133,155 @@ export function MobileCanvas({
           );
         })()}
 
-        {/* UI Standar Semua Card & Blok: Alat Bawah Menyatu di Bagian Bawah Dalam Kartu */}
-        {standardFooterTools.length > 0 && (
-          <div
-            data-block-footer-tools="1"
-            style={{ borderTopColor: unifiedDividerColor }}
-            className={`${
-              isZeroPadCard ? 'px-3.5 pb-3.5 pt-2.5' : 'mt-2.5 pt-2.5'
-            } border-t space-y-2`}
-          >
-            {standardFooterTools.map((footerChild) =>
-              renderBlockContent(footerChild, depth + 1, nextInheritedTextColor)
-            )}
-          </div>
-        )}
+        {/* UI Standar Semua Card & Blok: Alat Bawah / Zona B (non-studio multi-item) & Bebas X/Y */}
+        {(() => {
+          const primaryItems = getBlockPrimaryItems(block);
+          const activeItemId = activeItemIdByBlockId[block.id] ?? primaryItems[0]?.id;
+          const activePrimaryItem =
+            primaryItems.find((it, idx) => String(it.id || idx) === String(activeItemId)) ??
+            primaryItems[0];
+          const nonStudioItemExtras: BuilderBlock[] =
+            block.type !== 'floating_product_studio' && Array.isArray(activePrimaryItem?.extraBlocks)
+              ? activePrimaryItem.extraBlocks
+              : [];
+          const studioActiveItemExtras: BuilderBlock[] =
+            block.type === 'floating_product_studio' && Array.isArray(activePrimaryItem?.extraBlocks)
+              ? activePrimaryItem.extraBlocks
+              : [];
+          const topSlotList = Array.isArray(block.content.topSlotBlocks)
+            ? block.content.topSlotBlocks
+            : [];
+
+          const flowExtras = [
+            ...nonStudioItemExtras.filter((ch) => !ch.content.freePosition?.enabled),
+            ...standardFooterTools.filter((ch) => !ch.content.freePosition?.enabled),
+          ];
+          const freeExtras = [
+            ...topSlotList.filter((ch) => Boolean(ch.content.freePosition?.enabled)),
+            ...studioActiveItemExtras.filter((ch) => Boolean(ch.content.freePosition?.enabled)),
+            ...nonStudioItemExtras.filter((ch) => Boolean(ch.content.freePosition?.enabled)),
+            ...standardFooterTools.filter((ch) => Boolean(ch.content.freePosition?.enabled)),
+          ];
+          return (
+            <>
+              {flowExtras.length > 0 && (
+                <div
+                  data-block-footer-tools="1"
+                  style={{ borderTopColor: unifiedDividerColor }}
+                  className={`${
+                    isZeroPadCard ? 'px-3.5 pb-3.5 pt-2.5' : 'mt-2.5 pt-2.5'
+                  } border-t space-y-2`}
+                >
+                  {flowExtras.map((footerChild) => (
+                    <div key={footerChild.id} className="relative group/extra">
+                      {renderBlockContent(footerChild, depth + 1, nextInheritedTextColor)}
+                      {onUpdateBlock && (isSelected || selectedId === footerChild.id) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onUpdateBlock(footerChild.id, (prev) => ({
+                              ...prev,
+                              content: {
+                                ...prev.content,
+                                freePosition: { enabled: true, x: 50, y: 80, zIndex: 30 },
+                              },
+                            }));
+                          }}
+                          title="Ubah elemen tambahan ini menjadi Melayang (Bebas X/Y) di dalam kartu"
+                          className="absolute -top-2 right-1 z-35 px-1.5 py-0.5 rounded bg-[#17243D] text-white text-[9px] font-semibold opacity-0 group-hover/extra:opacity-100 transition-opacity shadow-sm cursor-pointer"
+                        >
+                          Bebas X/Y
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {freeExtras.map((freeChild) => {
+                const isDraggingFree =
+                  freeChildDrag?.parentId === block.id && freeChildDrag.childId === freeChild.id;
+                const posX = isDraggingFree
+                  ? freeChildDrag.x
+                  : freeChild.content.freePosition?.x ?? 50;
+                const posY = isDraggingFree
+                  ? freeChildDrag.y
+                  : freeChild.content.freePosition?.y ?? 50;
+                const posZ = isDraggingFree
+                  ? 48
+                  : freeChild.content.freePosition?.zIndex ?? 30;
+                return (
+                  <div
+                    key={freeChild.id}
+                    data-free-child-id={freeChild.id}
+                    onPointerDown={(e) => startFreeChildPointerDrag(block.id, freeChild, e)}
+                    style={{
+                      position: 'absolute',
+                      left: `${posX}%`,
+                      top: `${posY}%`,
+                      transform: 'translate(-50%, -50%)',
+                      zIndex: posZ,
+                      maxWidth: '92%',
+                    }}
+                    className={`group/free cursor-grab active:cursor-grabbing ${
+                      isDraggingFree ? 'ring-2 ring-[#00C98A] rounded-lg' : ''
+                    }`}
+                  >
+                    {onUpdateBlock && (isSelected || selectedId === freeChild.id) && (
+                      <div
+                        onPointerDown={(e) => e.stopPropagation()}
+                        className="absolute -top-5 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#17243D] text-white text-[9px] font-semibold whitespace-nowrap opacity-0 group-hover/free:opacity-100 transition-opacity shadow-md"
+                      >
+                        <Move className="w-2.5 h-2.5 text-[#00C98A]" />
+                        <span>Geser Bebas</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onUpdateBlock(freeChild.id, (prev) => ({
+                              ...prev,
+                              content: {
+                                ...prev.content,
+                                freePosition: {
+                                  ...(prev.content.freePosition ?? { x: 50, y: 80 }),
+                                  enabled: false,
+                                },
+                              },
+                            }));
+                          }}
+                          className="ml-1 px-1 rounded bg-white/15 hover:bg-white/25 text-emerald-300 cursor-pointer"
+                        >
+                          Susun Rapi
+                        </button>
+                      </div>
+                    )}
+                    {renderBlockContent(freeChild, depth + 1, nextInheritedTextColor)}
+                  </div>
+                );
+              })}
+            </>
+          );
+        })()}
 
         </div>
 
         {isDropTarget && dragState.position === 'after' && (
-          <div className="h-1 bg-blue-600 rounded-full mt-1.5 shadow-xs transition-all" />
+          isHorizontalParent ? (
+            <div className="pointer-events-none absolute top-0 bottom-0 -right-1.5 z-40 flex flex-col items-center justify-center">
+              <div className="w-1 h-full bg-[#00C98A] rounded-full shadow-sm" />
+              <span className="absolute -top-5 right-0 px-1.5 py-0.5 rounded bg-[#17243D] text-white text-[9px] font-bold whitespace-nowrap shadow-md">
+                {formatDropIndicatorLabel('after', block.label || BLOCK_TYPE_NAMES[block.type] || 'Blok', true)}
+              </span>
+            </div>
+          ) : (
+            <div className="relative mt-1.5 pointer-events-none z-40">
+              <div className="h-1 bg-[#00C98A] rounded-full shadow-xs transition-all" />
+              <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#17243D] text-white text-[9px] font-bold whitespace-nowrap shadow-md">
+                {formatDropIndicatorLabel('after', block.label || BLOCK_TYPE_NAMES[block.type] || 'Blok', false)}
+              </span>
+            </div>
+          )
         )}
       </div>
     );
@@ -3754,55 +4396,6 @@ export function MobileCanvas({
               }`}
             >
               <Smartphone className="w-4 h-4" />
-            </button>
-          </div>
-
-          <span className="w-px h-5 bg-slate-200/90 shrink-0" aria-hidden="true" />
-
-          {/* Mode Pointer Penunjuk: Klik vs Drag (selaras & nyaman di mata) */}
-          <div
-            className="inline-flex items-center gap-1 bg-slate-100/85 border border-slate-200/60 rounded-xl p-1 shrink-0"
-            role="group"
-            aria-label="Mode Pointer Penunjuk Kanvas"
-          >
-            <button
-              type="button"
-              data-canvas-mode-btn="pointer"
-              aria-pressed={interactionMode === 'pointer'}
-              onClick={() => onChangeInteractionMode?.('pointer')}
-              title="Mode Klik (V) — Klik objek & sub-layer di kanvas untuk edit Konten & Desain"
-              className={`h-7 px-3 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                interactionMode === 'pointer'
-                  ? 'bg-white text-slate-900 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
-                  : 'text-slate-500 font-medium hover:text-slate-800 hover:bg-white/60'
-              }`}
-            >
-              <MousePointer2
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  interactionMode === 'pointer' ? 'text-emerald-600' : 'text-current'
-                }`}
-              />
-              <span>{label('canvas.toolbar.modeClick', 'Klik')}</span>
-            </button>
-
-            <button
-              type="button"
-              data-canvas-mode-btn="drag"
-              aria-pressed={interactionMode === 'drag'}
-              onClick={() => onChangeInteractionMode?.('drag')}
-              title="Mode Drag (D) — Tarik & lepas blok untuk mengatur posisi di kanvas"
-              className={`h-7 px-3 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                interactionMode === 'drag'
-                  ? 'bg-white text-slate-900 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
-                  : 'text-slate-500 font-medium hover:text-slate-800 hover:bg-white/60'
-              }`}
-            >
-              <Move
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  interactionMode === 'drag' ? 'text-emerald-600' : 'text-current'
-                }`}
-              />
-              <span>{label('canvas.toolbar.modeDrag', 'Drag')}</span>
             </button>
           </div>
 
@@ -4037,36 +4630,43 @@ export function MobileCanvas({
           }}
           onDragOver={(e) => {
             e.preventDefault();
+            autoScrollEdgeContainer(scrollAreaRef.current, e.clientY);
             setDragOverRoot(true);
           }}
-          onDragLeave={() => setDragOverRoot(false)}
+          onDragLeave={(e) => {
+            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+            setDragOverRoot(false);
+          }}
           onDrop={(e) => {
             e.preventDefault();
             setDragOverRoot(false);
-            setDragState({ draggedId: null, targetId: null, position: null });
+            setDragState({ draggedId: null, targetId: null, position: null, isHorizontal: false });
 
-            const existingId = e.dataTransfer.getData('application/lynk-existing-block');
-            const droppedType = e.dataTransfer.getData('application/lynk-block-type') as BlockType;
-            const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | 'section_header' | '';
-            const sectionId = e.dataTransfer.getData('application/lynk-section-id');
-            const itemTemplateId = e.dataTransfer.getData('application/lynk-item-template-id');
+            const payload = readUnifiedDragPayload(e.dataTransfer);
+            clearActiveDragSession();
 
-            if (existingId && blocks.length > 0) {
-              const lastId = blocks[blocks.length - 1].id;
-              if (existingId !== lastId) {
-                onReorderBlock(existingId, lastId, 'after');
+            if (payload.existingBlockId) {
+              if (onMoveBlockToRoot) {
+                onMoveBlockToRoot(payload.existingBlockId);
+              } else if (blocks.length > 0) {
+                const lastId = blocks[blocks.length - 1].id;
+                if (payload.existingBlockId !== lastId) {
+                  onReorderBlock(payload.existingBlockId, lastId, 'after');
+                }
               }
-            } else if (droppedType) {
+            } else if (payload.newBlockType) {
               onDropNewBlock(
-                droppedType,
+                payload.newBlockType,
                 undefined,
                 'inside',
-                blockPreset === 'png' || blockPreset === 'section_header' ? blockPreset : undefined
+                payload.blockPreset === 'png' || payload.blockPreset === 'section_header'
+                  ? payload.blockPreset
+                  : undefined
               );
-            } else if (sectionId) {
-              onDropSection(sectionId);
-            } else if (itemTemplateId) {
-              onDropItemTemplate?.(itemTemplateId);
+            } else if (payload.sectionId) {
+              onDropSection(payload.sectionId);
+            } else if (payload.itemTemplateId) {
+              onDropItemTemplate?.(payload.itemTemplateId);
             }
           }}
           className={`shadow-xl transition-all shrink-0 overflow-clip ${
@@ -4110,11 +4710,24 @@ export function MobileCanvas({
               list.forEach((b) => {
                 acc.push(b);
                 if (b.children?.length) acc.push(...collectNestedBlocks(b.children));
+                if (b.content.topSlotBlocks?.length) {
+                  acc.push(...collectNestedBlocks(b.content.topSlotBlocks));
+                }
                 if (b.content.actionSheetBlocks?.length) {
                   acc.push(...collectNestedBlocks(b.content.actionSheetBlocks));
                 }
                 if (b.content.cardFooterBlocks?.length) {
                   acc.push(...collectNestedBlocks(b.content.cardFooterBlocks));
+                }
+                const rec = b.content as Record<string, unknown>;
+                for (const key of MULTI_ITEM_CONTENT_KEYS) {
+                  const arr = rec[key];
+                  if (!Array.isArray(arr)) continue;
+                  for (const entry of arr as { extraBlocks?: BuilderBlock[] }[]) {
+                    if (Array.isArray(entry?.extraBlocks) && entry.extraBlocks.length) {
+                      acc.push(...collectNestedBlocks(entry.extraBlocks));
+                    }
+                  }
                 }
               });
               return acc;
@@ -4402,15 +5015,19 @@ export function MobileCanvas({
                     bottomNavbar,
                     cartCheckout,
                   });
+                  const activeCheckoutTrack = resolveCheckoutTrack(cartCheckout);
+                  const isConsultTrackOnly = activeCheckoutTrack === 'konsultasi_admin';
+                  const effectiveShopFloat = isConsultTrackOnly ? null : floatingCartRenderData;
                   const consultFloat = resolveProjectFloatingConsultConfig(
                     blocks,
                     bottomNavbar.items,
                     pages,
                     globalConsult
                   );
-                  const hasShopFloat = Boolean(floatingCartRenderData);
+                  const hasShopFloat = Boolean(effectiveShopFloat);
                   const hasConsultFloat = Boolean(consultFloat);
                   const useCombinedFloat =
+                    activeCheckoutTrack === 'kombinasi' ||
                     globalCombined.mode === 'always' ||
                     (globalCombined.mode !== 'off' && hasShopFloat && hasConsultFloat);
 
@@ -4430,15 +5047,15 @@ export function MobileCanvas({
                           )
                         ) : (
                           <>
-                            {floatingCartRenderData &&
-                              isTopFloatingCartPosition(floatingCartRenderData.position) && (
+                            {effectiveShopFloat &&
+                              isTopFloatingCartPosition(effectiveShopFloat.position) && (
                                 <FnbFloatingCartCapsule
-                                  count={floatingCartRenderData.count}
-                                  totalAmount={floatingCartRenderData.totalAmount}
-                                  position={floatingCartRenderData.position}
-                                  offsetY={floatingCartRenderData.offsetY}
-                                  bgColor={floatingCartRenderData.bgColor}
-                                  actionLabel={floatingCartRenderData.actionLabel}
+                                  count={effectiveShopFloat.count}
+                                  totalAmount={effectiveShopFloat.totalAmount}
+                                  position={effectiveShopFloat.position}
+                                  offsetY={effectiveShopFloat.offsetY}
+                                  bgColor={effectiveShopFloat.bgColor}
+                                  actionLabel={effectiveShopFloat.actionLabel}
                                   onClick={onOpenPreview}
                                 />
                               )}
@@ -4535,7 +5152,51 @@ export function MobileCanvas({
                             </div>
                           </div>
                         ) : (
-                          blocks.map((block) => renderBlockContent(block, 0))
+                          <>
+                            {blocks.map((block) => renderBlockContent(block, 0))}
+                            {(dragState.draggedId || dragOverRoot) && (
+                              <div
+                                data-canvas-root-drop="1"
+                                onDragOver={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setDragOverRoot(true);
+                                }}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  const payload = readUnifiedDragPayload(e.dataTransfer);
+                                  clearActiveDragSession();
+                                  setDragState({
+                                    draggedId: null,
+                                    targetId: null,
+                                    position: null,
+                                    isHorizontal: false,
+                                  });
+                                  setDragOverRoot(false);
+                                  if (payload.existingBlockId) {
+                                    if (onMoveBlockToRoot) {
+                                      onMoveBlockToRoot(payload.existingBlockId);
+                                    } else if (blocks.length > 0) {
+                                      const lastId = blocks[blocks.length - 1].id;
+                                      if (payload.existingBlockId !== lastId) {
+                                        onReorderBlock(payload.existingBlockId, lastId, 'after');
+                                      }
+                                    }
+                                  } else if (payload.newBlockType) {
+                                    onDropNewBlock(payload.newBlockType, undefined, 'inside');
+                                  } else if (payload.sectionId) {
+                                    onDropSection(payload.sectionId);
+                                  } else if (payload.itemTemplateId) {
+                                    onDropItemTemplate?.(payload.itemTemplateId);
+                                  }
+                                }}
+                                className="mx-4 mt-2 py-2.5 px-3 rounded-xl border-2 border-dashed border-[#00C98A] bg-[#ECFDF6] text-[#065F46] text-[10.5px] font-bold text-center"
+                              >
+                                Lepas di sini untuk pindah ke Halaman Utama
+                              </div>
+                            )}
+                          </>
                         )}
                       </div>
 
@@ -4565,8 +5226,8 @@ export function MobileCanvas({
                                   offsetY={consultFloat.offsetY}
                                   questionCount={consultFloat.questionCount}
                                   extraBottomOffset={
-                                    Boolean(floatingCartRenderData) &&
-                                    !isTopFloatingCartPosition(floatingCartRenderData?.position)
+                                    Boolean(effectiveShopFloat) &&
+                                    !isTopFloatingCartPosition(effectiveShopFloat?.position)
                                       ? 64
                                       : 0
                                   }
@@ -4580,15 +5241,15 @@ export function MobileCanvas({
                                   }}
                                 />
                               )}
-                            {floatingCartRenderData &&
-                              !isTopFloatingCartPosition(floatingCartRenderData.position) && (
+                            {effectiveShopFloat &&
+                              !isTopFloatingCartPosition(effectiveShopFloat.position) && (
                                 <FnbFloatingCartCapsule
-                                  count={floatingCartRenderData.count}
-                                  totalAmount={floatingCartRenderData.totalAmount}
-                                  position={floatingCartRenderData.position}
-                                  offsetY={floatingCartRenderData.offsetY}
-                                  bgColor={floatingCartRenderData.bgColor}
-                                  actionLabel={floatingCartRenderData.actionLabel}
+                                  count={effectiveShopFloat.count}
+                                  totalAmount={effectiveShopFloat.totalAmount}
+                                  position={effectiveShopFloat.position}
+                                  offsetY={effectiveShopFloat.offsetY}
+                                  bgColor={effectiveShopFloat.bgColor}
+                                  actionLabel={effectiveShopFloat.actionLabel}
                                   onClick={onOpenPreview}
                                 />
                               )}
@@ -4946,11 +5607,7 @@ export function MobileCanvas({
               }}
               className="absolute z-40 pointer-events-none flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0F172A]/88 text-white text-[10px] font-medium shadow-md border border-white/10 backdrop-blur-xs whitespace-nowrap max-w-[260px]"
             >
-              {interactionMode === 'drag' ? (
-                <GripVertical className="w-2.5 h-2.5 shrink-0 text-slate-300" />
-              ) : (
-                <MousePointer2 className="w-2.5 h-2.5 shrink-0 text-[#00C98A]" />
-              )}
+              <MousePointer2 className="w-2.5 h-2.5 shrink-0 text-[#00C98A]" />
               <span className="truncate">
                 {hoveredBlockObj.label.trim() || BLOCK_TYPE_NAMES[hoveredBlockObj.type]}
               </span>
@@ -4994,11 +5651,7 @@ export function MobileCanvas({
             >
               {/* Bagian Informasi */}
               <div className="flex items-center gap-1.5 min-w-0">
-                {interactionMode === 'drag' ? (
-                  <GripVertical className="w-3 h-3 shrink-0 text-slate-300" />
-                ) : (
-                  <MousePointer2 className="w-3 h-3 shrink-0 text-[#00C98A]" />
-                )}
+                <MousePointer2 className="w-3 h-3 shrink-0 text-[#00C98A]" />
                 <span className="text-[10.5px] font-semibold truncate max-w-[110px]">
                   {selectedBlockObj.label.trim() || BLOCK_TYPE_NAMES[selectedBlockObj.type]}
                 </span>
@@ -5040,8 +5693,42 @@ export function MobileCanvas({
 
               <span className="w-px h-3.5 bg-white/20 shrink-0" aria-hidden="true" />
 
-              {/* Bagian Aksi Cepat: Naik, Turun, Full-Bleed, Copy, Duplikat, Hapus */}
+              {/* Bagian Aksi Cepat: Handle Seret, Naik, Turun, Full-Bleed, Copy, Duplikat, Hapus */}
               <div className="flex items-center gap-0.5 shrink-0">
+                {!selStyle.locked && (
+                  <div
+                    draggable
+                    onDragStart={(e) => {
+                      e.stopPropagation();
+                      writeExistingBlockDrag(
+                        e.dataTransfer,
+                        selectedBlockObj.id,
+                        selectedBlockObj.label || BLOCK_TYPE_NAMES[selectedBlockObj.type] || 'Blok'
+                      );
+                      setDragState({
+                        draggedId: selectedBlockObj.id,
+                        targetId: null,
+                        position: null,
+                        isHorizontal: false,
+                      });
+                    }}
+                    onDragEnd={() => {
+                      clearActiveDragSession();
+                      setDragState({
+                        draggedId: null,
+                        targetId: null,
+                        position: null,
+                        isHorizontal: false,
+                      });
+                      setDragOverRoot(false);
+                    }}
+                    title="Tahan & seret untuk memindahkan blok terpilih"
+                    aria-label="Seret blok terpilih"
+                    className="p-1 hover:bg-slate-700 rounded cursor-grab active:cursor-grabbing text-emerald-300"
+                  >
+                    <GripVertical className="w-3 h-3" />
+                  </div>
+                )}
                 <button
                   type="button"
                   disabled={Boolean(selStyle.locked)}
@@ -5139,6 +5826,21 @@ export function MobileCanvas({
         </div>
         </div>
       </div>
+
+      {pointerBlockDrag && (
+        <div
+          style={{
+            position: 'fixed',
+            left: `${pointerBlockDrag.x + 14}px`,
+            top: `${pointerBlockDrag.y + 14}px`,
+            zIndex: 9999,
+          }}
+          className="pointer-events-none inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#17243D] text-white text-[11px] font-bold shadow-xl border border-[#00C98A]/70 whitespace-nowrap max-w-[220px]"
+        >
+          <span className="w-2 h-2 rounded-full bg-[#00C98A] shrink-0" />
+          <span className="truncate">{pointerBlockDrag.label}</span>
+        </div>
+      )}
     </main>
   );
 }

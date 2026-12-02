@@ -140,9 +140,11 @@ import {
 } from '../../utils/universalLayerHelpers';
 import { resolveWhatsappCenter } from '../../utils/whatsappBuilder';
 import {
+  resolveCheckoutTrack,
   resolveGlobalCartCheckout,
   resolveGlobalCombinedCenter,
   resolveGlobalConsultCenter,
+  resolveTrackPrimaryButtonDefaults,
 } from '../../utils/cartCheckoutCenter';
 import {
   isSubLayerDeleted,
@@ -150,6 +152,7 @@ import {
   resolveShowcaseCardUnifiedOrder,
 } from '../../utils/layerStructure';
 import { blockHasPopoutVisual, resolveImagePopoutMetrics } from '../../utils/popoutHelpers';
+import { getBlockPrimaryItems, MULTI_ITEM_CONTENT_KEYS } from '../../utils/treeHelpers';
 import type { BuilderSubPage } from '../../types/builder';
 
 type PreviewSubPage =
@@ -178,6 +181,20 @@ function findBlockById(
     if (blk.content.cardFooterBlocks?.length) {
       const found = findBlockById(blk.content.cardFooterBlocks, id);
       if (found) return found;
+    }
+    if (blk.content.topSlotBlocks?.length) {
+      const found = findBlockById(blk.content.topSlotBlocks, id);
+      if (found) return found;
+    }
+    for (const key of MULTI_ITEM_CONTENT_KEYS) {
+      const arr = blk.content[key] as Array<{ extraBlocks?: BuilderBlock[] }> | undefined;
+      if (!Array.isArray(arr)) continue;
+      for (const item of arr) {
+        if (item.extraBlocks?.length) {
+          const found = findBlockById(item.extraBlocks, id);
+          if (found) return found;
+        }
+      }
     }
   }
   if (navItems?.length) {
@@ -232,6 +249,20 @@ function findFirstCatalogBlock(
     if (blk.content.cardFooterBlocks?.length) {
       const found = findFirstCatalogBlock(blk.content.cardFooterBlocks);
       if (found) return found;
+    }
+    if (blk.content.topSlotBlocks?.length) {
+      const found = findFirstCatalogBlock(blk.content.topSlotBlocks);
+      if (found) return found;
+    }
+    for (const key of MULTI_ITEM_CONTENT_KEYS) {
+      const arr = blk.content[key] as Array<{ extraBlocks?: BuilderBlock[] }> | undefined;
+      if (!Array.isArray(arr)) continue;
+      for (const item of arr) {
+        if (item.extraBlocks?.length) {
+          const found = findFirstCatalogBlock(item.extraBlocks);
+          if (found) return found;
+        }
+      }
     }
   }
   if (navItems?.length) {
@@ -808,6 +839,22 @@ export function PageRuntimeRenderer({
   };
 
   const addToCart = (blockId: string, item: CatalogItem, variant: string, qty: number) => {
+    const resolvedGlobal = resolveGlobalCartCheckout(project);
+    const activeTrack = resolveCheckoutTrack(resolvedGlobal);
+    const btnDefaults = resolveTrackPrimaryButtonDefaults(resolvedGlobal);
+
+    if (activeTrack === 'konsultasi_admin') {
+      const consultCfg = resolveProjectFloatingConsultConfig(
+        project.blocks,
+        bottomNavbar.enabled ? enabledNavItems.filter((it) => it.action === 'sheet') : [],
+        projectPages,
+        resolveGlobalConsultCenter(project)
+      );
+      setSubPage({ type: 'consult', block: consultCfg?.block ?? null });
+      scrollToTop();
+      return;
+    }
+
     const blk = findBlockById(project.blocks, blockId, bottomNavbar.items, projectPages);
     const blockProductType = blk?.content.catalogProductType ?? 'physical';
     const entry = createCartEntry(blockId, item, variant, qty, blockProductType);
@@ -816,6 +863,17 @@ export function PageRuntimeRenderer({
       if (idx === -1) return [...prev, entry];
       return prev.map((c, i) => (i === idx ? { ...c, qty: c.qty + entry.qty } : c));
     });
+
+    if (btnDefaults.actionMode === 'direct_checkout') {
+      if (activeTrack === 'kombinasi') {
+        setSubPage({ type: 'combined', focus: 'belanja' });
+        scrollToTop();
+      } else {
+        openCartPage(blockId);
+      }
+      return;
+    }
+
     showToast(`"${item.title}" masuk ke keranjang`);
   };
 
@@ -884,6 +942,15 @@ export function PageRuntimeRenderer({
     [project]
   );
 
+  const activeCheckoutTrack = useMemo(
+    () => resolveCheckoutTrack(globalCartCheckout),
+    [globalCartCheckout]
+  );
+  const trackButtonDefaults = useMemo(
+    () => resolveTrackPrimaryButtonDefaults(globalCartCheckout),
+    [globalCartCheckout]
+  );
+
   const openFirstConsultOrWa = (heroBlk: BuilderBlock) => {
     const consultCfg = resolveProjectFloatingConsultConfig(
       project.blocks,
@@ -899,6 +966,7 @@ export function PageRuntimeRenderer({
     openHeroBarWa(heroBlk);
   };
   const floatingCartConfig = useMemo(() => {
+    if (activeCheckoutTrack === 'konsultasi_admin') return null;
     const resolved = resolveProjectFloatingCartConfig(
       project.blocks,
       activeNavSheetItems,
@@ -1063,7 +1131,27 @@ export function PageRuntimeRenderer({
     if (block.style?.visibility === 'hidden') return null;
     const hasSectionHeader = hasBlockSectionHeader(block);
     const standardFooterTools = getStandardFooterTools(block);
-    const hasStandardFooterTools = standardFooterTools.length > 0;
+    const topSlotList = block.content.topSlotBlocks ?? [];
+    const nonStudioTopFlow =
+      block.type !== 'floating_product_studio'
+        ? topSlotList.filter((ch) => !ch.content?.freePosition?.enabled)
+        : [];
+    const primaryItems = getBlockPrimaryItems(block);
+    const activePrimaryExtras = primaryItems[0]?.extraBlocks ?? [];
+    const nonStudioItemFlow =
+      block.type !== 'floating_product_studio'
+        ? activePrimaryExtras.filter((ch) => !ch.content?.freePosition?.enabled)
+        : [];
+    const allFloatingSlotTools: BuilderBlock[] = [
+      ...topSlotList.filter((ch) => Boolean(ch.content?.freePosition?.enabled)),
+      ...activePrimaryExtras.filter((ch) => Boolean(ch.content?.freePosition?.enabled)),
+      ...standardFooterTools.filter((ch) => Boolean(ch.content?.freePosition?.enabled)),
+    ];
+    const hasStandardFooterTools =
+      standardFooterTools.length > 0 ||
+      nonStudioTopFlow.length > 0 ||
+      nonStudioItemFlow.length > 0 ||
+      allFloatingSlotTools.length > 0;
     const shouldFrameUnifiedCard = hasUnifiedBlockCardChrome(block);
 
     const rendered = renderPreviewBlockInner(
@@ -1133,6 +1221,12 @@ export function PageRuntimeRenderer({
     const headerLinkLabel = block.content.sectionHeaderLinkLabel?.trim() || '';
     const headerLinkHref = sanitizeExternalUrl(block.content.sectionHeaderLinkUrl, '');
 
+    const flowFooterTools = [
+      ...nonStudioItemFlow,
+      ...standardFooterTools.filter((fc) => !fc.content?.freePosition?.enabled),
+    ];
+    const freeFooterTools = allFloatingSlotTools;
+
     return (
       <div
         key={block.id}
@@ -1157,8 +1251,11 @@ export function PageRuntimeRenderer({
                   unifiedShadow && unifiedShadow !== 'none'
                     ? unifiedShadow
                     : '0 6px 22px rgba(15, 23, 42, 0.06)',
-                overflow: 'hidden',
+                overflow: freeFooterTools.length > 0 ? 'visible' : 'hidden',
+                position: freeFooterTools.length > 0 ? 'relative' : undefined,
               }
+            : freeFooterTools.length > 0
+            ? { position: 'relative' }
             : undefined
         }
         className={action ? 'cursor-pointer' : undefined}
@@ -1202,6 +1299,26 @@ export function PageRuntimeRenderer({
                   {headerLinkLabel}
                 </span>
               ))}
+          </div>
+        )}
+        {nonStudioTopFlow.length > 0 && (
+          <div
+            data-block-top-slot="1"
+            onClick={(e) => e.stopPropagation()}
+            style={
+              shouldFrameUnifiedCard
+                ? { borderBottomColor: unifiedDividerColor }
+                : { width: `${effStyle.widthPercent}%` }
+            }
+            className={
+              shouldFrameUnifiedCard
+                ? 'px-3.5 pt-2.5 pb-2 border-b space-y-2'
+                : 'mx-auto mb-1.5 space-y-2'
+            }
+          >
+            {nonStudioTopFlow.map((topChild) =>
+              renderPreviewBlock(topChild, depth + 1, inheritedTextColor)
+            )}
           </div>
         )}
         {node}
@@ -1267,7 +1384,7 @@ export function PageRuntimeRenderer({
             )}
           </div>
         )}
-        {hasStandardFooterTools && (
+        {flowFooterTools.length > 0 && (
           <div
             data-block-footer-tools="1"
             onClick={(e) => e.stopPropagation()}
@@ -1282,11 +1399,33 @@ export function PageRuntimeRenderer({
                 : 'mx-auto mt-1.5 mb-2 space-y-2'
             }
           >
-            {standardFooterTools.map((footerChild) =>
+            {flowFooterTools.map((footerChild) =>
               renderPreviewBlock(footerChild, depth + 1, inheritedTextColor)
             )}
           </div>
         )}
+        {freeFooterTools.map((footerChild) => {
+          const pos = footerChild.content?.freePosition;
+          const x = Math.max(4, Math.min(96, pos?.x ?? 50));
+          const y = Math.max(4, Math.min(96, pos?.y ?? 50));
+          return (
+            <div
+              key={footerChild.id}
+              data-free-footer-child="1"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'absolute',
+                left: `${x}%`,
+                top: `${y}%`,
+                transform: 'translate(-50%, -50%)',
+                zIndex: 25,
+                maxWidth: '92%',
+              }}
+            >
+              {renderPreviewBlock(footerChild, depth + 1, inheritedTextColor)}
+            </div>
+          );
+        })}
       </div>
     );
   };
@@ -3421,8 +3560,12 @@ export function PageRuntimeRenderer({
             content={block.content}
             theme={project.theme}
             borderRadius={innerCardRadius}
+            defaultPrimaryLabel={trackButtonDefaults.label}
             cartQtyMap={sliderQtyMap}
             totalCartCount={totalCartBadge}
+            renderExtraBlock={(ch) =>
+              renderPreviewBlock(ch, depth + 1, block.content.studioTextColor || '#FFFFFF')
+            }
             onAddCart={(item, variant) => {
               addToCart(block.id, toStudioCatalogItem(item), variant, 1);
             }}
@@ -3435,6 +3578,45 @@ export function PageRuntimeRenderer({
             }}
             onOpenCart={() => setSubPage({ type: 'cart', blockId: block.id })}
             onAdminCtaClick={(item) => handleAdminCtaClick(block, item.title, item.price)}
+            onSecondaryActionClick={(kind, item, customUrl, customMessage) => {
+              if (kind === 'url') {
+                const href = sanitizeExternalUrl(customUrl || item.url, '');
+                if (href) {
+                  const a = document.createElement('a');
+                  a.href = href;
+                  a.target = '_blank';
+                  a.rel = 'noopener noreferrer';
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                }
+                return;
+              }
+              if (kind === 'detail') {
+                setSubPage({ type: 'detail', blockId: block.id, itemId: item.id });
+                scrollToTop();
+                return;
+              }
+              const rawPhone =
+                globalCartCheckout.whatsappNumber?.trim() ||
+                resolveWhatsappCenter(project).mainPhone ||
+                '6281234567890';
+              const num = normalizeWhatsappNumber(rawPhone);
+              const defaultMsg =
+                kind === 'direct_wa'
+                  ? `Halo Admin, saya ingin memesan *${item.title}* (${item.price || '-'}).`
+                  : `Halo Admin, saya ingin bertanya tentang *${item.title}* (${item.price || '-'}).`;
+              const msg = customMessage?.trim() || defaultMsg;
+              const href = `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
+              recordPreviewWaClick(`Kartu · ${item.title}`, href);
+              const a = document.createElement('a');
+              a.href = href;
+              a.target = '_blank';
+              a.rel = 'noopener noreferrer';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+            }}
           />
         </div>
       );
@@ -5670,6 +5852,7 @@ export function PageRuntimeRenderer({
             const navPad = activeSheetContent ? 0 : previewNavReservedHeight;
             const hasAnyShopFeature = Boolean(floatingCartConfig || hasCartFeature || totalCartCount > 0);
             const useCombinedFloat =
+              activeCheckoutTrack === 'kombinasi' ||
               globalCombinedCenter.mode === 'always' ||
               (globalCombinedCenter.mode !== 'off' &&
                 Boolean(consultFloat) &&

@@ -56,15 +56,20 @@ import {
 } from './data/presets';
 import {
   cloneBlockDeep,
+  copyItemExtraBlocksToAllItems,
   deleteBlockById,
   duplicateBlockById,
   findBlockById,
   insertBlockIntoActionSheet,
   insertBlockIntoCardFooter,
   insertBlocksAtTarget,
+  insertBlocksIntoItemSlot,
+  insertBlocksIntoTopSlot,
   insertChildIntoContainer,
   moveBlockIntoCardFooter,
   moveBlockInTree,
+  moveBlockToBlockZone,
+  moveBlockToRootEnd,
   reorderBlockInTree,
   updateBlockById,
 } from './utils/treeHelpers';
@@ -564,33 +569,15 @@ export default function App() {
       window.clearTimeout(livePatchTimerRef.current);
       livePatchTimerRef.current = null;
     }
-    const pending = pendingLivePatchRef.current;
-    if (!pending) return;
     pendingLivePatchRef.current = null;
-    const client = collabClientRef.current;
-    if (!client) return;
-    lastLocalPatchSentAtRef.current[pending.projectId] = Date.now();
-    client.sendCanvasPatch(pending.projectId, pending.project, {
-      baseLiveVersion: liveVersionByProjectRef.current[pending.projectId],
-      touchedBlockId: pending.touchedBlockId ?? null,
-    });
   }, []);
 
+  // Pure Manual Save mode (Last-Write-Wins): never auto-sync unsaved canvas edits in background.
   const scheduleLiveCanvasPatch = useCallback(
-    (projectId: string, nextProj: BuilderProject, touchedBlockId?: string | null) => {
-      if (!authUserRef.current || !collabClientRef.current) return;
-      pendingLivePatchRef.current = {
-        projectId,
-        project: nextProj,
-        touchedBlockId: touchedBlockId ?? null,
-      };
-      if (livePatchTimerRef.current !== null) return;
-      livePatchTimerRef.current = window.setTimeout(() => {
-        livePatchTimerRef.current = null;
-        flushPendingLiveCanvasPatch();
-      }, 50);
+    (_projectId: string, _nextProj: BuilderProject, _touchedBlockId?: string | null) => {
+      // Intentionally disabled: persistence and cross-user sync happen only on explicit Save.
     },
-    [flushPendingLiveCanvasPatch]
+    []
   );
 
   const handleCanvasCursorMove = useCallback(
@@ -1440,6 +1427,180 @@ export default function App() {
     setSelectedId(draggedId);
   };
 
+  const applyZoneInsertAcrossTrees = (
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null,
+    toInsert: BuilderBlock[]
+  ) => {
+    const mutate = (list: BuilderBlock[]) =>
+      zone === 'top'
+        ? insertBlocksIntoTopSlot(list, targetBlockId, toInsert)
+        : insertBlocksIntoItemSlot(list, targetBlockId, itemId, toInsert);
+
+    commitProject((prev) => {
+      const curNav = prev.bottomNavbar;
+      return {
+        ...prev,
+        blocks: mutate(prev.blocks),
+        pages: prev.pages
+          ? prev.pages.map((pg) => ({
+              ...pg,
+              blocks: mutate(pg.blocks),
+            }))
+          : prev.pages,
+        bottomNavbar: curNav
+          ? {
+              ...curNav,
+              items: curNav.items.map((it) => ({
+                ...it,
+                children: mutate(it.children),
+              })),
+            }
+          : curNav,
+      };
+    });
+  };
+
+  const handleAddBlockToZone = (
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null,
+    type: BlockType,
+    toolPreset?: 'png' | 'section_header'
+  ) => {
+    if (!project) return;
+    if (!effectivePermissions.editor) {
+      showSaveToast('warn', 'Akun Anda tidak memiliki izin menambah blok.');
+      return;
+    }
+    const rawBlock =
+      toolPreset === 'png'
+        ? createPngImageBlock(project.theme)
+        : toolPreset === 'section_header'
+        ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', project.theme)
+        : createBlock(type, project.theme);
+    const compactBlock: BuilderBlock = {
+      ...rawBlock,
+      style: {
+        ...rawBlock.style,
+        marginBottom: 4,
+      },
+    };
+    applyZoneInsertAcrossTrees(targetBlockId, zone, itemId, [compactBlock]);
+    setSelectedId(compactBlock.id);
+    setSelectedSubLayerId(null);
+    setInspectorMode('element');
+    showSaveToast(
+      'ok',
+      zone === 'top'
+        ? 'Elemen ditambahkan di Atas Visual.'
+        : 'Elemen ditambahkan di Bawah Foto item.'
+    );
+  };
+
+  const handleMoveBlockToZone = (
+    draggedId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => {
+    if (!project || draggedId === targetBlockId) return;
+    if (!effectivePermissions.editor) {
+      showSaveToast('warn', 'Akun Anda tidak memiliki izin memindahkan elemen.');
+      return;
+    }
+    commitProject((prev) => {
+      const curNav = prev.bottomNavbar;
+      return {
+        ...prev,
+        blocks: moveBlockToBlockZone(prev.blocks, draggedId, targetBlockId, zone, itemId),
+        pages: prev.pages
+          ? prev.pages.map((pg) => ({
+              ...pg,
+              blocks: moveBlockToBlockZone(pg.blocks, draggedId, targetBlockId, zone, itemId),
+            }))
+          : prev.pages,
+        bottomNavbar: curNav
+          ? {
+              ...curNav,
+              items: curNav.items.map((it) => ({
+                ...it,
+                children: moveBlockToBlockZone(it.children, draggedId, targetBlockId, zone, itemId),
+              })),
+            }
+          : curNav,
+      };
+    });
+    setSelectedId(draggedId);
+    setSelectedSubLayerId(null);
+    setInspectorMode('element');
+  };
+
+  const handleDropSectionToZone = (
+    sectionId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => {
+    if (!project) return;
+    const section = PREBUILT_SECTIONS.find((s) => s.id === sectionId);
+    if (!section) return;
+    const created = section.createBlocks(project.theme);
+    if (!created.length) return;
+    applyZoneInsertAcrossTrees(targetBlockId, zone, itemId, created);
+    setSelectedId(created[0].id);
+    setSelectedSubLayerId(null);
+    setInspectorMode('element');
+  };
+
+  const handleDropItemTemplateToZone = (
+    templateId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => {
+    if (!project) return;
+    const tpl = itemTemplates.find((t) => t.id === templateId);
+    if (!tpl) return;
+    const cloned = cloneBlockDeep(tpl.block);
+    applyZoneInsertAcrossTrees(targetBlockId, zone, itemId, [cloned]);
+    setSelectedId(cloned.id);
+    setSelectedSubLayerId(null);
+    setInspectorMode('element');
+  };
+
+  const handleCopyItemExtrasToAll = (blockId: string, sourceItemId: string) => {
+    if (!project) return;
+    if (!effectivePermissions.editor) {
+      showSaveToast('warn', 'Akun Anda tidak memiliki izin menyalin elemen ke semua item.');
+      return;
+    }
+    commitProject((prev) => {
+      const curNav = prev.bottomNavbar;
+      return {
+        ...prev,
+        blocks: copyItemExtraBlocksToAllItems(prev.blocks, blockId, sourceItemId),
+        pages: prev.pages
+          ? prev.pages.map((pg) => ({
+              ...pg,
+              blocks: copyItemExtraBlocksToAllItems(pg.blocks, blockId, sourceItemId),
+            }))
+          : prev.pages,
+        bottomNavbar: curNav
+          ? {
+              ...curNav,
+              items: curNav.items.map((it) => ({
+                ...it,
+                children: copyItemExtraBlocksToAllItems(it.children, blockId, sourceItemId),
+              })),
+            }
+          : curNav,
+      };
+    });
+    showSaveToast('ok', 'Elemen bawah foto berhasil diterapkan ke semua item!');
+  };
+
   const handleAddBlock = (
     type: BlockType,
     targetId?: string,
@@ -2102,6 +2263,26 @@ export default function App() {
               })),
             }
           : curNav,
+      };
+    });
+    setSelectedId(draggedId);
+  };
+
+  const handleMoveBlockToRoot = (draggedId: string) => {
+    commitProject((prev) => {
+      if (activeSubPageId && prev.pages) {
+        return {
+          ...prev,
+          pages: prev.pages.map((pg) =>
+            pg.id === activeSubPageId
+              ? { ...pg, blocks: moveBlockToRootEnd(pg.blocks, draggedId) }
+              : pg
+          ),
+        };
+      }
+      return {
+        ...prev,
+        blocks: moveBlockToRootEnd(prev.blocks, draggedId),
       };
     });
     setSelectedId(draggedId);
@@ -2792,57 +2973,9 @@ export default function App() {
           liveVersionByProjectRef.current[evt.projectId] = evt.liveVersion;
         }
       },
-      onCanvasSynced: (evt) => {
-        if (!evt.projectId || !evt.project) return;
-        const prevVer = liveVersionByProjectRef.current[evt.projectId] ?? 0;
-        if (evt.liveVersion < prevVer) return;
-        liveVersionByProjectRef.current[evt.projectId] = evt.liveVersion;
-
-        // Skip self echo unless server merged a concurrent edit (sourceConnectionId omitted)
-        if (evt.sourceConnectionId && evt.sourceConnectionId === collabSelfConnIdRef.current) {
-          return;
-        }
-
-        const normalizedLive = normalizeProject(evt.project);
-        const syncedAt = typeof evt.updatedAt === 'number' ? evt.updatedAt : Date.now();
-        latestProjectUpdatedAtRef.current[evt.projectId] = Math.max(
-          latestProjectUpdatedAtRef.current[evt.projectId] ?? 0,
-          syncedAt
-        );
-
-        setWorkspace((prev) => {
-          const exists = prev.projects.some((p) => p.id === evt.projectId);
-          if (!exists) return prev;
-          return {
-            ...prev,
-            projects: prev.projects.map((p) =>
-              p.id === evt.projectId
-                ? {
-                    ...p,
-                    revision: typeof evt.revision === 'number' ? evt.revision : p.revision,
-                    project: normalizedLive,
-                    updatedAt: syncedAt,
-                  }
-                : p
-            ),
-          };
-        });
-
-        if (evt.projectId === activeRecordIdRef.current) {
-          setConflictState((prev) => (prev?.localRecord.id === evt.projectId ? null : prev));
-          setRemoteUpdatePrompt((prev) => (prev?.record.id === evt.projectId ? null : prev));
-          if (selectedIdRef.current) {
-            const targetSel = selectedIdRef.current;
-            const liveNav = resolveBottomNavbar(normalizedLive);
-            const stillExists =
-              Boolean(findBlockById(normalizedLive.blocks, targetSel)) ||
-              (normalizedLive.pages ?? []).some((pg) => Boolean(findBlockById(pg.blocks, targetSel))) ||
-              liveNav.items.some((it) => Boolean(findBlockById(it.children, targetSel)));
-            if (!stillExists) {
-              setSelectedId(normalizedLive.blocks[0]?.id ?? null);
-            }
-          }
-        }
+      onCanvasSynced: () => {
+        // Pure Manual Save mode: ignore unsaved in-memory remote canvas patches;
+        // only explicit Save (project:updated) updates non-editing peers.
       },
       onProjectUpdated: (evt) => {
         const srvRec = evt.record;
@@ -2895,27 +3028,23 @@ export default function App() {
           return;
         }
 
-        const hasUnsentLocalPatch =
-          pendingLivePatchRef.current?.projectId === normalizedSrv.id;
-        const localLiveVer = liveVersionByProjectRef.current[normalizedSrv.id] ?? 0;
-        const serverCoversLiveState =
-          !hasUnsentLocalPatch &&
-          (typeof evt.liveVersion !== 'number' || evt.liveVersion >= localLiveVer);
+        const isFromOtherUser = evt.updatedBy.id !== authUserRef.current?.id;
+        const localHasUnsaved =
+          (existingLocal.updatedAt ?? 0) > (existingLocal.lastSavedAt ?? 0);
+        // If current user is actively editing, never overwrite their canvas;
+        // Last-Write-Wins lets whichever user clicks Save last become the saved version.
+        const keepLocalDraft = isFromOtherUser && localHasUnsaved;
 
         setWorkspace((prev) => {
           const nextWs = {
             ...prev,
             projects: prev.projects.map((p) => {
               if (p.id !== normalizedSrv.id) return p;
-              if (!serverCoversLiveState) {
+              const pHasUnsaved = (p.updatedAt ?? 0) > (p.lastSavedAt ?? 0);
+              if (isFromOtherUser && pHasUnsaved) {
                 return {
                   ...p,
                   revision: Math.max(p.revision ?? 1, normalizedSrv.revision ?? 1),
-                  lastSavedAt: Math.max(p.lastSavedAt ?? 0, normalizedSrv.lastSavedAt ?? 0),
-                  project: {
-                    ...p.project,
-                    publishing: normalizedSrv.project.publishing ?? p.project.publishing,
-                  },
                 };
               }
               return {
@@ -2936,14 +3065,16 @@ export default function App() {
         );
 
         if (normalizedSrv.id === activeRecordIdRef.current) {
-          if (serverCoversLiveState) {
+          if (!keepLocalDraft) {
             setSyncState('server_saved');
             setSyncError(null);
           }
-          if (evt.updatedBy.id !== authUserRef.current?.id) {
+          if (isFromOtherUser) {
             showSaveToast(
               'ok',
-              `${evt.updatedBy.name} ${evt.eventType === 'published' ? 'menayangkan' : 'menyimpan'} "${normalizedSrv.project.title}".`
+              keepLocalDraft
+                ? `${evt.updatedBy.name} baru menyimpan "${normalizedSrv.project.title}". Klik Simpan jika ingin memakai versi Anda.`
+                : `${evt.updatedBy.name} ${evt.eventType === 'published' ? 'menayangkan' : 'menyimpan'} "${normalizedSrv.project.title}".`
             );
           }
         }
@@ -2976,7 +3107,13 @@ export default function App() {
         setUiAppearanceSettings(settings);
       },
       onReconnected: () => {
-        void syncFromServerQuietlyRef.current(true);
+        const cur = workspaceRef.current.projects.find(
+          (p) => p.id === activeRecordIdRef.current
+        );
+        const curUnsaved = Boolean(cur && (cur.updatedAt ?? 0) > (cur.lastSavedAt ?? 0));
+        if (!curUnsaved) {
+          void syncFromServerQuietlyRef.current(true);
+        }
       },
     });
 
@@ -3066,33 +3203,8 @@ export default function App() {
     authUser?.id,
   ]);
 
-  // Background & focus/visibility multi-user sync (read-only refresh, never auto-saves edits)
-  useEffect(() => {
-    if (!authUser?.id) return;
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void syncFromServerQuietlyRef.current(false);
-      }
-    }, 12_000);
-
-    const onFocus = () => {
-      void syncFromServerQuietlyRef.current(false);
-    };
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        void syncFromServerQuietlyRef.current(false);
-      }
-    };
-
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [authUser?.id]);
+  // Pure Manual Save mode: background 12s polling & focus/visibility auto-sync disabled
+  // so edits never jump or get overwritten. Cross-user saves sync via explicit Save (Last-Write-Wins).
 
   useEffect(() => {
     const onOnline = () => {
@@ -3674,6 +3786,7 @@ export default function App() {
           onMoveBlock={handleMoveBlock}
           onReorderBlock={handleReorderBlock}
           onMoveBlockIntoFnbAt={handleMoveBlockIntoFnbAt}
+          onMoveBlockToRoot={handleMoveBlockToRoot}
           onDropNewBlock={handleAddBlock}
           onDropSection={handleDropSectionById}
           onDropItemTemplate={handleDropItemTemplateById}
@@ -3712,6 +3825,11 @@ export default function App() {
           }}
           onAddChildToContainer={(containerId, type) => handleAddBlock(type, containerId)}
           onAddHeaderToContainer={handleAddHeaderToContainer}
+          onAddBlockToZone={handleAddBlockToZone}
+          onMoveBlockToZone={handleMoveBlockToZone}
+          onDropSectionToZone={handleDropSectionToZone}
+          onDropItemTemplateToZone={handleDropItemTemplateToZone}
+          onCopyItemExtrasToAll={handleCopyItemExtrasToAll}
           webTemplates={webTemplates}
           webTemplatesLoading={webTemplatesLoading}
           currentUser={authUser}
@@ -3798,6 +3916,12 @@ export default function App() {
           onDropSectionToCardFooter={handleDropSectionToCardFooter}
           onDropItemTemplateToCardFooter={handleDropItemTemplateToCardFooter}
           onMoveBlockToCardFooter={handleMoveBlockToCardFooter}
+          onAddBlockToZone={handleAddBlockToZone}
+          onMoveBlockToZone={handleMoveBlockToZone}
+          onDropSectionToZone={handleDropSectionToZone}
+          onDropItemTemplateToZone={handleDropItemTemplateToZone}
+          onUpdateBlock={handleUpdateBlock}
+          onMoveBlockToRoot={handleMoveBlockToRoot}
         />
 
         <RightInspector
@@ -3814,6 +3938,7 @@ export default function App() {
           onAddChildToCardFooter={handleAddChildToCardFooter}
           theme={project.theme}
           whatsappCenter={project.whatsappCenter}
+          cartCheckout={project.cartCheckout}
           advanceOptions={project.advanceOptions}
           selectedParentNavId={selectedParentNavId}
           selectedParentNavLabel={selectedParentNavLabel}
@@ -3836,7 +3961,7 @@ export default function App() {
           onAddChildToContainer={(containerId, type) => handleAddBlock(type, containerId)}
           onSelectBlock={handleSelectBlock}
           onOpenWaCheckoutCenter={(tab) => {
-            setWaCheckoutTab(tab);
+            setWaCheckoutTab(tab || 'jalur');
             setActivePage('wa_checkout');
           }}
         />

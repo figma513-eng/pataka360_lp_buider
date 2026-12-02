@@ -509,20 +509,6 @@ export class CollabHub {
         this.cleanupRoomIfEmpty(prevProjectId);
       }
       this.broadcastPresence(projectId);
-
-      // Immediately sync active unsaved collaborative canvas state to newly joined/reconnected peer
-      const existingRoom = this.roomStates.get(projectId);
-      if (existingRoom && existingRoom.dirty) {
-        sendJson(client.ws, {
-          type: 'canvas:synced',
-          projectId,
-          project: existingRoom.project,
-          liveVersion: existingRoom.liveVersion,
-          revision: existingRoom.revision,
-          updatedAt: existingRoom.updatedAt,
-          updatedBy: existingRoom.updatedBy,
-        });
-      }
       return;
     }
 

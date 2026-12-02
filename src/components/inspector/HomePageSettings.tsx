@@ -92,11 +92,25 @@ import { resolveButtonIcon } from '../../utils/buttonIcons';
 import { FONT_OPTIONS } from '../../utils/fontHelpers';
 import { useUiLabel } from '../../contexts/UiLabelsContext';
 import {
+  MULTI_ITEM_CONTENT_KEYS,
   countDirectNestedChildren,
+  findBlockItemOwner,
   findParentBlockId,
+  getBlockPrimaryItems,
+  getItemExtraBlocks,
+  getPrimaryItemArrayKey,
   hasBlockNestedChildren,
   resolveExpandedLayerGroupsForSelection,
 } from '../../utils/treeHelpers';
+import {
+  autoScrollEdgeContainer,
+  clearActiveDragSession,
+  getActiveDragSession,
+  hasUnifiedDragData,
+  isTargetInsideDragged,
+  readUnifiedDragPayload,
+  writeExistingBlockDrag,
+} from '../../utils/dragHelpers';
 import {
   ExtractedSubLayer,
   SubLayerIconKind,
@@ -156,6 +170,7 @@ interface HomePageSettingsProps {
     targetEntryKey: string,
     position: 'before' | 'after'
   ) => void;
+  onMoveBlockToRoot?: (draggedId: string) => void;
   onDropNewBlock?: (
     type: BlockType,
     targetId?: string,
@@ -176,6 +191,32 @@ interface HomePageSettingsProps {
   onDeleteBlock: (id: string) => void;
   onAddChildToContainer: (containerId: string, type: BlockType) => void;
   onAddHeaderToContainer?: (containerId: string) => void;
+  onAddBlockToZone?: (
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null,
+    type: BlockType,
+    toolPreset?: 'png' | 'section_header'
+  ) => void;
+  onMoveBlockToZone?: (
+    draggedId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => void;
+  onDropSectionToZone?: (
+    sectionId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => void;
+  onDropItemTemplateToZone?: (
+    templateId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => void;
+  onCopyItemExtrasToAll?: (blockId: string, sourceItemId: string) => void;
   onUpdateBlock?: (id: string, updater: (block: BuilderBlock) => BuilderBlock) => void;
   onResetPageThemeOverrides?: () => void;
   panelMode?: 'all' | 'tema' | 'layer';
@@ -197,13 +238,48 @@ interface HomePageSettingsProps {
 
 type HomeSectionId = 'temaGlobal' | 'webTemplates' | 'pages' | 'top' | 'bottom';
 
+const ZONE_QUICK_ADD_TOOLS: { type: BlockType; label: string }[] = [
+  { type: 'text', label: 'Teks' },
+  { type: 'button', label: 'Tombol' },
+  { type: 'image', label: 'Gambar' },
+  { type: 'divider', label: 'Garis' },
+  { type: 'social', label: 'Sosmed' },
+  { type: 'container', label: 'Kotak' },
+  { type: 'row', label: 'Kolom' },
+  { type: 'cart_button', label: 'Keranjang' },
+  { type: 'youtube', label: 'Video' },
+];
+
+function extractPrimaryItemIdFromSub(blk: BuilderBlock, sub: ExtractedSubLayer): string | null {
+  if (sub.kind !== 'item' || !sub.itemKey) return null;
+  if (!getPrimaryItemArrayKey(blk.type)) return null;
+  const colonIdx = sub.itemKey.indexOf(':');
+  if (colonIdx === -1) return null;
+  const candidate = sub.itemKey.slice(colonIdx + 1);
+  if (!candidate) return null;
+  const items = getBlockPrimaryItems(blk);
+  const exists = items.some((it, idx) => String(it.id || idx) === candidate);
+  return exists ? candidate : null;
+}
+
 function hasBlockInTree(nodes: BuilderBlock[] | undefined, targetId: string): boolean {
   if (!Array.isArray(nodes) || !targetId) return false;
   for (const node of nodes) {
     if (node.id === targetId) return true;
     if (hasBlockInTree(node.children, targetId)) return true;
+    if (hasBlockInTree(node.content?.topSlotBlocks, targetId)) return true;
     if (hasBlockInTree(node.content?.actionSheetBlocks, targetId)) return true;
     if (hasBlockInTree(node.content?.cardFooterBlocks, targetId)) return true;
+    const rec = node.content as Record<string, unknown> | undefined;
+    if (rec) {
+      for (const key of MULTI_ITEM_CONTENT_KEYS) {
+        const arr = rec[key];
+        if (!Array.isArray(arr)) continue;
+        for (const it of arr as { extraBlocks?: BuilderBlock[] }[]) {
+          if (hasBlockInTree(it?.extraBlocks, targetId)) return true;
+        }
+      }
+    }
   }
   return false;
 }
@@ -443,9 +519,15 @@ export function HomePageSettings({
   onMoveBlock,
   onReorderBlock,
   onMoveBlockIntoFnbAt,
+  onMoveBlockToRoot,
   onDropNewBlock,
   onDropSection,
   onDropItemTemplate,
+  onAddBlockToZone,
+  onMoveBlockToZone,
+  onDropSectionToZone,
+  onDropItemTemplateToZone,
+  onCopyItemExtrasToAll,
   onDuplicateBlock,
   onDeleteBlock,
   onAddChildToContainer,
@@ -508,6 +590,36 @@ export function HomePageSettings({
   const [renameDraft, setRenameDraft] = useState('');
   const [expandedSubGroups, setExpandedSubGroups] = useState<Record<string, boolean>>({});
   const [layerItemSearch, setLayerItemSearch] = useState<Record<string, string>>({});
+  const [dragOverLayerRoot, setDragOverLayerRoot] = useState(false);
+  const [dragOverZoneKey, setDragOverZoneKey] = useState<string | null>(null);
+  const [openZonePickerKey, setOpenZonePickerKey] = useState<string | null>(null);
+  const hoverExpandTimerRef = useRef<{ id: string; timer: number } | null>(null);
+
+  const scheduleHoverExpand = (groupId: string, canExpand: boolean, isCurrentlyExpanded: boolean) => {
+    if (!canExpand || isCurrentlyExpanded) {
+      if (hoverExpandTimerRef.current?.id === groupId) {
+        window.clearTimeout(hoverExpandTimerRef.current.timer);
+        hoverExpandTimerRef.current = null;
+      }
+      return;
+    }
+    if (hoverExpandTimerRef.current?.id === groupId) return;
+    if (hoverExpandTimerRef.current) {
+      window.clearTimeout(hoverExpandTimerRef.current.timer);
+    }
+    const timer = window.setTimeout(() => {
+      setExpandedLayerGroups((prev) => ({ ...prev, [groupId]: true }));
+      hoverExpandTimerRef.current = null;
+    }, 450);
+    hoverExpandTimerRef.current = { id: groupId, timer };
+  };
+
+  const clearHoverExpandTimer = () => {
+    if (hoverExpandTimerRef.current) {
+      window.clearTimeout(hoverExpandTimerRef.current.timer);
+      hoverExpandTimerRef.current = null;
+    }
+  };
 
   const toggleSubLayerGroup = (subGroupKey: string) => {
     setExpandedSubGroups((prev) => ({
@@ -572,12 +684,45 @@ export function HomePageSettings({
     nextExpanded[selectedId] = true;
     setExpandedLayerGroups(nextExpanded);
 
+    // Jika blok terpilih berada di dalam Zona B (item.extraBlocks), buka juga grup item induknya
+    const itemOwner = findBlockItemOwner(blocks, selectedId);
+    if (itemOwner) {
+      const findOwnerBlk = (list: BuilderBlock[]): BuilderBlock | null => {
+        for (const b of list) {
+          if (b.id === itemOwner.blockId) return b;
+          const nested = [
+            ...(b.children ?? []),
+            ...(b.content?.topSlotBlocks ?? []),
+            ...(b.content?.cardFooterBlocks ?? []),
+            ...(b.content?.actionSheetBlocks ?? []),
+          ];
+          const hit = findOwnerBlk(nested);
+          if (hit) return hit;
+        }
+        return null;
+      };
+      const ownerBlk = findOwnerBlk(blocks);
+      if (ownerBlk) {
+        const ownerSubs = extractBlockSubLayers(ownerBlk);
+        const matchingItemSub = ownerSubs.find(
+          (s) => extractPrimaryItemIdFromSub(ownerBlk, s) === itemOwner.itemId
+        );
+        if (matchingItemSub) {
+          setExpandedSubGroups((prev) => ({
+            ...prev,
+            [`${ownerBlk.id}::${matchingItemSub.id}`]: true,
+          }));
+        }
+      }
+    }
+
     if (selectedSubLayerId) {
       const findBlk = (list: BuilderBlock[]): BuilderBlock | null => {
         for (const b of list) {
           if (b.id === selectedId) return b;
           const nested = [
             ...(b.children ?? []),
+            ...(b.content?.topSlotBlocks ?? []),
             ...(b.content?.cardFooterBlocks ?? []),
             ...(b.content?.actionSheetBlocks ?? []),
           ];
@@ -739,19 +884,36 @@ export function HomePageSettings({
   };
 
   const countLayerTree = (nodes: BuilderBlock[]): number =>
-    nodes.reduce(
-      (sum, node) =>
+    nodes.reduce((sum, node) => {
+      let itemExtraCount = 0;
+      const rec = node.content as Record<string, unknown> | undefined;
+      if (rec) {
+        for (const key of MULTI_ITEM_CONTENT_KEYS) {
+          const arr = rec[key];
+          if (!Array.isArray(arr)) continue;
+          for (const it of arr as { extraBlocks?: BuilderBlock[] }[]) {
+            if (Array.isArray(it?.extraBlocks) && it.extraBlocks.length > 0) {
+              itemExtraCount += countLayerTree(it.extraBlocks);
+            }
+          }
+        }
+      }
+      return (
         sum +
         1 +
         (Array.isArray(node.children) ? countLayerTree(node.children) : 0) +
+        (Array.isArray(node.content?.topSlotBlocks)
+          ? countLayerTree(node.content.topSlotBlocks)
+          : 0) +
         (Array.isArray(node.content?.actionSheetBlocks)
           ? countLayerTree(node.content.actionSheetBlocks)
           : 0) +
         (Array.isArray(node.content?.cardFooterBlocks)
           ? countLayerTree(node.content.cardFooterBlocks)
-          : 0),
-      0
-    );
+          : 0) +
+        itemExtraCount
+      );
+    }, 0);
 
   const navSheetLayers = bottomNavbar.items
     .filter((it) => Array.isArray(it.children) && it.children.length > 0)
@@ -771,25 +933,22 @@ export function HomePageSettings({
       const childrenCount = Array.isArray(node.children)
         ? countLocalThemeOverrides(node.children)
         : 0;
+      const topCount = Array.isArray(node.content?.topSlotBlocks)
+        ? countLocalThemeOverrides(node.content.topSlotBlocks)
+        : 0;
       const sheetCount = Array.isArray(node.content?.actionSheetBlocks)
         ? countLocalThemeOverrides(node.content.actionSheetBlocks)
         : 0;
       const footerCount = Array.isArray(node.content?.cardFooterBlocks)
         ? countLocalThemeOverrides(node.content.cardFooterBlocks)
         : 0;
-      return sum + selfOverride + childrenCount + sheetCount + footerCount;
+      return sum + selfOverride + childrenCount + topCount + sheetCount + footerCount;
     }, 0);
 
   const pageThemeOverrideCount = countLocalThemeOverrides(blocks);
 
   const hasSidebarDragPayload = (dt: DataTransfer | null): boolean => {
-    if (!dt) return false;
-    const types = Array.from(dt.types ?? []);
-    return (
-      types.includes('application/lynk-block-type') ||
-      types.includes('application/lynk-section-id') ||
-      types.includes('application/lynk-item-template-id')
-    );
+    return hasUnifiedDragData(dt);
   };
 
   const handleSidebarDropOnTarget = (
@@ -797,25 +956,27 @@ export function HomePageSettings({
     targetId: string,
     pos: 'before' | 'after' | 'inside'
   ): boolean => {
-    const newBlockType = e.dataTransfer.getData('application/lynk-block-type') as BlockType;
-    const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | 'section_header' | '';
-    const sectionId = e.dataTransfer.getData('application/lynk-section-id');
-    const itemTemplateId = e.dataTransfer.getData('application/lynk-item-template-id');
-    if (newBlockType && onDropNewBlock) {
+    const payload = readUnifiedDragPayload(e.dataTransfer);
+    if (payload.newBlockType && onDropNewBlock) {
       onDropNewBlock(
-        newBlockType,
+        payload.newBlockType,
         targetId,
         pos,
-        blockPreset === 'png' || blockPreset === 'section_header' ? blockPreset : undefined
+        payload.blockPreset === 'png' || payload.blockPreset === 'section_header'
+          ? payload.blockPreset
+          : undefined
       );
+      clearActiveDragSession();
       return true;
     }
-    if (sectionId && onDropSection) {
-      onDropSection(sectionId, targetId, pos);
+    if (payload.sectionId && onDropSection) {
+      onDropSection(payload.sectionId, targetId, pos);
+      clearActiveDragSession();
       return true;
     }
-    if (itemTemplateId && onDropItemTemplate) {
-      onDropItemTemplate(itemTemplateId, targetId, pos);
+    if (payload.itemTemplateId && onDropItemTemplate) {
+      onDropItemTemplate(payload.itemTemplateId, targetId, pos);
+      clearActiveDragSession();
       return true;
     }
     return false;
@@ -829,20 +990,205 @@ export function HomePageSettings({
     mode?: 'fnb' | 'showcase_card';
   };
 
+  const handleZoneDrop = (
+    e: React.DragEvent,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOverZoneKey(null);
+    const payload = readUnifiedDragPayload(e.dataTransfer);
+    if (payload.newBlockType && onAddBlockToZone) {
+      onAddBlockToZone(
+        targetBlockId,
+        zone,
+        itemId,
+        payload.newBlockType,
+        payload.blockPreset === 'png' || payload.blockPreset === 'section_header'
+          ? payload.blockPreset
+          : undefined
+      );
+      clearActiveDragSession();
+      setDragLayerId(null);
+      setDragOverInfo(null);
+      return;
+    }
+    if (payload.sectionId && onDropSectionToZone) {
+      onDropSectionToZone(payload.sectionId, targetBlockId, zone, itemId);
+      clearActiveDragSession();
+      setDragLayerId(null);
+      setDragOverInfo(null);
+      return;
+    }
+    if (payload.itemTemplateId && onDropItemTemplateToZone) {
+      onDropItemTemplateToZone(payload.itemTemplateId, targetBlockId, zone, itemId);
+      clearActiveDragSession();
+      setDragLayerId(null);
+      setDragOverInfo(null);
+      return;
+    }
+    const draggedId =
+      dragLayerId ||
+      payload.existingBlockId ||
+      getActiveDragSession()?.blockId ||
+      e.dataTransfer.getData('text/plain');
+    setDragLayerId(null);
+    setDragOverInfo(null);
+    clearActiveDragSession();
+    if (draggedId && draggedId !== targetBlockId && onMoveBlockToZone) {
+      onMoveBlockToZone(draggedId, targetBlockId, zone, itemId);
+    }
+  };
+
+  const renderZoneSlot = (
+    parentBlk: BuilderBlock,
+    zone: 'top' | 'item',
+    itemId: string | null,
+    slotBlocks: BuilderBlock[],
+    depth: number,
+    siblingItemCount = 1
+  ): React.ReactNode => {
+    const zoneKey = `${parentBlk.id}::${zone}::${itemId || 'global'}`;
+    const isZoneDragOver = dragOverZoneKey === zoneKey;
+    const isPickerOpen = openZonePickerKey === zoneKey;
+    const zoneLabel = zone === 'top' ? 'Atas Visual' : 'Bawah Foto';
+
+    return (
+      <div
+        key={zoneKey}
+        data-layer-zone={zone}
+        data-layer-zone-owner={parentBlk.id}
+        onDragOver={(e) => {
+          const canAccept = Boolean(dragLayerId) || hasSidebarDragPayload(e.dataTransfer);
+          if (!canAccept || dragLayerId === parentBlk.id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setDragOverInfo(null);
+          setDragOverZoneKey(zoneKey);
+        }}
+        onDragLeave={(e) => {
+          e.stopPropagation();
+          setDragOverZoneKey((prev) => (prev === zoneKey ? null : prev));
+        }}
+        onDrop={(e) => handleZoneDrop(e, parentBlk.id, zone, itemId)}
+        className={`rounded-lg transition-all ${
+          isZoneDragOver
+            ? 'bg-[#ECFDF6] border border-dashed border-[#00C98A] p-1.5 ring-2 ring-[#00C98A]/25'
+            : slotBlocks.length > 0
+            ? 'space-y-1 border-l-2 border-[#00C98A]/55 pl-1.5 py-0.5'
+            : ''
+        }`}
+      >
+        {slotBlocks.length > 0 && (
+          <div className="space-y-1">
+            {slotBlocks.map((childBlk, idx) =>
+              renderLayerNode(childBlk, idx, slotBlocks.length, depth + 1)
+            )}
+          </div>
+        )}
+
+        <div className="flex items-center flex-wrap gap-1 pt-0.5">
+          {onAddBlockToZone && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpenZonePickerKey((prev) => (prev === zoneKey ? null : zoneKey));
+              }}
+              title={`Tambah alat apapun ke ${zoneLabel} (atau seret dari panel Alat)`}
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold border transition-colors cursor-pointer ${
+                isPickerOpen || isZoneDragOver
+                  ? 'bg-[#00C98A] text-white border-[#00C98A]'
+                  : 'bg-[#F8FBFE] text-[#51637D] border-dashed border-[#CBD5E1] hover:border-[#00C98A] hover:text-[#008F63] hover:bg-[#ECFDF6]'
+              }`}
+            >
+              <Plus className="w-2.5 h-2.5" />
+              <span>{isZoneDragOver ? `Lepas ke ${zoneLabel}` : zoneLabel}</span>
+            </button>
+          )}
+          {zone === 'item' &&
+            itemId &&
+            slotBlocks.length > 0 &&
+            siblingItemCount > 1 &&
+            onCopyItemExtrasToAll && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCopyItemExtrasToAll(parentBlk.id, itemId);
+                }}
+                title={`Salin ${slotBlocks.length} elemen bawah foto ini ke semua ${siblingItemCount} item`}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold bg-[#ECFDF6] text-[#008F63] border border-[#00C98A]/45 hover:bg-[#00C98A] hover:text-white transition-colors cursor-pointer"
+              >
+                <Copy className="w-2.5 h-2.5" />
+                <span>Terapkan ke semua ({siblingItemCount})</span>
+              </button>
+            )}
+        </div>
+
+        {isPickerOpen && onAddBlockToZone && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="mt-1 p-1.5 rounded-lg bg-white border border-[#00C98A]/50 shadow-sm space-y-1"
+          >
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[9px] font-bold uppercase tracking-wide text-[#008F63]">
+                Tambah ke {zoneLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpenZonePickerKey(null)}
+                className="text-[9px] text-[#8FA4BF] hover:text-[#17243D] cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {ZONE_QUICK_ADD_TOOLS.map((tool) => (
+                <button
+                  key={tool.type}
+                  type="button"
+                  onClick={() => {
+                    onAddBlockToZone(parentBlk.id, zone, itemId, tool.type);
+                    setOpenZonePickerKey(null);
+                  }}
+                  className="px-1.5 py-1 rounded-md text-[10px] font-medium bg-[#F0F5FA] text-[#17243D] hover:bg-[#00C98A] hover:text-white transition-colors cursor-pointer text-center"
+                >
+                  {tool.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderSubLayerRow = (
     blk: BuilderBlock,
     sub: ExtractedSubLayer,
     isNestedChild = false,
-    fnbDragCtx?: FnbUnifiedLayerCtx
+    fnbDragCtx?: FnbUnifiedLayerCtx,
+    depth = 0
   ): React.ReactNode => {
     const isSubSelected = blk.id === selectedId && selectedSubLayerId === sub.id;
     const subGroupKey = `${blk.id}::${sub.id}`;
-    const hasSubChildren = Array.isArray(sub.children) && sub.children.length > 0;
+    const resolvedItemId = !isNestedChild ? extractPrimaryItemIdFromSub(blk, sub) : null;
+    const itemExtraBlocks = resolvedItemId ? getItemExtraBlocks(blk, resolvedItemId) : [];
+    const siblingItemsCount = resolvedItemId ? getBlockPrimaryItems(blk).length : 0;
+    const hasSubChildren =
+      (Array.isArray(sub.children) && sub.children.length > 0) || Boolean(resolvedItemId);
     const isSubExpanded = Boolean(expandedSubGroups[subGroupKey]);
+    const hasActiveExtraChild =
+      itemExtraBlocks.length > 0 && Boolean(selectedId && hasBlockInTree(itemExtraBlocks, selectedId));
     const hasActiveChild =
-      hasSubChildren &&
-      blk.id === selectedId &&
-      Boolean(sub.children?.some((ch) => ch.id === selectedSubLayerId));
+      hasActiveExtraChild ||
+      (Array.isArray(sub.children) &&
+        sub.children.length > 0 &&
+        blk.id === selectedId &&
+        Boolean(sub.children.some((ch) => ch.id === selectedSubLayerId)));
     const isFnbOver = Boolean(
       fnbDragCtx &&
         dragOverFnbEntry?.catalogId === fnbDragCtx.catalogId &&
@@ -1193,7 +1539,20 @@ export function HomePageSettings({
 
         {hasSubChildren && isSubExpanded && (
           <div className="ml-3 pl-2 border-l border-[#DCE5EF] space-y-1">
-            {sub.children!.map((childSub) => renderSubLayerRow(blk, childSub, true))}
+            {resolvedItemId ? (
+              <>
+                {sub.children?.[0] && renderSubLayerRow(blk, sub.children[0], true, undefined, depth + 1)}
+                {/* Zona B: Tepat di antara Foto Produk & Judul/Harga/Varian */}
+                {renderZoneSlot(blk, 'item', resolvedItemId, itemExtraBlocks, depth + 1, siblingItemsCount)}
+                {sub.children?.slice(1).map((childSub) =>
+                  renderSubLayerRow(blk, childSub, true, undefined, depth + 1)
+                )}
+              </>
+            ) : (
+              sub.children?.map((childSub) =>
+                renderSubLayerRow(blk, childSub, true, undefined, depth + 1)
+              )
+            )}
           </div>
         )}
       </div>
@@ -1291,10 +1650,15 @@ export function HomePageSettings({
             } else {
               setDragFnbEntry(null);
             }
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', blk.id);
+            writeExistingBlockDrag(
+              e.dataTransfer,
+              blk.id,
+              blk.label?.trim() || BLOCK_TYPE_NAMES[blk.type] || 'Blok'
+            );
           }}
           onDragOver={(e) => {
+            autoScrollEdgeContainer(scrollContainerRef.current, e.clientY, 44, 12);
+            const activeDraggedId = dragLayerId || getActiveDragSession().blockId;
             const isSameFnbMenuDrag = Boolean(
               fnbParentCtx &&
                 dragFnbEntry &&
@@ -1308,8 +1672,11 @@ export function HomePageSettings({
                 dragFnbEntry.entryKey !== fnbParentCtx.entryKey
             );
             const isSidebarDrag = hasSidebarDragPayload(e.dataTransfer);
-            const isRegularBlockDrag = Boolean(dragLayerId && dragLayerId !== blk.id);
+            const isRegularBlockDrag = Boolean(activeDraggedId && activeDraggedId !== blk.id);
             if (!isSameFnbMenuDrag && !isSameFnbBlockDrag && !isSidebarDrag && !isRegularBlockDrag) {
+              return;
+            }
+            if (activeDraggedId && isTargetInsideDragged(blocks, activeDraggedId, blk.id)) {
               return;
             }
             e.preventDefault();
@@ -1329,12 +1696,16 @@ export function HomePageSettings({
             }
 
             let pos: 'before' | 'after' | 'inside' = relY < rect.height / 2 ? 'before' : 'after';
-            if (isContainer) {
-              const insideMin = blk.type === 'fnb_catalog' ? 0.2 : 0.28;
-              const insideMax = blk.type === 'fnb_catalog' ? 0.8 : 0.72;
-              if (relY > rect.height * insideMin && relY < rect.height * insideMax) {
-                pos = 'inside';
-              }
+            const insideMin = blk.type === 'fnb_catalog' ? 0.2 : isContainer ? 0.26 : 0.3;
+            const insideMax = blk.type === 'fnb_catalog' ? 0.8 : isContainer ? 0.74 : 0.7;
+            if (relY > rect.height * insideMin && relY < rect.height * insideMax) {
+              pos = 'inside';
+            }
+
+            if (pos === 'inside') {
+              scheduleHoverExpand(blk.id, hasExpandable, isGroupExpanded);
+            } else {
+              clearHoverExpandTimer();
             }
 
             if (fnbParentCtx && pos !== 'inside') {
@@ -1350,6 +1721,7 @@ export function HomePageSettings({
             }
           }}
           onDragLeave={() => {
+            clearHoverExpandTimer();
             setDragOverInfo((prev) => (prev?.id === blk.id ? null : prev));
             if (fnbParentCtx) {
               setDragOverFnbEntry((prev) =>
@@ -1363,14 +1735,17 @@ export function HomePageSettings({
           onDrop={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            clearHoverExpandTimer();
             const activeFnbDrag = dragFnbEntry;
             const activeFnbOver = dragOverFnbEntry;
-            const sourceId = dragLayerId || e.dataTransfer.getData('text/plain');
+            const payload = readUnifiedDragPayload(e.dataTransfer);
+            const sourceId = dragLayerId || payload.existingBlockId || '';
             const layerPos = dragOverInfo?.id === blk.id ? dragOverInfo.pos : 'after';
             setDragLayerId(null);
             setDragOverInfo(null);
             setDragFnbEntry(null);
             setDragOverFnbEntry(null);
+            setDragOverLayerRoot(false);
 
             // 1. Reorder within the same F&B catalog Daftar Item (menu or sibling card)
             if (
@@ -1390,10 +1765,11 @@ export function HomePageSettings({
                   ? reorderShowcaseCardLayerEntry(prev, activeFnbDrag.entryKey, fnbParentCtx.entryKey, fnbPos)
                   : reorderFnbCatalogEntries(prev, activeFnbDrag.entryKey, fnbParentCtx.entryKey, fnbPos)
               );
+              clearActiveDragSession();
               return;
             }
 
-            // 2. Sidebar tool/section/template dropped onto this layer (or inside Katalog F&B)
+            // 2. Sidebar tool/section/template dropped onto this layer (or inside ANY block)
             if (handleSidebarDropOnTarget(e, blk.id, layerPos)) {
               return;
             }
@@ -1413,19 +1789,27 @@ export function HomePageSettings({
                   ? activeFnbOver.pos
                   : 'after';
               onMoveBlockIntoFnbAt(sourceId, fnbParentCtx.catalogId, fnbParentCtx.entryKey, fnbPos);
+              clearActiveDragSession();
               return;
             }
 
-            // 4. Standard tree reorder (including dropping into fnb_catalog 'inside' or moving out!)
-            if (sourceId && sourceId !== blk.id) {
+            // 4. Standard tree reorder (termasuk masuk ke dalam semua alat & blok!)
+            if (sourceId && sourceId !== blk.id && !isTargetInsideDragged(blocks, sourceId, blk.id)) {
               onReorderBlock(sourceId, blk.id, layerPos);
+              if (layerPos === 'inside') {
+                setExpandedLayerGroups((prev) => ({ ...prev, [blk.id]: true }));
+              }
             }
+            clearActiveDragSession();
           }}
           onDragEnd={() => {
+            clearHoverExpandTimer();
+            clearActiveDragSession();
             setDragLayerId(null);
             setDragOverInfo(null);
             setDragFnbEntry(null);
             setDragOverFnbEntry(null);
+            setDragOverLayerRoot(false);
           }}
           className={`group relative flex items-center gap-1 px-1.5 py-1.5 rounded-lg border text-[11px] transition-all ${
             isParentDirectlySelected
@@ -1447,6 +1831,11 @@ export function HomePageSettings({
               : ''
           }`}
         >
+          {isOver && dragOverInfo?.pos === 'inside' && (
+            <span className="pointer-events-none absolute -top-2.5 right-2 z-20 px-1.5 py-0.5 rounded bg-[#17243D] text-white text-[8.5px] font-bold shadow-xs">
+              Masuk ke dalam
+            </span>
+          )}
           <span
             className={`cursor-grab active:cursor-grabbing shrink-0 ${
               isSelected ? 'text-[#00C98A]' : 'text-[#8FA4BF]'
@@ -1927,11 +2316,23 @@ export function HomePageSettings({
               })()
             ) : (
               <>
-                {/* Bagian Struktural Komponen */}
-                {partSubLayers.length > 0 && (
+                {/* Bagian Struktural Komponen + Zona A tepat di antara Panggung/Header & Keranjang/Checkout */}
+                {partSubLayers.length > 0 ? (
                   <div className="space-y-1">
-                    {partSubLayers.map((sub) => renderSubLayerRow(blk, sub))}
+                    {renderSubLayerRow(blk, partSubLayers[0], false, undefined, depth)}
+                    {renderZoneSlot(
+                      blk,
+                      'top',
+                      null,
+                      blk.content?.topSlotBlocks ?? [],
+                      depth
+                    )}
+                    {partSubLayers.slice(1).map((sub) =>
+                      renderSubLayerRow(blk, sub, false, undefined, depth)
+                    )}
                   </div>
+                ) : (
+                  renderZoneSlot(blk, 'top', null, blk.content?.topSlotBlocks ?? [], depth)
                 )}
 
                 {/* Komponen Anak Langsung (Wadah / Row / Sheet) */}
@@ -2658,6 +3059,50 @@ export function HomePageSettings({
           ) : (
             <div className="space-y-1">
               {blocks.map((blk, idx) => renderLayerNode(blk, idx, blocks.length, 0))}
+              <div
+                onDragOver={(e) => {
+                  if (!dragLayerId && !hasUnifiedDragData(e.dataTransfer)) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDragOverLayerRoot(true);
+                }}
+                onDragLeave={() => setDragOverLayerRoot(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const payload = readUnifiedDragPayload(e.dataTransfer);
+                  const sourceId = dragLayerId || payload.existingBlockId || '';
+                  clearActiveDragSession();
+                  setDragLayerId(null);
+                  setDragOverInfo(null);
+                  setDragOverLayerRoot(false);
+                  if (sourceId) {
+                    if (onMoveBlockToRoot) {
+                      onMoveBlockToRoot(sourceId);
+                    } else if (blocks.length > 0) {
+                      const lastId = blocks[blocks.length - 1].id;
+                      if (sourceId !== lastId) onReorderBlock(sourceId, lastId, 'after');
+                    }
+                  } else if (payload.newBlockType && onDropNewBlock) {
+                    onDropNewBlock(payload.newBlockType, undefined, 'inside');
+                  } else if (payload.sectionId && onDropSection) {
+                    onDropSection(payload.sectionId);
+                  } else if (payload.itemTemplateId && onDropItemTemplate) {
+                    onDropItemTemplate(payload.itemTemplateId);
+                  }
+                }}
+                className={`mt-1.5 py-2 px-2.5 rounded-lg border border-dashed text-center text-[10px] font-semibold transition-all ${
+                  dragOverLayerRoot
+                    ? 'border-[#00C98A] bg-[#ECFDF6] text-[#065F46]'
+                    : dragLayerId
+                    ? 'border-[#94A3B8] bg-white/80 text-[#51637D]'
+                    : 'border-transparent text-transparent h-2 py-0'
+                }`}
+              >
+                {dragOverLayerRoot || dragLayerId
+                  ? 'Lepas di sini untuk pindah ke Halaman Utama'
+                  : ''}
+              </div>
             </div>
           )}
         </div>

@@ -1,5 +1,115 @@
-import type { BuilderBlock } from '../types/builder.ts';
+import type { BlockContent, BuilderBlock } from '../types/builder.ts';
 import { createId } from '../data/presets.ts';
+
+export const MULTI_ITEM_CONTENT_KEYS = [
+  'floatingStudioItems',
+  'fnbSliderItems',
+  'culinarySpinItems',
+  'catalogItems',
+  'fnbItems',
+  'boxShowcaseItems',
+  'boxRevealItems',
+  'trainingPrograms',
+  'carouselItems',
+  'mixRasaFlavors',
+  'slideMixFlavors',
+] as const;
+
+export type MultiItemContentKey = (typeof MULTI_ITEM_CONTENT_KEYS)[number];
+
+interface ItemWithExtraBlocks {
+  id: string;
+  extraBlocks?: BuilderBlock[];
+  [key: string]: unknown;
+}
+
+export function getPrimaryItemArrayKey(
+  blockType: BuilderBlock['type']
+): MultiItemContentKey | null {
+  switch (blockType) {
+    case 'floating_product_studio':
+      return 'floatingStudioItems';
+    case 'fnb_hero_slider':
+      return 'fnbSliderItems';
+    case 'culinary_spin_slider':
+      return 'culinarySpinItems';
+    case 'catalog':
+      return 'catalogItems';
+    case 'fnb_catalog':
+      return 'fnbItems';
+    case 'interactive_box_showcase':
+      return 'boxShowcaseItems';
+    case 'product_box_reveal':
+      return 'boxRevealItems';
+    case 'training_catalog':
+      return 'trainingPrograms';
+    case 'carousel':
+      return 'carouselItems';
+    case 'mix_rasa':
+      return 'mixRasaFlavors';
+    case 'slide_mix_rasa':
+      return 'slideMixFlavors';
+    default:
+      return null;
+  }
+}
+
+export function getBlockPrimaryItems(block: BuilderBlock): ItemWithExtraBlocks[] {
+  const key = getPrimaryItemArrayKey(block.type);
+  if (!key) return [];
+  const arr = (block.content as Record<string, unknown> | undefined)?.[key];
+  return Array.isArray(arr) ? (arr as ItemWithExtraBlocks[]) : [];
+}
+
+export function getItemExtraBlocks(block: BuilderBlock, itemId: string | null | undefined): BuilderBlock[] {
+  if (!itemId) return [];
+  const items = getBlockPrimaryItems(block);
+  const found = items.find((it, idx) => String(it.id || idx) === String(itemId));
+  return Array.isArray(found?.extraBlocks) ? found.extraBlocks : [];
+}
+
+function getAllItemExtraBlockLists(content?: BlockContent): BuilderBlock[][] {
+  if (!content) return [];
+  const out: BuilderBlock[][] = [];
+  const rec = content as Record<string, unknown>;
+  for (const key of MULTI_ITEM_CONTENT_KEYS) {
+    const arr = rec[key];
+    if (!Array.isArray(arr)) continue;
+    for (const item of arr as ItemWithExtraBlocks[]) {
+      if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+        out.push(item.extraBlocks);
+      }
+    }
+  }
+  return out;
+}
+
+function mapMultiItemExtraBlocks(
+  content: BlockContent,
+  mapper: (list: BuilderBlock[], key: MultiItemContentKey, item: ItemWithExtraBlocks) => BuilderBlock[]
+): BlockContent {
+  let changed = false;
+  const nextContent: Record<string, unknown> = { ...content };
+  for (const key of MULTI_ITEM_CONTENT_KEYS) {
+    const arr = nextContent[key];
+    if (!Array.isArray(arr)) continue;
+    let arrChanged = false;
+    const nextArr = (arr as ItemWithExtraBlocks[]).map((item) => {
+      if (!Array.isArray(item?.extraBlocks) || item.extraBlocks.length === 0) return item;
+      const mapped = mapper(item.extraBlocks, key, item);
+      if (mapped !== item.extraBlocks) {
+        arrChanged = true;
+        return { ...item, extraBlocks: mapped };
+      }
+      return item;
+    });
+    if (arrChanged) {
+      changed = true;
+      nextContent[key] = nextArr;
+    }
+  }
+  return changed ? (nextContent as BlockContent) : content;
+}
 
 export function isContainerBlockType(type: BuilderBlock['type']): boolean {
   return (
@@ -22,6 +132,10 @@ export function findBlockById(blocks: BuilderBlock[], id: string | null): Builde
       const found = findBlockById(block.children, id);
       if (found) return found;
     }
+    if (block.content?.topSlotBlocks?.length) {
+      const foundInTop = findBlockById(block.content.topSlotBlocks, id);
+      if (foundInTop) return foundInTop;
+    }
     if (block.content?.actionSheetBlocks?.length) {
       const foundInSheet = findBlockById(block.content.actionSheetBlocks, id);
       if (foundInSheet) return foundInSheet;
@@ -29,6 +143,10 @@ export function findBlockById(blocks: BuilderBlock[], id: string | null): Builde
     if (block.content?.cardFooterBlocks?.length) {
       const foundInFooter = findBlockById(block.content.cardFooterBlocks, id);
       if (foundInFooter) return foundInFooter;
+    }
+    for (const extraList of getAllItemExtraBlockLists(block.content)) {
+      const foundInItem = findBlockById(extraList, id);
+      if (foundInItem) return foundInItem;
     }
   }
   return null;
@@ -46,6 +164,10 @@ export function findParentBlockId(
       const found = findParentBlockId(block.children, targetId, block.id);
       if (found !== null) return found;
     }
+    if (block.content?.topSlotBlocks?.length) {
+      const found = findParentBlockId(block.content.topSlotBlocks, targetId, block.id);
+      if (found !== null) return found;
+    }
     if (block.content?.actionSheetBlocks?.length) {
       const found = findParentBlockId(block.content.actionSheetBlocks, targetId, block.id);
       if (found !== null) return found;
@@ -53,6 +175,50 @@ export function findParentBlockId(
     if (block.content?.cardFooterBlocks?.length) {
       const found = findParentBlockId(block.content.cardFooterBlocks, targetId, block.id);
       if (found !== null) return found;
+    }
+    for (const extraList of getAllItemExtraBlockLists(block.content)) {
+      const found = findParentBlockId(extraList, targetId, block.id);
+      if (found !== null) return found;
+    }
+  }
+  return null;
+}
+
+export function findBlockItemOwner(
+  blocks: BuilderBlock[],
+  childBlockId: string | null
+): { blockId: string; itemId: string; arrayKey: MultiItemContentKey } | null {
+  if (!childBlockId) return null;
+  for (const block of blocks) {
+    const rec = block.content as Record<string, unknown> | undefined;
+    if (rec) {
+      for (const key of MULTI_ITEM_CONTENT_KEYS) {
+        const arr = rec[key];
+        if (!Array.isArray(arr)) continue;
+        for (let idx = 0; idx < arr.length; idx++) {
+          const item = arr[idx] as ItemWithExtraBlocks;
+          if (!Array.isArray(item?.extraBlocks) || item.extraBlocks.length === 0) continue;
+          if (findBlockById(item.extraBlocks, childBlockId)) {
+            return {
+              blockId: block.id,
+              itemId: String(item.id || idx),
+              arrayKey: key,
+            };
+          }
+        }
+      }
+    }
+    const nestedLists = [
+      block.children,
+      block.content?.topSlotBlocks,
+      block.content?.cardFooterBlocks,
+      block.content?.actionSheetBlocks,
+    ];
+    for (const list of nestedLists) {
+      if (Array.isArray(list) && list.length > 0) {
+        const found = findBlockItemOwner(list, childBlockId);
+        if (found) return found;
+      }
     }
   }
   return null;
@@ -72,6 +238,18 @@ export function updateBlockById(
       const updatedChildren = updateBlockById(block.children, id, updater);
       if (updatedChildren !== block.children) {
         next = { ...next, children: updatedChildren };
+      }
+    }
+    if (block.content?.topSlotBlocks?.length) {
+      const updatedTop = updateBlockById(block.content.topSlotBlocks, id, updater);
+      if (updatedTop !== block.content.topSlotBlocks) {
+        next = {
+          ...next,
+          content: {
+            ...next.content,
+            topSlotBlocks: updatedTop,
+          },
+        };
       }
     }
     if (block.content?.actionSheetBlocks?.length) {
@@ -98,6 +276,14 @@ export function updateBlockById(
         };
       }
     }
+    if (next.content) {
+      const updatedItemsContent = mapMultiItemExtraBlocks(next.content, (list) =>
+        updateBlockById(list, id, updater)
+      );
+      if (updatedItemsContent !== next.content) {
+        next = { ...next, content: updatedItemsContent };
+      }
+    }
     return next;
   });
 }
@@ -122,6 +308,15 @@ export function deleteBlockById(blocks: BuilderBlock[], id: string): BuilderBloc
               : next.content,
         };
       }
+      if (block.content?.topSlotBlocks?.length) {
+        next = {
+          ...next,
+          content: {
+            ...next.content,
+            topSlotBlocks: deleteBlockById(block.content.topSlotBlocks, id),
+          },
+        };
+      }
       if (block.content?.actionSheetBlocks?.length) {
         next = {
           ...next,
@@ -140,6 +335,14 @@ export function deleteBlockById(blocks: BuilderBlock[], id: string): BuilderBloc
           },
         };
       }
+      if (next.content) {
+        const nextItemsContent = mapMultiItemExtraBlocks(next.content, (list) =>
+          deleteBlockById(list, id)
+        );
+        if (nextItemsContent !== next.content) {
+          next = { ...next, content: nextItemsContent };
+        }
+      }
       return next;
     });
 }
@@ -152,6 +355,7 @@ export function cloneBlockDeep(block: BuilderBlock): BuilderBlock {
     return {
       ...it,
       id: nextId,
+      extraBlocks: it.extraBlocks ? it.extraBlocks.map(cloneBlockDeep) : undefined,
     };
   });
   const childIdMap = new Map<string, string>();
@@ -199,10 +403,46 @@ export function cloneBlockDeep(block: BuilderBlock): BuilderBlock {
     },
     content: {
       ...block.content,
+      floatingStudioItems: block.content.floatingStudioItems?.map((it) => ({
+        ...it,
+        id: createId('fps'),
+        extraBlocks: it.extraBlocks ? it.extraBlocks.map(cloneBlockDeep) : undefined,
+      })),
+      fnbSliderItems: block.content.fnbSliderItems?.map((it) => ({
+        ...it,
+        id: createId('hero'),
+        extraBlocks: it.extraBlocks ? it.extraBlocks.map(cloneBlockDeep) : undefined,
+      })),
+      culinarySpinItems: block.content.culinarySpinItems?.map((it) => ({
+        ...it,
+        id: createId('spin'),
+        extraBlocks: it.extraBlocks ? it.extraBlocks.map(cloneBlockDeep) : undefined,
+      })),
+      boxShowcaseItems: block.content.boxShowcaseItems?.map((it) => ({
+        ...it,
+        id: createId('ibs'),
+        extraBlocks: it.extraBlocks ? it.extraBlocks.map(cloneBlockDeep) : undefined,
+      })),
+      boxRevealItems: block.content.boxRevealItems?.map((it) => ({
+        ...it,
+        id: createId('pbr'),
+        extraBlocks: it.extraBlocks ? it.extraBlocks.map(cloneBlockDeep) : undefined,
+      })),
+      mixRasaFlavors: block.content.mixRasaFlavors?.map((it) => ({
+        ...it,
+        id: createId('mr'),
+        extraBlocks: it.extraBlocks ? it.extraBlocks.map(cloneBlockDeep) : undefined,
+      })),
+      slideMixFlavors: block.content.slideMixFlavors?.map((it) => ({
+        ...it,
+        id: createId('smr'),
+        extraBlocks: it.extraBlocks ? it.extraBlocks.map(cloneBlockDeep) : undefined,
+      })),
       catalogItems: block.content.catalogItems?.map((it) => ({
         ...it,
         id: createId('item'),
         gallery: it.gallery ? [...it.gallery] : undefined,
+        extraBlocks: it.extraBlocks ? it.extraBlocks.map(cloneBlockDeep) : undefined,
       })),
       socialItems: block.content.socialItems?.map((it) => ({
         ...it,
@@ -211,6 +451,7 @@ export function cloneBlockDeep(block: BuilderBlock): BuilderBlock {
       carouselItems: block.content.carouselItems?.map((it) => ({
         ...it,
         id: createId('slide'),
+        extraBlocks: it.extraBlocks ? it.extraBlocks.map(cloneBlockDeep) : undefined,
       })),
       socialFeedPosts: block.content.socialFeedPosts?.map((it) => ({
         ...it,
@@ -235,6 +476,7 @@ export function cloneBlockDeep(block: BuilderBlock): BuilderBlock {
       trainingPrograms: block.content.trainingPrograms?.map((it) => ({
         ...it,
         id: createId('trp'),
+        extraBlocks: it.extraBlocks ? it.extraBlocks.map(cloneBlockDeep) : undefined,
       })),
       trainingCustomBoxes: block.content.trainingCustomBoxes?.map((it) => ({
         ...it,
@@ -280,6 +522,9 @@ export function cloneBlockDeep(block: BuilderBlock): BuilderBlock {
         ...it,
         id: createId('fee'),
       })),
+      topSlotBlocks: block.content.topSlotBlocks
+        ? block.content.topSlotBlocks.map(cloneBlockDeep)
+        : undefined,
       actionSheetBlocks: block.content.actionSheetBlocks
         ? block.content.actionSheetBlocks.map(cloneBlockDeep)
         : undefined,
@@ -311,6 +556,17 @@ export function duplicateBlockById(blocks: BuilderBlock[], id: string): {
         if (res.clonedId) clonedId = res.clonedId;
         next = { ...next, children: res.nextBlocks };
       }
+      if (block.content?.topSlotBlocks?.length) {
+        const resTop = duplicateBlockById(block.content.topSlotBlocks, id);
+        if (resTop.clonedId) clonedId = resTop.clonedId;
+        next = {
+          ...next,
+          content: {
+            ...next.content,
+            topSlotBlocks: resTop.nextBlocks,
+          },
+        };
+      }
       if (block.content?.actionSheetBlocks?.length) {
         const resSheet = duplicateBlockById(block.content.actionSheetBlocks, id);
         if (resSheet.clonedId) clonedId = resSheet.clonedId;
@@ -332,6 +588,16 @@ export function duplicateBlockById(blocks: BuilderBlock[], id: string): {
             cardFooterBlocks: resFooter.nextBlocks,
           },
         };
+      }
+      if (next.content) {
+        const nextItemsContent = mapMultiItemExtraBlocks(next.content, (list) => {
+          const resItem = duplicateBlockById(list, id);
+          if (resItem.clonedId) clonedId = resItem.clonedId;
+          return resItem.nextBlocks;
+        });
+        if (nextItemsContent !== next.content) {
+          next = { ...next, content: nextItemsContent };
+        }
       }
       nextBlocks.push(next);
     }
@@ -360,6 +626,15 @@ export function moveBlockInTree(
     if (block.children) {
       next = { ...next, children: moveBlockInTree(block.children, id, direction) };
     }
+    if (block.content?.topSlotBlocks?.length) {
+      next = {
+        ...next,
+        content: {
+          ...next.content,
+          topSlotBlocks: moveBlockInTree(block.content.topSlotBlocks, id, direction),
+        },
+      };
+    }
     if (block.content?.actionSheetBlocks?.length) {
       next = {
         ...next,
@@ -377,6 +652,14 @@ export function moveBlockInTree(
           cardFooterBlocks: moveBlockInTree(block.content.cardFooterBlocks, id, direction),
         },
       };
+    }
+    if (next.content) {
+      const nextItemsContent = mapMultiItemExtraBlocks(next.content, (list) =>
+        moveBlockInTree(list, id, direction)
+      );
+      if (nextItemsContent !== next.content) {
+        next = { ...next, content: nextItemsContent };
+      }
     }
     return next;
   });
@@ -416,6 +699,20 @@ export function insertChildIntoContainer(
         children: insertChildIntoContainer(block.children, containerId, newChild, prepend),
       };
     }
+    if (block.content?.topSlotBlocks?.length) {
+      next = {
+        ...next,
+        content: {
+          ...next.content,
+          topSlotBlocks: insertChildIntoContainer(
+            block.content.topSlotBlocks,
+            containerId,
+            newChild,
+            prepend
+          ),
+        },
+      };
+    }
     if (block.content?.actionSheetBlocks?.length) {
       next = {
         ...next,
@@ -443,6 +740,14 @@ export function insertChildIntoContainer(
           ),
         },
       };
+    }
+    if (next.content) {
+      const nextItemsContent = mapMultiItemExtraBlocks(next.content, (list) =>
+        insertChildIntoContainer(list, containerId, newChild, prepend)
+      );
+      if (nextItemsContent !== next.content) {
+        next = { ...next, content: nextItemsContent };
+      }
     }
     return next;
   });
@@ -476,11 +781,116 @@ export function insertBlockIntoCardFooter(
   }));
 }
 
-function containsBlockId(node: BuilderBlock, id: string): boolean {
+/** Zona A: Masukkan satu atau beberapa blok ke atas visual / panggung sebuah blok */
+export function insertBlocksIntoTopSlot(
+  blocks: BuilderBlock[],
+  targetBlockId: string,
+  toInsert: BuilderBlock[]
+): BuilderBlock[] {
+  return updateBlockById(blocks, targetBlockId, (block) => ({
+    ...block,
+    content: {
+      ...block.content,
+      topSlotBlocks: [...(block.content.topSlotBlocks ?? []), ...toInsert],
+    },
+  }));
+}
+
+/** Zona B: Masukkan satu atau beberapa blok ke bawah foto item tertentu (atau cardFooterBlocks jika non-multi-item) */
+export function insertBlocksIntoItemSlot(
+  blocks: BuilderBlock[],
+  targetBlockId: string,
+  itemId: string | null | undefined,
+  toInsert: BuilderBlock[]
+): BuilderBlock[] {
+  return updateBlockById(blocks, targetBlockId, (block) => {
+    const arrayKey = getPrimaryItemArrayKey(block.type);
+    if (arrayKey) {
+      const rec = block.content as Record<string, unknown>;
+      const list = Array.isArray(rec[arrayKey]) ? (rec[arrayKey] as ItemWithExtraBlocks[]) : [];
+      if (list.length > 0) {
+        const resolvedId = itemId ? String(itemId) : String(list[0].id || 0);
+        let matched = false;
+        const nextList = list.map((it, idx) => {
+          if (String(it.id || idx) === resolvedId) {
+            matched = true;
+            return {
+              ...it,
+              extraBlocks: [...(Array.isArray(it.extraBlocks) ? it.extraBlocks : []), ...toInsert],
+            };
+          }
+          return it;
+        });
+        if (!matched && nextList.length > 0) {
+          nextList[0] = {
+            ...nextList[0],
+            extraBlocks: [
+              ...(Array.isArray(nextList[0].extraBlocks) ? nextList[0].extraBlocks : []),
+              ...toInsert,
+            ],
+          };
+        }
+        return {
+          ...block,
+          content: {
+            ...block.content,
+            [arrayKey]: nextList,
+          },
+        };
+      }
+    }
+    return {
+      ...block,
+      content: {
+        ...block.content,
+        cardFooterBlocks: [...(block.content.cardFooterBlocks ?? []), ...toInsert],
+      },
+    };
+  });
+}
+
+/** Salin seluruh extraBlocks dari 1 item ke semua item saudara di dalam blok multi-item yang sama */
+export function copyItemExtraBlocksToAllItems(
+  blocks: BuilderBlock[],
+  blockId: string,
+  sourceItemId: string
+): BuilderBlock[] {
+  return updateBlockById(blocks, blockId, (block) => {
+    const arrayKey = getPrimaryItemArrayKey(block.type);
+    if (!arrayKey) return block;
+    const rec = block.content as Record<string, unknown>;
+    const list = Array.isArray(rec[arrayKey]) ? (rec[arrayKey] as ItemWithExtraBlocks[]) : [];
+    if (list.length <= 1) return block;
+    const source = list.find((it, idx) => String(it.id || idx) === String(sourceItemId));
+    const sourceExtras = Array.isArray(source?.extraBlocks) ? source.extraBlocks : [];
+    if (sourceExtras.length === 0) return block;
+
+    const nextList = list.map((it, idx) => {
+      if (String(it.id || idx) === String(sourceItemId)) return it;
+      return {
+        ...it,
+        extraBlocks: sourceExtras.map((blk) => cloneBlockDeep(blk)),
+      };
+    });
+    return {
+      ...block,
+      content: {
+        ...block.content,
+        [arrayKey]: nextList,
+      },
+    };
+  });
+}
+
+export function containsBlockId(node: BuilderBlock, id: string): boolean {
   if (node.id === id) return true;
   if (node.children?.some((child) => containsBlockId(child, id))) return true;
+  if (node.content?.topSlotBlocks?.some((child) => containsBlockId(child, id))) return true;
   if (node.content?.actionSheetBlocks?.some((child) => containsBlockId(child, id))) return true;
   if (node.content?.cardFooterBlocks?.some((child) => containsBlockId(child, id))) return true;
+  for (const extraList of getAllItemExtraBlockLists(node.content)) {
+    if (extraList.some((child) => containsBlockId(child, id))) return true;
+  }
   return false;
 }
 
@@ -515,6 +925,19 @@ function extractBlockById(
         };
       }
     }
+    if (!extracted && block.content?.topSlotBlocks?.length) {
+      const topRes = extractBlockById(block.content.topSlotBlocks, id);
+      if (topRes.extracted) {
+        extracted = topRes.extracted;
+        next = {
+          ...next,
+          content: {
+            ...next.content,
+            topSlotBlocks: topRes.remaining,
+          },
+        };
+      }
+    }
     if (!extracted && block.content?.actionSheetBlocks?.length) {
       const sheetRes = extractBlockById(block.content.actionSheetBlocks, id);
       if (sheetRes.extracted) {
@@ -541,6 +964,20 @@ function extractBlockById(
         };
       }
     }
+    if (!extracted && next.content) {
+      const nextItemsContent = mapMultiItemExtraBlocks(next.content, (list) => {
+        if (extracted) return list;
+        const itemRes = extractBlockById(list, id);
+        if (itemRes.extracted) {
+          extracted = itemRes.extracted;
+          return itemRes.remaining;
+        }
+        return list;
+      });
+      if (nextItemsContent !== next.content) {
+        next = { ...next, content: nextItemsContent };
+      }
+    }
     remaining.push(next);
   }
 
@@ -555,23 +992,33 @@ export function insertBlocksAtTarget(
 ): BuilderBlock[] {
   if (position === 'inside') {
     return blocks.map((block) => {
-      if (block.id === targetId && isContainerBlockType(block.type)) {
-        const nextOrder =
-          block.type === 'fnb_catalog' && Array.isArray(block.content?.fnbItemOrder)
-            ? [
-                ...block.content.fnbItemOrder,
-                ...toInsert
-                  .map((ch) => `block:${ch.id}`)
-                  .filter((k) => !block.content.fnbItemOrder!.includes(k)),
-              ]
-            : block.content?.fnbItemOrder;
+      if (block.id === targetId) {
+        if (isContainerBlockType(block.type)) {
+          const nextOrder =
+            block.type === 'fnb_catalog' && Array.isArray(block.content?.fnbItemOrder)
+              ? [
+                  ...block.content.fnbItemOrder,
+                  ...toInsert
+                    .map((ch) => `block:${ch.id}`)
+                    .filter((k) => !block.content.fnbItemOrder!.includes(k)),
+                ]
+              : block.content?.fnbItemOrder;
+          return {
+            ...block,
+            children: [...(block.children ?? []), ...toInsert],
+            content:
+              nextOrder !== block.content?.fnbItemOrder
+                ? { ...block.content, fnbItemOrder: nextOrder }
+                : block.content,
+          };
+        }
+        // Universal drop ke dalam blok non-wadah (disimpan di cardFooterBlocks)
         return {
           ...block,
-          children: [...(block.children ?? []), ...toInsert],
-          content:
-            nextOrder !== block.content?.fnbItemOrder
-              ? { ...block.content, fnbItemOrder: nextOrder }
-              : block.content,
+          content: {
+            ...block.content,
+            cardFooterBlocks: [...(block.content.cardFooterBlocks ?? []), ...toInsert],
+          },
         };
       }
       let next = block;
@@ -579,6 +1026,20 @@ export function insertBlocksAtTarget(
         next = {
           ...next,
           children: insertBlocksAtTarget(block.children, toInsert, targetId, position),
+        };
+      }
+      if (block.content?.topSlotBlocks?.length) {
+        next = {
+          ...next,
+          content: {
+            ...next.content,
+            topSlotBlocks: insertBlocksAtTarget(
+              block.content.topSlotBlocks,
+              toInsert,
+              targetId,
+              position
+            ),
+          },
         };
       }
       if (block.content?.actionSheetBlocks?.length) {
@@ -608,6 +1069,14 @@ export function insertBlocksAtTarget(
             ),
           },
         };
+      }
+      if (next.content) {
+        const nextItemsContent = mapMultiItemExtraBlocks(next.content, (list) =>
+          insertBlocksAtTarget(list, toInsert, targetId, position)
+        );
+        if (nextItemsContent !== next.content) {
+          next = { ...next, content: nextItemsContent };
+        }
       }
       return next;
     });
@@ -629,6 +1098,20 @@ export function insertBlocksAtTarget(
           children: insertBlocksAtTarget(block.children, toInsert, targetId, position),
         };
       }
+      if (block.content?.topSlotBlocks?.length) {
+        updated = {
+          ...updated,
+          content: {
+            ...updated.content,
+            topSlotBlocks: insertBlocksAtTarget(
+              block.content.topSlotBlocks,
+              toInsert,
+              targetId,
+              position
+            ),
+          },
+        };
+      }
       if (block.content?.actionSheetBlocks?.length) {
         updated = {
           ...updated,
@@ -656,6 +1139,14 @@ export function insertBlocksAtTarget(
             ),
           },
         };
+      }
+      if (updated.content) {
+        const nextItemsContent = mapMultiItemExtraBlocks(updated.content, (list) =>
+          insertBlocksAtTarget(list, toInsert, targetId, position)
+        );
+        if (nextItemsContent !== updated.content) {
+          updated = { ...updated, content: nextItemsContent };
+        }
       }
       next.push(updated);
     }
@@ -681,6 +1172,38 @@ export function reorderBlockInTree(
   return insertBlocksAtTarget(remaining, [extracted], targetId, position);
 }
 
+/** Pindahkan blok yang sudah ada di tree ke Zona A (top) atau Zona B (item) dari blok target */
+export function moveBlockToBlockZone(
+  blocks: BuilderBlock[],
+  draggedId: string,
+  targetBlockId: string,
+  zone: 'top' | 'item',
+  itemId?: string | null
+): BuilderBlock[] {
+  if (draggedId === targetBlockId) return blocks;
+  const draggedNode = findBlockById(blocks, draggedId);
+  if (!draggedNode || containsBlockId(draggedNode, targetBlockId)) {
+    return blocks;
+  }
+  const { extracted, remaining } = extractBlockById(blocks, draggedId);
+  if (!extracted) return blocks;
+  // Reset melayang saat pindah zona agar default selalu Susun Rapi
+  const normalized: BuilderBlock = extracted.content?.freePosition?.enabled
+    ? {
+        ...extracted,
+        content: {
+          ...extracted.content,
+          freePosition: { ...extracted.content.freePosition, enabled: false },
+        },
+      }
+    : extracted;
+
+  if (zone === 'top') {
+    return insertBlocksIntoTopSlot(remaining, targetBlockId, [normalized]);
+  }
+  return insertBlocksIntoItemSlot(remaining, targetBlockId, itemId, [normalized]);
+}
+
 export function moveBlockIntoCardFooter(
   blocks: BuilderBlock[],
   draggedId: string,
@@ -698,21 +1221,48 @@ export function moveBlockIntoCardFooter(
   return insertBlockIntoCardFooter(remaining, cardId, extracted);
 }
 
+export function moveBlockToRootEnd(
+  blocks: BuilderBlock[],
+  draggedId: string
+): BuilderBlock[] {
+  const { extracted, remaining } = extractBlockById(blocks, draggedId);
+  if (!extracted) return blocks;
+  const cleaned: BuilderBlock = extracted.content?.freePosition
+    ? {
+        ...extracted,
+        content: {
+          ...extracted.content,
+          freePosition: { ...extracted.content.freePosition, enabled: false },
+        },
+      }
+    : extracted;
+  return [...remaining, cleaned];
+}
+
 export function hasBlockNestedChildren(block: BuilderBlock): boolean {
   return (
     (Array.isArray(block.children) && block.children.length > 0) ||
+    (Array.isArray(block.content?.topSlotBlocks) &&
+      block.content.topSlotBlocks.length > 0) ||
     (Array.isArray(block.content?.cardFooterBlocks) &&
       block.content.cardFooterBlocks.length > 0) ||
     (Array.isArray(block.content?.actionSheetBlocks) &&
-      block.content.actionSheetBlocks.length > 0)
+      block.content.actionSheetBlocks.length > 0) ||
+    getAllItemExtraBlockLists(block.content).length > 0
   );
 }
 
 export function countDirectNestedChildren(block: BuilderBlock): number {
+  const itemExtrasCount = getAllItemExtraBlockLists(block.content).reduce(
+    (sum, list) => sum + list.length,
+    0
+  );
   return (
     (Array.isArray(block.children) ? block.children.length : 0) +
+    (Array.isArray(block.content?.topSlotBlocks) ? block.content.topSlotBlocks.length : 0) +
     (Array.isArray(block.content?.cardFooterBlocks) ? block.content.cardFooterBlocks.length : 0) +
-    (Array.isArray(block.content?.actionSheetBlocks) ? block.content.actionSheetBlocks.length : 0)
+    (Array.isArray(block.content?.actionSheetBlocks) ? block.content.actionSheetBlocks.length : 0) +
+    itemExtrasCount
   );
 }
 
@@ -727,8 +1277,10 @@ export function findLayerAncestorGroupIds(
     }
     const childGroups = [
       node.children,
+      node.content?.topSlotBlocks,
       node.content?.cardFooterBlocks,
       node.content?.actionSheetBlocks,
+      ...getAllItemExtraBlockLists(node.content),
     ];
     for (const list of childGroups) {
       if (Array.isArray(list) && list.length > 0) {

@@ -6537,6 +6537,12 @@ ${bodyBlocks}
               badgeEl.textContent = active.badge || '';
               badgeEl.style.display = showInfo && active.badge ? 'inline-block' : 'none';
             }
+            var extraNodes = root.querySelectorAll('[data-fps-item-extras]');
+            for (var ei = 0; ei < extraNodes.length; ei++) {
+              var extraEl = extraNodes[ei];
+              extraEl.style.display =
+                extraEl.getAttribute('data-fps-item-extras') === String(active.id || '') ? 'flex' : 'none';
+            }
             if (swatchesEl && showSwatches) {
               swatchesEl.innerHTML = items.map(function (it, i) {
                 var on = i === idx;

@@ -1502,16 +1502,7 @@ export async function createApp(options?: {
         publicOrigin: resolveRequestPublicOrigin(req),
       });
 
-      const expectedRevision = body.liveSync
-        ? undefined
-        : typeof body.baseRevision === 'number'
-        ? body.baseRevision
-        : typeof body.record.revision === 'number'
-        ? body.record.revision
-        : existingEntry
-        ? existingEntry.record.revision ?? 1
-        : undefined;
-
+      // Last-Write-Wins (Manual Save mode): whoever clicks Save becomes the authoritative saved version.
       const savedEntry = await upsertProjectEntry(
         {
           record: updatedRecord,
@@ -1519,7 +1510,7 @@ export async function createApp(options?: {
           savedAt,
           ownerUserId: resolvedOwnerUserId,
         },
-        { expectedRevision }
+        { expectedRevision: undefined }
       );
 
       publicPageCache.invalidateProject(projectId, [
@@ -1666,16 +1657,7 @@ export async function createApp(options?: {
         projectId,
         publicOrigin: resolveRequestPublicOrigin(req),
       });
-      const expectedRevision = body.liveSync
-        ? undefined
-        : typeof body.baseRevision === 'number'
-        ? body.baseRevision
-        : typeof body.record.revision === 'number'
-        ? body.record.revision
-        : existingEntry
-        ? existingEntry.record.revision ?? 1
-        : undefined;
-
+      // Last-Write-Wins (Manual Save mode): whoever clicks Publish becomes the authoritative saved version.
       const savedEntry = await upsertProjectEntry(
         {
           record: updatedRecord,
@@ -1683,7 +1665,7 @@ export async function createApp(options?: {
           savedAt: now,
           ownerUserId: resolvedOwnerUserId,
         },
-        { expectedRevision }
+        { expectedRevision: undefined }
       );
 
       publicPageCache.invalidateProject(projectId, [

@@ -82,6 +82,7 @@ import { SocialGlyph } from './SocialIcon';
 import { HomePageSettings } from './inspector/HomePageSettings';
 import { ItemPreviewModal, ItemPreviewPayload } from './modals/ItemPreviewModal';
 import { countNestedBlocks } from '../utils/itemTemplateStorage';
+import { clearActiveDragSession, writeNewToolDrag } from '../utils/dragHelpers';
 
 type SidebarTab = 'alat' | 'blok' | 'tema' | 'layer';
 
@@ -146,6 +147,7 @@ interface LeftSidebarProps {
     targetEntryKey: string,
     position: 'before' | 'after'
   ) => void;
+  onMoveBlockToRoot?: (draggedId: string) => void;
   onDropNewBlock?: (
     type: BlockType,
     targetId?: string,
@@ -168,6 +170,32 @@ interface LeftSidebarProps {
   onResetPageThemeOverrides?: () => void;
   onAddChildToContainer: (containerId: string, type: BlockType) => void;
   onAddHeaderToContainer?: (containerId: string) => void;
+  onAddBlockToZone?: (
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null,
+    type: BlockType,
+    toolPreset?: 'png' | 'section_header'
+  ) => void;
+  onMoveBlockToZone?: (
+    draggedId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => void;
+  onDropSectionToZone?: (
+    sectionId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => void;
+  onDropItemTemplateToZone?: (
+    templateId: string,
+    targetBlockId: string,
+    zone: 'top' | 'item',
+    itemId: string | null
+  ) => void;
+  onCopyItemExtrasToAll?: (blockId: string, sourceItemId: string) => void;
   webTemplates?: SavedWebTemplate[];
   webTemplatesLoading?: boolean;
   currentUser?: AuthUser | null;
@@ -489,6 +517,7 @@ export function LeftSidebar({
   onMoveBlock,
   onReorderBlock,
   onMoveBlockIntoFnbAt,
+  onMoveBlockToRoot,
   onDropNewBlock,
   onDropSection,
   onDropItemTemplate,
@@ -498,6 +527,11 @@ export function LeftSidebar({
   onResetPageThemeOverrides,
   onAddChildToContainer,
   onAddHeaderToContainer,
+  onAddBlockToZone,
+  onMoveBlockToZone,
+  onDropSectionToZone,
+  onDropItemTemplateToZone,
+  onCopyItemExtrasToAll,
   webTemplates = [],
   webTemplatesLoading = false,
   currentUser = null,
@@ -772,9 +806,12 @@ export function LeftSidebar({
                       e.preventDefault();
                       return;
                     }
-                    e.dataTransfer.setData('application/lynk-item-template-id', tpl.id);
-                    e.dataTransfer.effectAllowed = 'copy';
+                    writeNewToolDrag(e.dataTransfer, {
+                      itemTemplateId: tpl.id,
+                      label: tpl.name || typeLabel,
+                    });
                   }}
+                  onDragEnd={() => clearActiveDragSession()}
                   className="rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] transition-colors group overflow-hidden"
                 >
                   {isEditing ? (
@@ -1098,6 +1135,7 @@ export function LeftSidebar({
           onMoveBlock={onMoveBlock}
           onReorderBlock={onReorderBlock}
           onMoveBlockIntoFnbAt={onMoveBlockIntoFnbAt}
+          onMoveBlockToRoot={onMoveBlockToRoot}
           onDropNewBlock={onDropNewBlock}
           onDropSection={onDropSection}
           onDropItemTemplate={onDropItemTemplate}
@@ -1107,6 +1145,11 @@ export function LeftSidebar({
           onResetPageThemeOverrides={onResetPageThemeOverrides}
           onAddChildToContainer={onAddChildToContainer}
           onAddHeaderToContainer={onAddHeaderToContainer}
+          onAddBlockToZone={onAddBlockToZone}
+          onMoveBlockToZone={onMoveBlockToZone}
+          onDropSectionToZone={onDropSectionToZone}
+          onDropItemTemplateToZone={onDropItemTemplateToZone}
+          onCopyItemExtrasToAll={onCopyItemExtrasToAll}
           webTemplates={webTemplates}
           webTemplatesLoading={webTemplatesLoading}
           currentUser={currentUser}
@@ -1160,16 +1203,14 @@ export function LeftSidebar({
                         key={item.key}
                         draggable
                         onDragStart={(e) => {
-                          if (item.sectionId) {
-                            e.dataTransfer.setData('application/lynk-section-id', item.sectionId);
-                          } else {
-                            e.dataTransfer.setData('application/lynk-block-type', item.type);
-                            if (item.toolPreset) {
-                              e.dataTransfer.setData('application/lynk-block-preset', item.toolPreset);
-                            }
-                          }
-                          e.dataTransfer.effectAllowed = 'copy';
+                          writeNewToolDrag(e.dataTransfer, {
+                            sectionId: item.sectionId,
+                            blockType: item.sectionId ? undefined : item.type,
+                            preset: item.toolPreset,
+                            label: displayLabel,
+                          });
                         }}
+                        onDragEnd={() => clearActiveDragSession()}
                         className="relative flex items-center rounded-lg border border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] hover:border-[#00C98A] transition-colors group min-w-0 overflow-hidden"
                       >
                         <button
@@ -1263,9 +1304,12 @@ export function LeftSidebar({
                           key={section.id}
                           draggable
                           onDragStart={(e) => {
-                            e.dataTransfer.setData('application/lynk-section-id', section.id);
-                            e.dataTransfer.effectAllowed = 'copy';
+                            writeNewToolDrag(e.dataTransfer, {
+                              sectionId: section.id,
+                              label: displayTitle,
+                            });
                           }}
+                          onDragEnd={() => clearActiveDragSession()}
                           className="w-full flex items-center rounded-lg border border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] hover:border-[#00C98A] transition-colors group min-w-0 overflow-hidden"
                         >
                           <button

@@ -287,6 +287,9 @@ export function sanitizeImageOrMediaUrl(raw?: string | null): string {
 
 function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
   const c = block.content || {};
+  const sanitizeExtraBlocksField = (extra?: BuilderBlock[]) =>
+    Array.isArray(extra) ? extra.map(sanitizeBlockTree) : extra;
+
   const sanitizedCatalogItems = Array.isArray(c.catalogItems)
     ? c.catalogItems.map((it) => ({
         ...it,
@@ -295,6 +298,7 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
         gallery: Array.isArray(it.gallery)
           ? it.gallery.map((g) => sanitizeImageOrMediaUrl(g)).filter(Boolean)
           : it.gallery,
+        extraBlocks: sanitizeExtraBlocksField(it.extraBlocks),
       }))
     : c.catalogItems;
 
@@ -319,6 +323,7 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
         ...it,
         image: sanitizeImageOrMediaUrl(it.image),
         url: it.url ? sanitizeExternalUrl(it.url, '') : it.url,
+        extraBlocks: sanitizeExtraBlocksField(it.extraBlocks),
       }))
     : c.carouselItems;
 
@@ -396,6 +401,7 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
           typeof it.imageBorderWidth === 'number' && Number.isFinite(it.imageBorderWidth)
             ? Math.max(0, Math.min(4, Math.round(it.imageBorderWidth)))
             : undefined,
+        extraBlocks: sanitizeExtraBlocksField(it.extraBlocks),
       }))
     : c.fnbItems;
 
@@ -413,6 +419,7 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
         boxColorOverride: it.boxColorOverride
           ? sanitizeOptionalCssColor(it.boxColorOverride) ?? undefined
           : undefined,
+        extraBlocks: sanitizeExtraBlocksField(it.extraBlocks),
       }))
     : c.boxShowcaseItems;
 
@@ -449,6 +456,7 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
         boxColorOverride: it.boxColorOverride
           ? sanitizeOptionalCssColor(it.boxColorOverride) ?? undefined
           : undefined,
+        extraBlocks: sanitizeExtraBlocksField(it.extraBlocks),
       }))
     : c.boxRevealItems;
 
@@ -471,6 +479,7 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
         accentColor: flv.accentColor
           ? sanitizeOptionalCssColor(flv.accentColor) ?? undefined
           : undefined,
+        extraBlocks: sanitizeExtraBlocksField(flv.extraBlocks),
       }))
     : c.mixRasaFlavors;
 
@@ -493,8 +502,37 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
         accentColor: flv.accentColor
           ? sanitizeOptionalCssColor(flv.accentColor) ?? undefined
           : undefined,
+        extraBlocks: sanitizeExtraBlocksField(flv.extraBlocks),
       }))
     : c.slideMixFlavors;
+
+  const sanitizedFloatingStudioItems = Array.isArray(c.floatingStudioItems)
+    ? c.floatingStudioItems.map((it) => ({
+        ...it,
+        extraBlocks: sanitizeExtraBlocksField(it.extraBlocks),
+      }))
+    : c.floatingStudioItems;
+
+  const sanitizedFnbSliderItems = Array.isArray(c.fnbSliderItems)
+    ? c.fnbSliderItems.map((it) => ({
+        ...it,
+        extraBlocks: sanitizeExtraBlocksField(it.extraBlocks),
+      }))
+    : c.fnbSliderItems;
+
+  const sanitizedCulinarySpinItems = Array.isArray(c.culinarySpinItems)
+    ? c.culinarySpinItems.map((it) => ({
+        ...it,
+        extraBlocks: sanitizeExtraBlocksField(it.extraBlocks),
+      }))
+    : c.culinarySpinItems;
+
+  const sanitizedTrainingPrograms = Array.isArray(c.trainingPrograms)
+    ? c.trainingPrograms.map((it) => ({
+        ...it,
+        extraBlocks: sanitizeExtraBlocksField(it.extraBlocks),
+      }))
+    : c.trainingPrograms;
 
   const sanitizedCategoryButtons = Array.isArray(c.categoryButtons)
     ? c.categoryButtons.map((btn) => ({
@@ -1603,9 +1641,109 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
         c.heroChildrenPosition === 'overlap_cover'
           ? c.heroChildrenPosition
           : c.heroChildrenPosition,
+      floatingStudioItems: sanitizedFloatingStudioItems,
+      fnbSliderItems: sanitizedFnbSliderItems,
+      culinarySpinItems: sanitizedCulinarySpinItems,
+      trainingPrograms: sanitizedTrainingPrograms,
+      topSlotBlocks: Array.isArray(c.topSlotBlocks)
+        ? c.topSlotBlocks.map(sanitizeBlockTree)
+        : c.topSlotBlocks,
       cardFooterBlocks: Array.isArray(c.cardFooterBlocks)
         ? c.cardFooterBlocks.map(sanitizeBlockTree)
         : c.cardFooterBlocks,
+      subLayerLayoutMode:
+        c.subLayerLayoutMode === 'free' || c.subLayerLayoutMode === 'flow'
+          ? c.subLayerLayoutMode
+          : undefined,
+      subLayerOrder: Array.isArray(c.subLayerOrder)
+        ? c.subLayerOrder
+            .filter((k): k is string => typeof k === 'string')
+            .map((k) => k.replace(/[^\w:-]/g, '').slice(0, 64))
+            .slice(0, 40)
+        : undefined,
+      subLayerPositions:
+        c.subLayerPositions && typeof c.subLayerPositions === 'object'
+          ? Object.fromEntries(
+              Object.entries(c.subLayerPositions)
+                .slice(0, 40)
+                .map(([k, pos]) => {
+                  const key = k.replace(/[^\w:-]/g, '').slice(0, 64);
+                  const x =
+                    typeof pos?.x === 'number' && Number.isFinite(pos.x)
+                      ? Math.max(0, Math.min(100, Number(pos.x.toFixed(2))))
+                      : 50;
+                  const y =
+                    typeof pos?.y === 'number' && Number.isFinite(pos.y)
+                      ? Math.max(0, Math.min(100, Number(pos.y.toFixed(2))))
+                      : 50;
+                  const mode = pos?.mode === 'free' ? ('free' as const) : ('flow' as const);
+                  const zIndex =
+                    typeof pos?.zIndex === 'number' && Number.isFinite(pos.zIndex)
+                      ? Math.max(1, Math.min(99, Math.round(pos.zIndex)))
+                      : undefined;
+                  return [key, { x, y, mode, ...(zIndex ? { zIndex } : {}) }];
+                })
+            )
+          : undefined,
+      freePosition:
+        c.freePosition && typeof c.freePosition === 'object'
+          ? {
+              enabled: Boolean(c.freePosition.enabled),
+              x:
+                typeof c.freePosition.x === 'number' && Number.isFinite(c.freePosition.x)
+                  ? Math.max(0, Math.min(100, Number(c.freePosition.x.toFixed(2))))
+                  : 50,
+              y:
+                typeof c.freePosition.y === 'number' && Number.isFinite(c.freePosition.y)
+                  ? Math.max(0, Math.min(100, Number(c.freePosition.y.toFixed(2))))
+                  : 50,
+              ...(typeof c.freePosition.zIndex === 'number' && Number.isFinite(c.freePosition.zIndex)
+                ? { zIndex: Math.max(1, Math.min(99, Math.round(c.freePosition.zIndex))) }
+                : {}),
+            }
+          : undefined,
+      cardActionButtons:
+        c.cardActionButtons && typeof c.cardActionButtons === 'object'
+          ? {
+              primaryEnabled:
+                typeof c.cardActionButtons.primaryEnabled === 'boolean'
+                  ? c.cardActionButtons.primaryEnabled
+                  : undefined,
+              primaryLabel:
+                typeof c.cardActionButtons.primaryLabel === 'string'
+                  ? c.cardActionButtons.primaryLabel.replace(/<[^>]+>/g, '').slice(0, 60)
+                  : undefined,
+              secondaryEnabled:
+                typeof c.cardActionButtons.secondaryEnabled === 'boolean'
+                  ? c.cardActionButtons.secondaryEnabled
+                  : undefined,
+              secondaryKind:
+                c.cardActionButtons.secondaryKind === 'whatsapp' ||
+                c.cardActionButtons.secondaryKind === 'detail' ||
+                c.cardActionButtons.secondaryKind === 'url' ||
+                c.cardActionButtons.secondaryKind === 'direct_wa'
+                  ? c.cardActionButtons.secondaryKind
+                  : undefined,
+              secondaryLabel:
+                typeof c.cardActionButtons.secondaryLabel === 'string'
+                  ? c.cardActionButtons.secondaryLabel.replace(/<[^>]+>/g, '').slice(0, 60)
+                  : undefined,
+              secondaryUrl: c.cardActionButtons.secondaryUrl
+                ? sanitizeExternalUrl(c.cardActionButtons.secondaryUrl, '')
+                : undefined,
+              secondaryWhatsappMessage:
+                typeof c.cardActionButtons.secondaryWhatsappMessage === 'string'
+                  ? c.cardActionButtons.secondaryWhatsappMessage.replace(/<[^>]+>/g, '').slice(0, 300)
+                  : undefined,
+              layout:
+                c.cardActionButtons.layout === 'full' ||
+                c.cardActionButtons.layout === 'side_by_side' ||
+                c.cardActionButtons.layout === 'compact' ||
+                c.cardActionButtons.layout === 'card_click'
+                  ? c.cardActionButtons.layout
+                  : undefined,
+            }
+          : undefined,
       actionTargetPageId:
         typeof c.actionTargetPageId === 'string'
           ? c.actionTargetPageId.replace(/[^\w-]/g, '').slice(0, 80)
@@ -1908,6 +2046,20 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
     ? {
         ...rawCheckout,
         enabled: rawCheckout.enabled !== false,
+        checkoutTrack:
+          rawCheckout.checkoutTrack === 'belanja_fisik' ||
+          rawCheckout.checkoutTrack === 'kuliner_fnb' ||
+          rawCheckout.checkoutTrack === 'produk_digital' ||
+          rawCheckout.checkoutTrack === 'booking_reservasi' ||
+          rawCheckout.checkoutTrack === 'konsultasi_admin' ||
+          rawCheckout.checkoutTrack === 'kombinasi'
+            ? rawCheckout.checkoutTrack
+            : undefined,
+        checkoutActionMode:
+          rawCheckout.checkoutActionMode === 'direct_checkout' ||
+          rawCheckout.checkoutActionMode === 'cart'
+            ? rawCheckout.checkoutActionMode
+            : undefined,
         whatsappNumber:
           typeof rawCheckout.whatsappNumber === 'string'
             ? rawCheckout.whatsappNumber.replace(/[^\d+\s-]/g, '').slice(0, 24)
