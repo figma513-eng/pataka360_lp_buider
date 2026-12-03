@@ -86,7 +86,7 @@ export function IconPicker({
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
-              className={`px-2 py-0.5 rounded-md text-[9.5px] font-semibold border transition-colors cursor-pointer ${
+              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                 isCatActive
                   ? 'bg-[#ECFDF6] border-[#00C98A] text-[#008F63]'
                   : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700'
@@ -110,7 +110,7 @@ export function IconPicker({
                 if (hasCustomUrl) onChangeIconUrl('');
                 onSelectIcon(ic.id);
               }}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-lg border text-[10px] font-medium transition-colors cursor-pointer ${
+              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
                 isActive ? activeCls : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
               }`}
             >

@@ -391,7 +391,7 @@ export function DomainAndAdsModal({
                           <span className="text-[11px] font-semibold uppercase tracking-wide text-[#5B708B]">
                             Tautan Live Bawaan
                           </span>
-                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#5B708B]">
+                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#5B708B]">
                             Browser Mode
                           </span>
                         </div>
@@ -443,7 +443,7 @@ export function DomainAndAdsModal({
                           <span className="text-[11px] font-semibold uppercase tracking-wide text-[#5B708B]">
                             Tautan Lihat Penuh
                           </span>
-                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#5B708B]">
+                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#5B708B]">
                             Fullscreen Mode
                           </span>
                         </div>
@@ -497,11 +497,11 @@ export function DomainAndAdsModal({
                           <span className="text-[11px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
                             Tautan Live Bawaan
                           </span>
-                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#5B708B]">
+                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#5B708B]">
                             Browser Mode
                           </span>
                         </div>
-                        <span className="px-1.5 py-0.5 rounded bg-[#EEF3F8] text-[10px] font-semibold text-[#5B708B]">
+                        <span className="px-1.5 py-0.5 rounded bg-[#EEF3F8] text-[11px] font-semibold text-[#5B708B]">
                           Draft · Nonaktif
                         </span>
                       </div>
@@ -516,11 +516,11 @@ export function DomainAndAdsModal({
                           <span className="text-[11px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
                             Tautan Lihat Penuh
                           </span>
-                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#5B708B]">
+                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#5B708B]">
                             Fullscreen Mode
                           </span>
                         </div>
-                        <span className="px-1.5 py-0.5 rounded bg-[#EEF3F8] text-[10px] font-semibold text-[#5B708B]">
+                        <span className="px-1.5 py-0.5 rounded bg-[#EEF3F8] text-[11px] font-semibold text-[#5B708B]">
                           Draft · Nonaktif
                         </span>
                       </div>
@@ -597,7 +597,7 @@ export function DomainAndAdsModal({
                           <span className="text-[11px] font-semibold uppercase tracking-wide text-[#5B708B]">
                             Tautan Domain Kustom
                           </span>
-                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#5B708B]">
+                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#5B708B]">
                             Browser Mode
                           </span>
                         </div>
@@ -641,7 +641,7 @@ export function DomainAndAdsModal({
                           <span className="text-[11px] font-semibold uppercase tracking-wide text-[#5B708B]">
                             Tautan Lihat Penuh (Domain Kustom)
                           </span>
-                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#5B708B]">
+                          <span className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#5B708B]">
                             Fullscreen Mode
                           </span>
                         </div>
@@ -688,15 +688,15 @@ export function DomainAndAdsModal({
                     </div>
                     <div className="grid grid-cols-3 gap-2 font-mono bg-white p-2.5 rounded-lg border border-[#DCE5EF] text-[11px]">
                       <div>
-                        <span className="text-[#8FA4BF] block text-[10px]">Type</span>
+                        <span className="text-[#8FA4BF] block text-[11px]">Type</span>
                         <span className="font-bold text-[#17243D]">CNAME</span>
                       </div>
                       <div className="min-w-0">
-                        <span className="text-[#8FA4BF] block text-[10px]">Host / Name</span>
+                        <span className="text-[#8FA4BF] block text-[11px]">Host / Name</span>
                         <span className="font-bold text-[#17243D] truncate block">{cleanDomain}</span>
                       </div>
                       <div className="min-w-0">
-                        <span className="text-[#8FA4BF] block text-[10px]">Target</span>
+                        <span className="text-[#8FA4BF] block text-[11px]">Target</span>
                         <span className="font-bold text-[#17243D] truncate block">
                           {origin.replace(/^https?:\/\//, '')}
                         </span>
@@ -895,7 +895,7 @@ export function DomainAndAdsModal({
                         className="rounded border-[#DCE5EF] accent-[#00C98A] cursor-pointer"
                       />
                     </label>
-                    <p className="text-[10px] text-[#5B708B] mt-1">
+                    <p className="text-[11px] text-[#5B708B] mt-1">
                       {capiReady
                         ? 'Token CAPI server aktif — event akan diteruskan ke Meta.'
                         : 'Sistem server siap (opsional). Akan aktif otomatis jika token META_CAPI_ACCESS_TOKEN dipasang.'}

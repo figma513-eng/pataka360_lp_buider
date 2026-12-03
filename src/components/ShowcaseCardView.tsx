@@ -1,6 +1,8 @@
 import React from 'react';
 import { Eye, Minus, Play, Plus, ShoppingCart, Wallet } from 'lucide-react';
-import { BlockContent, BlockStyle, PageTheme } from '../types/builder';
+import { BlockContent, BlockStyle, ItemOrderButtonStyle, PageTheme } from '../types/builder';
+import { OrderButtonIcon } from './OrderButtonIcon';
+import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
 import { buildLineClampStyle } from '../utils/universalLayerHelpers';
 import { resolveImagePopoutMetrics } from '../utils/popoutHelpers';
 
@@ -17,6 +19,7 @@ interface ShowcaseCardViewProps {
   onAddCart?: () => void;
   onIncCart?: () => void;
   onDecCart?: () => void;
+  buttonStyle?: ItemOrderButtonStyle;
   bodySlot?: React.ReactNode;
   footerSlot?: React.ReactNode;
   unifiedOrder?: string[];
@@ -36,6 +39,7 @@ export function ShowcaseCardView({
   onAddCart,
   onIncCart,
   onDecCart,
+  buttonStyle,
   bodySlot,
   footerSlot,
   unifiedOrder,
@@ -923,10 +927,47 @@ export function ShowcaseCardView({
                     <button
                       type="button"
                       onClick={!isEditor ? onAddCart : undefined}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-slate-900 text-[10.5px] font-bold shadow-sm hover:bg-slate-50 cursor-pointer"
+                      style={
+                        buttonStyle?.bgColor || buttonStyle?.textColor
+                          ? {
+                              ...(buttonStyle?.bgColor
+                                ? { backgroundColor: buttonStyle.bgColor }
+                                : {}),
+                              color:
+                                buttonStyle?.textColor?.trim() ||
+                                (buttonStyle?.bgColor
+                                  ? resolveButtonContrastText(buttonStyle.bgColor)
+                                  : undefined),
+                            }
+                          : undefined
+                      }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold shadow-sm cursor-pointer ${
+                        buttonStyle?.bgColor
+                          ? 'hover:opacity-95'
+                          : 'bg-white hover:bg-slate-50'
+                      } ${buttonStyle?.bgColor || buttonStyle?.textColor ? '' : 'text-slate-900'}`}
                     >
-                      <ShoppingCart className="w-3 h-3" />
-                      <span>Tambah</span>
+                      {buttonStyle?.icon ? (
+                        <OrderButtonIcon
+                          icon={buttonStyle.icon}
+                          className="w-3 h-3 shrink-0"
+                          style={
+                            buttonStyle?.iconColor?.trim()
+                              ? { color: buttonStyle.iconColor.trim() }
+                              : undefined
+                          }
+                        />
+                      ) : (
+                        <ShoppingCart
+                          className="w-3 h-3 shrink-0"
+                          style={
+                            buttonStyle?.iconColor?.trim()
+                              ? { color: buttonStyle.iconColor.trim() }
+                              : undefined
+                          }
+                        />
+                      )}
+                      <span>{buttonStyle?.label?.trim() || 'Tambah'}</span>
                     </button>
                   )}
                 </div>
@@ -1125,11 +1166,49 @@ export function ShowcaseCardView({
                       e.stopPropagation();
                       onAddCart?.();
                     }}
-                    title="Tambah ke Keranjang"
-                    aria-label="Tambah ke Keranjang"
-                    className="w-7 h-7 rounded-full bg-white/95 hover:bg-white text-slate-900 shadow-md flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                    title={buttonStyle?.label?.trim() || 'Tambah ke Keranjang'}
+                    aria-label={buttonStyle?.label?.trim() || 'Tambah ke Keranjang'}
+                    style={
+                      buttonStyle?.bgColor || buttonStyle?.textColor
+                        ? {
+                            ...(buttonStyle?.bgColor
+                              ? { backgroundColor: buttonStyle.bgColor }
+                              : {}),
+                            color:
+                              buttonStyle?.textColor?.trim() ||
+                              (buttonStyle?.bgColor
+                                ? resolveButtonContrastText(buttonStyle.bgColor)
+                                : undefined),
+                          }
+                        : undefined
+                    }
+                    className={`rounded-full shadow-md flex items-center justify-center gap-1 cursor-pointer transition-transform active:scale-95 ${
+                      buttonStyle?.label?.trim() ? 'h-7 px-2.5 text-[10px] font-bold' : 'w-7 h-7'
+                    } ${buttonStyle?.bgColor ? 'hover:opacity-95' : 'bg-white/95 hover:bg-white'} ${
+                      buttonStyle?.bgColor || buttonStyle?.textColor ? '' : 'text-slate-900'
+                    }`}
                   >
-                    <ShoppingCart className="w-3.5 h-3.5 stroke-[2.2]" />
+                    {buttonStyle?.icon ? (
+                      <OrderButtonIcon
+                        icon={buttonStyle.icon}
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={
+                          buttonStyle?.iconColor?.trim()
+                            ? { color: buttonStyle.iconColor.trim() }
+                            : undefined
+                        }
+                      />
+                    ) : (
+                      <ShoppingCart
+                        className="w-3.5 h-3.5 stroke-[2.2] shrink-0"
+                        style={
+                          buttonStyle?.iconColor?.trim()
+                            ? { color: buttonStyle.iconColor.trim() }
+                            : undefined
+                        }
+                      />
+                    )}
+                    {buttonStyle?.label?.trim() && <span>{buttonStyle.label.trim()}</span>}
                   </button>
                 )}
               </div>

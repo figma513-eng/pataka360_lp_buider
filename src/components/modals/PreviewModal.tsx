@@ -16,6 +16,7 @@ import {
   Shapes,
   ShoppingBag,
   ShoppingCart,
+  StickyNote,
   Trash2,
   X,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ import { resolveButtonIcon, sanitizeIconUrl } from '../../utils/buttonIcons';
 import {
   CartEntry,
   CatalogShippingOptionConfig,
+  CheckoutWhatsappOrderGroup,
   CustomerOrderInfo,
   DEFAULT_SHIPPING_NOTE,
   ShippingMethodId,
@@ -105,6 +107,7 @@ import {
   CategoryJumpTabs,
   FnbCatalogCard,
   FnbFloatingCartCapsule,
+  type FloatingOrderTypeSummaryItem,
   HeroProfileCard,
 } from '../DynamicBlocks';
 import { CulinarySpinSlider } from '../CulinarySpinSlider';
@@ -139,11 +142,28 @@ import {
   supportsUniversalCart,
 } from '../../utils/universalLayerHelpers';
 import { resolveWhatsappCenter } from '../../utils/whatsappBuilder';
+import { OrderButtonIcon } from '../OrderButtonIcon';
 import {
+  CUSTOMER_INFO_CARD_KEY,
+  extractOrderableCanvasItems,
+  formatOrderButtonWaMessage,
+  parseOrderTypeCardKey,
+  resolveBlockOrderButton,
+  resolveButtonContrastText,
+  resolveCheckoutCardOrder,
   resolveCheckoutTrack,
+  resolveEffectiveProductNotes,
+  resolveEffectiveProductStocks,
   resolveGlobalCartCheckout,
   resolveGlobalCombinedCenter,
   resolveGlobalConsultCenter,
+  resolveCartWhatsappRouting,
+  resolveItemButtonStyle,
+  resolveItemOrderButton,
+  resolveItemWaContact,
+  resolveOrderCanvasButtons,
+  resolveOrderTypeCheckoutConfig,
+  resolvePrimaryOrderWaContact,
   resolveTrackPrimaryButtonDefaults,
 } from '../../utils/cartCheckoutCenter';
 import {
@@ -385,6 +405,12 @@ export interface PageRuntimeRendererProps {
   mode?: PageRuntimeMode;
   onClose?: () => void;
   viewportWidth?: number;
+  alwaysShowFloatingPreview?: boolean;
+  previewFloatingCapsuleOverride?: {
+    count: number;
+    totalAmount: number;
+    orderTypeSummary: FloatingOrderTypeSummaryItem[];
+  };
 }
 
 export function PageRuntimeRenderer({
@@ -393,6 +419,8 @@ export function PageRuntimeRenderer({
   mode = 'preview',
   onClose,
   viewportWidth,
+  alwaysShowFloatingPreview = false,
+  previewFloatingCapsuleOverride,
 }: PageRuntimeRendererProps) {
   const isLive = mode === 'live';
   const isItemPreview = mode === 'item_preview';
@@ -450,6 +478,18 @@ export function PageRuntimeRenderer({
   });
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
   const [checklistCheckedMap, setChecklistCheckedMap] = useState<Record<number, boolean>>({});
+  const [cartItemNotes, setCartItemNotes] = useState<Record<string, string>>({});
+  const [orderTypeShipState, setOrderTypeShipState] = useState<
+    Record<
+      string,
+      {
+        optionId?: string;
+        arrivalTime?: string;
+        guestCount?: string;
+        checklistCheckedMap?: Record<number, boolean>;
+      }
+    >
+  >({});
   const [formChecklistMap, setFormChecklistMap] = useState<Record<string, Record<number, boolean>>>({});
   const [formValuesMap, setFormValuesMap] = useState<Record<string, DynamicFormValues>>({});
   const [formFieldErrorsMap, setFormFieldErrorsMap] = useState<Record<string, Record<string, string>>>({});
@@ -842,8 +882,55 @@ export function PageRuntimeRenderer({
     const resolvedGlobal = resolveGlobalCartCheckout(project);
     const activeTrack = resolveCheckoutTrack(resolvedGlobal);
     const btnDefaults = resolveTrackPrimaryButtonDefaults(resolvedGlobal);
+    const blk = findBlockById(project.blocks, blockId, bottomNavbar.items, projectPages);
 
-    if (activeTrack === 'konsultasi_admin') {
+    const itemLookupKey = item.id ? `${blockId}::${item.id}` : blockId;
+    const hasConfiguredOrderButtons =
+      Array.isArray(resolvedGlobal.orderButtons) && resolvedGlobal.orderButtons.length > 0;
+    const hasItemOverride = Boolean(
+      resolvedGlobal.itemOrderButtonMap?.[itemLookupKey] ||
+        resolvedGlobal.itemOrderButtonMap?.[blockId]
+    );
+    const boundOrderBtn =
+      hasConfiguredOrderButtons ||
+      hasItemOverride ||
+      blk?.content?.cardActionButtons?.orderButtonId
+        ? resolveItemOrderButton(
+            resolvedGlobal,
+            resolvedGlobal.itemOrderButtonMap?.[itemLookupKey] ? itemLookupKey : blockId,
+            blk?.content?.cardActionButtons?.orderButtonId
+          )
+        : null;
+
+    if (boundOrderBtn && boundOrderBtn.destination === 'direct_wa') {
+      const resolvedWaDest = resolveItemWaContact(
+        resolvedGlobal,
+        itemLookupKey,
+        resolveWhatsappCenter(project).mainPhone,
+        blockId,
+        boundOrderBtn.id
+      );
+      const rawPhone = resolvedWaDest.phone?.trim() || '6281234567890';
+      const num = normalizeWhatsappNumber(rawPhone);
+      const msg = formatOrderButtonWaMessage(boundOrderBtn, {
+        product: variant ? `${item.title} (${variant})` : item.title,
+        price: item.price,
+        storeName: resolvedGlobal.storeName?.trim() || project.title,
+      });
+      const href = `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
+      recordPreviewWaClick(`${boundOrderBtn.label} · ${item.title}`, href);
+      const a = document.createElement('a');
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast(`Membuka WhatsApp (${boundOrderBtn.label})...`);
+      return;
+    }
+
+    if (activeTrack === 'konsultasi_admin' && !boundOrderBtn) {
       const consultCfg = resolveProjectFloatingConsultConfig(
         project.blocks,
         bottomNavbar.enabled ? enabledNavItems.filter((it) => it.action === 'sheet') : [],
@@ -855,7 +942,6 @@ export function PageRuntimeRenderer({
       return;
     }
 
-    const blk = findBlockById(project.blocks, blockId, bottomNavbar.items, projectPages);
     const blockProductType = blk?.content.catalogProductType ?? 'physical';
     const entry = createCartEntry(blockId, item, variant, qty, blockProductType);
     setCart((prev) => {
@@ -864,7 +950,7 @@ export function PageRuntimeRenderer({
       return prev.map((c, i) => (i === idx ? { ...c, qty: c.qty + entry.qty } : c));
     });
 
-    if (btnDefaults.actionMode === 'direct_checkout') {
+    if (!boundOrderBtn && btnDefaults.actionMode === 'direct_checkout') {
       if (activeTrack === 'kombinasi') {
         setSubPage({ type: 'combined', focus: 'belanja' });
         scrollToTop();
@@ -874,7 +960,7 @@ export function PageRuntimeRenderer({
       return;
     }
 
-    showToast(`"${item.title}" masuk ke keranjang`);
+    showToast(`"${item.title}" masuk ke Pop-Up Pesanan`);
   };
 
   const updateCartQty = (key: string, delta: number) => {
@@ -986,8 +1072,9 @@ export function PageRuntimeRenderer({
           resolved?.bg ||
           project.theme.accentColor ||
           '#059669',
-        actionLabel: globalCartCheckout.floatingCartLabel || resolved?.label || 'Lihat Keranjang',
+        actionLabel: globalCartCheckout.floatingCartLabel || resolved?.label || 'Lihat Pesanan',
         alwaysShowWhenEmpty: Boolean(globalCartCheckout.floatingCartAlwaysShow),
+        displayConfig: globalCartCheckout.floatingCartDisplay,
       };
     }
     if (!resolved) return null;
@@ -997,6 +1084,7 @@ export function PageRuntimeRenderer({
       bgColor: resolved.bg || project.theme.accentColor || '#059669',
       actionLabel: resolved.label,
       alwaysShowWhenEmpty: Boolean(resolved.alwaysShowWhenEmpty),
+      displayConfig: undefined,
     };
   }, [
     project.blocks,
@@ -1372,15 +1460,35 @@ export function PageRuntimeRenderer({
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => addToCart(block.id, ucCatalogItem, '', 1)}
-                style={{ backgroundColor: uc.accentColor }}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold text-white shadow-xs cursor-pointer"
-              >
-                <ShoppingCart className="w-3.5 h-3.5" />
-                <span>{uc.buttonLabel}</span>
-              </button>
+              (() => {
+                const ucBtnStyle = resolveItemButtonStyle(globalCartCheckout, block.id);
+                const ucBg = ucBtnStyle?.bgColor?.trim() || uc.accentColor;
+                const ucText =
+                  ucBtnStyle?.textColor?.trim() || resolveButtonContrastText(ucBg, '#FFFFFF');
+                const ucIconColor = ucBtnStyle?.iconColor?.trim() || ucText;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => addToCart(block.id, ucCatalogItem, '', 1)}
+                    style={{ backgroundColor: ucBg, color: ucText }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold shadow-xs cursor-pointer"
+                  >
+                    {ucBtnStyle?.icon ? (
+                      <OrderButtonIcon
+                        icon={ucBtnStyle.icon}
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: ucIconColor }}
+                      />
+                    ) : (
+                      <ShoppingCart
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: ucIconColor }}
+                      />
+                    )}
+                    <span>{ucBtnStyle?.label?.trim() || uc.buttonLabel}</span>
+                  </button>
+                );
+              })()
             )}
           </div>
         )}
@@ -2808,28 +2916,54 @@ export function PageRuntimeRenderer({
                         <span className="opacity-70 font-normal">{soldText}</span>
                       </div>
                     </div>
-                    {cartEnabled && (
-                      <button
-                        type="button"
-                        onClick={(e) => handleQuickAdd(e, item)}
-                        style={{
-                          backgroundColor: project.theme.accentColor,
-                          padding: cartBtn.gridPadding,
-                          fontSize: `${cartBtn.gridFontSize}px`,
-                          borderRadius: `${cartBtn.gridRadius}px`,
-                          gap: `${cartBtn.gridGap}px`,
-                        }}
-                        className="w-full font-semibold text-white flex items-center justify-center cursor-pointer hover:opacity-90"
-                      >
-                        <ShoppingCart
-                          style={{
-                            width: `${cartBtn.gridIconSize}px`,
-                            height: `${cartBtn.gridIconSize}px`,
-                          }}
-                        />
-                        <span>+ Keranjang</span>
-                      </button>
-                    )}
+                    {cartEnabled &&
+                      (() => {
+                        const itemBtnStyle = resolveItemButtonStyle(
+                          globalCartCheckout,
+                          `${block.id}::${item.id}`,
+                          block.id
+                        );
+                        const effBg = itemBtnStyle?.bgColor?.trim() || project.theme.accentColor;
+                        const effColor =
+                          itemBtnStyle?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
+                        const effIconColor = itemBtnStyle?.iconColor?.trim() || effColor;
+                        const effLabel = itemBtnStyle?.label?.trim() || '+ Keranjang';
+                        return (
+                          <button
+                            type="button"
+                            onClick={(e) => handleQuickAdd(e, item)}
+                            style={{
+                              backgroundColor: effBg,
+                              color: effColor,
+                              padding: cartBtn.gridPadding,
+                              fontSize: `${cartBtn.gridFontSize}px`,
+                              borderRadius: `${cartBtn.gridRadius}px`,
+                              gap: `${cartBtn.gridGap}px`,
+                            }}
+                            className="w-full font-semibold flex items-center justify-center cursor-pointer hover:opacity-90"
+                          >
+                            {itemBtnStyle?.icon ? (
+                              <OrderButtonIcon
+                                icon={itemBtnStyle.icon}
+                                style={{
+                                  width: `${cartBtn.gridIconSize}px`,
+                                  height: `${cartBtn.gridIconSize}px`,
+                                  color: effIconColor,
+                                }}
+                              />
+                            ) : (
+                              <ShoppingCart
+                                style={{
+                                  width: `${cartBtn.gridIconSize}px`,
+                                  height: `${cartBtn.gridIconSize}px`,
+                                  color: effIconColor,
+                                }}
+                              />
+                            )}
+                            <span>{effLabel}</span>
+                          </button>
+                        );
+                      })()}
                   </div>
                 </>
               );
@@ -2901,35 +3035,61 @@ export function PageRuntimeRenderer({
                         {soldText}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span
-                        className="text-xs font-semibold"
-                        style={{ color: project.theme.accentColor }}
-                      >
-                        {item.ctaLabel}
-                      </span>
-                      {cartEnabled && (
-                        <button
-                          type="button"
-                          onClick={(e) => handleQuickAdd(e, item)}
-                          title="Tambah ke keranjang"
-                          style={{
-                            backgroundColor: project.theme.accentColor,
-                            width: `${cartBtn.iconBoxSize}px`,
-                            height: `${cartBtn.iconBoxSize}px`,
-                            borderRadius: `${cartBtn.iconBoxRadius}px`,
-                          }}
-                          className="text-white inline-flex items-center justify-center cursor-pointer hover:opacity-90"
-                        >
-                          <ShoppingCart
-                            style={{
-                              width: `${cartBtn.iconOnlySize}px`,
-                              height: `${cartBtn.iconOnlySize}px`,
-                            }}
-                          />
-                        </button>
-                      )}
-                    </div>
+                    {(() => {
+                      const itemBtnStyle = resolveItemButtonStyle(
+                        globalCartCheckout,
+                        `${block.id}::${item.id}`,
+                        block.id
+                      );
+                      const effBg = itemBtnStyle?.bgColor?.trim() || project.theme.accentColor;
+                      const effColor =
+                        itemBtnStyle?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
+                      const effIconColor = itemBtnStyle?.iconColor?.trim() || effColor;
+                      return (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className="text-xs font-semibold"
+                            style={{ color: itemBtnStyle?.textColor?.trim() || effBg }}
+                          >
+                            {itemBtnStyle?.label?.trim() || item.ctaLabel}
+                          </span>
+                          {cartEnabled && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleQuickAdd(e, item)}
+                              title={itemBtnStyle?.label?.trim() || 'Tambah ke keranjang'}
+                              style={{
+                                backgroundColor: effBg,
+                                color: effColor,
+                                width: `${cartBtn.iconBoxSize}px`,
+                                height: `${cartBtn.iconBoxSize}px`,
+                                borderRadius: `${cartBtn.iconBoxRadius}px`,
+                              }}
+                              className="inline-flex items-center justify-center cursor-pointer hover:opacity-90"
+                            >
+                              {itemBtnStyle?.icon ? (
+                                <OrderButtonIcon
+                                  icon={itemBtnStyle.icon}
+                                  style={{
+                                    width: `${cartBtn.iconOnlySize}px`,
+                                    height: `${cartBtn.iconOnlySize}px`,
+                                    color: effIconColor,
+                                  }}
+                                />
+                              ) : (
+                                <ShoppingCart
+                                  style={{
+                                    width: `${cartBtn.iconOnlySize}px`,
+                                    height: `${cartBtn.iconOnlySize}px`,
+                                    color: effIconColor,
+                                  }}
+                                />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </>
               );
@@ -3014,49 +3174,89 @@ export function PageRuntimeRenderer({
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    {detailEnabled ? (
-                      <button
-                        type="button"
-                        onClick={() => openProductDetail(block, item)}
-                        style={{ backgroundColor: project.theme.accentColor }}
-                        className="flex-1 py-2 px-3 rounded-lg text-center text-xs font-semibold text-white cursor-pointer hover:opacity-95"
-                      >
-                        {item.ctaLabel}
-                      </button>
-                    ) : (
-                      <a
-                        href={sanitizeExternalUrl(item.url, '#')}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ backgroundColor: project.theme.accentColor }}
-                        className="flex-1 block py-2 px-3 rounded-lg text-center text-xs font-semibold text-white"
-                      >
-                        {item.ctaLabel}
-                      </a>
-                    )}
-                    {cartEnabled && (
-                      <button
-                        type="button"
-                        onClick={(e) => handleQuickAdd(e, item)}
-                        title="Tambah ke keranjang"
-                        style={{
-                          borderColor: project.theme.accentColor,
-                          color: project.theme.accentColor,
-                          padding: cartBtn.compactPadding,
-                          borderRadius: `${cartBtn.compactRadius}px`,
-                        }}
-                        className="border text-xs font-semibold flex items-center justify-center cursor-pointer hover:opacity-80 shrink-0"
-                      >
-                        <ShoppingCart
-                          style={{
-                            width: `${cartBtn.compactIconSize}px`,
-                            height: `${cartBtn.compactIconSize}px`,
-                          }}
-                        />
-                      </button>
-                    )}
-                  </div>
+                  {(() => {
+                    const itemBtnStyle = resolveItemButtonStyle(
+                      globalCartCheckout,
+                      `${block.id}::${item.id}`,
+                      block.id
+                    );
+                    const effBg = itemBtnStyle?.bgColor?.trim() || project.theme.accentColor;
+                    const effColor =
+                      itemBtnStyle?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
+                    const effIconColor = itemBtnStyle?.iconColor?.trim() || effColor;
+                    const effLabel = itemBtnStyle?.label?.trim() || item.ctaLabel;
+                    return (
+                      <div className="flex items-center gap-1.5">
+                        {detailEnabled ? (
+                          <button
+                            type="button"
+                            onClick={() => openProductDetail(block, item)}
+                            style={{ backgroundColor: effBg, color: effColor }}
+                            className="flex-1 py-2 px-3 rounded-lg text-center text-xs font-semibold cursor-pointer hover:opacity-95 inline-flex items-center justify-center gap-1.5"
+                          >
+                            {itemBtnStyle?.icon && (
+                              <OrderButtonIcon
+                                icon={itemBtnStyle.icon}
+                                className="w-3.5 h-3.5 shrink-0"
+                                style={{ color: effIconColor }}
+                              />
+                            )}
+                            <span>{effLabel}</span>
+                          </button>
+                        ) : (
+                          <a
+                            href={sanitizeExternalUrl(item.url, '#')}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ backgroundColor: effBg, color: effColor }}
+                            className="flex-1 py-2 px-3 rounded-lg text-center text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                          >
+                            {itemBtnStyle?.icon && (
+                              <OrderButtonIcon
+                                icon={itemBtnStyle.icon}
+                                className="w-3.5 h-3.5 shrink-0"
+                                style={{ color: effIconColor }}
+                              />
+                            )}
+                            <span>{effLabel}</span>
+                          </a>
+                        )}
+                        {cartEnabled && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleQuickAdd(e, item)}
+                            title={effLabel}
+                            style={{
+                              borderColor: effBg,
+                              color: itemBtnStyle?.iconColor?.trim() || effBg,
+                              padding: cartBtn.compactPadding,
+                              borderRadius: `${cartBtn.compactRadius}px`,
+                            }}
+                            className="border text-xs font-semibold flex items-center justify-center cursor-pointer hover:opacity-80 shrink-0"
+                          >
+                            {itemBtnStyle?.icon ? (
+                              <OrderButtonIcon
+                                icon={itemBtnStyle.icon}
+                                style={{
+                                  width: `${cartBtn.compactIconSize}px`,
+                                  height: `${cartBtn.compactIconSize}px`,
+                                  color: itemBtnStyle?.iconColor?.trim() || effBg,
+                                }}
+                              />
+                            ) : (
+                              <ShoppingCart
+                                style={{
+                                  width: `${cartBtn.compactIconSize}px`,
+                                  height: `${cartBtn.compactIconSize}px`,
+                                  color: itemBtnStyle?.iconColor?.trim() || effBg,
+                                }}
+                              />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             }
@@ -3092,27 +3292,60 @@ export function PageRuntimeRenderer({
                     <span className="opacity-70 font-normal">{soldText}</span>
                   </div>
                 </div>
-                {cartEnabled && (
-                  <button
-                    type="button"
-                    onClick={(e) => handleQuickAdd(e, item)}
-                    title="Tambah ke keranjang"
-                    style={{
-                      backgroundColor: project.theme.accentColor,
-                      width: `${cartBtn.iconBoxSize}px`,
-                      height: `${cartBtn.iconBoxSize}px`,
-                      borderRadius: `${cartBtn.iconBoxRadius}px`,
-                    }}
-                    className="text-white flex items-center justify-center shrink-0 cursor-pointer hover:opacity-90"
-                  >
-                    <ShoppingCart
-                      style={{
-                        width: `${cartBtn.iconOnlySize}px`,
-                        height: `${cartBtn.iconOnlySize}px`,
-                      }}
-                    />
-                  </button>
-                )}
+                {cartEnabled &&
+                  (() => {
+                    const itemBtnStyle = resolveItemButtonStyle(
+                      globalCartCheckout,
+                      `${block.id}::${item.id}`,
+                      block.id
+                    );
+                    const effBg = itemBtnStyle?.bgColor?.trim() || project.theme.accentColor;
+                    const effColor =
+                      itemBtnStyle?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
+                    const effIconColor = itemBtnStyle?.iconColor?.trim() || effColor;
+                    return (
+                      <button
+                        type="button"
+                        onClick={(e) => handleQuickAdd(e, item)}
+                        title={itemBtnStyle?.label?.trim() || 'Tambah ke keranjang'}
+                        style={{
+                          backgroundColor: effBg,
+                          color: effColor,
+                          ...(itemBtnStyle?.label?.trim()
+                            ? {
+                                padding: '6px 10px',
+                                borderRadius: `${cartBtn.iconBoxRadius}px`,
+                              }
+                            : {
+                                width: `${cartBtn.iconBoxSize}px`,
+                                height: `${cartBtn.iconBoxSize}px`,
+                                borderRadius: `${cartBtn.iconBoxRadius}px`,
+                              }),
+                        }}
+                        className="flex items-center justify-center gap-1 shrink-0 cursor-pointer hover:opacity-90 text-[11px] font-bold"
+                      >
+                        {itemBtnStyle?.icon ? (
+                          <OrderButtonIcon
+                            icon={itemBtnStyle.icon}
+                            style={{
+                              width: `${cartBtn.iconOnlySize}px`,
+                              height: `${cartBtn.iconOnlySize}px`,
+                              color: effIconColor,
+                            }}
+                          />
+                        ) : (
+                          <ShoppingCart
+                            style={{
+                              width: `${cartBtn.iconOnlySize}px`,
+                              height: `${cartBtn.iconOnlySize}px`,
+                              color: effIconColor,
+                            }}
+                          />
+                        )}
+                        {itemBtnStyle?.label?.trim() && <span>{itemBtnStyle.label.trim()}</span>}
+                      </button>
+                    );
+                  })()}
               </>
             );
 
@@ -3422,6 +3655,9 @@ export function PageRuntimeRenderer({
             block={block}
             theme={project.theme}
             cartQtyLookup={fnbBlockQtyMap}
+            getItemButtonStyle={(itemId) =>
+              resolveItemButtonStyle(globalCartCheckout, `${block.id}::${itemId}`, block.id)
+            }
             renderChildNode={(ch) => renderPreviewBlock(ch, depth + 1, resolvedTextColor)}
             onAddItem={(item: FnbMenuItem) => {
               addToCart(block.id, toCatalogLikeItem(item), '', 1);
@@ -3466,6 +3702,9 @@ export function PageRuntimeRenderer({
             content={block.content}
             theme={project.theme}
             borderRadius={innerCardRadius}
+            getItemButtonStyle={(itemId) =>
+              resolveItemButtonStyle(globalCartCheckout, `${block.id}::${itemId}`, block.id)
+            }
             cartQtyMap={sliderQtyMap}
             totalCartCount={totalCartBadge}
             onAddCart={(item, variant) => {
@@ -3513,6 +3752,9 @@ export function PageRuntimeRenderer({
             content={block.content}
             theme={project.theme}
             borderRadius={innerCardRadius}
+            getItemButtonStyle={(itemId) =>
+              resolveItemButtonStyle(globalCartCheckout, `${block.id}::${itemId}`, block.id)
+            }
             cartQtyMap={sliderQtyMap}
             totalCartCount={totalCartBadge}
             onAddCart={(item, variant) => {
@@ -3560,7 +3802,15 @@ export function PageRuntimeRenderer({
             content={block.content}
             theme={project.theme}
             borderRadius={innerCardRadius}
-            defaultPrimaryLabel={trackButtonDefaults.label}
+            defaultPrimaryLabel={
+              resolveBlockOrderButton(
+                globalCartCheckout,
+                block.content.cardActionButtons?.orderButtonId
+              )?.label || trackButtonDefaults.label
+            }
+            getItemButtonStyle={(itemId) =>
+              resolveItemButtonStyle(globalCartCheckout, `${block.id}::${itemId}`, block.id)
+            }
             cartQtyMap={sliderQtyMap}
             totalCartCount={totalCartBadge}
             renderExtraBlock={(ch) =>
@@ -3688,6 +3938,9 @@ export function PageRuntimeRenderer({
             content={block.content}
             theme={project.theme}
             borderRadius={innerCardRadius}
+            getItemButtonStyle={(itemId) =>
+              resolveItemButtonStyle(globalCartCheckout, `${block.id}::${itemId}`, block.id)
+            }
             cartQtyMap={revealQtyMap}
             onAddCart={(item, selectedVariant) => {
               addToCart(block.id, toRevealCatalogItem(item), selectedVariant || '', 1);
@@ -3894,17 +4147,37 @@ export function PageRuntimeRenderer({
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => addToCart(block.id, cartItemObj, '', 1)}
-                  style={{ backgroundColor: accent }}
-                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-white text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
-                    !showInfo ? 'w-full' : ''
-                  }`}
-                >
-                  <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-                  <span>{btnLabel}</span>
-                </button>
+                (() => {
+                  const cbStyle = resolveItemButtonStyle(globalCartCheckout, block.id);
+                  const effBg = cbStyle?.bgColor?.trim() || accent;
+                  const effColor =
+                    cbStyle?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
+                  const effIconColor = cbStyle?.iconColor?.trim() || effColor;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => addToCart(block.id, cartItemObj, '', 1)}
+                      style={{ backgroundColor: effBg, color: effColor }}
+                      className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
+                        !showInfo ? 'w-full' : ''
+                      }`}
+                    >
+                      {cbStyle?.icon ? (
+                        <OrderButtonIcon
+                          icon={cbStyle.icon}
+                          className="w-3.5 h-3.5 shrink-0"
+                          style={{ color: effIconColor }}
+                        />
+                      ) : (
+                        <ShoppingCart
+                          className="w-3.5 h-3.5 shrink-0"
+                          style={{ color: effIconColor }}
+                        />
+                      )}
+                      <span>{cbStyle?.label?.trim() || btnLabel}</span>
+                    </button>
+                  );
+                })()
               )}
             </div>
           </div>
@@ -3987,6 +4260,7 @@ export function PageRuntimeRenderer({
             onAddCart={() => addToCart(block.id, cardItemObj, '', 1)}
             onIncCart={() => addToCart(block.id, cardItemObj, '', 1)}
             onDecCart={() => updateCartQty(`${block.id}::${cardItemId}::`, -1)}
+            buttonStyle={resolveItemButtonStyle(globalCartCheckout, block.id)}
             bodySlot={bodySlotNode}
             footerSlot={footerSlotNode}
             unifiedOrder={unifiedCardOrder}
@@ -4079,12 +4353,38 @@ export function PageRuntimeRenderer({
   }, [subPage, cart, project.blocks, bottomNavbar.items, projectPages, firstCatalog]);
 
   const useGlobalCheckout = globalCartCheckout.enabled;
+  const orderableGroupIdLookup = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const it of extractOrderableCanvasItems(project)) {
+      const gid = it.layerGroupId || it.blockId;
+      map.set(it.key, gid);
+      if (!map.has(it.blockId)) map.set(it.blockId, gid);
+    }
+    return map;
+  }, [project]);
+  const cartWaRouting = useMemo(
+    () =>
+      resolveCartWhatsappRouting(
+        globalCartCheckout,
+        cart,
+        resolveWhatsappCenter(project).mainPhone
+      ),
+    [cart, globalCartCheckout, project]
+  );
+  const primaryOrderWa = resolvePrimaryOrderWaContact(
+    globalCartCheckout,
+    resolveWhatsappCenter(project).mainPhone
+  );
   const hasExplicitGlobalPhone = Boolean(
-    project.cartCheckout?.whatsappNumber?.trim() ||
+    cartWaRouting.targetPhone?.trim() ||
+      primaryOrderWa?.phone?.trim() ||
+      project.cartCheckout?.whatsappNumber?.trim() ||
       project.whatsappCenter?.mainPhone?.trim()
   );
   const hasExplicitGlobalStore = Boolean(project.cartCheckout?.storeName?.trim());
   const globalWaFallback =
+    cartWaRouting.targetPhone?.trim() ||
+    primaryOrderWa?.phone?.trim() ||
     globalCartCheckout.whatsappNumber?.trim() ||
     resolveWhatsappCenter(project).mainPhone?.trim() ||
     ads.waAddonNumber?.trim() ||
@@ -4134,6 +4434,96 @@ export function PageRuntimeRenderer({
     () => collectCartPickupNotes(cart).join('; '),
     [cart]
   );
+
+  const globalLoopOrderButtons = useMemo(
+    () =>
+      resolveOrderCanvasButtons(globalCartCheckout).filter(
+        (b) => b.enabled && b.destination === 'loop_pesanan'
+      ),
+    [globalCartCheckout]
+  );
+
+  const globalCheckoutCardOrder = useMemo(
+    () => resolveCheckoutCardOrder(globalCartCheckout, globalLoopOrderButtons),
+    [globalCartCheckout, globalLoopOrderButtons]
+  );
+
+  const globalOrderTypeBuckets = useMemo(() => {
+    if (!useGlobalCheckout || cart.length === 0) return [];
+    const byBtnId = new Map<
+      string,
+      {
+        btn: { id: string; label: string };
+        entries: CartEntry[];
+      }
+    >();
+
+    for (const entry of cart) {
+      const blk = findBlockById(project.blocks, entry.blockId, bottomNavbar.items, projectPages);
+      const itemKey =
+        entry.itemId && entry.itemId !== entry.blockId
+          ? `${entry.blockId}::${entry.itemId}`
+          : entry.blockId;
+      const resolvedBtn = resolveItemOrderButton(
+        globalCartCheckout,
+        itemKey,
+        blk?.content.cardActionButtons?.orderButtonId
+      );
+      const bucketBtn =
+        (resolvedBtn ? globalLoopOrderButtons.find((b) => b.id === resolvedBtn.id) : undefined) ??
+        (resolvedBtn && resolvedBtn.destination === 'loop_pesanan' ? resolvedBtn : undefined) ??
+        globalLoopOrderButtons[0] ?? {
+          id: resolvedBtn?.id || 'default_order',
+          label: resolvedBtn?.label || 'Pesanan',
+        };
+
+      const existing = byBtnId.get(bucketBtn.id);
+      if (existing) {
+        existing.entries.push(entry);
+      } else {
+        byBtnId.set(bucketBtn.id, {
+          btn: { id: bucketBtn.id, label: bucketBtn.label },
+          entries: [entry],
+        });
+      }
+    }
+
+    // Order buckets following globalCheckoutCardOrder, appending any unexpected bucket at end
+    const ordered: Array<{
+      btn: { id: string; label: string };
+      entries: CartEntry[];
+      cfg: ReturnType<typeof resolveOrderTypeCheckoutConfig>;
+    }> = [];
+    const seen = new Set<string>();
+    for (const cardKey of globalCheckoutCardOrder) {
+      const btnId = parseOrderTypeCardKey(cardKey);
+      if (!btnId) continue;
+      const bucket = byBtnId.get(btnId);
+      if (!bucket) continue;
+      seen.add(btnId);
+      ordered.push({
+        ...bucket,
+        cfg: resolveOrderTypeCheckoutConfig(globalCartCheckout, bucket.btn),
+      });
+    }
+    for (const [btnId, bucket] of byBtnId.entries()) {
+      if (seen.has(btnId)) continue;
+      ordered.push({
+        ...bucket,
+        cfg: resolveOrderTypeCheckoutConfig(globalCartCheckout, bucket.btn),
+      });
+    }
+    return ordered;
+  }, [
+    useGlobalCheckout,
+    cart,
+    project.blocks,
+    bottomNavbar.items,
+    projectPages,
+    globalCartCheckout,
+    globalLoopOrderButtons,
+    globalCheckoutCardOrder,
+  ]);
 
   const cartStoreGroups = useMemo(() => {
     if (cart.length === 0) return [];
@@ -4261,11 +4651,90 @@ export function PageRuntimeRenderer({
                 : {}),
             }
           : undefined;
+      const annotatedEntries = grp.entries.map((e) => ({
+        ...e,
+        waDestinationLabel: cartWaRouting.isMixed ? cartWaRouting.entryLabels[e.key] : undefined,
+        itemNote: (cartItemNotes[e.key] ?? '').trim() || undefined,
+      }));
+
+      let groupedWaPayload: CheckoutWhatsappOrderGroup[] | undefined;
+      if (useGlobalCheckout && globalOrderTypeBuckets.length > 0) {
+        const entryKeySet = new Set(grp.entries.map((e) => e.key));
+        const builtGroups: CheckoutWhatsappOrderGroup[] = [];
+        for (const bucket of globalOrderTypeBuckets) {
+          const matchedEntries = bucket.entries.filter((e) => entryKeySet.has(e.key));
+          if (matchedEntries.length === 0) continue;
+          const bucketHasPhysical = matchedEntries.some((e) =>
+            isPhysicalProductType(e.productType)
+          );
+          const bucketEnabledOpts = bucket.cfg.shippingOptions.filter(
+            (o) => o.enabled !== false
+          );
+          const bucketShowChoices =
+            bucket.cfg.shippingEnabled && bucketHasPhysical && bucketEnabledOpts.length > 0;
+          const shipState = orderTypeShipState[bucket.btn.id] ?? {};
+          const optIdxRaw = bucketEnabledOpts.findIndex((o) => o.id === shipState.optionId);
+          const optIdx = optIdxRaw >= 0 ? optIdxRaw : 0;
+          const activeOpt = bucketShowChoices ? bucketEnabledOpts[optIdx] : undefined;
+          const activeOptChecklists = activeOpt
+            ? resolveShippingOptionChecklistItems(activeOpt)
+            : [];
+          const activeCheckedItems = activeOptChecklists.filter((_, ci) =>
+            Boolean(shipState.checklistCheckedMap?.[ci])
+          );
+
+          builtGroups.push({
+            orderButtonId: bucket.btn.id,
+            label: bucket.btn.label,
+            pricingMode: bucket.cfg.pricingMode,
+            unitLabel: bucket.cfg.unitLabel,
+            items: matchedEntries.map((e) => ({
+              title: e.title,
+              priceText: e.priceText,
+              unitPrice: e.unitPrice,
+              qty: e.qty,
+              variant: e.variant,
+              productType: e.productType,
+              waDestinationLabel: cartWaRouting.isMixed
+                ? cartWaRouting.entryLabels[e.key]
+                : undefined,
+              itemNote: bucket.cfg.itemNoteEnabled
+                ? (cartItemNotes[e.key] ?? '').trim() || undefined
+                : undefined,
+            })),
+            ...(activeOpt
+              ? {
+                  shippingOptionNumber: optIdx + 1,
+                  shippingOptionLabel: activeOpt.label,
+                  arrivalTimeLabel: activeOpt.askArrivalTime
+                    ? activeOpt.arrivalTimeLabel || 'Waktu'
+                    : undefined,
+                  arrivalTime: activeOpt.askArrivalTime ? shipState.arrivalTime : undefined,
+                  guestCountLabel: activeOpt.askGuestCount
+                    ? activeOpt.guestCountLabel || 'Jumlah Orang'
+                    : undefined,
+                  guestCount: activeOpt.askGuestCount ? shipState.guestCount : undefined,
+                  checklistCheckedItems:
+                    activeOpt.checklistEnabled && activeCheckedItems.length > 0
+                      ? activeCheckedItems
+                      : undefined,
+                  shippingNotes: resolveShippingOptionNotes(activeOpt),
+                }
+              : {}),
+          });
+        }
+        if (builtGroups.length > 0) {
+          groupedWaPayload = builtGroups;
+        }
+      }
+
       const waMessage = buildWhatsappOrderMessage({
         storeName: grp.storeName,
         intro: grp.intro,
-        items: grp.entries,
+        items: annotatedEntries,
         customer: customerPayload,
+        orderGroups: groupedWaPayload,
+        formatOptions: useGlobalCheckout ? globalCartCheckout.whatsappFormat : undefined,
       });
       return {
         ...grp,
@@ -4274,13 +4743,15 @@ export function PageRuntimeRenderer({
           phone: grp.rawPhone,
           storeName: grp.storeName,
           intro: grp.intro,
-          items: grp.entries,
+          items: annotatedEntries,
           customer: customerPayload,
+          orderGroups: groupedWaPayload,
         }),
       };
     });
   }, [
     cart,
+    cartWaRouting,
     project.blocks,
     bottomNavbar.items,
     projectPages,
@@ -4291,12 +4762,15 @@ export function PageRuntimeRenderer({
     hasExplicitGlobalStore,
     globalWaFallback,
     globalCartCheckout,
+    globalOrderTypeBuckets,
     project.cartCheckout?.whatsappIntro,
     activeCustomerFields,
     resolvedShippingOptions,
     customer,
     customFieldValues,
     checklistCheckedMap,
+    cartItemNotes,
+    orderTypeShipState,
   ]);
 
   const cartWaUrl = cartStoreGroups[0]?.waUrl ?? '#';
@@ -4786,7 +5260,7 @@ export function PageRuntimeRenderer({
                               showToast(
                                 isLive
                                   ? 'Nomor WhatsApp toko belum tersedia'
-                                  : 'Nomor WhatsApp tujuan belum diatur di Pusat WA & Keranjang'
+                                  : 'Nomor WhatsApp tujuan belum diatur di Pusat Atur Pesanan'
                               );
                               return;
                             }
@@ -4908,6 +5382,20 @@ export function PageRuntimeRenderer({
                 )}
               </div>
 
+              {useGlobalCheckout &&
+                globalCartCheckout.checkoutPageTitleEnabled !== false &&
+                (globalCartCheckout.checkoutPageTitle !== undefined
+                  ? globalCartCheckout.checkoutPageTitle
+                  : 'Checkout Pesanan'
+                ).trim() && (
+                  <h2 className="text-base font-bold tracking-tight px-0.5">
+                    {(globalCartCheckout.checkoutPageTitle !== undefined
+                      ? globalCartCheckout.checkoutPageTitle
+                      : 'Checkout Pesanan'
+                    ).trim()}
+                  </h2>
+                )}
+
               {cart.length === 0 ? (
                 <div
                   style={{
@@ -4934,372 +5422,936 @@ export function PageRuntimeRenderer({
                 </div>
               ) : (
                 <>
-                  {/* Daftar Item Keranjang */}
-                  <div
-                    style={{
-                      backgroundColor: project.theme.cardBg,
-                      borderColor: project.theme.borderColor,
-                    }}
-                    className="rounded-2xl border divide-y"
-                  >
-                    {cart.map((entry) => (
-                      <div
-                        key={entry.key}
-                        style={{ borderColor: project.theme.borderColor }}
-                        className="p-3 flex items-start gap-3"
-                      >
-                        {entry.image ? (
-                          <img
-                            src={entry.image}
-                            alt={entry.title}
-                            referrerPolicy="no-referrer"
-                            className="w-14 h-14 rounded-xl object-cover bg-slate-100 shrink-0"
-                          />
-                        ) : (
-                          <div className="w-14 h-14 rounded-xl bg-slate-500/10 flex items-center justify-center shrink-0">
-                            <ShoppingBag className="w-5 h-5 opacity-50" />
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold leading-snug">{entry.title}</div>
-                              {entry.variant && (
-                                <div className="text-[11px] opacity-70">
-                                  Varian: {entry.variant}
+                  {useGlobalCheckout && globalOrderTypeBuckets.length > 0 ? (
+                    /* Dynamic Per-Tipe-Order Checkout Cards + Data Pemesan in exact checkoutCardOrder */
+                    <>
+                      {(() => {
+                        const bucketMap = new Map(
+                          globalOrderTypeBuckets.map((b) => [b.btn.id, b])
+                        );
+                        const orderedRenderKeys: string[] = [];
+                        const renderedBucketIds = new Set<string>();
+                        for (const cardKey of globalCheckoutCardOrder) {
+                          if (cardKey === CUSTOMER_INFO_CARD_KEY) {
+                            orderedRenderKeys.push(cardKey);
+                          } else {
+                            const btnId = parseOrderTypeCardKey(cardKey);
+                            if (btnId && bucketMap.has(btnId)) {
+                              renderedBucketIds.add(btnId);
+                              orderedRenderKeys.push(cardKey);
+                            }
+                          }
+                        }
+                        for (const b of globalOrderTypeBuckets) {
+                          if (!renderedBucketIds.has(b.btn.id)) {
+                            const custIdx = orderedRenderKeys.indexOf(CUSTOMER_INFO_CARD_KEY);
+                            const key = `order_type:${b.btn.id}`;
+                            if (custIdx >= 0) orderedRenderKeys.splice(custIdx, 0, key);
+                            else orderedRenderKeys.push(key);
+                          }
+                        }
+
+                        return orderedRenderKeys.map((cardKey) => {
+                          if (cardKey === CUSTOMER_INFO_CARD_KEY) {
+                            if (!activeAskCustomerInfo || activeCustomerFields.length === 0) {
+                              return null;
+                            }
+                            return (
+                              <div
+                                key={cardKey}
+                                style={{
+                                  backgroundColor: project.theme.cardBg,
+                                  borderColor: project.theme.borderColor,
+                                }}
+                                className="rounded-2xl border p-4 space-y-2.5"
+                              >
+                                <div className="text-xs font-bold">Data Pemesan</div>
+                                {activeCustomerFields.map((field) => (
+                                  <div key={field.id} className="space-y-1">
+                                    <label className="block text-[11px] font-semibold opacity-80">
+                                      {field.label}
+                                      {field.required ? ' *' : ''}
+                                    </label>
+                                    {field.type === 'textarea' ? (
+                                      <textarea
+                                        rows={2}
+                                        value={customFieldValues[field.id] ?? ''}
+                                        placeholder={field.placeholder || field.label}
+                                        onChange={(e) => {
+                                          setCustomFieldValues((prev) => ({
+                                            ...prev,
+                                            [field.id]: e.target.value,
+                                          }));
+                                          if (cartCheckoutError) setCartCheckoutError('');
+                                        }}
+                                        style={{ borderColor: project.theme.borderColor }}
+                                        className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none resize-none"
+                                      />
+                                    ) : (
+                                      <input
+                                        type={field.type}
+                                        value={customFieldValues[field.id] ?? ''}
+                                        placeholder={field.placeholder || field.label}
+                                        onChange={(e) => {
+                                          setCustomFieldValues((prev) => ({
+                                            ...prev,
+                                            [field.id]: e.target.value,
+                                          }));
+                                          if (cartCheckoutError) setCartCheckoutError('');
+                                        }}
+                                        style={{ borderColor: project.theme.borderColor }}
+                                        className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none"
+                                      />
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          }
+
+                          const btnId = parseOrderTypeCardKey(cardKey);
+                          const bucket = btnId ? bucketMap.get(btnId) : undefined;
+                          if (!bucket) return null;
+
+                          const { btn, entries, cfg } = bucket;
+                          const bucketHasPhysical = entries.some((e) =>
+                            isPhysicalProductType(e.productType)
+                          );
+                          const bucketEnabledOpts = cfg.shippingOptions.filter(
+                            (o) => o.enabled !== false
+                          );
+                          const bucketShowChoices =
+                            cfg.shippingEnabled &&
+                            bucketHasPhysical &&
+                            bucketEnabledOpts.length > 0;
+                          const shipState = orderTypeShipState[btn.id] ?? {};
+                          const selIdxRaw = bucketEnabledOpts.findIndex(
+                            (o) => o.id === shipState.optionId
+                          );
+                          const selIdx = selIdxRaw >= 0 ? selIdxRaw : 0;
+                          const activeOpt = bucketEnabledOpts[selIdx];
+                          const bucketPickupNote = collectCartPickupNotes(entries).join('; ');
+
+                          const patchShipState = (
+                            patch: Partial<{
+                              optionId?: string;
+                              arrivalTime?: string;
+                              guestCount?: string;
+                              checklistCheckedMap?: Record<number, boolean>;
+                            }>
+                          ) => {
+                            setOrderTypeShipState((prev) => ({
+                              ...prev,
+                              [btn.id]: {
+                                ...(prev[btn.id] ?? {}),
+                                ...patch,
+                              },
+                            }));
+                            if (cartCheckoutError) setCartCheckoutError('');
+                          };
+
+                          return (
+                            <div
+                              key={cardKey}
+                              style={{
+                                backgroundColor: project.theme.cardBg,
+                                borderColor: project.theme.borderColor,
+                              }}
+                              className="rounded-2xl border p-4 space-y-3"
+                            >
+                              <div className="text-sm font-bold">{btn.label}</div>
+
+                              {/* Items belonging to this Tipe Order */}
+                              <div className="space-y-3">
+                                {entries.map((entry) => {
+                                  const lookupKey = entry.itemId
+                                    ? `${entry.blockId}::${entry.itemId}`
+                                    : entry.blockId;
+                                  const entryGroupId =
+                                    orderableGroupIdLookup.get(lookupKey) ||
+                                    orderableGroupIdLookup.get(entry.blockId) ||
+                                    entry.blockId;
+                                  const productNotes = resolveEffectiveProductNotes(
+                                    globalCartCheckout,
+                                    lookupKey,
+                                    entryGroupId,
+                                    entry.blockId
+                                  );
+                                  const productStocks = resolveEffectiveProductStocks(
+                                    globalCartCheckout,
+                                    lookupKey,
+                                    entryGroupId,
+                                    entry.blockId
+                                  );
+
+                                  return (
+                                  <div key={entry.key} className="space-y-2">
+                                    <div className="flex items-start gap-3">
+                                      {entry.image ? (
+                                        <img
+                                          src={entry.image}
+                                          alt={entry.title}
+                                          referrerPolicy="no-referrer"
+                                          className="w-12 h-12 rounded-xl object-cover bg-slate-100 shrink-0"
+                                        />
+                                      ) : (
+                                        <div className="w-12 h-12 rounded-xl bg-slate-500/10 flex items-center justify-center shrink-0">
+                                          <ShoppingBag className="w-5 h-5 opacity-50" />
+                                        </div>
+                                      )}
+                                      <div className="min-w-0 flex-1 space-y-1">
+                                        <div className="flex items-start justify-between gap-2">
+                                          <div className="min-w-0">
+                                            <div className="text-xs font-bold leading-snug">
+                                              {entry.title}
+                                            </div>
+                                            {entry.variant && (
+                                              <div className="text-[11px] opacity-70">
+                                                Varian: {entry.variant}
+                                              </div>
+                                            )}
+                                            {productStocks.length > 0 && (
+                                              <div className="flex flex-wrap items-center gap-1 mt-1">
+                                                {productStocks.map((st) => (
+                                                  <span
+                                                    key={`rt-st-${entry.key}-${st.stockType.id}`}
+                                                    style={{
+                                                      backgroundColor: `${st.stockType.color}18`,
+                                                      color: st.stockType.color,
+                                                    }}
+                                                    className="px-1.5 py-0.5 rounded text-[10px] font-bold leading-none"
+                                                  >
+                                                    {st.stockType.label}
+                                                    {st.quantity ? ` · ${st.quantity}` : ''}
+                                                  </span>
+                                                ))}
+                                              </div>
+                                            )}
+                                          </div>
+                                          <button
+                                            type="button"
+                                            onClick={() => removeFromCart(entry.key)}
+                                            title="Hapus item"
+                                            className="p-0.5 rounded-md text-slate-400 hover:text-red-500 cursor-pointer shrink-0"
+                                          >
+                                            <X className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-2">
+                                          <div
+                                            className={`text-xs font-bold tabular-nums ${
+                                              cfg.pricingMode === 'estimate' && entry.unitPrice > 0
+                                                ? 'text-amber-700'
+                                                : ''
+                                            }`}
+                                            style={
+                                              cfg.pricingMode === 'auto' && entry.unitPrice > 0
+                                                ? { color: project.theme.accentColor }
+                                                : undefined
+                                            }
+                                          >
+                                            {cfg.pricingMode === 'auto' && entry.unitPrice > 0 ? (
+                                              formatRupiah(entry.unitPrice * entry.qty)
+                                            ) : cfg.pricingMode === 'estimate' &&
+                                              entry.unitPrice > 0 ? (
+                                              `Est. ${formatRupiah(entry.unitPrice * entry.qty)}`
+                                            ) : (
+                                              <span className="font-medium opacity-70">
+                                                {btn.label}
+                                              </span>
+                                            )}
+                                          </div>
+
+                                          <div className="inline-flex items-center gap-1.5">
+                                            <button
+                                              type="button"
+                                              onClick={() => updateCartQty(entry.key, -1)}
+                                              style={{ borderColor: project.theme.borderColor }}
+                                              className="w-6 h-6 rounded-md border flex items-center justify-center cursor-pointer"
+                                            >
+                                              <Minus className="w-3 h-3" />
+                                            </button>
+                                            <span className="w-5 text-center text-xs font-bold tabular-nums">
+                                              {entry.qty}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() => updateCartQty(entry.key, 1)}
+                                              style={{ borderColor: project.theme.borderColor }}
+                                              className="w-6 h-6 rounded-md border flex items-center justify-center cursor-pointer"
+                                            >
+                                              <Plus className="w-3 h-3" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {productNotes.length > 0 && (
+                                      <div className="rounded-xl bg-amber-50/90 border border-amber-200 px-2.5 py-1.5 space-y-0.5">
+                                        {productNotes.map((pn, pIdx) => (
+                                          <div
+                                            key={`rt-pn-${entry.key}-${pIdx}`}
+                                            className="text-[11px] font-medium text-amber-900 flex items-start gap-1.5 leading-snug"
+                                          >
+                                            <StickyNote className="w-3 h-3 shrink-0 mt-0.5 text-amber-600" />
+                                            <span>{pn}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    {cfg.itemNoteEnabled && (
+                                      <div className="space-y-1">
+                                        {cfg.itemNoteRequired && (
+                                          <div className="text-[10.5px] font-semibold text-rose-600">
+                                            Catatan item * (Wajib diisi)
+                                          </div>
+                                        )}
+                                        <input
+                                          type="text"
+                                          value={cartItemNotes[entry.key] ?? ''}
+                                          placeholder={
+                                            cfg.itemNoteRequired
+                                              ? `${cfg.itemNotePlaceholder} *`
+                                              : cfg.itemNotePlaceholder
+                                          }
+                                          onChange={(e) => {
+                                            setCartItemNotes((prev) => ({
+                                              ...prev,
+                                              [entry.key]: e.target.value,
+                                            }));
+                                            if (cartCheckoutError) setCartCheckoutError('');
+                                          }}
+                                          style={{
+                                            borderColor:
+                                              cfg.itemNoteRequired &&
+                                              !(cartItemNotes[entry.key] ?? '').trim()
+                                                ? '#FDA4AF'
+                                                : project.theme.borderColor,
+                                          }}
+                                          className="w-full px-3 py-1.5 rounded-xl border bg-transparent text-xs outline-none"
+                                        />
+                                      </div>
+                                    )}
+                                  </div>
+                                  );
+                                })}
+                              </div>
+
+                              {/* Per-Tipe-Order Shipping / Service Options */}
+                              {bucketShowChoices && (
+                                <div
+                                  style={{ borderColor: project.theme.borderColor }}
+                                  className="pt-3 border-t space-y-2.5"
+                                >
+                                  <div className="text-xs font-bold">
+                                    {cfg.shippingSectionTitle}
+                                  </div>
+                                  <div className="space-y-2">
+                                    {bucketEnabledOpts.map((opt, idx) => {
+                                      const isSelected = activeOpt?.id === opt.id;
+                                      const optChecklists =
+                                        resolveShippingOptionChecklistItems(opt);
+                                      const hasExtraInputs = Boolean(
+                                        opt.askArrivalTime || opt.askGuestCount
+                                      );
+                                      const selectOpt = () => {
+                                        if (activeOpt?.id !== opt.id) {
+                                          patchShipState({
+                                            optionId: opt.id,
+                                            checklistCheckedMap: {},
+                                          });
+                                        } else {
+                                          patchShipState({ optionId: opt.id });
+                                        }
+                                      };
+
+                                      return (
+                                        <div
+                                          key={opt.id}
+                                          style={
+                                            isSelected
+                                              ? {
+                                                  borderColor: project.theme.accentColor,
+                                                  backgroundColor: `${project.theme.accentColor}12`,
+                                                }
+                                              : { borderColor: project.theme.borderColor }
+                                          }
+                                          className="rounded-xl border transition-colors overflow-hidden"
+                                        >
+                                          <label
+                                            onClick={selectOpt}
+                                            className="flex items-start gap-2.5 p-2.5 cursor-pointer"
+                                          >
+                                            <input
+                                              type="radio"
+                                              name={`lynk_ship_${btn.id}`}
+                                              checked={isSelected}
+                                              onChange={selectOpt}
+                                              className="mt-0.5 shrink-0 cursor-pointer"
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                              <div className="text-xs font-semibold leading-snug">
+                                                {idx + 1}. {opt.label}
+                                              </div>
+                                            </div>
+                                          </label>
+
+                                          {isSelected &&
+                                            (hasExtraInputs ||
+                                              (opt.checklistEnabled &&
+                                                optChecklists.length > 0) ||
+                                              (opt.id === 'ambil_sendiri' &&
+                                                bucketPickupNote)) && (
+                                              <div className="px-3 pb-3 pt-0.5 space-y-2">
+                                                {hasExtraInputs && (
+                                                  <div
+                                                    className={`grid gap-2 ${
+                                                      opt.askArrivalTime && opt.askGuestCount
+                                                        ? 'grid-cols-2'
+                                                        : 'grid-cols-1'
+                                                    }`}
+                                                  >
+                                                    {opt.askArrivalTime && (
+                                                      <div>
+                                                        <label className="block text-[11px] font-semibold opacity-80 mb-1">
+                                                          {opt.arrivalTimeLabel || 'Waktu'}
+                                                          {opt.arrivalTimeRequired ? ' *' : ''}
+                                                        </label>
+                                                        <input
+                                                          type="text"
+                                                          value={shipState.arrivalTime ?? ''}
+                                                          placeholder={
+                                                            opt.arrivalTimePlaceholder ||
+                                                            'Contoh: 18:30 WIB'
+                                                          }
+                                                          onChange={(e) =>
+                                                            patchShipState({
+                                                              arrivalTime: e.target.value,
+                                                            })
+                                                          }
+                                                          style={{
+                                                            borderColor:
+                                                              project.theme.borderColor,
+                                                            backgroundColor:
+                                                              project.theme.cardBg,
+                                                          }}
+                                                          className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none"
+                                                        />
+                                                      </div>
+                                                    )}
+                                                    {opt.askGuestCount && (
+                                                      <div>
+                                                        <label className="block text-[11px] font-semibold opacity-80 mb-1">
+                                                          {opt.guestCountLabel || 'Jumlah Orang'}
+                                                          {opt.guestCountRequired ? ' *' : ''}
+                                                        </label>
+                                                        <input
+                                                          type="text"
+                                                          value={shipState.guestCount ?? ''}
+                                                          placeholder={
+                                                            opt.guestCountPlaceholder ||
+                                                            'Contoh: 4 orang'
+                                                          }
+                                                          onChange={(e) =>
+                                                            patchShipState({
+                                                              guestCount: e.target.value,
+                                                            })
+                                                          }
+                                                          style={{
+                                                            borderColor:
+                                                              project.theme.borderColor,
+                                                            backgroundColor:
+                                                              project.theme.cardBg,
+                                                          }}
+                                                          className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none"
+                                                        />
+                                                      </div>
+                                                    )}
+                                                  </div>
+                                                )}
+
+                                                {opt.checklistEnabled &&
+                                                  optChecklists.length > 0 && (
+                                                    <div className="space-y-1.5">
+                                                      {opt.checklistRequired && (
+                                                        <div className="text-[10.5px] font-semibold text-rose-600">
+                                                          Checklist Wajib Dicentang *
+                                                        </div>
+                                                      )}
+                                                      {optChecklists.map((chkText, cIdx) => {
+                                                        const checked = Boolean(
+                                                          shipState.checklistCheckedMap?.[cIdx]
+                                                        );
+                                                        return (
+                                                          <label
+                                                            key={`${btn.id}_${opt.id}_chk_${cIdx}`}
+                                                            style={{
+                                                              borderColor: checked
+                                                                ? '#10B981'
+                                                                : project.theme.borderColor,
+                                                              backgroundColor:
+                                                                project.theme.cardBg,
+                                                            }}
+                                                            className="flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer"
+                                                          >
+                                                            <input
+                                                              type="checkbox"
+                                                              checked={checked}
+                                                              onChange={(e) =>
+                                                                patchShipState({
+                                                                  checklistCheckedMap: {
+                                                                    ...(shipState.checklistCheckedMap ??
+                                                                      {}),
+                                                                    [cIdx]: e.target.checked,
+                                                                  },
+                                                                })
+                                                              }
+                                                              className="mt-0.5 shrink-0 accent-emerald-600 cursor-pointer"
+                                                            />
+                                                            <span className="text-[11px] font-medium leading-relaxed">
+                                                              {chkText}
+                                                            </span>
+                                                          </label>
+                                                        );
+                                                      })}
+                                                    </div>
+                                                  )}
+
+                                                {opt.id === 'ambil_sendiri' &&
+                                                  bucketPickupNote && (
+                                                    <div className="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-snug">
+                                                      Info Produk: {bucketPickupNote}
+                                                    </div>
+                                                  )}
+                                              </div>
+                                            )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+
+                                  {activeOpt &&
+                                    (() => {
+                                      const activeNotes = resolveShippingOptionNotes(activeOpt)
+                                        .map((n) => ({
+                                          ...n,
+                                          items: n.items.map((it) => it.trim()).filter(Boolean),
+                                        }))
+                                        .filter((n) => n.items.length > 0);
+                                      if (activeNotes.length === 0) return null;
+                                      return (
+                                        <div className="space-y-2">
+                                          {activeNotes.map((noteGrp) => (
+                                            <div
+                                              key={noteGrp.id}
+                                              className="rounded-xl bg-amber-50 border-2 border-amber-300 p-3 text-amber-950 space-y-1"
+                                            >
+                                              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                                                <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                                <span>{noteGrp.title?.trim() || 'Catatan:'}</span>
+                                              </div>
+                                              {noteGrp.items.length === 1 ? (
+                                                <p className="text-xs font-bold leading-relaxed text-amber-950 whitespace-pre-line">
+                                                  {noteGrp.items[0]}
+                                                </p>
+                                              ) : (
+                                                <ul className="space-y-1 text-xs font-bold leading-relaxed text-amber-950 list-disc pl-4">
+                                                  {noteGrp.items.map((item, itemIdx) => (
+                                                    <li key={itemIdx}>{item}</li>
+                                                  ))}
+                                                </ul>
+                                              )}
+                                            </div>
+                                          ))}
+                                        </div>
+                                      );
+                                    })()}
+                                </div>
+                              )}
+
+                              {/* Independent Card Notice Box */}
+                              {cfg.cardNoticeEnabled && cfg.cardNoticeText.trim() && (
+                                <div className="rounded-xl bg-amber-50 border-2 border-amber-300 p-3 text-amber-950 space-y-1">
+                                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                    <span>{cfg.cardNoticeTitle?.trim() || 'Catatan:'}</span>
+                                  </div>
+                                  <p className="text-xs font-bold leading-relaxed text-amber-950 whitespace-pre-line">
+                                    {cfg.cardNoticeText}
+                                  </p>
                                 </div>
                               )}
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => removeFromCart(entry.key)}
-                              title="Hapus item"
-                              className="p-1 rounded-md text-slate-400 hover:text-red-500 cursor-pointer shrink-0"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2 pt-1">
-                            <div
-                              className="text-xs font-bold tabular-nums"
-                              style={{ color: project.theme.accentColor }}
-                            >
-                              {entry.unitPrice > 0
-                                ? entry.qty > 1
-                                  ? `${entry.qty} × ${formatRupiah(entry.unitPrice)} = ${formatRupiah(
-                                      entry.unitPrice * entry.qty
-                                    )}`
-                                  : formatRupiah(entry.unitPrice * entry.qty)
-                                : entry.priceText || 'Sesuai konfirmasi WA'}
-                            </div>
-
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => updateCartQty(entry.key, -1)}
-                                style={{ borderColor: project.theme.borderColor }}
-                                className="w-6 h-6 rounded-md border flex items-center justify-center cursor-pointer"
-                              >
-                                <Minus className="w-3 h-3" />
-                              </button>
-                              <span className="w-6 text-center text-xs font-bold tabular-nums">
-                                {entry.qty}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => updateCartQty(entry.key, 1)}
-                                style={{ borderColor: project.theme.borderColor }}
-                                className="w-6 h-6 rounded-md border flex items-center justify-center cursor-pointer"
-                              >
-                                <Plus className="w-3 h-3" />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Form Data Pembeli Dinamis */}
-                  {activeAskCustomerInfo && activeCustomerFields.length > 0 && (
-                    <div
-                      style={{
-                        backgroundColor: project.theme.cardBg,
-                        borderColor: project.theme.borderColor,
-                      }}
-                      className="rounded-2xl border p-4 space-y-2.5"
-                    >
-                      <div className="text-xs font-bold">Data Pemesan</div>
-                      {activeCustomerFields.map((field) => (
-                        <div key={field.id} className="space-y-1">
-                          <label className="block text-[11px] font-semibold opacity-80">
-                            {field.label}
-                            {field.required ? ' *' : ''}
-                          </label>
-                          {field.type === 'textarea' ? (
-                            <textarea
-                              rows={2}
-                              value={customFieldValues[field.id] ?? ''}
-                              placeholder={field.placeholder || field.label}
-                              onChange={(e) => {
-                                setCustomFieldValues((prev) => ({
-                                  ...prev,
-                                  [field.id]: e.target.value,
-                                }));
-                                if (cartCheckoutError) setCartCheckoutError('');
-                              }}
-                              style={{ borderColor: project.theme.borderColor }}
-                              className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none resize-none"
-                            />
-                          ) : (
-                            <input
-                              type={field.type}
-                              value={customFieldValues[field.id] ?? ''}
-                              placeholder={field.placeholder || field.label}
-                              onChange={(e) => {
-                                setCustomFieldValues((prev) => ({
-                                  ...prev,
-                                  [field.id]: e.target.value,
-                                }));
-                                if (cartCheckoutError) setCartCheckoutError('');
-                              }}
-                              style={{ borderColor: project.theme.borderColor }}
-                              className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none"
-                            />
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Pilihan (Khusus Produk Fisik) */}
-                  {shouldShowChoices && (
-                    <div
-                      style={{
-                        backgroundColor: project.theme.cardBg,
-                        borderColor: project.theme.borderColor,
-                      }}
-                      className="rounded-2xl border p-4 space-y-3"
-                    >
-                      <div className="text-xs font-bold">
-                        {useGlobalCheckout && globalCartCheckout.shippingSectionTitle?.trim()
-                          ? globalCartCheckout.shippingSectionTitle.trim()
-                          : 'Pilihan'}
-                      </div>
-                      <div className="space-y-2">
-                        {enabledShippingOptions.map((opt, idx) => {
-                          const isSelected = activeSelectedShipOpt?.id === opt.id;
-                          const optChecklists = resolveShippingOptionChecklistItems(opt);
-                          const selectOption = () => {
-                            if (activeSelectedShipOpt?.id !== opt.id) {
-                              setChecklistCheckedMap({});
-                            }
-                            setCustomer((prev) => ({
-                              ...prev,
-                              shippingMethod: opt.id as ShippingMethodId,
-                              checklistConfirmed:
-                                activeSelectedShipOpt?.id === opt.id
-                                  ? prev.checklistConfirmed
-                                  : false,
-                            }));
-                          };
-                          const hasExtraInputs = Boolean(
-                            opt.askArrivalTime || opt.askGuestCount
                           );
-
-                          return (
-                            <div
-                              key={opt.id}
-                              style={
-                                isSelected
-                                  ? {
-                                      borderColor: project.theme.accentColor,
-                                      backgroundColor: `${project.theme.accentColor}12`,
-                                    }
-                                  : { borderColor: project.theme.borderColor }
-                              }
-                              className="rounded-xl border transition-colors overflow-hidden"
-                            >
-                              <label
-                                onClick={selectOption}
-                                className="flex items-start gap-2.5 p-2.5 cursor-pointer"
-                              >
-                                <input
-                                  type="radio"
-                                  name="lynk_shipping_method"
-                                  checked={isSelected}
-                                  onChange={selectOption}
-                                  className="mt-0.5 shrink-0 cursor-pointer"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="text-xs font-semibold leading-snug">
-                                    {idx + 1}. {opt.label}
-                                  </div>
-                                </div>
-                              </label>
-
-                              {isSelected &&
-                                (hasExtraInputs ||
-                                  (opt.checklistEnabled && optChecklists.length > 0) ||
-                                  (opt.id === 'ambil_sendiri' && combinedPickupNote)) && (
-                                  <div className="px-3 pb-3 pt-0.5 space-y-2">
-                                    {hasExtraInputs && (
-                                      <div
-                                        className={`grid gap-2 ${
-                                          opt.askArrivalTime && opt.askGuestCount
-                                            ? 'grid-cols-2'
-                                            : 'grid-cols-1'
-                                        }`}
-                                      >
-                                        {opt.askArrivalTime && (
-                                          <div>
-                                            <label className="block text-[11px] font-semibold opacity-80 mb-1">
-                                              {opt.arrivalTimeLabel || 'Waktu'}
-                                              {opt.arrivalTimeRequired ? ' *' : ''}
-                                            </label>
-                                            <input
-                                              type="text"
-                                              value={customer.arrivalTime ?? ''}
-                                              placeholder={
-                                                opt.arrivalTimePlaceholder || 'Contoh: 18:30 WIB'
-                                              }
-                                              onChange={(e) =>
-                                                setCustomer((prev) => ({
-                                                  ...prev,
-                                                  arrivalTime: e.target.value,
-                                                }))
-                                              }
-                                              style={{
-                                                borderColor: project.theme.borderColor,
-                                                backgroundColor: project.theme.cardBg,
-                                              }}
-                                              className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none"
-                                            />
-                                          </div>
-                                        )}
-                                        {opt.askGuestCount && (
-                                          <div>
-                                            <label className="block text-[11px] font-semibold opacity-80 mb-1">
-                                              {opt.guestCountLabel || 'Jumlah Orang'}
-                                              {opt.guestCountRequired ? ' *' : ''}
-                                            </label>
-                                            <input
-                                              type="text"
-                                              value={customer.guestCount ?? ''}
-                                              placeholder={
-                                                opt.guestCountPlaceholder || 'Contoh: 4 orang'
-                                              }
-                                              onChange={(e) =>
-                                                setCustomer((prev) => ({
-                                                  ...prev,
-                                                  guestCount: e.target.value,
-                                                }))
-                                              }
-                                              style={{
-                                                borderColor: project.theme.borderColor,
-                                                backgroundColor: project.theme.cardBg,
-                                              }}
-                                              className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none"
-                                            />
-                                          </div>
-                                        )}
-                                      </div>
-                                    )}
-
-                                    {opt.checklistEnabled && optChecklists.length > 0 && (
-                                      <div className="space-y-1.5">
-                                        {opt.checklistRequired && (
-                                          <div className="text-[10.5px] font-semibold text-rose-600">
-                                            Checklist Wajib Dicentang *
-                                          </div>
-                                        )}
-                                        {optChecklists.map((chkText, cIdx) => {
-                                          const checked = Boolean(checklistCheckedMap[cIdx]);
-                                          return (
-                                            <label
-                                              key={`${opt.id}_chk_${cIdx}`}
-                                              style={{
-                                                borderColor: checked
-                                                  ? '#10B981'
-                                                  : project.theme.borderColor,
-                                                backgroundColor: project.theme.cardBg,
-                                              }}
-                                              className="flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer"
-                                            >
-                                              <input
-                                                type="checkbox"
-                                                checked={checked}
-                                                onChange={(e) =>
-                                                  setChecklistCheckedMap((prev) => ({
-                                                    ...prev,
-                                                    [cIdx]: e.target.checked,
-                                                  }))
-                                                }
-                                                className="mt-0.5 shrink-0 accent-emerald-600 cursor-pointer"
-                                              />
-                                              <span className="text-[11px] font-medium leading-relaxed">
-                                                {chkText}
-                                              </span>
-                                            </label>
-                                          );
-                                        })}
-                                      </div>
-                                    )}
-
-                                    {opt.id === 'ambil_sendiri' && combinedPickupNote && (
-                                      <div className="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-snug">
-                                        Info Produk: {combinedPickupNote}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {/* Catatan Pilihan Terpilih (Mendukung Banyak Catatan & Banyak Isi) */}
-                      {activeSelectedShipOpt &&
-                        (() => {
-                          const activeNotes = resolveShippingOptionNotes(activeSelectedShipOpt)
-                            .map((n) => ({
-                              ...n,
-                              items: n.items.map((it) => it.trim()).filter(Boolean),
-                            }))
-                            .filter((n) => n.items.length > 0);
-                          if (activeNotes.length === 0) return null;
-                          return (
-                            <div className="space-y-2">
-                              {activeNotes.map((noteGrp) => (
-                                <div
-                                  key={noteGrp.id}
-                                  className="rounded-xl bg-amber-50 border-2 border-amber-300 p-3.5 text-amber-950 space-y-1.5"
-                                >
-                                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
-                                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                                    <span>{noteGrp.title?.trim() || 'Catatan:'}</span>
-                                  </div>
-                                  {noteGrp.items.length === 1 ? (
-                                    <p className="text-xs font-bold leading-relaxed text-amber-950 whitespace-pre-line">
-                                      {noteGrp.items[0]}
-                                    </p>
-                                  ) : (
-                                    <ul className="space-y-1 text-xs font-bold leading-relaxed text-amber-950 list-disc pl-4">
-                                      {noteGrp.items.map((item, itemIdx) => (
-                                        <li key={itemIdx}>{item}</li>
-                                      ))}
-                                    </ul>
+                        });
+                      })()}
+                    </>
+                  ) : (
+                    <>
+                      {/* Legacy Block-Level Checkout */}
+                      <div
+                        style={{
+                          backgroundColor: project.theme.cardBg,
+                          borderColor: project.theme.borderColor,
+                        }}
+                        className="rounded-2xl border divide-y"
+                      >
+                        {cart.map((entry) => (
+                          <div
+                            key={entry.key}
+                            style={{ borderColor: project.theme.borderColor }}
+                            className="p-3 flex items-start gap-3"
+                          >
+                            {entry.image ? (
+                              <img
+                                src={entry.image}
+                                alt={entry.title}
+                                referrerPolicy="no-referrer"
+                                className="w-14 h-14 rounded-xl object-cover bg-slate-100 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-14 h-14 rounded-xl bg-slate-500/10 flex items-center justify-center shrink-0">
+                                <ShoppingBag className="w-5 h-5 opacity-50" />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold leading-snug">{entry.title}</div>
+                                  {entry.variant && (
+                                    <div className="text-[11px] opacity-70">
+                                      Varian: {entry.variant}
+                                    </div>
                                   )}
                                 </div>
-                              ))}
+                                <button
+                                  type="button"
+                                  onClick={() => removeFromCart(entry.key)}
+                                  title="Hapus item"
+                                  className="p-1 rounded-md text-slate-400 hover:text-red-500 cursor-pointer shrink-0"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 pt-1">
+                                <div
+                                  className="text-xs font-bold tabular-nums"
+                                  style={{ color: project.theme.accentColor }}
+                                >
+                                  {entry.unitPrice > 0
+                                    ? entry.qty > 1
+                                      ? `${entry.qty} × ${formatRupiah(entry.unitPrice)} = ${formatRupiah(
+                                          entry.unitPrice * entry.qty
+                                        )}`
+                                      : formatRupiah(entry.unitPrice * entry.qty)
+                                    : entry.priceText || 'Sesuai konfirmasi WA'}
+                                </div>
+
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateCartQty(entry.key, -1)}
+                                    style={{ borderColor: project.theme.borderColor }}
+                                    className="w-6 h-6 rounded-md border flex items-center justify-center cursor-pointer"
+                                  >
+                                    <Minus className="w-3 h-3" />
+                                  </button>
+                                  <span className="w-6 text-center text-xs font-bold tabular-nums">
+                                    {entry.qty}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateCartQty(entry.key, 1)}
+                                    style={{ borderColor: project.theme.borderColor }}
+                                    className="w-6 h-6 rounded-md border flex items-center justify-center cursor-pointer"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
                             </div>
-                          );
-                        })()}
-                    </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {activeAskCustomerInfo && activeCustomerFields.length > 0 && (
+                        <div
+                          style={{
+                            backgroundColor: project.theme.cardBg,
+                            borderColor: project.theme.borderColor,
+                          }}
+                          className="rounded-2xl border p-4 space-y-2.5"
+                        >
+                          <div className="text-xs font-bold">Data Pemesan</div>
+                          {activeCustomerFields.map((field) => (
+                            <div key={field.id} className="space-y-1">
+                              <label className="block text-[11px] font-semibold opacity-80">
+                                {field.label}
+                                {field.required ? ' *' : ''}
+                              </label>
+                              {field.type === 'textarea' ? (
+                                <textarea
+                                  rows={2}
+                                  value={customFieldValues[field.id] ?? ''}
+                                  placeholder={field.placeholder || field.label}
+                                  onChange={(e) => {
+                                    setCustomFieldValues((prev) => ({
+                                      ...prev,
+                                      [field.id]: e.target.value,
+                                    }));
+                                    if (cartCheckoutError) setCartCheckoutError('');
+                                  }}
+                                  style={{ borderColor: project.theme.borderColor }}
+                                  className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none resize-none"
+                                />
+                              ) : (
+                                <input
+                                  type={field.type}
+                                  value={customFieldValues[field.id] ?? ''}
+                                  placeholder={field.placeholder || field.label}
+                                  onChange={(e) => {
+                                    setCustomFieldValues((prev) => ({
+                                      ...prev,
+                                      [field.id]: e.target.value,
+                                    }));
+                                    if (cartCheckoutError) setCartCheckoutError('');
+                                  }}
+                                  style={{ borderColor: project.theme.borderColor }}
+                                  className="w-full px-3 py-2 rounded-xl border bg-transparent text-xs outline-none"
+                                />
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {shouldShowChoices && (
+                        <div
+                          style={{
+                            backgroundColor: project.theme.cardBg,
+                            borderColor: project.theme.borderColor,
+                          }}
+                          className="rounded-2xl border p-4 space-y-3"
+                        >
+                          <div className="text-xs font-bold">Pilihan</div>
+                          <div className="space-y-2">
+                            {enabledShippingOptions.map((opt, idx) => {
+                              const isSelected = activeSelectedShipOpt?.id === opt.id;
+                              const optChecklists = resolveShippingOptionChecklistItems(opt);
+                              const selectOption = () => {
+                                if (activeSelectedShipOpt?.id !== opt.id) {
+                                  setChecklistCheckedMap({});
+                                }
+                                setCustomer((prev) => ({
+                                  ...prev,
+                                  shippingMethod: opt.id as ShippingMethodId,
+                                  checklistConfirmed:
+                                    activeSelectedShipOpt?.id === opt.id
+                                      ? prev.checklistConfirmed
+                                      : false,
+                                }));
+                              };
+                              const hasExtraInputs = Boolean(
+                                opt.askArrivalTime || opt.askGuestCount
+                              );
+
+                              return (
+                                <div
+                                  key={opt.id}
+                                  style={
+                                    isSelected
+                                      ? {
+                                          borderColor: project.theme.accentColor,
+                                          backgroundColor: `${project.theme.accentColor}12`,
+                                        }
+                                      : { borderColor: project.theme.borderColor }
+                                  }
+                                  className="rounded-xl border transition-colors overflow-hidden"
+                                >
+                                  <label
+                                    onClick={selectOption}
+                                    className="flex items-start gap-2.5 p-2.5 cursor-pointer"
+                                  >
+                                    <input
+                                      type="radio"
+                                      name="lynk_shipping_method"
+                                      checked={isSelected}
+                                      onChange={selectOption}
+                                      className="mt-0.5 shrink-0 cursor-pointer"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="text-xs font-semibold leading-snug">
+                                        {idx + 1}. {opt.label}
+                                      </div>
+                                    </div>
+                                  </label>
+
+                                  {isSelected &&
+                                    (hasExtraInputs ||
+                                      (opt.checklistEnabled && optChecklists.length > 0) ||
+                                      (opt.id === 'ambil_sendiri' && combinedPickupNote)) && (
+                                      <div className="px-3 pb-3 pt-0.5 space-y-2">
+                                        {hasExtraInputs && (
+                                          <div
+                                            className={`grid gap-2 ${
+                                              opt.askArrivalTime && opt.askGuestCount
+                                                ? 'grid-cols-2'
+                                                : 'grid-cols-1'
+                                            }`}
+                                          >
+                                            {opt.askArrivalTime && (
+                                              <div>
+                                                <label className="block text-[11px] font-semibold opacity-80 mb-1">
+                                                  {opt.arrivalTimeLabel || 'Waktu'}
+                                                  {opt.arrivalTimeRequired ? ' *' : ''}
+                                                </label>
+                                                <input
+                                                  type="text"
+                                                  value={customer.arrivalTime ?? ''}
+                                                  placeholder={
+                                                    opt.arrivalTimePlaceholder || 'Contoh: 18:30 WIB'
+                                                  }
+                                                  onChange={(e) =>
+                                                    setCustomer((prev) => ({
+                                                      ...prev,
+                                                      arrivalTime: e.target.value,
+                                                    }))
+                                                  }
+                                                  style={{
+                                                    borderColor: project.theme.borderColor,
+                                                    backgroundColor: project.theme.cardBg,
+                                                  }}
+                                                  className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none"
+                                                />
+                                              </div>
+                                            )}
+                                            {opt.askGuestCount && (
+                                              <div>
+                                                <label className="block text-[11px] font-semibold opacity-80 mb-1">
+                                                  {opt.guestCountLabel || 'Jumlah Orang'}
+                                                  {opt.guestCountRequired ? ' *' : ''}
+                                                </label>
+                                                <input
+                                                  type="text"
+                                                  value={customer.guestCount ?? ''}
+                                                  placeholder={
+                                                    opt.guestCountPlaceholder || 'Contoh: 4 orang'
+                                                  }
+                                                  onChange={(e) =>
+                                                    setCustomer((prev) => ({
+                                                      ...prev,
+                                                      guestCount: e.target.value,
+                                                    }))
+                                                  }
+                                                  style={{
+                                                    borderColor: project.theme.borderColor,
+                                                    backgroundColor: project.theme.cardBg,
+                                                  }}
+                                                  className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none"
+                                                />
+                                              </div>
+                                            )}
+                                          </div>
+                                        )}
+
+                                        {opt.checklistEnabled && optChecklists.length > 0 && (
+                                          <div className="space-y-1.5">
+                                            {opt.checklistRequired && (
+                                              <div className="text-[10.5px] font-semibold text-rose-600">
+                                                Checklist Wajib Dicentang *
+                                              </div>
+                                            )}
+                                            {optChecklists.map((chkText, cIdx) => {
+                                              const checked = Boolean(checklistCheckedMap[cIdx]);
+                                              return (
+                                                <label
+                                                  key={`${opt.id}_chk_${cIdx}`}
+                                                  style={{
+                                                    borderColor: checked
+                                                      ? '#10B981'
+                                                      : project.theme.borderColor,
+                                                    backgroundColor: project.theme.cardBg,
+                                                  }}
+                                                  className="flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer"
+                                                >
+                                                  <input
+                                                    type="checkbox"
+                                                    checked={checked}
+                                                    onChange={(e) =>
+                                                      setChecklistCheckedMap((prev) => ({
+                                                        ...prev,
+                                                        [cIdx]: e.target.checked,
+                                                      }))
+                                                    }
+                                                    className="mt-0.5 shrink-0 accent-emerald-600 cursor-pointer"
+                                                  />
+                                                  <span className="text-[11px] font-medium leading-relaxed">
+                                                    {chkText}
+                                                  </span>
+                                                </label>
+                                              );
+                                            })}
+                                          </div>
+                                        )}
+
+                                        {opt.id === 'ambil_sendiri' && combinedPickupNote && (
+                                          <div className="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-snug">
+                                            Info Produk: {combinedPickupNote}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {activeSelectedShipOpt &&
+                            (() => {
+                              const activeNotes = resolveShippingOptionNotes(activeSelectedShipOpt)
+                                .map((n) => ({
+                                  ...n,
+                                  items: n.items.map((it) => it.trim()).filter(Boolean),
+                                }))
+                                .filter((n) => n.items.length > 0);
+                              if (activeNotes.length === 0) return null;
+                              return (
+                                <div className="space-y-2">
+                                  {activeNotes.map((noteGrp) => (
+                                    <div
+                                      key={noteGrp.id}
+                                      className="rounded-xl bg-amber-50 border-2 border-amber-300 p-3.5 text-amber-950 space-y-1.5"
+                                    >
+                                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                                        <span>{noteGrp.title?.trim() || 'Catatan:'}</span>
+                                      </div>
+                                      {noteGrp.items.length === 1 ? (
+                                        <p className="text-xs font-bold leading-relaxed text-amber-950 whitespace-pre-line">
+                                          {noteGrp.items[0]}
+                                        </p>
+                                      ) : (
+                                        <ul className="space-y-1 text-xs font-bold leading-relaxed text-amber-950 list-disc pl-4">
+                                          {noteGrp.items.map((item, itemIdx) => (
+                                            <li key={itemIdx}>{item}</li>
+                                          ))}
+                                        </ul>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+                        </div>
+                      )}
+                    </>
                   )}
 
-                  {/* Ringkasan & Tombol WhatsApp */}
+                  {/* Ringkasan Total & CTA (Selalu di Paling Bawah) */}
                   <div
                     style={{
                       backgroundColor: project.theme.cardBg,
@@ -5307,19 +6359,145 @@ export function PageRuntimeRenderer({
                     }}
                     className="rounded-2xl border p-4 space-y-3"
                   >
-                    <div className="flex items-center justify-between text-xs opacity-75">
-                      <span>Total Item</span>
-                      <span className="font-semibold tabular-nums">{totalCartCount} produk</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold">Total Estimasi</span>
-                      <span
-                        className="text-base font-bold tabular-nums"
-                        style={{ color: project.theme.accentColor }}
-                      >
-                        {totalCartAmount > 0 ? formatRupiah(totalCartAmount) : 'Sesuai konfirmasi WA'}
-                      </span>
-                    </div>
+                    {useGlobalCheckout && globalOrderTypeBuckets.length > 0 ? (
+                      (() => {
+                        const summaryTitleEnabled =
+                          globalCartCheckout.checkoutSummaryTitleEnabled !== false;
+                        const summaryTitleText = (
+                          globalCartCheckout.checkoutSummaryTitle !== undefined
+                            ? globalCartCheckout.checkoutSummaryTitle
+                            : 'Ringkasan Pesanan'
+                        ).trim();
+                        const totalEnabled =
+                          globalCartCheckout.checkoutTotalEnabled !== false;
+                        const totalLabelText = (
+                          globalCartCheckout.checkoutTotalLabel !== undefined
+                            ? globalCartCheckout.checkoutTotalLabel
+                            : 'Total Pesanan'
+                        ).trim();
+                        const activeSummaryRows = (
+                          globalCartCheckout.checkoutSummaryRows ?? []
+                        ).filter(
+                          (r) => r.enabled !== false && (r.label.trim() || r.value.trim())
+                        );
+
+                        let grandNumericTotal = 0;
+                        let grandEstimateTotal = 0;
+                        const summaryEntries = globalOrderTypeBuckets.map(
+                          ({ btn, entries, cfg }) => {
+                            const grpQty = entries.reduce((s, e) => s + e.qty, 0);
+                            const grpTotal = entries.reduce(
+                              (s, e) => s + e.unitPrice * e.qty,
+                              0
+                            );
+                            const showNumeric = cfg.pricingMode === 'auto' && grpTotal > 0;
+                            const showEstimate = cfg.pricingMode === 'estimate' && grpTotal > 0;
+                            if (showNumeric) grandNumericTotal += grpTotal;
+                            if (showEstimate) grandEstimateTotal += grpTotal;
+                            return { btn, cfg, grpQty, grpTotal, showNumeric, showEstimate };
+                          }
+                        );
+
+                        return (
+                          <>
+                            {summaryTitleEnabled && summaryTitleText && (
+                              <div className="text-xs font-bold">{summaryTitleText}</div>
+                            )}
+                            <div className="space-y-1.5">
+                              {summaryEntries.map(
+                                ({ btn, cfg, grpQty, grpTotal, showNumeric, showEstimate }) => (
+                                  <div
+                                    key={btn.id}
+                                    className="flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <span className="font-semibold truncate">
+                                      {showNumeric || showEstimate
+                                        ? `${btn.label} (${grpQty} ${cfg.unitLabel})`
+                                        : btn.label}
+                                    </span>
+                                    <span
+                                      className={`shrink-0 tabular-nums ${
+                                        showNumeric
+                                          ? 'font-bold'
+                                          : showEstimate
+                                            ? 'font-semibold text-amber-700'
+                                            : 'font-medium opacity-75'
+                                      }`}
+                                      style={
+                                        showNumeric
+                                          ? { color: project.theme.accentColor }
+                                          : undefined
+                                      }
+                                    >
+                                      {showNumeric
+                                        ? formatRupiah(grpTotal)
+                                        : showEstimate
+                                          ? `Est. ${formatRupiah(grpTotal)} (Konfirmasi Admin)`
+                                          : `${grpQty} ${cfg.unitLabel} (Konfirmasi Admin)`}
+                                    </span>
+                                  </div>
+                                )
+                              )}
+
+                              {activeSummaryRows.map((row) => (
+                                <div
+                                  key={row.id}
+                                  className="flex items-center justify-between gap-2 text-xs"
+                                >
+                                  <span className="opacity-80 truncate">{row.label}</span>
+                                  <span className="shrink-0 font-semibold">{row.value}</span>
+                                </div>
+                              ))}
+
+                              {totalEnabled && totalLabelText && (
+                                <div
+                                  style={{ borderColor: project.theme.borderColor }}
+                                  className="pt-2 mt-1 border-t flex items-center justify-between gap-2 text-xs"
+                                >
+                                  <span className="font-bold truncate">{totalLabelText}</span>
+                                  <span
+                                    className={`shrink-0 text-sm font-bold tabular-nums ${
+                                      grandNumericTotal === 0 && grandEstimateTotal > 0
+                                        ? 'text-amber-700'
+                                        : ''
+                                    }`}
+                                    style={
+                                      grandNumericTotal > 0
+                                        ? { color: project.theme.accentColor }
+                                        : undefined
+                                    }
+                                  >
+                                    {grandNumericTotal > 0
+                                      ? grandEstimateTotal > 0
+                                        ? `${formatRupiah(grandNumericTotal)} + Est.`
+                                        : formatRupiah(grandNumericTotal)
+                                      : grandEstimateTotal > 0
+                                        ? `Est. ${formatRupiah(grandEstimateTotal)}`
+                                        : 'Konfirmasi Admin'}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          </>
+                        );
+                      })()
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between text-xs opacity-75">
+                          <span>Total Item</span>
+                          <span className="font-semibold tabular-nums">{totalCartCount} produk</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold">Total Estimasi</span>
+                          <span
+                            className="text-base font-bold tabular-nums"
+                            style={{ color: project.theme.accentColor }}
+                          >
+                            {totalCartAmount > 0 ? formatRupiah(totalCartAmount) : 'Sesuai konfirmasi WA'}
+                          </span>
+                        </div>
+                      </>
+                    )}
                     {cartCheckoutError && (
                       <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700 leading-snug">
                         {cartCheckoutError}
@@ -5344,6 +6522,70 @@ export function PageRuntimeRenderer({
                     )}
                     {(() => {
                       const validateCheckout = (targetPhone?: string): boolean => {
+                        if (useGlobalCheckout && globalOrderTypeBuckets.length > 0) {
+                          const baseErr = validateCheckoutSubmission({
+                            askCustomerInfo: activeAskCustomerInfo,
+                            customerFields: activeCustomerFields,
+                            customFieldValues,
+                            shouldShowChoices: false,
+                            targetPhone,
+                            isLive,
+                          });
+                          if (baseErr) {
+                            setCartCheckoutError(baseErr);
+                            return false;
+                          }
+                          for (const bucket of globalOrderTypeBuckets) {
+                            if (bucket.cfg.itemNoteEnabled && bucket.cfg.itemNoteRequired) {
+                              const missingNoteEntry = bucket.entries.find(
+                                (e) => !(cartItemNotes[e.key] ?? '').trim()
+                              );
+                              if (missingNoteEntry) {
+                                setCartCheckoutError(
+                                  `[${bucket.btn.label}] Mohon lengkapi catatan wajib pada produk "${missingNoteEntry.title}".`
+                                );
+                                return false;
+                              }
+                            }
+                            const hasPhys = bucket.entries.some((e) =>
+                              isPhysicalProductType(e.productType)
+                            );
+                            const enabledOpts = bucket.cfg.shippingOptions.filter(
+                              (o) => o.enabled !== false
+                            );
+                            if (
+                              !bucket.cfg.shippingEnabled ||
+                              !hasPhys ||
+                              enabledOpts.length === 0
+                            ) {
+                              continue;
+                            }
+                            const shipState = orderTypeShipState[bucket.btn.id] ?? {};
+                            const selIdxRaw = enabledOpts.findIndex(
+                              (o) => o.id === shipState.optionId
+                            );
+                            const selOpt = enabledOpts[selIdxRaw >= 0 ? selIdxRaw : 0];
+                            const shipErr = validateCheckoutSubmission({
+                              askCustomerInfo: false,
+                              customerFields: [],
+                              customFieldValues: {},
+                              shouldShowChoices: true,
+                              selectedShippingOption: selOpt,
+                              arrivalTime: shipState.arrivalTime,
+                              guestCount: shipState.guestCount,
+                              checklistCheckedMap: shipState.checklistCheckedMap,
+                              targetPhone,
+                              isLive,
+                            });
+                            if (shipErr) {
+                              setCartCheckoutError(`[${bucket.btn.label}] ${shipErr}`);
+                              return false;
+                            }
+                          }
+                          setCartCheckoutError('');
+                          return true;
+                        }
+
                         const err = validateCheckoutSubmission({
                           askCustomerInfo: activeAskCustomerInfo,
                           customerFields: activeCustomerFields,
@@ -5848,7 +7090,9 @@ export function PageRuntimeRenderer({
             );
             const showShopFloat =
               Boolean(floatingCartConfig) &&
-              (totalCartCount > 0 || Boolean(floatingCartConfig?.alwaysShowWhenEmpty));
+              (totalCartCount > 0 ||
+                Boolean(floatingCartConfig?.alwaysShowWhenEmpty) ||
+                alwaysShowFloatingPreview);
             const navPad = activeSheetContent ? 0 : previewNavReservedHeight;
             const hasAnyShopFeature = Boolean(floatingCartConfig || hasCartFeature || totalCartCount > 0);
             const useCombinedFloat =
@@ -5898,20 +7142,56 @@ export function PageRuntimeRenderer({
                     }}
                   />
                 )}
-                {showShopFloat && floatingCartConfig && (
-                  <FnbFloatingCartCapsule
-                    count={totalCartCount}
-                    totalAmount={totalCartAmount}
-                    position={floatingCartConfig.position}
-                    offsetY={floatingCartConfig.offsetY}
-                    extraBottomOffset={navPad}
-                    positioning={overlayPos}
-                    bgColor={floatingCartConfig.bgColor}
-                    actionLabel={floatingCartConfig.actionLabel}
-                    alwaysShowWhenEmpty={floatingCartConfig.alwaysShowWhenEmpty}
-                    onClick={() => openCartPage()}
-                  />
-                )}
+                {showShopFloat && floatingCartConfig && (() => {
+                  const liveOrderTypeSummary: FloatingOrderTypeSummaryItem[] =
+                    globalOrderTypeBuckets.map((bucket) => {
+                      const bCount = bucket.entries.reduce((s, e) => s + e.qty, 0);
+                      const bAmount = bucket.entries.reduce(
+                        (s, e) => s + e.unitPrice * e.qty,
+                        0
+                      );
+                      const confirmOnly = bucket.cfg.pricingMode !== 'auto' || bAmount <= 0;
+                      return {
+                        id: bucket.btn.id,
+                        label: bucket.btn.label,
+                        count: bCount,
+                        amount: confirmOnly ? 0 : bAmount,
+                        confirmOnly,
+                      };
+                    });
+                  const usePreviewOverride =
+                    totalCartCount === 0 && Boolean(previewFloatingCapsuleOverride);
+                  const displayCount = usePreviewOverride
+                    ? previewFloatingCapsuleOverride!.count
+                    : totalCartCount;
+                  const displayTotal = usePreviewOverride
+                    ? previewFloatingCapsuleOverride!.totalAmount
+                    : liveOrderTypeSummary.length > 0
+                    ? liveOrderTypeSummary.reduce((s, t) => s + t.amount, 0)
+                    : totalCartAmount;
+                  const displaySummary = usePreviewOverride
+                    ? previewFloatingCapsuleOverride!.orderTypeSummary
+                    : liveOrderTypeSummary;
+
+                  return (
+                    <FnbFloatingCartCapsule
+                      count={displayCount}
+                      totalAmount={displayTotal}
+                      position={floatingCartConfig.position}
+                      offsetY={floatingCartConfig.offsetY}
+                      extraBottomOffset={navPad}
+                      positioning={overlayPos}
+                      bgColor={floatingCartConfig.bgColor}
+                      actionLabel={floatingCartConfig.actionLabel}
+                      alwaysShowWhenEmpty={
+                        Boolean(floatingCartConfig.alwaysShowWhenEmpty) || alwaysShowFloatingPreview
+                      }
+                      orderTypeSummary={displaySummary}
+                      displayConfig={floatingCartConfig.displayConfig}
+                      onClick={() => openCartPage()}
+                    />
+                  );
+                })()}
               </>
             );
           })()}

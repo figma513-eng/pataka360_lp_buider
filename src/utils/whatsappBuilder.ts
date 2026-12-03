@@ -1,5 +1,6 @@
 import type {
   BuilderProject,
+  BusinessCategoryId,
   WhatsappCenterConfig,
   WhatsappLinkItem,
   WhatsappTemplate,
@@ -403,6 +404,327 @@ export function createDefaultWhatsappTemplates(now = Date.now()): WhatsappTempla
       ].join('\n'),
     },
   ];
+}
+
+export function getPresetWhatsappTemplatesForCategory(
+  category: BusinessCategoryId,
+  now = Date.now()
+): WhatsappTemplate[] {
+  const byCat: Record<BusinessCategoryId, Array<Omit<WhatsappTemplate, 'businessCategory' | 'updatedAt' | 'isDefault'>>> = {
+    fnb: [
+      {
+        id: 'wa_cat_fnb_dinein',
+        name: 'Pesan Menu / Dine-in',
+        type: 'pesanan_baru',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* 🍽️',
+          'Saya ingin pesan menu untuk makan di tempat:',
+          '',
+          '• Menu: *{{nama_produk}}*',
+          '• Harga: {{harga_produk}}',
+          '• Jumlah: {{jumlah_produk}} porsi',
+          '• Catatan: {{catatan_pesanan}}',
+          '',
+          'Nama: {{nama_pelanggan}}',
+          'Mohon konfirmasi ketersediaannya ya 🙏',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_fnb_delivery',
+        name: 'Takeaway / Pesan Antar',
+        type: 'checkout_keranjang',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* 🛵',
+          'Saya ingin pesan menu berikut untuk diambil/diantar:',
+          '',
+          '{{daftar_keranjang}}',
+          '----------------',
+          '*Total: {{total_harga}}*',
+          'Pengiriman: {{metode_pengiriman}}',
+          'Alamat: {{alamat_pelanggan}}',
+          'Nama: {{nama_pelanggan}}',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_fnb_po',
+        name: 'Pre-Order / Katering',
+        type: 'pesanan_baru',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* 📦',
+          'Saya ingin Pre-Order / Katering:',
+          '• Paket: *{{nama_produk}}*',
+          '• Jumlah: {{jumlah_produk}} paket',
+          '• Tanggal Kirim: {{jadwal_pendaftaran}}',
+          '• Catatan: {{catatan_pesanan}}',
+          '',
+          'Mohon info estimasi harga & DP ya Admin.',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_fnb_reservasi',
+        name: 'Reservasi Meja',
+        type: 'booking',
+        purpose: 'konsultasi',
+        body: [
+          'Halo *{{nama_usaha}}* 📅',
+          'Saya ingin reservasi meja untuk rombongan:',
+          '• Paket / Area: *{{nama_produk}}*',
+          '• Tanggal & Jam: {{jadwal_pendaftaran}}',
+          '• Atas Nama: {{nama_pelanggan}} ({{nomor_hp}})',
+          '• Catatan: {{catatan_pesanan}}',
+        ].join('\n'),
+      },
+    ],
+    belanja_fisik: [
+      {
+        id: 'wa_cat_fisik_ready',
+        name: 'Order Ready Stock',
+        type: 'pesanan_baru',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* 🛍️',
+          'Saya ingin memesan produk berikut:',
+          '• Produk: *{{nama_produk}}*',
+          '• Varian: {{varian_produk}}',
+          '• Harga: {{harga_produk}} x {{jumlah_produk}}',
+          '',
+          'Nama: {{nama_pelanggan}}',
+          'Alamat Kirim: {{alamat_pelanggan}}',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_fisik_checkout',
+        name: 'Checkout Keranjang Toko',
+        type: 'checkout_keranjang',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* 🛒',
+          'Berikut pesanan belanja saya:',
+          '',
+          '{{daftar_keranjang}}',
+          '----------------',
+          'Total Item: {{total_item}}',
+          '*Subtotal: {{total_harga}}*',
+          'Ekspedisi: {{metode_pengiriman}}',
+          'Alamat: {{alamat_pelanggan}}',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_fisik_grosir',
+        name: 'Order Grosir / Reseller',
+        type: 'pesanan_baru',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* 📦',
+          'Saya berminat order grosir / reseller untuk *{{nama_produk}}* ({{jumlah_produk}} pcs).',
+          'Mohon info daftar harga grosir & minimal order ya.',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_fisik_ongkir',
+        name: 'Tanya Stok & Ongkir',
+        type: 'konsultasi',
+        purpose: 'konsultasi',
+        body: [
+          'Halo Admin *{{nama_usaha}}* 👋',
+          'Apakah produk *{{nama_produk}}* (varian {{varian_produk}}) masih ready?',
+          'Boleh bantu cek estimasi ongkir ke {{alamat_pelanggan}}?',
+        ].join('\n'),
+      },
+    ],
+    produk_jasa: [
+      {
+        id: 'wa_cat_jasa_custom',
+        name: 'Request Custom Order',
+        type: 'pesanan_baru',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* ✨',
+          'Saya ingin menggunakan jasa *{{nama_produk}}*:',
+          '• Estimasi Paket: {{harga_produk}}',
+          '• Brief / Catatan: {{catatan_pesanan}}',
+          '• Nama: {{nama_pelanggan}}',
+          'Mohon info langkah selanjutnya ya.',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_jasa_konsultasi',
+        name: 'Konsultasi Proyek',
+        type: 'konsultasi',
+        purpose: 'konsultasi',
+        body: [
+          'Halo Tim *{{nama_usaha}}* 💬',
+          'Saya ingin berkonsultasi mengenai kebutuhan proyek *{{nama_produk}}*.',
+          '',
+          '{{ringkasan_formulir}}',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_jasa_penawaran',
+        name: 'Minta Penawaran Harga',
+        type: 'konsultasi',
+        purpose: 'konsultasi',
+        body: [
+          'Halo *{{nama_usaha}}* 📋',
+          'Boleh minta rincian biaya / penawaran harga untuk layanan *{{nama_produk}}*?',
+          'Kebutuhan: {{catatan_pesanan}}',
+          'Nama: {{nama_pelanggan}}',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_jasa_survei',
+        name: 'Booking Jadwal Survei',
+        type: 'booking',
+        purpose: 'konsultasi',
+        body: [
+          'Halo *{{nama_usaha}}* 📅',
+          'Saya ingin menjadwalkan survei / meeting untuk *{{nama_produk}}*:',
+          '• Rencana Tanggal: {{jadwal_pendaftaran}}',
+          '• Lokasi: {{alamat_pelanggan}}',
+          '• Nama / HP: {{nama_pelanggan}} ({{nomor_hp}})',
+        ].join('\n'),
+      },
+    ],
+    produk_digital: [
+      {
+        id: 'wa_cat_digital_beli',
+        name: 'Beli Akses Instan',
+        type: 'pesanan_baru',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* ⚡',
+          'Saya ingin membeli produk digital:',
+          '• Produk: *{{nama_produk}}*',
+          '• Harga: {{harga_produk}}',
+          '• Email penerima akses: {{email_pelanggan}}',
+          'Mohon info rekening / link pembayarannya ya.',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_digital_lisensi',
+        name: 'Lisensi / Langganan',
+        type: 'checkout_keranjang',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* 🔑',
+          'Saya ingin aktivasi lisensi / langganan:',
+          '{{daftar_keranjang}}',
+          '*Total: {{total_harga}}*',
+          'Email akun: {{email_pelanggan}}',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_digital_demo',
+        name: 'Tanya Fitur & Demo',
+        type: 'konsultasi',
+        purpose: 'konsultasi',
+        body: [
+          'Halo Admin *{{nama_usaha}}* 👋',
+          'Saya tertarik dengan *{{nama_produk}}*. Boleh lihat demo atau penjelasan fitur lengkapnya?',
+        ].join('\n'),
+      },
+    ],
+    produk_pelatihan: [
+      {
+        id: 'wa_cat_pelatihan_daftar',
+        name: 'Daftar Kelas / Event',
+        type: 'pendaftaran',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* 🎓',
+          'Saya ingin mendaftar program:',
+          '• Program: *{{nama_program}}*',
+          '• Biaya: {{harga_produk}}',
+          '• Jadwal / Batch: {{jadwal_pendaftaran}}',
+          '• Nama Peserta: {{nama_pelanggan}}',
+          '• Email: {{email_pelanggan}}',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_pelatihan_seat',
+        name: 'Booking Kursi / Batch',
+        type: 'booking',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* 📅',
+          'Saya ingin booking kursi untuk *{{nama_produk}}* ({{jumlah_produk}} peserta).',
+          'Jadwal dipilih: {{jadwal_pendaftaran}}',
+          'Mohon info kuota & cara konfirmasi pendaftaran.',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_pelatihan_silabus',
+        name: 'Tanya Silabus & Jadwal',
+        type: 'konsultasi',
+        purpose: 'konsultasi',
+        body: [
+          'Halo Admin *{{nama_usaha}}* 💬',
+          'Boleh minta info silabus, jadwal terbaru, dan promo untuk kelas *{{nama_produk}}*?',
+        ].join('\n'),
+      },
+    ],
+    produk_layanan: [
+      {
+        id: 'wa_cat_layanan_booking',
+        name: 'Booking Jadwal Layanan',
+        type: 'booking',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* 📅',
+          'Saya ingin booking jadwal layanan:',
+          '• Layanan: *{{nama_produk}}*',
+          '• Tarif: {{harga_produk}}',
+          '• Tanggal & Jam: {{jadwal_pendaftaran}}',
+          '• Nama: {{nama_pelanggan}} ({{nomor_hp}})',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_layanan_home',
+        name: 'Home Service / Kunjungan',
+        type: 'pesanan_baru',
+        purpose: 'belanja',
+        body: [
+          'Halo *{{nama_usaha}}* 📍',
+          'Saya ingin pesan kunjungan / home service *{{nama_produk}}*:',
+          '• Jadwal: {{jadwal_pendaftaran}}',
+          '• Alamat: {{alamat_pelanggan}}',
+          '• Catatan: {{catatan_pesanan}}',
+          'Nama: {{nama_pelanggan}}',
+        ].join('\n'),
+      },
+      {
+        id: 'wa_cat_layanan_konsul',
+        name: 'Konsultasi Layanan',
+        type: 'konsultasi',
+        purpose: 'konsultasi',
+        body: [
+          'Halo Admin *{{nama_usaha}}* 👋',
+          'Saya ingin tanya-tanya dulu mengenai layanan *{{nama_produk}}*. Apakah sedang ada slot kosong?',
+        ].join('\n'),
+      },
+    ],
+  };
+
+  return (byCat[category] ?? byCat.fnb).map((item) => ({
+    ...item,
+    businessCategory: category,
+    isDefault: true,
+    updatedAt: now,
+  }));
+}
+
+export function resolveCategoryWhatsappTemplates(
+  storedTemplates: WhatsappTemplate[],
+  category: BusinessCategoryId
+): WhatsappTemplate[] {
+  const matched = storedTemplates.filter((t) => t.businessCategory === category);
+  if (matched.length > 0) {
+    return matched;
+  }
+  return getPresetWhatsappTemplatesForCategory(category);
 }
 
 export function createDefaultWhatsappCenter(

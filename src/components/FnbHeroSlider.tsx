@@ -9,7 +9,9 @@ import {
   ShoppingBag,
   X,
 } from 'lucide-react';
-import { BlockContent, FnbHeroSlideItem, PageTheme } from '../types/builder';
+import { BlockContent, FnbHeroSlideItem, ItemOrderButtonStyle, PageTheme } from '../types/builder';
+import { OrderButtonIcon } from './OrderButtonIcon';
+import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
 
 interface FnbHeroSliderProps {
   blockId: string;
@@ -17,6 +19,7 @@ interface FnbHeroSliderProps {
   theme: PageTheme;
   borderRadius?: number;
   isEditor?: boolean;
+  getItemButtonStyle?: (itemId: string) => ItemOrderButtonStyle | undefined;
   cartQtyMap?: Record<string, number>;
   totalCartCount?: number;
   onAddCart?: (item: FnbHeroSlideItem, variant: string) => void;
@@ -97,6 +100,7 @@ export function FnbHeroSlider({
   theme,
   borderRadius = 24,
   isEditor = false,
+  getItemButtonStyle,
   cartQtyMap = {},
   totalCartCount,
   onAddCart,
@@ -929,15 +933,42 @@ export function FnbHeroSlider({
                     </button>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => onAddCart?.(activeItem, currentVariant)}
-                    style={{ color: activeItem.gradientFrom || '#0F172A' }}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-white font-bold text-xs shadow-md hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer"
-                  >
-                    <ShoppingBag className="w-3.5 h-3.5" />
-                    <span>Tambah ke Keranjang</span>
-                  </button>
+                  (() => {
+                    const customBtn = getItemButtonStyle?.(activeItem.id);
+                    const effLabel = customBtn?.label?.trim() || 'Tambah ke Keranjang';
+                    const customBg = customBtn?.bgColor?.trim();
+                    const effColor = customBtn?.textColor?.trim()
+                      ? customBtn.textColor.trim()
+                      : customBg
+                      ? resolveButtonContrastText(customBg)
+                      : activeItem.gradientFrom || '#0F172A';
+                    const effIconColor = customBtn?.iconColor?.trim() || effColor;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => onAddCart?.(activeItem, currentVariant)}
+                        style={{
+                          backgroundColor: customBg || '#FFFFFF',
+                          color: effColor,
+                        }}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full font-bold text-xs shadow-md hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer"
+                      >
+                        {customBtn?.icon ? (
+                          <OrderButtonIcon
+                            icon={customBtn.icon}
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: effIconColor }}
+                          />
+                        ) : (
+                          <ShoppingBag
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: effIconColor }}
+                          />
+                        )}
+                        <span>{effLabel}</span>
+                      </button>
+                    );
+                  })()
                 )}
               </div>
             )}

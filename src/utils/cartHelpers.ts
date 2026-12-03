@@ -450,6 +450,32 @@ export interface CartEntry {
   qty: number;
   productType: CatalogProductType;
   pickupNote?: string;
+  /** Optional WA destination/PIC label shown when mixed-admin items route to WA Utama */
+  waDestinationLabel?: string;
+  /** Optional Tipe Order id/label for grouping in Checkout */
+  orderButtonId?: string;
+  orderButtonLabel?: string;
+  /** Optional per-item buyer note (e.g., Pre-Order date/portion or Reservasi date/time) */
+  itemNote?: string;
+}
+
+export interface CheckoutWhatsappOrderGroup {
+  orderButtonId: string;
+  label: string;
+  pricingMode: 'auto' | 'estimate' | 'confirm_admin';
+  unitLabel?: string;
+  items: Array<
+    Pick<CartEntry, 'title' | 'priceText' | 'unitPrice' | 'qty'> &
+      Partial<Pick<CartEntry, 'variant' | 'productType' | 'waDestinationLabel' | 'itemNote'>>
+  >;
+  shippingOptionNumber?: number;
+  shippingOptionLabel?: string;
+  arrivalTimeLabel?: string;
+  arrivalTime?: string;
+  guestCountLabel?: string;
+  guestCount?: string;
+  checklistCheckedItems?: string[];
+  shippingNotes?: ShippingNoteGroup[];
 }
 
 export interface CustomerOrderInfo {
@@ -555,7 +581,7 @@ export function validateCheckoutSubmission(params: {
   if (!hasConfiguredWhatsappNumber(params.targetPhone)) {
     return params.isLive
       ? 'Nomor WhatsApp toko belum tersedia. Silakan hubungi admin toko.'
-      : 'Nomor WhatsApp tujuan checkout belum diatur. Atur di Pusat WA & Keranjang.';
+      : 'Nomor WhatsApp tujuan checkout belum diatur. Atur di Pusat Atur Pesanan.';
   }
 
   if (params.askCustomerInfo) {
@@ -628,20 +654,179 @@ export function buildWhatsappOrderMessage(params: {
   intro?: string;
   items: Array<
     Pick<CartEntry, 'title' | 'priceText' | 'unitPrice' | 'qty'> &
-      Partial<Pick<CartEntry, 'variant' | 'productType'>>
+      Partial<Pick<CartEntry, 'variant' | 'productType' | 'waDestinationLabel' | 'itemNote'>>
   >;
   customer?: Partial<CustomerOrderInfo>;
+  orderGroups?: CheckoutWhatsappOrderGroup[];
+  formatOptions?: {
+    showStoreName?: boolean;
+    showItemPrice?: boolean;
+    showItemNotes?: boolean;
+    showShippingDetails?: boolean;
+    showSummary?: boolean;
+    showCustomerInfo?: boolean;
+    closingText?: string;
+  };
 }): string {
+  const fmt = params.formatOptions;
+  const showStoreName = fmt?.showStoreName !== false;
+  const showItemPrice = fmt?.showItemPrice !== false;
+  const showItemNotes = fmt?.showItemNotes !== false;
+  const showShippingDetails = fmt?.showShippingDetails !== false;
+  const showSummary = fmt?.showSummary !== false;
+  const showCustomerInfo = fmt?.showCustomerInfo !== false;
+  const closingText = (fmt?.closingText ?? '').trim();
+
   const storeName = (params.storeName ?? '').trim();
   const intro =
     (params.intro ?? '').trim() || 'Halo, saya ingin memesan produk berikut:';
 
   const lines: string[] = [];
-  if (storeName) {
+  if (showStoreName && storeName) {
     lines.push(`*${storeName}*`);
   }
   lines.push(intro);
   lines.push('');
+
+  const activeGroups = (params.orderGroups ?? []).filter((g) => g.items.length > 0);
+
+  if (activeGroups.length > 0) {
+    let grandNumericTotal = 0;
+    let hasAnyNumericTotal = false;
+    const summaryLines: string[] = [];
+
+    activeGroups.forEach((group, gIdx) => {
+      if (gIdx > 0) lines.push('');
+      lines.push(`*${group.label}*`);
+      let groupQty = 0;
+      let groupNumericTotal = 0;
+      let groupHasNumeric = false;
+      const unitLabel = (group.unitLabel ?? '').trim() || 'produk';
+
+      group.items.forEach((entry, idx) => {
+        const variantLabel = entry.variant ? ` (${entry.variant})` : '';
+        const destTag = entry.waDestinationLabel?.trim()
+          ? ` — Tujuan: ${entry.waDestinationLabel.trim()}`
+          : '';
+        groupQty += entry.qty;
+        const lineTotal = entry.unitPrice * entry.qty;
+        if ((group.pricingMode === 'auto' || group.pricingMode === 'estimate') && entry.unitPrice > 0) {
+          groupHasNumeric = true;
+          groupNumericTotal += lineTotal;
+          const priceDisplay =
+            group.pricingMode === 'estimate'
+              ? `Est. ${formatRupiah(lineTotal)}`
+              : formatRupiah(lineTotal);
+          const priceSuffix = showItemPrice ? ` (${priceDisplay})` : '';
+          lines.push(
+            `${idx + 1}. ${entry.title}${variantLabel} — Jumlah: ${entry.qty}${priceSuffix}${destTag}`
+          );
+        } else {
+          const priceSuffix =
+            showItemPrice &&
+            (group.pricingMode === 'auto' || group.pricingMode === 'estimate') &&
+            entry.priceText?.trim()
+              ? ` (${entry.priceText.trim()})`
+              : '';
+          lines.push(
+            `${idx + 1}. ${entry.title}${variantLabel} — Jumlah: ${entry.qty}${priceSuffix}${destTag}`
+          );
+        }
+        if (showItemNotes && entry.itemNote?.trim()) {
+          lines.push(`   Catatan: ${entry.itemNote.trim()}`);
+        }
+      });
+
+      if (showShippingDetails && group.shippingOptionLabel?.trim()) {
+        const optNum = group.shippingOptionNumber ?? 1;
+        lines.push(`Pilihan: ${optNum}. ${group.shippingOptionLabel.trim()}`);
+        if (group.arrivalTime?.trim()) {
+          lines.push(
+            `${(group.arrivalTimeLabel ?? 'Waktu').trim()}: ${group.arrivalTime.trim()}`
+          );
+        }
+        if (group.guestCount?.trim()) {
+          lines.push(
+            `${(group.guestCountLabel ?? 'Jumlah Orang').trim()}: ${group.guestCount.trim()}`
+          );
+        }
+        if (Array.isArray(group.checklistCheckedItems) && group.checklistCheckedItems.length > 0) {
+          lines.push('Konfirmasi Checklist:');
+          group.checklistCheckedItems.forEach((txt) => {
+            if (txt.trim()) lines.push(`- [✓] ${txt.trim()}`);
+          });
+        }
+        if (Array.isArray(group.shippingNotes) && group.shippingNotes.length > 0) {
+          group.shippingNotes.forEach((grp) => {
+            const cleanItems = (grp.items ?? []).map((x) => x.trim()).filter(Boolean);
+            if (cleanItems.length === 0) return;
+            const noteHeading = (grp.title?.trim() || 'Catatan').replace(/:+$/, '');
+            if (cleanItems.length === 1) {
+              lines.push(`${noteHeading}: ${cleanItems[0]}`);
+            } else {
+              lines.push(`${noteHeading}:`);
+              cleanItems.forEach((it) => lines.push(`- ${it}`));
+            }
+          });
+        }
+      }
+
+      if (group.pricingMode === 'auto' && groupHasNumeric) {
+        hasAnyNumericTotal = true;
+        grandNumericTotal += groupNumericTotal;
+        summaryLines.push(
+          `- ${group.label} (${groupQty} ${unitLabel}): ${formatRupiah(groupNumericTotal)}`
+        );
+      } else if (group.pricingMode === 'estimate' && groupHasNumeric) {
+        summaryLines.push(
+          `- ${group.label} (${groupQty} ${unitLabel}): Est. ${formatRupiah(groupNumericTotal)} (Konfirmasi Admin)`
+        );
+      } else {
+        summaryLines.push(
+          `- ${group.label}: ${groupQty} ${unitLabel} (Konfirmasi Admin)`
+        );
+      }
+    });
+
+    if (showSummary) {
+      lines.push('');
+      lines.push('*Ringkasan Pesanan:*');
+      lines.push(...summaryLines);
+      if (hasAnyNumericTotal) {
+        lines.push(`*Total Estimasi: ${formatRupiah(grandNumericTotal)}*`);
+      }
+    }
+
+    if (showCustomerInfo) {
+      const c = params.customer;
+      const customerLines: string[] = [];
+      if (Array.isArray(c?.customFields) && c.customFields.length > 0) {
+        c.customFields.forEach((cf) => {
+          if (cf.value.trim()) {
+            customerLines.push(`${cf.label.trim()}: ${cf.value.trim()}`);
+          }
+        });
+      } else {
+        if (c?.name?.trim()) customerLines.push(`Nama: ${c.name.trim()}`);
+        if (c?.phone?.trim()) customerLines.push(`No. WA: ${c.phone.trim()}`);
+        if (c?.address?.trim()) customerLines.push(`Alamat: ${c.address.trim()}`);
+        if (c?.notes?.trim()) customerLines.push(`Catatan: ${c.notes.trim()}`);
+      }
+
+      if (customerLines.length > 0) {
+        lines.push('');
+        lines.push('*Data Pemesan:*');
+        lines.push(...customerLines);
+      }
+    }
+
+    if (closingText) {
+      lines.push('');
+      lines.push(closingText);
+    }
+
+    return lines.join('\n');
+  }
 
   let grandTotal = 0;
   let totalQty = 0;
@@ -650,96 +835,113 @@ export function buildWhatsappOrderMessage(params: {
   lines.push('*Daftar Produk & Jumlah Pesanan:*');
   params.items.forEach((entry, idx) => {
     const variantLabel = entry.variant ? ` (${entry.variant})` : '';
+    const destTag = entry.waDestinationLabel?.trim()
+      ? ` — Tujuan: ${entry.waDestinationLabel.trim()}`
+      : '';
     const lineTotal = entry.unitPrice * entry.qty;
     totalQty += entry.qty;
     if (entry.unitPrice > 0) {
       hasNumericPrice = true;
       grandTotal += lineTotal;
+      const priceSuffix = showItemPrice ? ` (${formatRupiah(lineTotal)})` : '';
       lines.push(
-        `${idx + 1}. ${entry.title}${variantLabel} — Jumlah: ${entry.qty} (${formatRupiah(lineTotal)})`
+        `${idx + 1}. ${entry.title}${variantLabel} — Jumlah: ${entry.qty}${priceSuffix}${destTag}`
       );
     } else {
+      const priceSuffix = showItemPrice && entry.priceText ? ` (${entry.priceText})` : '';
       lines.push(
-        `${idx + 1}. ${entry.title}${variantLabel} — Jumlah: ${entry.qty}${entry.priceText ? ` (${entry.priceText})` : ''}`
+        `${idx + 1}. ${entry.title}${variantLabel} — Jumlah: ${entry.qty}${priceSuffix}${destTag}`
       );
+    }
+    if (showItemNotes && entry.itemNote?.trim()) {
+      lines.push(`   Catatan: ${entry.itemNote.trim()}`);
     }
   });
 
-  lines.push('');
-  lines.push(`*Total Jumlah Pesanan: ${totalQty} pcs*`);
-  if (hasNumericPrice) {
-    lines.push(`*Total Estimasi: ${formatRupiah(grandTotal)}*`);
-  }
-
-  const c = params.customer;
-  const customerLines: string[] = [];
-  if (Array.isArray(c?.customFields) && c.customFields.length > 0) {
-    c.customFields.forEach((cf) => {
-      if (cf.value.trim()) {
-        customerLines.push(`${cf.label.trim()}: ${cf.value.trim()}`);
-      }
-    });
-  } else {
-    if (c?.name?.trim()) customerLines.push(`Nama: ${c.name.trim()}`);
-    if (c?.phone?.trim()) customerLines.push(`No. WA: ${c.phone.trim()}`);
-    if (c?.address?.trim()) customerLines.push(`Alamat: ${c.address.trim()}`);
-    if (c?.notes?.trim()) customerLines.push(`Catatan: ${c.notes.trim()}`);
-  }
-
-  const hasPhysical = params.items.some((entry) => isPhysicalProductType(entry.productType));
-  let selectedOptionLabel = '';
-  if (hasPhysical && c?.shippingMethod) {
-    const optIndex = SHIPPING_OPTIONS.findIndex((o) => o.id === c.shippingMethod);
-    const opt = optIndex >= 0 ? SHIPPING_OPTIONS[optIndex] : undefined;
-    const displayNum = c.shippingOptionNumber ?? (optIndex >= 0 ? optIndex + 1 : 1);
-    const displayTitle = c.shippingOptionLabel?.trim() || opt?.title || '';
-    if (displayTitle) {
-      selectedOptionLabel = `${displayNum}. ${displayTitle}`;
-      customerLines.push(`Pilihan: ${selectedOptionLabel}`);
-      if (c.arrivalTime?.trim()) {
-        customerLines.push(
-          `${(c.arrivalTimeLabel ?? 'Waktu').trim()}: ${c.arrivalTime.trim()}`
-        );
-      }
-      if (c.guestCount?.trim()) {
-        customerLines.push(
-          `${(c.guestCountLabel ?? 'Jumlah Orang').trim()}: ${c.guestCount.trim()}`
-        );
-      }
-      if (Array.isArray(c.checklistCheckedItems) && c.checklistCheckedItems.length > 0) {
-        customerLines.push('Konfirmasi Checklist:');
-        c.checklistCheckedItems.forEach((txt) => {
-          if (txt.trim()) customerLines.push(`- [✓] ${txt.trim()}`);
-        });
-      } else if (c.checklistConfirmed && c.checklistText?.trim()) {
-        customerLines.push(`Konfirmasi: [✓] ${c.checklistText.trim()}`);
-      }
-      if (c.pickupNote?.trim()) {
-        customerLines.push(`Info Produk: ${c.pickupNote.trim()}`);
-      }
-      if (Array.isArray(c.shippingNotes) && c.shippingNotes.length > 0) {
-        c.shippingNotes.forEach((grp) => {
-          const cleanItems = (grp.items ?? []).map((x) => x.trim()).filter(Boolean);
-          if (cleanItems.length === 0) return;
-          const noteHeading = (grp.title?.trim() || 'Catatan').replace(/:+$/, '');
-          if (cleanItems.length === 1) {
-            customerLines.push(`${noteHeading}: ${cleanItems[0]}`);
-          } else {
-            customerLines.push(`${noteHeading}:`);
-            cleanItems.forEach((it) => customerLines.push(`- ${it}`));
-          }
-        });
-      } else if (c.shippingNote?.trim()) {
-        const noteHeading = (c.shippingNoteTitle?.trim() || 'Catatan:').replace(/:+$/, '');
-        customerLines.push(`${noteHeading}: ${c.shippingNote.trim()}`);
-      }
+  if (showSummary) {
+    lines.push('');
+    lines.push(`*Total Jumlah Pesanan: ${totalQty} pcs*`);
+    if (hasNumericPrice) {
+      lines.push(`*Total Estimasi: ${formatRupiah(grandTotal)}*`);
     }
   }
 
-  if (customerLines.length > 0) {
+  if (showCustomerInfo) {
+    const c = params.customer;
+    const customerLines: string[] = [];
+    if (Array.isArray(c?.customFields) && c.customFields.length > 0) {
+      c.customFields.forEach((cf) => {
+        if (cf.value.trim()) {
+          customerLines.push(`${cf.label.trim()}: ${cf.value.trim()}`);
+        }
+      });
+    } else {
+      if (c?.name?.trim()) customerLines.push(`Nama: ${c.name.trim()}`);
+      if (c?.phone?.trim()) customerLines.push(`No. WA: ${c.phone.trim()}`);
+      if (c?.address?.trim()) customerLines.push(`Alamat: ${c.address.trim()}`);
+      if (c?.notes?.trim()) customerLines.push(`Catatan: ${c.notes.trim()}`);
+    }
+
+    const hasPhysical = params.items.some((entry) => isPhysicalProductType(entry.productType));
+    let selectedOptionLabel = '';
+    if (showShippingDetails && hasPhysical && c?.shippingMethod) {
+      const optIndex = SHIPPING_OPTIONS.findIndex((o) => o.id === c.shippingMethod);
+      const opt = optIndex >= 0 ? SHIPPING_OPTIONS[optIndex] : undefined;
+      const displayNum = c.shippingOptionNumber ?? (optIndex >= 0 ? optIndex + 1 : 1);
+      const displayTitle = c.shippingOptionLabel?.trim() || opt?.title || '';
+      if (displayTitle) {
+        selectedOptionLabel = `${displayNum}. ${displayTitle}`;
+        customerLines.push(`Pilihan: ${selectedOptionLabel}`);
+        if (c.arrivalTime?.trim()) {
+          customerLines.push(
+            `${(c.arrivalTimeLabel ?? 'Waktu').trim()}: ${c.arrivalTime.trim()}`
+          );
+        }
+        if (c.guestCount?.trim()) {
+          customerLines.push(
+            `${(c.guestCountLabel ?? 'Jumlah Orang').trim()}: ${c.guestCount.trim()}`
+          );
+        }
+        if (Array.isArray(c.checklistCheckedItems) && c.checklistCheckedItems.length > 0) {
+          customerLines.push('Konfirmasi Checklist:');
+          c.checklistCheckedItems.forEach((txt) => {
+            if (txt.trim()) customerLines.push(`- [✓] ${txt.trim()}`);
+          });
+        } else if (c.checklistConfirmed && c.checklistText?.trim()) {
+          customerLines.push(`Konfirmasi: [✓] ${c.checklistText.trim()}`);
+        }
+        if (c.pickupNote?.trim()) {
+          customerLines.push(`Info Produk: ${c.pickupNote.trim()}`);
+        }
+        if (Array.isArray(c.shippingNotes) && c.shippingNotes.length > 0) {
+          c.shippingNotes.forEach((grp) => {
+            const cleanItems = (grp.items ?? []).map((x) => x.trim()).filter(Boolean);
+            if (cleanItems.length === 0) return;
+            const noteHeading = (grp.title?.trim() || 'Catatan').replace(/:+$/, '');
+            if (cleanItems.length === 1) {
+              customerLines.push(`${noteHeading}: ${cleanItems[0]}`);
+            } else {
+              customerLines.push(`${noteHeading}:`);
+              cleanItems.forEach((it) => customerLines.push(`- ${it}`));
+            }
+          });
+        } else if (c.shippingNote?.trim()) {
+          const noteHeading = (c.shippingNoteTitle?.trim() || 'Catatan:').replace(/:+$/, '');
+          customerLines.push(`${noteHeading}: ${c.shippingNote.trim()}`);
+        }
+      }
+    }
+
+    if (customerLines.length > 0) {
+      lines.push('');
+      lines.push(selectedOptionLabel ? '*Data Pemesan & Pilihan:*' : '*Data Pemesan:*');
+      lines.push(...customerLines);
+    }
+  }
+
+  if (closingText) {
     lines.push('');
-    lines.push(selectedOptionLabel ? '*Data Pemesan & Pilihan:*' : '*Data Pemesan:*');
-    lines.push(...customerLines);
+    lines.push(closingText);
   }
 
   return lines.join('\n');
@@ -751,6 +953,7 @@ export function buildWhatsappOrderUrl(params: {
   intro?: string;
   items: CartEntry[];
   customer?: Partial<CustomerOrderInfo>;
+  orderGroups?: CheckoutWhatsappOrderGroup[];
 }): string {
   const targetPhone = normalizeWhatsappNumber(params.phone);
   const message = buildWhatsappOrderMessage(params);

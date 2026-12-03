@@ -59,7 +59,7 @@ export function ContainerSliderControls({
             </div>
           )}
           {showDesc && (
-            <p data-guide-desc="true" className="text-[10px] text-[#51637D] mt-0.5">
+            <p data-guide-desc="true" className="text-[11px] text-[#51637D] mt-0.5">
               {label(
                 'konten.desc.modeWadahIndukAnak',
                 'Ubah wadah menjadi Slider Horizontal atau Vertikal tanpa merusak komponen anak di dalamnya.'
@@ -124,7 +124,7 @@ export function ContainerSliderControls({
             <div className="grid grid-cols-2 gap-2">
               {isVisible('konten.field.sliderJumlahItem') && (
                 <div>
-                  <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                  <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                     {label('konten.field.sliderJumlahItem', 'Tampil')}
                   </label>
                   <input
@@ -144,7 +144,7 @@ export function ContainerSliderControls({
               )}
               {isVisible('konten.field.sliderJarakItem') && (
                 <div>
-                  <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                  <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                     {label('konten.field.sliderJarakItem', 'Jarak (px)')}
                   </label>
                   <input
@@ -169,7 +169,7 @@ export function ContainerSliderControls({
             <div className="grid grid-cols-2 gap-2">
               {isVisible('konten.field.sliderKecepatan') && (
                 <div>
-                  <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                  <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                     {label('konten.field.sliderKecepatan', 'Kecepatan')}
                   </label>
                   <input
@@ -189,7 +189,7 @@ export function ContainerSliderControls({
               )}
               {isVisible('konten.field.sliderTransisi') && (
                 <div>
-                  <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                  <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                     {label('konten.field.sliderTransisi', 'Transisi')}
                   </label>
                   <select
@@ -212,7 +212,7 @@ export function ContainerSliderControls({
 
           {isVisible('konten.field.sliderLuapan') && (
             <div>
-              <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+              <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                 {label('konten.field.sliderLuapan', 'Luapan')}
               </label>
               <select
@@ -231,7 +231,7 @@ export function ContainerSliderControls({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-1.5 pt-1 text-[10.5px]">
+          <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
             {isVisible('konten.field.sliderTombolNav') && (
               <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
                 <input
@@ -324,7 +324,7 @@ export function ContainerSliderControls({
 
           {selectedBlock.content.sliderShowDots !== false && (
             <div className="space-y-1 pt-1.5 border-t border-[#DCE5EF]">
-              <label className="block text-[10px] font-semibold text-[#5B708B]">
+              <label className="block text-[11px] font-semibold text-[#5B708B]">
                 Posisi Titik
               </label>
               <div className="grid grid-cols-2 gap-1.5">
@@ -336,7 +336,7 @@ export function ContainerSliderControls({
                     key={opt.id}
                     type="button"
                     onClick={() => patchContent({ sliderDotsPosition: opt.id })}
-                    className={`py-1 px-2 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                    className={`py-1 px-2 rounded-md text-[11px] font-semibold border cursor-pointer ${
                       (selectedBlock.content.sliderDotsPosition ?? 'below') === opt.id
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -351,7 +351,7 @@ export function ContainerSliderControls({
 
           {selectedBlock.content.sliderAutoplay && isVisible('konten.field.sliderInterval') && (
             <div>
-              <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+              <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                 {label('konten.field.sliderInterval', 'Interval (ms)')}
               </label>
               <input

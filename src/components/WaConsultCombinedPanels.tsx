@@ -346,7 +346,7 @@ export function ConsultCenterSettingsPanel({
                 key={q.id}
                 className="flex items-center gap-2 p-2.5 rounded-xl bg-[#FAFBFD] border border-[#DCE5EF]"
               >
-                <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold flex items-center justify-center shrink-0">
+                <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold flex items-center justify-center shrink-0">
                   {idx + 1}
                 </span>
                 <input

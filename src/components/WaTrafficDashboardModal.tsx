@@ -739,7 +739,7 @@ export function WaTrafficDashboardModal({
                       Rekap Tautan &amp; Templat WhatsApp (Data Aktual)
                     </h3>
                     <p className="text-[11px] text-[#5B708B] mt-0.5">
-                      Daftar tautan dari Pusat WA &amp; Keranjang beserta status aktif dan jumlah klik aktual.
+                      Daftar tautan dari Pusat Atur Pesanan beserta status aktif dan jumlah klik aktual.
                     </p>
                   </div>
                 </div>
@@ -758,7 +758,7 @@ export function WaTrafficDashboardModal({
                           <div className="font-semibold text-[#17243D] flex flex-wrap items-center gap-2">
                             <span className="truncate">{row.name}</span>
                             <span
-                              className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                              className={`text-[11px] px-1.5 py-0.5 rounded font-semibold ${
                                 row.active
                                   ? 'bg-[#ECFDF6] text-[#059669]'
                                   : 'bg-slate-100 text-slate-500'
@@ -767,7 +767,7 @@ export function WaTrafficDashboardModal({
                               {row.active ? 'Aktif' : 'Tidak Aktif'}
                             </span>
                             {selectedProjectFilter === 'all' && projects.length > 1 && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F0F5FA] text-[#5B708B] font-medium">
+                              <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#F0F5FA] text-[#5B708B] font-medium">
                                 {row.projectTitle}
                               </span>
                             )}
@@ -791,7 +791,7 @@ export function WaTrafficDashboardModal({
                 <div className="bg-white rounded-xl border border-[#DCE5EF] overflow-hidden">
                   <div className="px-4 py-3 border-b border-[#DCE5EF]">
                     <h3 className="text-xs font-bold text-[#17243D]">Statistik per Tautan WhatsApp</h3>
-                    <p className="text-[11px] text-[#5B708B] mt-0.5">Performa masing-masing tautan dari Pusat WA &amp; Keranjang</p>
+                    <p className="text-[11px] text-[#5B708B] mt-0.5">Performa masing-masing tautan dari Pusat Atur Pesanan</p>
                   </div>
                   <div className="divide-y divide-[#EEF3F8] text-xs max-h-80 overflow-y-auto">
                     {waBreakdownStats.byLink.length === 0 ? (
@@ -822,7 +822,7 @@ export function WaTrafficDashboardModal({
                         <div key={row.id} className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-[#F0F5FA]/50 transition-colors">
                           <div className="min-w-0">
                             <div className="font-semibold text-[#17243D] truncate">{row.label}</div>
-                            <div className="text-[10px] font-mono text-[#8FA4BF]">{row.type}</div>
+                            <div className="text-[11px] font-mono text-[#8FA4BF]">{row.type}</div>
                           </div>
                           <span className="font-mono font-bold text-[#008F63] tabular-nums shrink-0">
                             {row.clicks} klik
@@ -974,7 +974,7 @@ export function WaTrafficDashboardModal({
                           className="w-2.5 sm:w-3.5 rounded-t bg-[#00C98A] transition-all"
                         />
                       </div>
-                      <div className="text-[10px] font-medium text-[#5B708B] truncate w-full text-center tabular-nums">
+                      <div className="text-[11px] font-medium text-[#5B708B] truncate w-full text-center tabular-nums">
                         {day.label}
                       </div>
                     </div>
@@ -1010,7 +1010,7 @@ export function WaTrafficDashboardModal({
                         }}
                       />
                     </div>
-                    <div className="text-[10px] text-[#8FA4BF] tabular-nums">
+                    <div className="text-[11px] text-[#8FA4BF] tabular-nums">
                       {ch.views} kunjungan
                     </div>
                   </div>
@@ -1069,7 +1069,7 @@ export function WaTrafficDashboardModal({
                           <div className="flex items-center gap-2">
                             <span className="truncate max-w-[180px]">{row.title}</span>
                             {row.projectId === activeProjectId && (
-                              <span className="text-[10.5px] font-semibold text-[#008F63]">
+                              <span className="text-xs font-semibold text-[#008F63]">
                                 · Aktif
                               </span>
                             )}
@@ -1199,7 +1199,7 @@ export function WaTrafficDashboardModal({
                             {AD_CHANNEL_META[ev.channel]?.shortLabel || ev.sourceLabel}
                           </span>
                           {ev.isTest && (
-                            <span className="text-[10.5px] text-amber-700 ml-1">· Pratinjau</span>
+                            <span className="text-xs text-amber-700 ml-1">· Pratinjau</span>
                           )}
                         </td>
                         <td className="py-2 px-3 font-mono text-[11px] text-[#5B708B]">

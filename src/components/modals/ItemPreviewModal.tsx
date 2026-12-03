@@ -75,16 +75,16 @@ export function ItemPreviewModal({
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-[14px] font-bold text-[#17243D] truncate">{item.title}</h3>
-                <span className="px-2 py-0.5 rounded-md bg-[#F0F5FA] border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D]">
+                <h3 className="text-sm font-bold text-[#17243D] truncate">{item.title}</h3>
+                <span className="px-2 py-0.5 rounded-md bg-[#F0F5FA] border border-[#DCE5EF] text-[11px] font-semibold text-[#51637D]">
                   {item.badge}
                 </span>
-                <span className="text-[10.5px] font-medium text-[#8FA4BF]">
+                <span className="text-xs font-medium text-[#8FA4BF]">
                   {totalElements} elemen
                 </span>
               </div>
               {item.description && (
-                <p className="text-[11.5px] text-[#5B708B] truncate mt-0.5">{item.description}</p>
+                <p className="text-xs text-[#5B708B] truncate mt-0.5">{item.description}</p>
               )}
             </div>
           </div>
@@ -174,7 +174,7 @@ export function ItemPreviewModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-xl border border-[#DCE5EF] text-[12px] font-semibold text-[#51637D] hover:bg-[#F0F5FA] transition-colors cursor-pointer"
+              className="px-3.5 py-2 rounded-xl border border-[#DCE5EF] text-xs font-semibold text-[#51637D] hover:bg-[#F0F5FA] transition-colors cursor-pointer"
             >
               Tutup
             </button>
@@ -184,7 +184,7 @@ export function ItemPreviewModal({
                 item.onInsert();
                 onClose();
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#00C98A] hover:bg-[#00B078] text-white text-[12px] font-bold shadow-sm transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#00C98A] hover:bg-[#00B078] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Tambahkan ke Canvas

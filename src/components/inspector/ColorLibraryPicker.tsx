@@ -121,7 +121,7 @@ export function ColorLibraryPicker({
   return (
     <div className={`space-y-1.5 ${className}`}>
       {label && (
-        <label className="block text-[10.5px] font-semibold text-[#17243D]">{label}</label>
+        <label className="block text-[11px] font-semibold text-[#17243D]">{label}</label>
       )}
 
       {/* Baris Input Manual: Kotak Warna + #codewarna + Simpan + Pustaka Warna ^ */}
@@ -148,7 +148,7 @@ export function ColorLibraryPicker({
             placeholder="#codewarna"
             aria-label="Kode warna hex"
             spellCheck={false}
-            className="w-full min-w-0 bg-transparent font-mono text-[10.5px] font-semibold text-[#17243D] uppercase outline-none px-0.5"
+            className="w-full min-w-0 bg-transparent font-mono text-[11px] font-semibold text-[#17243D] uppercase outline-none px-0.5"
           />
           <button
             type="button"
@@ -169,7 +169,7 @@ export function ColorLibraryPicker({
           onClick={() => setIsOpen((v) => !v)}
           title="Buka Pustaka Warna & Gradasi"
           className={`inline-flex items-center gap-1 px-2 ${
-            compact ? 'h-[26px] text-[10px]' : 'h-[30px] text-[10.5px]'
+            compact ? 'h-[26px] text-[11px]' : 'h-[30px] text-[11px]'
           } rounded-lg border font-semibold transition-colors cursor-pointer shrink-0 ${
             isOpen
               ? 'bg-[#17243D] text-white border-[#17243D]'
@@ -195,7 +195,7 @@ export function ColorLibraryPicker({
               <button
                 type="button"
                 onClick={() => setActiveTab('solid')}
-                className={`px-1 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer transition-colors truncate ${
+                className={`px-1 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-colors truncate ${
                   activeTab === 'solid'
                     ? 'bg-[#17243D] text-white'
                     : 'text-[#51637D] hover:text-[#17243D]'
@@ -206,7 +206,7 @@ export function ColorLibraryPicker({
               <button
                 type="button"
                 onClick={() => setActiveTab('gradient')}
-                className={`px-1 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer transition-colors truncate ${
+                className={`px-1 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-colors truncate ${
                   activeTab === 'gradient'
                     ? 'bg-[#17243D] text-white'
                     : 'text-[#51637D] hover:text-[#17243D]'
@@ -217,7 +217,7 @@ export function ColorLibraryPicker({
               <button
                 type="button"
                 onClick={() => setActiveTab('saved')}
-                className={`px-1 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer transition-colors truncate ${
+                className={`px-1 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-colors truncate ${
                   activeTab === 'saved'
                     ? 'bg-[#17243D] text-white'
                     : 'text-[#51637D] hover:text-[#17243D]'
@@ -250,7 +250,7 @@ export function ColorLibraryPicker({
             <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5">
               {uniqueRecommended.length > 0 && (
                 <div>
-                  <div className="text-[9.5px] font-bold text-[#51637D] uppercase tracking-wide mb-1">
+                  <div className="text-[11px] font-bold text-[#51637D] uppercase tracking-wide mb-1">
                     Warna Halaman Ini
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -274,7 +274,7 @@ export function ColorLibraryPicker({
 
               {savedColors.length > 0 && (
                 <div>
-                  <div className="text-[9.5px] font-bold text-emerald-700 uppercase tracking-wide mb-1">
+                  <div className="text-[11px] font-bold text-emerald-700 uppercase tracking-wide mb-1">
                     Warna Tersimpan
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -297,7 +297,7 @@ export function ColorLibraryPicker({
               )}
 
               <div>
-                <div className="text-[9.5px] font-bold text-[#51637D] uppercase tracking-wide mb-1">
+                <div className="text-[11px] font-bold text-[#51637D] uppercase tracking-wide mb-1">
                   Aksen &amp; Populer
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -319,7 +319,7 @@ export function ColorLibraryPicker({
               </div>
 
               <div>
-                <div className="text-[9.5px] font-bold text-[#51637D] uppercase tracking-wide mb-1">
+                <div className="text-[11px] font-bold text-[#51637D] uppercase tracking-wide mb-1">
                   Latar &amp; Lembut
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -341,7 +341,7 @@ export function ColorLibraryPicker({
               </div>
 
               <div>
-                <div className="text-[9.5px] font-bold text-[#51637D] uppercase tracking-wide mb-1">
+                <div className="text-[11px] font-bold text-[#51637D] uppercase tracking-wide mb-1">
                   Gelap &amp; Netral
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -367,14 +367,14 @@ export function ColorLibraryPicker({
           {activeTab === 'gradient' && (
             <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5">
               {!onSelectGradient && (
-                <div className="text-[10px] text-[#51637D] bg-[#F8FBFE] rounded-md px-2 py-1 border border-[#DCE5EF]">
+                <div className="text-[11px] text-[#51637D] bg-[#F8FBFE] rounded-md px-2 py-1 border border-[#DCE5EF]">
                   Klik gradasi untuk mengambil warna utamanya.
                 </div>
               )}
 
               {savedGradients.length > 0 && (
                 <div>
-                  <div className="text-[9.5px] font-bold text-emerald-700 uppercase tracking-wide mb-1">
+                  <div className="text-[11px] font-bold text-emerald-700 uppercase tracking-wide mb-1">
                     Gradasi Tersimpan
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">
@@ -439,7 +439,7 @@ export function ColorLibraryPicker({
           {activeTab === 'saved' && (
             <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
               {savedColors.length === 0 ? (
-                <div className="text-[10.5px] text-[#51637D] text-center py-3">
+                <div className="text-[11px] text-[#51637D] text-center py-3">
                   Belum ada warna tersimpan. Klik ikon simpan di pojok kanan atas untuk menyimpan{' '}
                   <span className="font-mono">{safeHex}</span>.
                 </div>
@@ -459,7 +459,7 @@ export function ColorLibraryPicker({
                           style={{ backgroundColor: item.hex }}
                           className="w-4 h-4 rounded border border-slate-300 shrink-0"
                         />
-                        <span className="font-mono text-[10.5px] font-semibold text-[#17243D] truncate">
+                        <span className="font-mono text-[11px] font-semibold text-[#17243D] truncate">
                           {item.hex}
                         </span>
                       </button>
@@ -530,7 +530,7 @@ export function GradientLibraryBar({
         <button
           type="button"
           onClick={() => setIsOpen((v) => !v)}
-          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-semibold cursor-pointer transition-colors ${
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
             isOpen
               ? 'bg-[#17243D] text-white border-[#17243D]'
               : 'bg-white text-[#17243D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -562,7 +562,7 @@ export function GradientLibraryBar({
         <div className="p-2 rounded-xl border border-[#DCE5EF] bg-white space-y-2">
           {savedGradients.length > 0 && (
             <div>
-              <div className="text-[9.5px] font-bold text-emerald-700 uppercase tracking-wide mb-1">
+              <div className="text-[11px] font-bold text-emerald-700 uppercase tracking-wide mb-1">
                 Gradasi Tersimpan
               </div>
               <div className="grid grid-cols-4 gap-1.5">
@@ -594,7 +594,7 @@ export function GradientLibraryBar({
           )}
 
           <div>
-            <div className="text-[9.5px] font-bold text-[#51637D] uppercase tracking-wide mb-1">
+            <div className="text-[11px] font-bold text-[#51637D] uppercase tracking-wide mb-1">
               Gradasi Aplikasi
             </div>
             <div className="grid grid-cols-4 gap-1.5">

@@ -419,6 +419,7 @@ export interface WhatsappTemplate {
   name: string;
   type: WhatsappTemplateType;
   purpose?: 'belanja' | 'konsultasi';
+  businessCategory?: BusinessCategoryId;
   body: string;
   isDefault?: boolean;
   updatedAt: number;
@@ -1608,9 +1609,26 @@ export interface BlockFreePosition {
 export type CardActionSecondaryKind = 'whatsapp' | 'detail' | 'url' | 'direct_wa';
 export type CardActionLayoutStyle = 'full' | 'side_by_side' | 'compact' | 'card_click';
 
+export type OrderButtonDestination = 'loop_pesanan' | 'direct_wa';
+
+export interface OrderCanvasButton {
+  id: string;
+  orderTypeKey: string;
+  label: string;
+  description?: string;
+  enabled: boolean;
+  isPrimary?: boolean;
+  destination: OrderButtonDestination;
+  waMessageTemplate?: string;
+  /** Optional WhatsApp target for this Tipe Pesanan (`contact:<id>` or direct phone; empty = WA Utama) */
+  waContactTarget?: string;
+}
+
 export interface CardActionButtonsConfig {
   primaryEnabled?: boolean;
   primaryLabel?: string;
+  /** Optional binding to a configured OrderCanvasButton in Pusat Atur Pesanan */
+  orderButtonId?: string;
   secondaryEnabled?: boolean;
   secondaryKind?: CardActionSecondaryKind;
   secondaryLabel?: string;
@@ -1618,6 +1636,14 @@ export interface CardActionButtonsConfig {
   secondaryWhatsappMessage?: string;
   layout?: CardActionLayoutStyle;
 }
+
+export type BusinessCategoryId =
+  | 'fnb'
+  | 'belanja_fisik'
+  | 'produk_jasa'
+  | 'produk_digital'
+  | 'produk_pelatihan'
+  | 'produk_layanan';
 
 export type CheckoutTrackId =
   | 'belanja_fisik'
@@ -1629,13 +1655,135 @@ export type CheckoutTrackId =
 
 export type CheckoutActionMode = 'cart' | 'direct_checkout';
 
+export interface OrderWaContact {
+  id: string;
+  name: string;
+  phone: string;
+  isPrimary?: boolean;
+}
+
+export type OrderTypeCheckoutPricingMode = 'auto' | 'estimate' | 'confirm_admin';
+
+export interface OrderTypeCheckoutConfig {
+  /** Show Opsi Pengiriman / Layanan radio options inside this Tipe Order card */
+  shippingEnabled?: boolean;
+  shippingSectionTitle?: string;
+  shippingOptions?: CatalogShippingOptionConfig[];
+  /** Show per-item note input below each item inside this Tipe Order card */
+  itemNoteEnabled?: boolean;
+  itemNotePlaceholder?: string;
+  /** Require buyer to fill per-item note before submitting Checkout */
+  itemNoteRequired?: boolean;
+  /** Pricing display mode in Ringkasan Total ('auto' = Hitung Total Rp, 'estimate' = Estimasi Harga, 'confirm_admin' = Konfirmasi Admin) */
+  pricingMode?: OrderTypeCheckoutPricingMode;
+  /** Unit label in summary, e.g. 'produk' | 'menu' | 'porsi' | 'paket' | 'meja' | 'peserta' */
+  unitLabel?: string;
+  /** Independent info/warning box inside this Tipe Order card (visible even when shippingEnabled is off) */
+  cardNoticeEnabled?: boolean;
+  cardNoticeTitle?: string;
+  cardNoticeText?: string;
+}
+
+export interface CheckoutSummaryRowConfig {
+  id: string;
+  label: string;
+  value: string;
+  enabled?: boolean;
+}
+
+export interface WhatsappCheckoutFormatConfig {
+  showStoreName?: boolean;
+  showItemPrice?: boolean;
+  showItemNotes?: boolean;
+  showShippingDetails?: boolean;
+  showSummary?: boolean;
+  showCustomerInfo?: boolean;
+  closingText?: string;
+}
+
+export type OrderButtonIconId =
+  | 'shopping-bag'
+  | 'shopping-cart'
+  | 'message-circle'
+  | 'utensils'
+  | 'package'
+  | 'calendar'
+  | 'zap'
+  | 'plus'
+  | 'check-circle'
+  | 'none';
+
+export interface ItemOrderButtonStyle {
+  /** Custom button text shown on the product card */
+  label?: string;
+  /** Icon rendered inside the product order button */
+  icon?: OrderButtonIconId;
+  /** Hex background color of the product order button */
+  bgColor?: string;
+  /** Optional text color override */
+  textColor?: string;
+  /** Optional icon color override */
+  iconColor?: string;
+}
+
+export interface ProductStockTypeConfig {
+  id: string;
+  label: string;
+  color: string;
+  /** True when this stock type marks the product as out of stock / unavailable */
+  isOutOfStock?: boolean;
+}
+
+export interface ProductStockAssignment {
+  stockTypeId: string;
+  /** Optional stock quantity or short label (e.g. "5 porsi", "Sisa 3") */
+  quantity?: string;
+}
+
 export interface GlobalCartCheckoutConfig {
   enabled: boolean;
+  businessCategory?: BusinessCategoryId;
+  orderButtons?: OrderCanvasButton[];
+  /** Per-item / per-block OrderCanvasButton binding map: key = `${blockId}::${itemId}` or `${blockId}` */
+  itemOrderButtonMap?: Record<string, string>;
+  /** Per-item / per-block order button visual style map (icon, label, color) */
+  itemButtonStyleMap?: Record<string, ItemOrderButtonStyle>;
+  /** Stock type definitions configured in Catatan & Stok */
+  stockTypes?: ProductStockTypeConfig[];
+  /** Per-group product notes (e.g. cooking duration) displayed at Checkout */
+  groupProductNotes?: Record<string, string[]>;
+  /** Per-item product notes (e.g. cooking duration) displayed at Checkout */
+  itemProductNotes?: Record<string, string[]>;
+  /** Per-group assigned stock types */
+  groupStockMap?: Record<string, ProductStockAssignment[]>;
+  /** Per-item assigned stock types */
+  itemStockMap?: Record<string, ProductStockAssignment[]>;
+  /** Multiple named WhatsApp numbers for orders (primary + extra admins/branches) */
+  waContacts?: OrderWaContact[];
+  /** Per-item / per-block WA destination override: `contact:<id>` or direct phone string; empty = WA Utama */
+  itemWaPhoneMap?: Record<string, string>;
+  /** Per-Tipe-Order checkout settings keyed by OrderCanvasButton.id */
+  orderTypeCheckoutConfigs?: Record<string, OrderTypeCheckoutConfig>;
+  /** Dynamic ordering of Checkout cards: 'order_type:<id>' and 'customer_info' (CTA summary is always bottom) */
+  checkoutCardOrder?: string[];
+  /** Customer-facing Checkout page title (toggle on/off + create/edit/delete) */
+  checkoutPageTitleEnabled?: boolean;
+  checkoutPageTitle?: string;
+  /** Customer-facing bottom summary card heading (toggle on/off + edit/delete) */
+  checkoutSummaryTitleEnabled?: boolean;
+  checkoutSummaryTitle?: string;
+  /** Grand total option label in bottom summary card (e.g. 'Total Pesanan', 'Total Bayar', 'List Tanya') */
+  checkoutTotalEnabled?: boolean;
+  checkoutTotalLabel?: string;
+  /** Custom summary option rows (create/edit/delete) displayed inside the summary card */
+  checkoutSummaryRows?: CheckoutSummaryRowConfig[];
   checkoutTrack?: CheckoutTrackId;
   checkoutActionMode?: CheckoutActionMode;
   whatsappNumber?: string;
   storeName?: string;
   whatsappIntro?: string;
+  /** Structure toggles & closing note for Checkout WhatsApp message */
+  whatsappFormat?: WhatsappCheckoutFormatConfig;
   askCustomerInfo?: boolean;
   customerFields?: CatalogCustomerField[];
   shippingEnabled?: boolean;
@@ -1648,11 +1796,36 @@ export interface GlobalCartCheckoutConfig {
   floatingCartLabel?: string;
   floatingCartBg?: string;
   floatingCartAlwaysShow?: boolean;
+  floatingCartDisplay?: FloatingCartDisplayConfig;
   checkoutAccentColor?: string;
   checkoutButtonLabel?: string;
   consultCenter?: GlobalConsultCenterConfig;
   combinedCenter?: GlobalCombinedCenterConfig;
   updatedAt?: number;
+}
+
+export type FloatingCartCombinedTotalMode =
+  | 'auto'
+  | 'total_only'
+  | 'confirm_only'
+  | 'custom'
+  | 'hidden';
+
+export interface FloatingCartDisplayConfig {
+  /** Mode Tunggal */
+  singleIcon?: OrderButtonIconId;
+  singleItemUnit?: string;
+  singleActionLabel?: string;
+  singleActionIcon?: OrderButtonIconId;
+  /** Mode Gabungan */
+  combinedIcon?: OrderButtonIconId;
+  combinedBadgeLabel?: string;
+  combinedItemUnit?: string;
+  combinedShowOrderTypes?: boolean;
+  combinedTotalMode?: FloatingCartCombinedTotalMode;
+  combinedTotalCustomText?: string;
+  combinedActionLabel?: string;
+  combinedActionIcon?: OrderButtonIconId;
 }
 
 export interface BuilderProject {

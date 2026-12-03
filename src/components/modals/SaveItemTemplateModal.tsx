@@ -101,7 +101,7 @@ export function SaveItemTemplateModal({
               <BookmarkPlus className="w-4.5 h-4.5" />
             </span>
             <div className="min-w-0">
-              <h3 className="text-[14px] font-bold text-[#17243D]">Simpan ke Item Template</h3>
+              <h3 className="text-sm font-bold text-[#17243D]">Simpan ke Item Template</h3>
               <p className="text-[11px] text-[#5B708B] truncate">
                 Simpan desain dari Canvas untuk memperkaya daftar Alat maupun Blok Anda.
               </p>
@@ -131,7 +131,7 @@ export function SaveItemTemplateModal({
             <div className="space-y-1.5">
               <label
                 htmlFor="item-template-name"
-                className="block text-[11.5px] font-bold text-[#17243D]"
+                className="block text-xs font-bold text-[#17243D]"
               >
                 Nama Item Template
               </label>
@@ -143,12 +143,12 @@ export function SaveItemTemplateModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Mis. Kartu Promo Lebaran / Tombol WA Gradasi"
-                className="w-full px-3 py-2 text-[12.5px] rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:bg-white focus:border-[#00C98A] transition-colors"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:bg-white focus:border-[#00C98A] transition-colors"
               />
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-[11.5px] font-bold text-[#17243D]">
+              <span className="block text-xs font-bold text-[#17243D]">
                 Simpan &amp; Perkaya ke Bagian
               </span>
               <div className="grid grid-cols-2 gap-2">
@@ -173,8 +173,8 @@ export function SaveItemTemplateModal({
                     </span>
                     {target === 'alat' && <Check className="w-4 h-4 text-[#00A873]" />}
                   </div>
-                  <div className="text-[12px] font-bold text-[#17243D]">Alat</div>
-                  <div className="text-[10px] text-[#5B708B] leading-snug mt-0.5">
+                  <div className="text-xs font-bold text-[#17243D]">Alat</div>
+                  <div className="text-[11px] text-[#5B708B] leading-snug mt-0.5">
                     Muncul di tab Alat sebagai komponen siap pakai
                   </div>
                 </button>
@@ -200,8 +200,8 @@ export function SaveItemTemplateModal({
                     </span>
                     {target === 'blok' && <Check className="w-4 h-4 text-[#00A873]" />}
                   </div>
-                  <div className="text-[12px] font-bold text-[#17243D]">Blok</div>
-                  <div className="text-[10px] text-[#5B708B] leading-snug mt-0.5">
+                  <div className="text-xs font-bold text-[#17243D]">Blok</div>
+                  <div className="text-[11px] text-[#5B708B] leading-snug mt-0.5">
                     Muncul di tab Blok sebagai template card / seksi
                   </div>
                 </button>
@@ -211,7 +211,7 @@ export function SaveItemTemplateModal({
             <div className="space-y-1.5">
               <label
                 htmlFor="item-template-desc"
-                className="block text-[11.5px] font-bold text-[#17243D]"
+                className="block text-xs font-bold text-[#17243D]"
               >
                 Catatan / Deskripsi <span className="font-normal text-[#8FA4BF]">(opsional)</span>
               </label>
@@ -221,7 +221,7 @@ export function SaveItemTemplateModal({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Mis. Sudah termasuk warna brand, icon WA, dan teks siap edit"
-                className="w-full px-3 py-2 text-[12px] rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:bg-white focus:border-[#00C98A] transition-colors resize-none"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:bg-white focus:border-[#00C98A] transition-colors resize-none"
               />
             </div>
 
@@ -229,13 +229,13 @@ export function SaveItemTemplateModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-3.5 py-2 rounded-xl border border-[#DCE5EF] text-[12px] font-semibold text-[#51637D] hover:bg-[#F0F5FA] transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded-xl border border-[#DCE5EF] text-xs font-semibold text-[#51637D] hover:bg-[#F0F5FA] transition-colors cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#00C98A] hover:bg-[#00B078] text-white text-[12px] font-bold shadow-sm transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#00C98A] hover:bg-[#00B078] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
               >
                 <BookmarkPlus className="w-4 h-4" />
                 Simpan Item Template
@@ -245,7 +245,7 @@ export function SaveItemTemplateModal({
 
           {/* Right: Live Mini Preview */}
           <div className="bg-[#EDF2F7] p-4 flex flex-col items-center justify-center min-h-[300px]">
-            <div className="text-[10.5px] font-semibold text-[#5B708B] mb-2">
+            <div className="text-xs font-semibold text-[#5B708B] mb-2">
               Pratinjau Item yang Disimpan
             </div>
             <div className="w-full max-w-[310px] rounded-2xl border border-[#DCE5EF] bg-white shadow-md overflow-hidden">

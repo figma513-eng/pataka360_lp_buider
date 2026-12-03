@@ -3715,6 +3715,9 @@ export default function App() {
         <WaAndCheckoutPage
           key={waCheckoutTab}
           project={project}
+          projects={visibleProjects}
+          activeProjectId={activeRecord?.id || ''}
+          onSelectProject={handleSelectProject}
           initialTab={waCheckoutTab}
           onUpdateProject={commitProject}
           onBackToEditor={() => setActivePage('editor')}

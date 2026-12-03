@@ -125,7 +125,7 @@ export function DeviceViewportSelector({
           setMenuOpen((prev) => !prev);
           setEditMode(false);
         }}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-emerald-200/80 bg-[#EFF7F4] hover:bg-emerald-100/70 text-emerald-800 text-[12px] font-semibold transition-colors cursor-pointer"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-emerald-200/80 bg-[#EFF7F4] hover:bg-emerald-100/70 text-emerald-800 text-xs font-semibold transition-colors cursor-pointer"
         title="Pilih perangkat / mode responsif"
       >
         <span className="text-emerald-600">{getDeviceIcon(activeDevice)}</span>
@@ -198,7 +198,7 @@ export function DeviceViewportSelector({
           }`}
         >
           {!editMode ? (
-            <div className="max-h-[70vh] overflow-y-auto py-1.5 text-[12px]">
+            <div className="max-h-[70vh] overflow-y-auto py-1.5 text-xs">
               {/* Responsive */}
               <button
                 type="button"
@@ -220,7 +220,7 @@ export function DeviceViewportSelector({
                   </span>
                   <span>Responsive</span>
                 </span>
-                <span className="text-[10px] text-slate-400 tabular-nums">Bebas</span>
+                <span className="text-[11px] text-slate-400 tabular-nums">Bebas</span>
               </button>
 
               {/* Categories */}
@@ -229,7 +229,7 @@ export function DeviceViewportSelector({
                 if (items.length === 0) return null;
                 return (
                   <div key={cat.id} className="mt-1 pt-1 border-t border-slate-800/90">
-                    <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       {cat.label}
                     </div>
                     {items.map((dev) => {
@@ -254,7 +254,7 @@ export function DeviceViewportSelector({
                             </span>
                             <span className="truncate">{dev.name}</span>
                           </span>
-                          <span className="text-[10px] text-slate-400 tabular-nums shrink-0">
+                          <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
                             {dev.width}×{dev.height}
                           </span>
                         </button>
@@ -267,7 +267,7 @@ export function DeviceViewportSelector({
               {/* Custom Devices if any */}
               {customDevices.length > 0 && (
                 <div className="mt-1 pt-1 border-t border-slate-800/90">
-                  <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Kustom
                   </div>
                   {customDevices.map((dev) => {
@@ -292,7 +292,7 @@ export function DeviceViewportSelector({
                           </span>
                           <span className="truncate">{dev.name}</span>
                         </span>
-                        <span className="text-[10px] text-slate-400 tabular-nums shrink-0">
+                        <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
                           {dev.width}×{dev.height}
                         </span>
                       </button>
@@ -332,7 +332,7 @@ export function DeviceViewportSelector({
                 </button>
               </div>
               <div>
-                <label className="block text-[10px] text-slate-400 mb-1">Nama Perangkat</label>
+                <label className="block text-[11px] text-slate-400 mb-1">Nama Perangkat</label>
                 <input
                   type="text"
                   value={customName}
@@ -343,7 +343,7 @@ export function DeviceViewportSelector({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">Lebar (px)</label>
+                  <label className="block text-[11px] text-slate-400 mb-1">Lebar (px)</label>
                   <input
                     type="number"
                     min={280}
@@ -354,7 +354,7 @@ export function DeviceViewportSelector({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">Tinggi (px)</label>
+                  <label className="block text-[11px] text-slate-400 mb-1">Tinggi (px)</label>
                   <input
                     type="number"
                     min={420}

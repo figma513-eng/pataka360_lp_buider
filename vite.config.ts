@@ -16,6 +16,14 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    optimizeDeps: {
+      entries: [
+        'index.html',
+        'src/main.tsx',
+        'src/App.tsx',
+        'src/components/PageRuntimeRenderer.tsx',
+      ],
+    },
     server: {
       // HMR & Vite WS are disabled in AI Studio / Cloud Run to avoid unreachable WS port reload loops.
       ws: disableHmr ? (false as const) : undefined,

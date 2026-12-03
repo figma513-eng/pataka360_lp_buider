@@ -428,7 +428,7 @@ export function AccessSettingsModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2.5 border-t border-[#EEF3F8]">
               <div className="rounded-xl bg-[#F0F5FA]/70 border border-[#DCE5EF] px-3 py-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
                   Status Workspace
                 </p>
                 <p className="text-xs font-bold text-[#008F63] mt-0.5">
@@ -436,7 +436,7 @@ export function AccessSettingsModal({
                 </p>
               </div>
               <div className="rounded-xl bg-[#F0F5FA]/70 border border-[#DCE5EF] px-3 py-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
                   Total Akun / Super Admin
                 </p>
                 <p className="text-xs font-bold text-[#17243D] mt-0.5 tabular-nums">
@@ -444,7 +444,7 @@ export function AccessSettingsModal({
                 </p>
               </div>
               <div className="rounded-xl bg-[#F0F5FA]/70 border border-[#DCE5EF] px-3 py-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
                   Peran Registrasi Publik
                 </p>
                 <p className="text-xs font-bold text-[#17243D] mt-0.5">
@@ -585,12 +585,12 @@ export function AccessSettingsModal({
                               {member.name}
                             </span>
                             {isCurrentSession && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#17243D] text-[#00C98A]">
+                              <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-[#17243D] text-[#00C98A]">
                                 Aktif Sekarang
                               </span>
                             )}
                             <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${roleInfo.badgeClass}`}
+                              className={`px-1.5 py-0.5 rounded text-[11px] font-semibold border ${roleInfo.badgeClass}`}
                             >
                               {roleInfo.shortLabel}
                             </span>
@@ -598,7 +598,7 @@ export function AccessSettingsModal({
                           <p className="text-[11px] text-[#5B708B] truncate mt-0.5">
                             {member.email}
                           </p>
-                          <p className="text-[10px] text-[#008F63] font-medium mt-1 tabular-nums">
+                          <p className="text-[11px] text-[#008F63] font-medium mt-1 tabular-nums">
                             {member.unitScope === 'all'
                               ? `Akses: Semua Unit Usaha (${projects.length})`
                               : `Akses: ${member.unitScope.length} Unit Usaha`}
@@ -613,7 +613,7 @@ export function AccessSettingsModal({
                             <button
                               type="button"
                               onClick={() => handleToggleMemberActive(member.id)}
-                              className={`px-2 py-1 rounded-lg border text-[10px] font-semibold cursor-pointer transition-colors ${
+                              className={`px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
                                 member.isActive
                                   ? 'border-[#00C98A]/40 bg-[#ECFDF6] text-[#008F63]'
                                   : 'border-[#DCE5EF] bg-[#F0F5FA] text-[#5B708B]'
@@ -641,7 +641,7 @@ export function AccessSettingsModal({
                         className="mt-2.5 pt-2 border-t border-[#EEF3F8] flex items-center justify-between gap-2"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <span className="text-[10px] font-semibold text-[#5B708B]">
+                        <span className="text-[11px] font-semibold text-[#5B708B]">
                           Peran Akun:
                         </span>
                         <select
@@ -682,7 +682,7 @@ export function AccessSettingsModal({
                   ).length;
                   return (
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 tabular-nums ${
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold border shrink-0 tabular-nums ${
                         enabledCount === ALL_FEATURE_KEYS.length
                           ? 'bg-[#ECFDF6] text-[#008F63] border-[#00C98A]/40'
                           : 'bg-amber-50 text-amber-700 border-amber-200'

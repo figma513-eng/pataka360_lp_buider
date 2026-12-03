@@ -312,7 +312,7 @@ export function LoginPage({
                             {profile.shortLabel}
                           </span>
                           {typeof accountCount === 'number' && (
-                            <span className="text-[10px] font-mono tabular-nums text-slate-500 mt-0.5">
+                            <span className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
                               {accountCount} akun
                             </span>
                           )}
@@ -442,7 +442,7 @@ export function LoginPage({
                 </p>
               </div>
               <span
-                className={`px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 tabular-nums ${ROLE_META[selectedRole].badgeClass}`}
+                className={`px-2 py-0.5 rounded-md text-[11px] font-bold border shrink-0 tabular-nums ${ROLE_META[selectedRole].badgeClass}`}
               >
                 {countEnabledPermissions}/{ALL_FEATURE_KEYS.length} Fitur
               </span>
@@ -551,19 +551,19 @@ export function LoginPage({
                                 <span className="text-[11px] font-bold text-slate-900">
                                   {profile.shortLabel}
                                 </span>
-                                <span className="text-[10px] font-mono text-slate-500">
+                                <span className="text-[11px] font-mono text-slate-500">
                                   ({profile.usernameAlias})
                                 </span>
                               </div>
-                              <div className="text-[10px] font-mono text-slate-600 truncate mt-0.5">
+                              <div className="text-[11px] font-mono text-slate-600 truncate mt-0.5">
                                 {profile.email}
                               </div>
                             </div>
                             <div className="text-right shrink-0">
-                              <div className="text-[10px] font-mono font-semibold text-emerald-700">
+                              <div className="text-[11px] font-mono font-semibold text-emerald-700">
                                 {profile.demoPassword}
                               </div>
-                              <div className="text-[10px] text-slate-400">Klik isi otomatis</div>
+                              <div className="text-[11px] text-slate-400">Klik isi otomatis</div>
                             </div>
                           </button>
                         );

@@ -62,11 +62,11 @@ export function AccordionSection({
               {icon}
             </span>
           )}
-          <span className="text-[10.5px] font-semibold text-[#17243D] tracking-[0.01em] truncate">
+          <span className="text-[11px] font-semibold text-[#17243D] tracking-[0.01em] truncate">
             {title}
           </span>
           {badge !== undefined && badge !== '' && (
-            <span className="px-1.5 py-0.5 rounded bg-[#F0F5FA] border border-[#DCE5EF] text-[9px] font-semibold text-[#51637D] tabular-nums shrink-0">
+            <span className="px-1.5 py-0.5 rounded bg-[#F0F5FA] border border-[#DCE5EF] text-[11px] font-semibold text-[#51637D] tabular-nums shrink-0">
               {badge}
             </span>
           )}
@@ -154,9 +154,9 @@ export function SliderRow({
   const pct = safeSpan > 0 ? Math.max(0, Math.min(100, ((current - min) / safeSpan) * 100)) : 0;
   return (
     <div>
-      <div className="flex items-center justify-between text-[10px] mb-1">
+      <div className="flex items-center justify-between text-[11px] mb-1">
         <span className="font-medium text-[#334155]">{label}</span>
-        <span className="font-mono text-[9.5px] font-semibold text-[#334155] bg-[#F4F7FB] border border-[#E2EAF2] px-1.5 py-0.5 rounded tabular-nums">
+        <span className="font-mono text-[11px] font-semibold text-[#334155] bg-[#F4F7FB] border border-[#E2EAF2] px-1.5 py-0.5 rounded tabular-nums">
           {value}
         </span>
       </div>
@@ -202,7 +202,7 @@ export function SegmentedControl<T extends string>({
             title={opt.title}
             aria-label={opt.title}
             onClick={() => onChange(opt.id)}
-            className={`py-1 px-1.5 rounded-md text-[10px] font-semibold transition-colors cursor-pointer truncate flex items-center justify-center gap-1 ${
+            className={`py-1 px-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer truncate flex items-center justify-center gap-1 ${
               active
                 ? 'bg-[#17243D] text-white shadow-2xs'
                 : 'text-[#475569] hover:text-[#17243D] hover:bg-white/80'
@@ -220,7 +220,7 @@ export function SectionEmptyNote({ message }: { message: string }) {
   return (
     <div
       data-guide-desc="true"
-      className="px-2.5 py-2 rounded-lg bg-[#F0F5FA]/70 border border-dashed border-[#DCE5EF] text-[10.5px] text-[#8FA4BF] leading-relaxed"
+      className="px-2.5 py-2 rounded-lg bg-[#F0F5FA]/70 border border-dashed border-[#DCE5EF] text-[11px] text-[#8FA4BF] leading-relaxed"
     >
       {message}
     </div>
@@ -320,7 +320,7 @@ export function MediaSourceInput({
   return (
     <div className="space-y-1.5">
       {label && (
-        <label className="block text-[10.5px] font-semibold text-[#17243D]">{label}</label>
+        <label className="block text-[11px] font-semibold text-[#17243D]">{label}</label>
       )}
       <div className="space-y-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -362,7 +362,7 @@ export function MediaSourceInput({
         <div className="flex items-center gap-1.5">
           <label
             title="Upload gambar (otomatis dikonversi ke WebP sebelum disimpan)"
-            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#DCE5EF] bg-white hover:bg-[#ECFDF6] hover:border-[#00C98A]/60 text-[10.5px] font-semibold text-[#17243D] cursor-pointer transition-colors ${
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#DCE5EF] bg-white hover:bg-[#ECFDF6] hover:border-[#00C98A]/60 text-[11px] font-semibold text-[#17243D] cursor-pointer transition-colors ${
               isBusy ? 'opacity-60 pointer-events-none' : ''
             }`}
           >
@@ -406,10 +406,10 @@ export function MediaSourceInput({
               />
             </div>
             <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="text-[10.5px] font-bold text-[#17243D] truncate" title={pendingUpload.fileName}>
+              <div className="text-[11px] font-bold text-[#17243D] truncate" title={pendingUpload.fileName}>
                 {pendingUpload.fileName}
               </div>
-              <div className="flex items-center flex-wrap gap-1 text-[9px] font-semibold">
+              <div className="flex items-center flex-wrap gap-1 text-[11px] font-semibold">
                 <span className="px-1.5 py-0.5 rounded bg-[#17243D] text-white">
                   {pendingUpload.formatLabel}
                 </span>
@@ -427,7 +427,7 @@ export function MediaSourceInput({
                 )}
               </div>
               {pendingUpload.note && (
-                <p className="text-[9.5px] text-[#007A54] leading-snug">{pendingUpload.note}</p>
+                <p className="text-[11px] text-[#007A54] leading-snug">{pendingUpload.note}</p>
               )}
             </div>
           </div>
@@ -440,7 +440,7 @@ export function MediaSourceInput({
                 setPendingUpload(null);
                 setLocalError(null);
               }}
-              className="px-2 py-1 rounded-md border border-[#DCE5EF] bg-white text-[10px] font-semibold text-[#51637D] hover:bg-[#F0F5FA] cursor-pointer disabled:opacity-50"
+              className="px-2 py-1 rounded-md border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#51637D] hover:bg-[#F0F5FA] cursor-pointer disabled:opacity-50"
             >
               Batal
             </button>
@@ -448,7 +448,7 @@ export function MediaSourceInput({
               type="button"
               disabled={saving}
               onClick={() => void handleConfirmSave()}
-              className="px-2.5 py-1 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[10px] font-bold shadow-2xs cursor-pointer disabled:opacity-50"
+              className="px-2.5 py-1 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[11px] font-bold shadow-2xs cursor-pointer disabled:opacity-50"
             >
               {saving ? 'Menyimpan...' : 'Simpan'}
             </button>
@@ -457,7 +457,7 @@ export function MediaSourceInput({
       )}
 
       {localError && (
-        <div className="px-2 py-1.5 rounded-md bg-red-50 border border-red-200 text-[10px] font-medium text-red-700 leading-snug">
+        <div className="px-2 py-1.5 rounded-md bg-red-50 border border-red-200 text-[11px] font-medium text-red-700 leading-snug">
           {localError}
         </div>
       )}

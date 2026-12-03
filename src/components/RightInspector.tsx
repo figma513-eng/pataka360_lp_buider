@@ -130,10 +130,10 @@ export function RightInspector({
         {!selectedBlock && inspectorMode === 'navbar' && bottomNavbar && (
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <div className="text-[12px] font-bold text-[#17243D] truncate">
+              <div className="text-xs font-bold text-[#17243D] truncate">
                 {label('komponen.navbar.title', 'Menu Bawah')}
               </div>
-              <div className="text-[10.5px] font-medium text-[#00A873] truncate">
+              <div className="text-[11px] font-medium text-[#00A873] truncate">
                 {bottomNavbar.enabled
                   ? `Aktif · ${bottomNavbar.items.length} Menu`
                   : 'Nonaktif'}
@@ -148,7 +148,7 @@ export function RightInspector({
             data-inspector-sublayer-bar={selectedSubLayer.id}
             className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/50"
           >
-            <div className="flex items-center gap-1 min-w-0 text-[10.5px]">
+            <div className="flex items-center gap-1 min-w-0 text-[11px]">
               <Layers className="w-3 h-3 text-[#008F63] shrink-0" />
               <button
                 type="button"
@@ -167,7 +167,7 @@ export function RightInspector({
               <button
                 type="button"
                 onClick={onClearSubLayer}
-                className="px-1.5 py-0.5 rounded bg-white border border-[#00C98A]/40 text-[9.5px] font-bold text-[#008F63] hover:bg-[#17243D] hover:text-white hover:border-[#17243D] transition-colors shrink-0 cursor-pointer"
+                className="px-1.5 py-0.5 rounded bg-white border border-[#00C98A]/40 text-[11px] font-bold text-[#008F63] hover:bg-[#17243D] hover:text-white hover:border-[#17243D] transition-colors shrink-0 cursor-pointer"
               >
                 {label('komponen.sublayer.showAllBtn', 'Semua')}
               </button>
@@ -179,7 +179,7 @@ export function RightInspector({
 
       {/* Dismissible upload warning banner */}
       {uploadError && selectedBlock && (
-        <div className="mx-2.5 mt-2 p-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[10.5px] font-medium flex items-start justify-between gap-2 shrink-0">
+        <div className="mx-2.5 mt-2 p-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium flex items-start justify-between gap-2 shrink-0">
           <span>{uploadError}</span>
           <button
             type="button"
@@ -200,11 +200,11 @@ export function RightInspector({
             <div className="p-3 rounded-xl border border-[#00C98A]/40 bg-white space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-[11.5px] font-bold text-[#17243D]">
+                  <div className="text-xs font-bold text-[#17243D]">
                     {label('komponen.navbar.quickTitle', 'Editor Cepat Bottom Navbar')}
                   </div>
                   {isVisible('komponen.navbar.quickDesc') && (
-                    <div className="text-[9.5px] text-[#8FA4BF]">
+                    <div className="text-[11px] text-[#8FA4BF]">
                       {label('komponen.navbar.quickDesc', 'Tersinkron langsung dengan Tema → Bottom')}
                     </div>
                   )}
@@ -215,7 +215,7 @@ export function RightInspector({
                     onClick={() =>
                       onUpdateBottomNavbar((prev) => ({ ...prev, enabled: !prev.enabled }))
                     }
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer ${
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold border transition-colors cursor-pointer ${
                       bottomNavbar.enabled
                         ? 'bg-[#ECFDF6] text-[#008F63] border-[#00C98A]/50'
                         : 'bg-[#F1F5F9] text-[#64748B] border-[#DCE5EF]'
@@ -225,7 +225,7 @@ export function RightInspector({
                   </button>
                 ) : (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold ${
+                    className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
                       bottomNavbar.enabled
                         ? 'bg-[#ECFDF6] text-[#008F63]'
                         : 'bg-[#F1F5F9] text-[#64748B]'
@@ -256,7 +256,7 @@ export function RightInspector({
                           borderRadius: opt.floating ? prev.borderRadius ?? 20 : 0,
                         }))
                       }
-                      className={`py-1 px-2 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                      className={`py-1 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                         Boolean(bottomNavbar.floating) === opt.floating
                           ? 'bg-[#17243D] text-white border-[#17243D]'
                           : 'bg-[#F8FAFC] text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -270,7 +270,7 @@ export function RightInspector({
 
               {/* Quick 5-menu switcher */}
               <div className="space-y-1">
-                <div className="text-[10px] font-semibold text-[#51637D]">
+                <div className="text-[11px] font-semibold text-[#51637D]">
                   Pilih Menu ({bottomNavbar.items.length})
                 </div>
                 <div className="grid grid-cols-5 gap-1">
@@ -285,7 +285,7 @@ export function RightInspector({
                           onOpenNavbarSettings(it.id);
                         }}
                         title={it.label || 'Menu'}
-                        className={`py-1 px-1 rounded-md border text-[9.5px] font-semibold truncate cursor-pointer transition-colors ${
+                        className={`py-1 px-1 rounded-md border text-[11px] font-semibold truncate cursor-pointer transition-colors ${
                           isCur
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-[#F8FAFC] text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -330,7 +330,7 @@ export function RightInspector({
                       <div className="text-[11px] font-bold text-[#17243D] truncate">
                         Menu: {activeNav.label || 'Menu Navigasi'}
                       </div>
-                      <div className="text-[10px] text-[#8FA4BF]">
+                      <div className="text-[11px] text-[#8FA4BF]">
                         {activeNav.action === 'sheet'
                           ? `Panel Modal · ${children.length} komponen`
                           : activeNav.action === 'scroll_top'
@@ -342,7 +342,7 @@ export function RightInspector({
                       <button
                         type="button"
                         onClick={() => patchActiveNav({ enabled: activeNav.enabled === false })}
-                        className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold border cursor-pointer ${
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
                           activeNav.enabled !== false
                             ? 'bg-[#ECFDF6] text-[#008F63] border-[#00C98A]/40'
                             : 'bg-[#F1F5F9] text-[#64748B] border-[#DCE5EF]'
@@ -356,7 +356,7 @@ export function RightInspector({
                   {onUpdateBottomNavbar && (
                     <div className="space-y-2">
                       <div>
-                        <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
+                        <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">
                           Label Menu
                         </label>
                         <input
@@ -367,7 +367,7 @@ export function RightInspector({
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
+                        <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">
                           Aksi Saat Diklik
                         </label>
                         <select
@@ -384,7 +384,7 @@ export function RightInspector({
                       </div>
                       {activeNav.action === 'link' && (
                         <div>
-                          <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
+                          <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">
                             URL Tautan / WA
                           </label>
                           <input
@@ -399,7 +399,7 @@ export function RightInspector({
                       {activeNav.action === 'sheet' && (
                         <>
                           <div>
-                            <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
+                            <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">
                               Judul Panel Sheet
                             </label>
                             <input
@@ -411,7 +411,7 @@ export function RightInspector({
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
+                            <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                               Arah Buka Sheet
                             </label>
                             <div className="grid grid-cols-4 gap-1">
@@ -427,7 +427,7 @@ export function RightInspector({
                                   key={pos.id}
                                   type="button"
                                   onClick={() => patchActiveNav({ sheetPosition: pos.id })}
-                                  className={`py-1 px-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                                  className={`py-1 px-1 rounded border text-[11px] font-semibold cursor-pointer ${
                                     (activeNav.sheetPosition ?? 'bottom') === pos.id
                                       ? 'bg-[#17243D] text-white border-[#17243D]'
                                       : 'bg-[#F8FAFC] text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -445,7 +445,7 @@ export function RightInspector({
 
                   {activeNav.action === 'sheet' && (
                     <div className="space-y-1.5 pt-1 border-t border-[#DCE5EF]">
-                      <div className="text-[10px] font-semibold text-[#51637D]">
+                      <div className="text-[11px] font-semibold text-[#51637D]">
                         Komponen di Dalam Sheet ({children.length})
                       </div>
                       {children.length > 0 ? (
@@ -483,7 +483,7 @@ export function RightInspector({
                           ))}
                         </div>
                       ) : (
-                        <p className="text-[10px] text-[#8FA4BF] leading-relaxed">
+                        <p className="text-[11px] text-[#8FA4BF] leading-relaxed">
                           Sheet masih kosong. Tambahkan komponen cepat di bawah ini.
                         </p>
                       )}
@@ -501,7 +501,7 @@ export function RightInspector({
                               key={quick.type}
                               type="button"
                               onClick={() => addChildToNavSheet(quick.type)}
-                              className="inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10px] font-semibold text-[#17243D] cursor-pointer"
+                              className="inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[11px] font-semibold text-[#17243D] cursor-pointer"
                             >
                               <Plus className="w-2.5 h-2.5 text-[#00A873]" />
                               <span>{quick.label}</span>
@@ -520,12 +520,12 @@ export function RightInspector({
             {(isVisible('komponen.empty.title') || isVisible('komponen.empty.desc')) && (
               <div className="p-3.5 rounded-xl border border-dashed border-[#DCE5EF] bg-white text-center space-y-1">
                 {isVisible('komponen.empty.title') && (
-                  <div className="text-[11.5px] font-bold text-[#17243D]">
+                  <div className="text-xs font-bold text-[#17243D]">
                     {label('komponen.empty.title', 'Belum Ada Komponen Dipilih')}
                   </div>
                 )}
                 {isVisible('komponen.empty.desc') && (
-                  <p className="text-[10.5px] text-[#51637D] leading-relaxed">
+                  <p className="text-[11px] text-[#51637D] leading-relaxed">
                     {label(
                       'komponen.empty.desc',
                       'Klik komponen pada Kanvas atau pilih dari Tema -> Lapisan di panel kiri untuk mengubah Konten dan Desain.'
@@ -569,7 +569,7 @@ export function RightInspector({
 
           <div className="px-3 pt-2 pb-1 flex items-center gap-2">
             <div className="h-px flex-1 bg-[#DCE5EF]" />
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
               <SlidersHorizontal className="w-3 h-3 text-[#00A873]" />
               <span>{label('desain.tab', 'Desain')}</span>
             </span>

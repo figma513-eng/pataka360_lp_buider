@@ -190,7 +190,7 @@ export function ProjectsModal({
                         {rec.project.title || `Usaha #${idx + 1}`}
                       </span>
                       {isActive && (
-                        <span className="px-2 py-0.5 rounded-md bg-[#17243D] text-[#00C98A] text-[10px] font-semibold">
+                        <span className="px-2 py-0.5 rounded-md bg-[#17243D] text-[#00C98A] text-[11px] font-semibold">
                           Sedang Diedit
                         </span>
                       )}

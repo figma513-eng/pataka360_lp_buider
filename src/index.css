@@ -126,12 +126,12 @@ input[type="range"]::-moz-range-thumb {
 
 /* Compact, centered & eye-friendly density for Right Inspector (Konten & Desain panels) */
 .inspector-compact {
-  font-size: 10.5px;
+  font-size: 11px;
   color: #334155;
 }
 
 .inspector-compact label {
-  font-size: 10px;
+  font-size: 10.5px;
   color: #334155;
 }
 
@@ -144,7 +144,7 @@ input[type="range"]::-moz-range-thumb {
 .inspector-compact input[type="time"],
 .inspector-compact select,
 .inspector-compact textarea {
-  font-size: 10.5px;
+  font-size: 11px;
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
   padding-left: 0.5rem;

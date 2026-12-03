@@ -1,4 +1,4 @@
-import { ExternalLink, Layers, MessageCircle, ShoppingBag } from 'lucide-react';
+import { ExternalLink, Layers, MessageCircle, Repeat, ShoppingBag } from 'lucide-react';
 import type {
   BlockContent,
   CardActionButtonsConfig,
@@ -7,8 +7,11 @@ import type {
   GlobalCartCheckoutConfig,
 } from '../../types/builder';
 import {
-  getCheckoutTrackMeta,
-  resolveCheckoutTrack,
+  getBusinessCategoryMeta,
+  resolveBlockOrderButton,
+  resolveBusinessCategory,
+  resolveOrderCanvasButtons,
+  resolvePrimaryOrderButton,
   resolveTrackPrimaryButtonDefaults,
 } from '../../utils/cartCheckoutCenter';
 import { ToggleSwitch } from './InspectorPrimitives';
@@ -49,9 +52,12 @@ export function CardActionButtonsEditor({
   onOpenWaCheckoutCenter,
 }: CardActionButtonsEditorProps) {
   const cfg: CardActionButtonsConfig = content.cardActionButtons ?? {};
-  const activeTrack = resolveCheckoutTrack(cartCheckout);
-  const trackMeta = getCheckoutTrackMeta(activeTrack);
+  const categoryMeta = getBusinessCategoryMeta(resolveBusinessCategory(cartCheckout));
   const trackDefaults = resolveTrackPrimaryButtonDefaults(cartCheckout);
+  const activeOrderButtons = resolveOrderCanvasButtons(cartCheckout).filter((b) => b.enabled);
+  const primaryOrderBtn = resolvePrimaryOrderButton(cartCheckout);
+  const effectiveOrderBtn = resolveBlockOrderButton(cartCheckout, cfg.orderButtonId);
+  const defaultBtnLabel = effectiveOrderBtn?.label?.trim() || trackDefaults.label;
 
   const primaryEnabled = cfg.primaryEnabled !== false;
   const secondaryEnabled = Boolean(cfg.secondaryEnabled);
@@ -74,21 +80,21 @@ export function CardActionButtonsEditor({
     <div className="rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] p-3 space-y-3">
       <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#DCE5EF]">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[11.5px] font-bold text-[#17243D]">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-[#17243D]">
             <ShoppingBag className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
             <span>Opsi Tombol Kartu</span>
           </div>
-          <p data-guide-desc="true" className="text-[10.5px] text-[#51637D] mt-0.5 leading-snug">
-            Otomatis mengikuti Jalur Checkout aktif (<strong className="text-[#17243D]">{trackMeta.shortTitle}</strong>). Bisa ditambah tombol pendamping dan atur gaya tata letaknya.
+          <p data-guide-desc="true" className="text-[11px] text-[#51637D] mt-0.5 leading-snug">
+            Terhubung ke Pusat Atur Pesanan (<strong className="text-[#17243D]">{categoryMeta.label}</strong>). Pilih tombol order untuk kartu ini.
           </p>
         </div>
         {onOpenWaCheckoutCenter && (
           <button
             type="button"
             onClick={() => onOpenWaCheckoutCenter('jalur')}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#00C98A]/40 bg-[#ECFDF6] hover:bg-[#D1FAE5] text-[10px] font-semibold text-[#059669] shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#00C98A]/40 bg-[#ECFDF6] hover:bg-[#D1FAE5] text-[11px] font-semibold text-[#059669] shrink-0 cursor-pointer"
           >
-            <span>Pusat WA</span>
+            <span>Atur Order</span>
             <ExternalLink className="w-2.5 h-2.5" />
           </button>
         )}
@@ -99,8 +105,8 @@ export function CardActionButtonsEditor({
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-[11px] font-bold text-[#17243D]">Tombol Utama</div>
-            <div className="text-[10px] text-[#8FA4BF] truncate">
-              Bawaan jalur: &ldquo;{trackDefaults.label}&rdquo;
+            <div className="text-[11px] text-[#8FA4BF] truncate">
+              Aktif: &ldquo;{defaultBtnLabel}&rdquo;
             </div>
           </div>
           <ToggleSwitch
@@ -111,17 +117,57 @@ export function CardActionButtonsEditor({
         </div>
 
         {primaryEnabled && (
-          <div>
-            <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
-              Label Tombol Utama (Kosong = ikut Jalur Aktif)
-            </label>
-            <input
-              type="text"
-              value={cfg.primaryLabel ?? ''}
-              onChange={(e) => patchCfg({ primaryLabel: e.target.value })}
-              placeholder={trackDefaults.label}
-              className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
-            />
+          <div className="space-y-2">
+            {activeOrderButtons.length > 0 && (
+              <div>
+                <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
+                  Hubungkan ke Tombol Order
+                </label>
+                <select
+                  value={cfg.orderButtonId ?? ''}
+                  onChange={(e) => patchCfg({ orderButtonId: e.target.value || undefined })}
+                  className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
+                >
+                  <option value="">
+                    Ikuti Tombol Utama ({primaryOrderBtn?.label || defaultBtnLabel})
+                  </option>
+                  {activeOrderButtons.map((btn) => (
+                    <option key={btn.id} value={btn.id}>
+                      {btn.label} →{' '}
+                      {btn.destination === 'loop_pesanan' ? 'Pop-Up Pesanan' : 'Langsung ke WA'}
+                    </option>
+                  ))}
+                </select>
+                {effectiveOrderBtn && (
+                  <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold">
+                    {effectiveOrderBtn.destination === 'loop_pesanan' ? (
+                      <span className="inline-flex items-center gap-1 text-[#059669]">
+                        <Repeat className="w-3 h-3" />
+                        Pop-Up Pesanan → Checkout
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[#17243D]">
+                        <MessageCircle className="w-3 h-3" />
+                        Langsung ke WA (tanpa Pop-Up Pesanan)
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
+                Label Kustom (Kosong = ikut &ldquo;{defaultBtnLabel}&rdquo;)
+              </label>
+              <input
+                type="text"
+                value={cfg.primaryLabel ?? ''}
+                onChange={(e) => patchCfg({ primaryLabel: e.target.value })}
+                placeholder={defaultBtnLabel}
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+              />
+            </div>
           </div>
         )}
       </div>
@@ -134,7 +180,7 @@ export function CardActionButtonsEditor({
               <MessageCircle className="w-3 h-3 text-[#00A873]" />
               <span>Tombol Kedua (Pendamping)</span>
             </div>
-            <div className="text-[10px] text-[#8FA4BF]">
+            <div className="text-[11px] text-[#8FA4BF]">
               Tambahkan tombol Tanya WA, Lihat Detail, atau Tautan
             </div>
           </div>
@@ -154,7 +200,7 @@ export function CardActionButtonsEditor({
         {secondaryEnabled && (
           <div className="space-y-2">
             <div>
-              <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+              <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                 Fungsi Tombol Kedua
               </label>
               <div className="grid grid-cols-2 gap-1.5">
@@ -174,7 +220,7 @@ export function CardActionButtonsEditor({
                               : cfg.secondaryLabel,
                         })
                       }
-                      className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer text-left truncate ${
+                      className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer text-left truncate ${
                         active
                           ? 'bg-[#17243D] text-white border-[#17243D]'
                           : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#8FA4BF]'
@@ -188,7 +234,7 @@ export function CardActionButtonsEditor({
             </div>
 
             <div>
-              <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+              <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                 Label Tombol Kedua
               </label>
               <input
@@ -202,7 +248,7 @@ export function CardActionButtonsEditor({
 
             {secondaryKind === 'url' && (
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                   URL Tujuan
                 </label>
                 <input
@@ -217,7 +263,7 @@ export function CardActionButtonsEditor({
 
             {(secondaryKind === 'whatsapp' || secondaryKind === 'direct_wa') && (
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                   Pesan WA Khusus (Opsional)
                 </label>
                 <input
@@ -235,7 +281,7 @@ export function CardActionButtonsEditor({
 
       {/* Layout Style */}
       <div className="pt-2.5 border-t border-[#DCE5EF] space-y-1.5">
-        <div className="flex items-center gap-1 text-[10.5px] font-semibold text-[#51637D]">
+        <div className="flex items-center gap-1 text-[11px] font-semibold text-[#51637D]">
           <Layers className="w-3 h-3 text-[#00A873]" />
           <span>Tata Letak Tombol di Kartu</span>
         </div>
@@ -248,7 +294,7 @@ export function CardActionButtonsEditor({
                 type="button"
                 title={opt.hint}
                 onClick={() => patchCfg({ layout: opt.id })}
-                className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#17243D] text-white border-[#17243D]'
                     : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#8FA4BF]'

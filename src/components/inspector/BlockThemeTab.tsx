@@ -277,8 +277,8 @@ export function BlockThemeTab({
                     : 'bg-[#F0F5FA]/60 border-[#DCE5EF] text-[#8FA4BF] cursor-default'
                 }`}
               >
-                <div className="text-[10.5px] font-bold truncate">{tokenLabel}</div>
-                <div className="text-[9.5px] font-medium truncate mt-0.5">
+                <div className="text-[11px] font-bold truncate">{tokenLabel}</div>
+                <div className="text-[11px] font-medium truncate mt-0.5">
                   {overridden ? 'Lokal' : 'Diwarisi'}
                 </div>
               </button>
@@ -301,7 +301,7 @@ export function BlockThemeTab({
               <div className="text-xs font-semibold text-[#17243D]">
                 {label('tema.field.warnaTeks', 'Warna Teks')}
               </div>
-              <div className="text-[10.5px] text-[#8FA4BF]">
+              <div className="text-[11px] text-[#8FA4BF]">
                 {status.tokens.textColor ? 'Override lokal aktif' : 'Ikut warna teks global'}
               </div>
             </div>
@@ -647,7 +647,7 @@ export function BlockThemeTab({
           <RotateCcw className="w-3.5 h-3.5 text-[#00C98A]" />
           <span>{label('tema.action.resetGlobal', 'Kembalikan ke Tema Global')}</span>
         </button>
-        <p className="text-[10.5px] text-[#8FA4BF] text-center leading-relaxed">
+        <p className="text-[11px] text-[#8FA4BF] text-center leading-relaxed">
           Hanya mereset token visual tema. Konten, daftar item, tautan, spasi, dan interaksi tetap aman 100%.
         </p>
       </div>

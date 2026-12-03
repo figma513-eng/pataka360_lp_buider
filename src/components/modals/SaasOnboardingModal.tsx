@@ -418,7 +418,7 @@ export function SaasOnboardingModal({
                       key={item.num}
                       className="rounded-lg bg-white border border-[#DCE5EF] px-2.5 py-2 flex items-center gap-2"
                     >
-                      <span className="w-4.5 h-4.5 rounded-md bg-[#17243D] text-[#00C98A] text-[10px] font-bold flex items-center justify-center shrink-0">
+                      <span className="w-4.5 h-4.5 rounded-md bg-[#17243D] text-[#00C98A] text-[11px] font-bold flex items-center justify-center shrink-0">
                         {item.num}
                       </span>
                       <span className="font-semibold text-[#17243D] leading-tight">
@@ -560,11 +560,11 @@ export function SaasOnboardingModal({
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="px-1.5 py-0.5 rounded bg-[#F0F5FA] border border-[#DCE5EF] text-[10px] font-semibold text-[#5B708B]">
+                                <span className="px-1.5 py-0.5 rounded bg-[#F0F5FA] border border-[#DCE5EF] text-[11px] font-semibold text-[#5B708B]">
                                   {WEB_TEMPLATE_CATEGORY_LABELS[tpl.category] || tpl.category}
                                 </span>
                                 {tpl.usageCount > 0 && (
-                                  <span className="text-[10px] text-[#8FA4BF] font-medium">
+                                  <span className="text-[11px] text-[#8FA4BF] font-medium">
                                     Dipakai {tpl.usageCount}x
                                   </span>
                                 )}
@@ -623,7 +623,7 @@ export function SaasOnboardingModal({
                                   e.stopPropagation();
                                   setExpandedPagesId(isExpanded ? null : tpl.id);
                                 }}
-                                className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#00A873] hover:underline cursor-pointer"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#00A873] hover:underline cursor-pointer"
                               >
                                 {isExpanded ? (
                                   <ChevronUp className="w-3 h-3" />
@@ -641,7 +641,7 @@ export function SaasOnboardingModal({
                                   {tpl.subPageTitles.map((title, i) => (
                                     <span
                                       key={`${tpl.id}_pg_${i}`}
-                                      className="px-2 py-0.5 rounded-md bg-white border border-[#DCE5EF] text-[10px] font-medium text-[#17243D]"
+                                      className="px-2 py-0.5 rounded-md bg-white border border-[#DCE5EF] text-[11px] font-medium text-[#17243D]"
                                     >
                                       {title}
                                     </span>

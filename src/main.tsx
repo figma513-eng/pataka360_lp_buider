@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React, { Component, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { BuilderProject } from './types/builder';
 import './index.css';
@@ -15,10 +15,98 @@ declare global {
   }
 }
 
+const RETRY_RELOAD_KEY = '__idea_dynamic_import_reloaded__';
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return React.lazy(async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const mod = await factory();
+        try {
+          window.sessionStorage.removeItem(RETRY_RELOAD_KEY);
+        } catch {
+          // ignore storage access issues in restricted iframes
+        }
+        return mod;
+      } catch (err) {
+        lastError = err;
+        if (attempt < 2) {
+          await new Promise((resolve) => window.setTimeout(resolve, 350 * (attempt + 1)));
+        }
+      }
+    }
+
+    // If Vite re-optimized dependencies or served a stale chunk hash, reload once automatically.
+    try {
+      const alreadyReloaded = window.sessionStorage.getItem(RETRY_RELOAD_KEY) === '1';
+      if (!alreadyReloaded) {
+        window.sessionStorage.setItem(RETRY_RELOAD_KEY, '1');
+        window.location.reload();
+        return new Promise<{ default: T }>(() => {
+          // Hold suspense fallback while page reloads
+        });
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    throw lastError;
+  });
+}
+
+class RootErrorBoundary extends Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen w-full flex items-center justify-center bg-[#F0F5FA] p-6">
+          <div className="max-w-sm w-full bg-white rounded-2xl border border-[#DCE5EF] p-5 text-center space-y-3 shadow-sm">
+            <h2 className="text-sm font-bold text-[#17243D]">
+              Gagal memuat modul aplikasi
+            </h2>
+            <p className="text-xs text-[#51637D] leading-relaxed">
+              Terjadi pembaruan modul atau gangguan koneksi sementara. Silakan muat ulang halaman.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  window.sessionStorage.removeItem(RETRY_RELOAD_KEY);
+                } catch {
+                  // ignore
+                }
+                window.location.reload();
+              }}
+              className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-[#00C98A] hover:bg-[#00B57C] text-white text-xs font-bold cursor-pointer transition-colors"
+            >
+              Muat Ulang Halaman
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const liveData = typeof window !== 'undefined' ? window.__LYNK_LIVE_DATA__ : undefined;
 
-const LazyApp = React.lazy(() => import('./App.tsx'));
-const LazyLiveRenderer = React.lazy(() =>
+const LazyApp = lazyWithRetry(() => import('./App.tsx'));
+const LazyLiveRenderer = lazyWithRetry(() =>
   import('./components/PageRuntimeRenderer.tsx').then((m) => ({
     default: m.PageRuntimeRenderer,
   }))
@@ -59,5 +147,9 @@ function RootBoot() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<RootBoot />);
+createRoot(document.getElementById('root')!).render(
+  <RootErrorBoundary>
+    <RootBoot />
+  </RootErrorBoundary>
+);
 

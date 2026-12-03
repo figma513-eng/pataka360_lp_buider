@@ -394,7 +394,7 @@ export function WhatsAppCenterPanel({
                         <div className="font-semibold text-[#17243D] flex items-center gap-2">
                           <span>{lk.name}</span>
                           <span
-                            className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                            className={`text-[11px] px-1.5 py-0.5 rounded font-semibold ${
                               lk.active
                                 ? 'bg-[#ECFDF6] text-[#059669]'
                                 : 'bg-slate-100 text-slate-500'
@@ -509,7 +509,7 @@ export function WhatsAppCenterPanel({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                     <div>
-                      <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                         Nama Tautan
                       </label>
                       <input
@@ -521,7 +521,7 @@ export function WhatsAppCenterPanel({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                         Fungsi
                       </label>
                       <select
@@ -542,7 +542,7 @@ export function WhatsAppCenterPanel({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                         Nomor Tujuan (WA)
                       </label>
                       <input
@@ -555,7 +555,7 @@ export function WhatsAppCenterPanel({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                         Templat Pesan
                       </label>
                       <select
@@ -578,7 +578,7 @@ export function WhatsAppCenterPanel({
 
                   {previewLinkId === lk.id && (
                     <div className="p-3 rounded-xl bg-[#0B141A] text-white space-y-2">
-                      <div className="flex items-center justify-between text-[10px] text-emerald-300">
+                      <div className="flex items-center justify-between text-[11px] text-emerald-300">
                         <span>Pratinjau Pesan (Data Contoh — Tanpa Kirim Sungguhan)</span>
                         <span className="font-mono">
                           +{normalizeWaPhone(lk.phone || config.mainPhone) || 'nomor-belum-diisi'}
@@ -587,7 +587,7 @@ export function WhatsAppCenterPanel({
                       <div className="p-2.5 rounded-lg bg-[#005C4B] text-xs whitespace-pre-wrap leading-relaxed">
                         {previewText}
                       </div>
-                      <div className="text-[10px] font-mono text-slate-400 truncate">
+                      <div className="text-[11px] font-mono text-slate-400 truncate">
                         {previewUrl}
                       </div>
                     </div>
@@ -634,7 +634,7 @@ export function WhatsAppCenterPanel({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-[#17243D] truncate">{tpl.name}</div>
-                        <div className="text-[10px] text-[#51637D] mt-0.5">
+                        <div className="text-[11px] text-[#51637D] mt-0.5">
                           {WHATSAPP_TEMPLATE_TYPE_LABELS[tpl.type]} · {clicks} klik
                         </div>
                       </div>
@@ -846,7 +846,7 @@ export function WhatsAppCenterPanel({
                         key={grp.id}
                         type="button"
                         onClick={() => setSelectedVarGroup(grp.id)}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer ${
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
                           selectedVarGroup === grp.id
                             ? 'bg-[#17243D] text-white'
                             : 'bg-white border border-[#DCE5EF] text-[#51637D] hover:text-[#17243D]'
@@ -868,7 +868,7 @@ export function WhatsAppCenterPanel({
                       title={`Sisipkan ${item.token}`}
                     >
                       + {item.label}{' '}
-                      <span className="font-mono text-[10px] text-[#059669]">{item.token}</span>
+                      <span className="font-mono text-[11px] text-[#059669]">{item.token}</span>
                     </button>
                   ))}
                 </div>
@@ -880,7 +880,7 @@ export function WhatsAppCenterPanel({
                   <span className="text-[11px] font-bold text-emerald-300">
                     Pratinjau Pesan WhatsApp (Data Contoh — Tanpa Kirim Sungguhan)
                   </span>
-                  <span className="text-[10px] text-slate-400">Sintaks WA Murni</span>
+                  <span className="text-[11px] text-slate-400">Sintaks WA Murni</span>
                 </div>
                 <div className="p-3 rounded-xl bg-[#005C4B] text-xs whitespace-pre-wrap leading-relaxed text-white">
                   {renderedTemplatePreview || 'Tulis isi pesan untuk melihat pratinjau.'}
@@ -953,7 +953,7 @@ export function WhatsAppCenterPanel({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {TEMPLATE_TYPES.filter((t) => t !== 'templat_khusus').map((fnType) => (
                 <div key={fnType}>
-                  <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                     {WHATSAPP_TEMPLATE_TYPE_LABELS[fnType]}
                   </label>
                   <select

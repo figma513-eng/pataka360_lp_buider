@@ -169,7 +169,7 @@ export function DynamicFormBuilderEditor({
       <div className="p-2.5 rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] space-y-2">
         <div className="text-[11px] font-bold text-[#17243D]">Identitas & Kategori Formulir</div>
         <div>
-          <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+          <label className="text-[11px] font-semibold text-[#51637D] block mb-1">
             Judul Formulir
           </label>
           <input
@@ -181,7 +181,7 @@ export function DynamicFormBuilderEditor({
           />
         </div>
         <div>
-          <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+          <label className="text-[11px] font-semibold text-[#51637D] block mb-1">
             Kategori Formulir
           </label>
           <select
@@ -240,7 +240,7 @@ export function DynamicFormBuilderEditor({
                           <span className="text-red-500 ml-0.5">*</span>
                         )}
                       </div>
-                      <div className="text-[9.5px] text-[#51637D] truncate">
+                      <div className="text-[11px] text-[#51637D] truncate">
                         {DYNAMIC_FORM_FIELD_TYPE_LABELS[field.type] || field.type}
                       </div>
                     </div>
@@ -288,7 +288,7 @@ export function DynamicFormBuilderEditor({
                   <div className="p-2.5 border-t border-[#DCE5EF] space-y-2 text-[11px]">
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                        <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                           Jenis Kolom
                         </label>
                         <select
@@ -314,7 +314,7 @@ export function DynamicFormBuilderEditor({
                         </select>
                       </div>
                       <div>
-                        <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                        <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                           Label Kolom
                         </label>
                         <input
@@ -328,7 +328,7 @@ export function DynamicFormBuilderEditor({
 
                     {field.type === 'section' ? (
                       <div>
-                        <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                        <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                           Deskripsi Bagian
                         </label>
                         <textarea
@@ -342,7 +342,7 @@ export function DynamicFormBuilderEditor({
                       <>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                            <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                               Teks Panduan (Placeholder)
                             </label>
                             <input
@@ -355,7 +355,7 @@ export function DynamicFormBuilderEditor({
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                            <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                               Nilai Awal
                             </label>
                             <input
@@ -372,7 +372,7 @@ export function DynamicFormBuilderEditor({
 
                         {/* Aturan Wajib Isi Granular */}
                         <div>
-                          <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                          <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                             Aturan Wajib Isi
                           </label>
                           <select
@@ -396,7 +396,7 @@ export function DynamicFormBuilderEditor({
 
                         {rule === 'required_min_choices' && (
                           <div>
-                            <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                            <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                               Jumlah Minimum Pilihan
                             </label>
                             <input
@@ -416,7 +416,7 @@ export function DynamicFormBuilderEditor({
 
                         {hasOptions && (
                           <div>
-                            <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                            <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                               Daftar Pilihan (satu baris per pilihan)
                             </label>
                             <textarea
@@ -435,7 +435,7 @@ export function DynamicFormBuilderEditor({
                         {rule === 'required_consent_specific' && hasOptions && (
                           <div>
                             {isVisible('konten.desc.formChecklistWajib') && (
-                              <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                              <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                                 {label(
                                   'konten.desc.formChecklistWajib',
                                   'Nomor Pilihan Wajib Dicentang (pisahkan koma, mulai dari 1)'
@@ -463,7 +463,7 @@ export function DynamicFormBuilderEditor({
                         {field.type === 'number' && (
                           <div className="grid grid-cols-2 gap-2">
                             <div>
-                              <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                              <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                                 Nilai Min
                               </label>
                               <input
@@ -479,7 +479,7 @@ export function DynamicFormBuilderEditor({
                               />
                             </div>
                             <div>
-                              <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                              <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                                 Nilai Maks
                               </label>
                               <input
@@ -505,12 +505,12 @@ export function DynamicFormBuilderEditor({
                           field.type === 'tel' ||
                           field.type === 'address') && (
                           <div className="pt-1 border-t border-[#E6EEF6] space-y-2">
-                            <div className="text-[10px] font-bold text-[#17243D]">
+                            <div className="text-[11px] font-bold text-[#17243D]">
                               Validasi Tambahan (Opsional)
                             </div>
                             <div className="grid grid-cols-2 gap-2">
                               <div>
-                                <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                                <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                                   Panjang Min (Karakter)
                                 </label>
                                 <input
@@ -533,7 +533,7 @@ export function DynamicFormBuilderEditor({
                                 />
                               </div>
                               <div>
-                                <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                                <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                                   Panjang Maks (Karakter)
                                 </label>
                                 <input
@@ -558,7 +558,7 @@ export function DynamicFormBuilderEditor({
                             </div>
                             {(field.type === 'phone' || field.type === 'tel') && (
                               <div>
-                                <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                                <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                                   Format Nomor Telepon / WhatsApp
                                 </label>
                                 <select
@@ -580,7 +580,7 @@ export function DynamicFormBuilderEditor({
 
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                            <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                               Teks Bantuan
                             </label>
                             <input
@@ -592,7 +592,7 @@ export function DynamicFormBuilderEditor({
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] font-semibold text-[#51637D] block mb-0.5">
+                            <label className="text-[11px] font-semibold text-[#51637D] block mb-0.5">
                               Pesan Kesalahan Khusus
                             </label>
                             <input
@@ -609,7 +609,7 @@ export function DynamicFormBuilderEditor({
 
                         {otherFields.length > 0 && (
                           <div className="pt-1.5 border-t border-[#E6EEF6] space-y-1.5">
-                            <div className="text-[10px] font-bold text-[#17243D]">
+                            <div className="text-[11px] font-bold text-[#17243D]">
                               Tampilan Bersyarat (Opsional)
                             </div>
                             <div className="grid grid-cols-2 gap-2">
@@ -710,7 +710,7 @@ export function DynamicFormBuilderEditor({
               className="w-full px-2.5 py-1.5 text-xs bg-white border border-[#DCE5EF] rounded-lg"
             />
             <div>
-              <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+              <label className="text-[11px] font-semibold text-[#51637D] block mb-1">
                 Aturan Ceklis
               </label>
               <select
@@ -733,7 +733,7 @@ export function DynamicFormBuilderEditor({
             </div>
             {checklistRule === 'required_min_choices' && (
               <div>
-                <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+                <label className="text-[11px] font-semibold text-[#51637D] block mb-1">
                   Minimum Pilihan Ceklis
                 </label>
                 <input
@@ -782,7 +782,7 @@ export function DynamicFormBuilderEditor({
           <div className="space-y-2 pt-1 border-t border-[#E6EEF6]">
             <div>
               {isVisible('konten.desc.formWaKhusus') && (
-                <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+                <label className="text-[11px] font-semibold text-[#51637D] block mb-1">
                   {label(
                     'konten.desc.formWaKhusus',
                     'Nomor WhatsApp Khusus (opsional, kosong = pakai Pusat WhatsApp)'
@@ -798,7 +798,7 @@ export function DynamicFormBuilderEditor({
               />
             </div>
             <div>
-              <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+              <label className="text-[11px] font-semibold text-[#51637D] block mb-1">
                 Templat Pesan WhatsApp
               </label>
               <select
@@ -823,7 +823,7 @@ export function DynamicFormBuilderEditor({
         )}
 
         <div>
-          <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+          <label className="text-[11px] font-semibold text-[#51637D] block mb-1">
             Teks Tombol Kirim
           </label>
           <input
@@ -834,7 +834,7 @@ export function DynamicFormBuilderEditor({
           />
         </div>
         <div>
-          <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+          <label className="text-[11px] font-semibold text-[#51637D] block mb-1">
             Pesan Berhasil Terkirim
           </label>
           <input
@@ -848,7 +848,7 @@ export function DynamicFormBuilderEditor({
           />
         </div>
         <div>
-          <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+          <label className="text-[11px] font-semibold text-[#51637D] block mb-1">
             Warna Tombol Kirim
           </label>
           <div className="flex items-center gap-2">

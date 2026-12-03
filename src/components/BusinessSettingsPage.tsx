@@ -520,7 +520,7 @@ export function BusinessSettingsPage({
                   <label className="text-xs font-semibold text-[#17243D]">
                     Gambar Banner Preview Link
                   </label>
-                  <span className="text-[10px] font-medium text-[#8FA4BF]">
+                  <span className="text-[11px] font-medium text-[#8FA4BF]">
                     Ideal 1200 × 630 px (1.91:1)
                   </span>
                 </div>
@@ -607,7 +607,7 @@ export function BusinessSettingsPage({
                     Judul Preview Link (og:title)
                   </label>
                   <span
-                    className={`text-[10px] font-mono ${
+                    className={`text-[11px] font-mono ${
                       (pub.seoTitle || '').length > 65 ? 'text-amber-600' : 'text-[#8FA4BF]'
                     }`}
                   >
@@ -634,7 +634,7 @@ export function BusinessSettingsPage({
                     Deskripsi Preview Link (og:description)
                   </label>
                   <span
-                    className={`text-[10px] font-mono ${
+                    className={`text-[11px] font-mono ${
                       (pub.seoDescription || '').length > 160
                         ? 'text-amber-600'
                         : 'text-[#8FA4BF]'
@@ -720,7 +720,7 @@ export function BusinessSettingsPage({
                 <span className="text-xs font-bold text-[#17243D]">
                   Pratinjau Berbagi WhatsApp
                 </span>
-                <span className="text-[10px] font-semibold text-[#059669] bg-[#ECFDF6] border border-[#00C98A]/30 px-2 py-0.5 rounded-md">
+                <span className="text-[11px] font-semibold text-[#059669] bg-[#ECFDF6] border border-[#00C98A]/30 px-2 py-0.5 rounded-md">
                   Pratinjau Langsung
                 </span>
               </div>
@@ -740,7 +740,7 @@ export function BusinessSettingsPage({
                             className="w-full h-full object-cover"
                           />
                           {usingFallbackImage && (
-                            <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/65 text-[9px] font-medium text-white/90">
+                            <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/65 text-[11px] font-medium text-white/90">
                               Otomatis dari halaman
                             </span>
                           )}
@@ -751,7 +751,7 @@ export function BusinessSettingsPage({
                           <span className="text-[11px] font-semibold text-[#B4D2CA]">
                             Belum ada gambar banner
                           </span>
-                          <span className="text-[10px] opacity-80 mt-0.5">
+                          <span className="text-[11px] opacity-80 mt-0.5">
                             Upload gambar 1200×630 agar kartu tampil penuh
                           </span>
                         </div>
@@ -760,7 +760,7 @@ export function BusinessSettingsPage({
 
                     {/* Card Text Metadata */}
                     <div className="px-3 py-2.5 space-y-1">
-                      <div className="text-[13px] font-bold text-[#E9EDEF] leading-snug line-clamp-2 break-words">
+                      <div className="text-xs font-bold text-[#E9EDEF] leading-snug line-clamp-2 break-words">
                         {previewTitle}
                       </div>
                       <div className="text-[11px] text-[#A8C6BF] leading-relaxed line-clamp-3 break-words">
@@ -774,7 +774,7 @@ export function BusinessSettingsPage({
                   </div>
 
                   {/* Bubble Message Text + Link + Timestamp */}
-                  <div className="px-3 py-2 text-[12px] leading-snug text-[#E9EDEF] break-words">
+                  <div className="px-3 py-2 text-xs leading-snug text-[#E9EDEF] break-words">
                     {previewShareCaption && (
                       <span className="font-semibold text-white mr-1">
                         {previewShareCaption}
@@ -783,7 +783,7 @@ export function BusinessSettingsPage({
                     <span className="text-[#53BDEB] underline break-all">
                       {urls.primaryUrl}
                     </span>
-                    <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-[#99BEB7]">
+                    <div className="flex items-center justify-end gap-1 mt-1 text-[11px] text-[#99BEB7]">
                       <span>12:20</span>
                       <CheckCheck className="w-3.5 h-3.5 text-[#53BDEB]" />
                     </div>

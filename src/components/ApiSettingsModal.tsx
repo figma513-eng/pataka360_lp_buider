@@ -541,7 +541,7 @@ export function ApiSettingsModal({
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                  className={`px-1.5 py-0.5 rounded text-[11px] font-bold border ${
                                     log.success
                                       ? 'bg-[#ECFDF6] text-[#008F63] border-[#00C98A]/40'
                                       : 'bg-rose-50 text-rose-700 border-rose-200'
@@ -751,7 +751,7 @@ export function ApiSettingsModal({
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#ECFDF6] border border-[#00C98A]/40 text-[#008F63]">
+                              <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-[#ECFDF6] border border-[#00C98A]/40 text-[#008F63]">
                                 {ep.method}
                               </span>
                               <code className="text-xs font-mono text-[#17243D] truncate">
@@ -833,7 +833,7 @@ export function ApiSettingsModal({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <div className="rounded-xl bg-[#F0F5FA]/70 border border-[#DCE5EF] px-3 py-2.5">
-                        <div className="text-[10px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
                           Engine Aktif
                         </div>
                         <div
@@ -848,7 +848,7 @@ export function ApiSettingsModal({
                       </div>
 
                       <div className="rounded-xl bg-[#F0F5FA]/70 border border-[#DCE5EF] px-3 py-2.5">
-                        <div className="text-[10px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
                           Host &amp; Database
                         </div>
                         <div className="text-xs font-bold text-[#17243D] mt-0.5 font-mono truncate">
@@ -859,7 +859,7 @@ export function ApiSettingsModal({
                       </div>
 
                       <div className="rounded-xl bg-[#F0F5FA]/70 border border-[#DCE5EF] px-3 py-2.5">
-                        <div className="text-[10px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#8FA4BF]">
                           Enkripsi TLS / SSL
                         </div>
                         <div className="text-xs font-bold text-[#17243D] mt-0.5">
@@ -918,7 +918,7 @@ export function ApiSettingsModal({
                             Pratinjau Restore: <span className="font-mono">{restoreFilename}</span>
                           </div>
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
                               restorePreview.valid && restorePreview.checksumValid
                                 ? 'bg-[#ECFDF6] text-[#008F63] border-[#00C98A]/40'
                                 : 'bg-rose-50 text-rose-700 border-rose-200'
@@ -1066,7 +1066,7 @@ export function ApiSettingsModal({
                             </div>
                           </div>
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ${
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold border shrink-0 ${
                               item.ok
                                 ? 'bg-[#ECFDF6] text-[#008F63] border-[#00C98A]/40'
                                 : 'bg-white text-[#5B708B] border-[#DCE5EF]'

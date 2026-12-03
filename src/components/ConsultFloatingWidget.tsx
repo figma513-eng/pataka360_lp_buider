@@ -994,7 +994,7 @@ export function CombinedFullPageView({
         setErrorText(
           isLive
             ? 'Nomor WhatsApp admin belum tersedia.'
-            : 'Nomor WhatsApp tujuan belum diatur. Atur di Pusat WA & Keranjang.'
+            : 'Nomor WhatsApp tujuan belum diatur. Atur di Pusat Atur Pesanan.'
         );
         return;
       }

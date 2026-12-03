@@ -773,7 +773,7 @@ export function LeftSidebar({
                   ? `Simpan elemen yang sedang dipilih di Canvas ke Item Template (${target === 'alat' ? 'Alat' : 'Blok'})`
                   : 'Pilih satu elemen di Canvas terlebih dahulu untuk disimpan sebagai Item Template'
               }
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#00C98A] hover:bg-[#00B078] disabled:bg-[#DCE5EF] disabled:text-[#8FA4BF] text-white text-[10px] font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#00C98A] hover:bg-[#00B078] disabled:bg-[#DCE5EF] disabled:text-[#8FA4BF] text-white text-[11px] font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
             >
               <BookmarkPlus className="w-3 h-3" />
               <span>Simpan</span>
@@ -782,7 +782,7 @@ export function LeftSidebar({
         </div>
 
         {templatesList.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white/80 px-2.5 py-2 text-[10.5px] text-[#64748B] leading-snug">
+          <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white/80 px-2.5 py-2 text-[11px] text-[#64748B] leading-snug">
             {query.trim()
               ? 'Tidak ada Item Template yang cocok dengan pencarian.'
               : selectedId
@@ -828,7 +828,7 @@ export function LeftSidebar({
                             setEditingTemplateName('');
                           }
                         }}
-                        className="flex-1 min-w-0 px-2 py-1 text-[11.5px] rounded-md border border-[#00C98A] bg-white text-[#17243D] outline-none"
+                        className="flex-1 min-w-0 px-2 py-1 text-xs rounded-md border border-[#00C98A] bg-white text-[#17243D] outline-none"
                       />
                       <button
                         type="button"
@@ -872,12 +872,12 @@ export function LeftSidebar({
                           {getBlockTypePaletteIcon(tpl.blockType)}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[11.5px] font-semibold text-[#17243D] truncate">
+                          <div className="text-xs font-semibold text-[#17243D] truncate">
                             {tpl.name}
                           </div>
                           <div
                             data-guide-desc="true"
-                            className="text-[9.5px] text-[#8FA4BF] truncate"
+                            className="text-[11px] text-[#8FA4BF] truncate"
                           >
                             {tpl.description
                               ? tpl.description
@@ -1023,7 +1023,7 @@ export function LeftSidebar({
                   : label('blok.search', 'Cari blok / item template...')
               }
               aria-label={activeTab === 'alat' ? label('alat.search', 'Cari alat') : label('blok.search', 'Cari blok')}
-              className="w-full pl-8 pr-2.5 py-1.5 text-[12px] rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/50 text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:bg-white focus:border-[#00C98A] transition-colors"
+              className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/50 text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:bg-white focus:border-[#00C98A] transition-colors"
             />
           </div>
 
@@ -1065,7 +1065,7 @@ export function LeftSidebar({
                     key={cat.id}
                     type="button"
                     onClick={() => setSelectedBlockCategory(cat.id)}
-                    className={`px-2 py-1 rounded-md text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                    className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-[#F8FAFC] text-[#5B708B] border-[#DCE5EF] hover:border-[#00C98A] hover:text-[#17243D]'
@@ -1078,7 +1078,7 @@ export function LeftSidebar({
               <button
                 type="button"
                 onClick={() => setSelectedBlockCategory('item_template')}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                   selectedBlockCategory === 'item_template'
                     ? 'bg-[#00C98A] text-white border-[#00C98A]'
                     : 'bg-[#ECFDF6] text-[#008F63] border-[#00C98A]/40 hover:border-[#00C98A]'
@@ -1088,7 +1088,7 @@ export function LeftSidebar({
                 <span>Item Template</span>
                 {totalBlokTemplatesCount > 0 && (
                   <span
-                    className={`px-1 rounded text-[9.5px] font-bold ${
+                    className={`px-1 rounded text-[11px] font-bold ${
                       selectedBlockCategory === 'item_template'
                         ? 'bg-white/25 text-white'
                         : 'bg-[#00C98A]/15 text-[#065F46]'
@@ -1174,10 +1174,10 @@ export function LeftSidebar({
             {/* Built-in Alat Mandiri */}
             <div className="space-y-2">
               <div data-guide-desc="true" className="px-0.5 space-y-0.5">
-                <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#51637D]">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D]">
                   <span>{label('alat.header', 'Bagian Dasar')} ({filteredTools.length})</span>
                   {isVisible('alat.hint.dragClick') && (
-                    <span className="text-[9.5px] font-medium text-[#8FA4BF]">
+                    <span className="text-[11px] font-medium text-[#8FA4BF]">
                       {previewBeforeInsert
                         ? 'Klik = Lihat Contoh'
                         : label('alat.hint.dragClick', 'Geser / Klik')}
@@ -1185,7 +1185,7 @@ export function LeftSidebar({
                   )}
                 </div>
                 {isVisible('alat.desc') && (
-                  <p className="text-[10px] text-[#8FA4BF] leading-snug">
+                  <p className="text-[11px] text-[#8FA4BF] leading-snug">
                     {label('alat.desc', 'Elemen dasar untuk menyusun halaman bebas dari awal.')}
                   </p>
                 )}
@@ -1274,10 +1274,10 @@ export function LeftSidebar({
             {selectedBlockCategory !== 'item_template' && (
               <div className="space-y-2">
                 <div data-guide-desc="true" className="px-0.5 space-y-0.5">
-                  <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#51637D]">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D]">
                     <span>{label('blok.header', 'Contoh Siap Pakai')} ({filteredSections.length})</span>
                     {isVisible('blok.badge.ready') && (
-                      <span className="text-[9.5px] font-medium text-[#008F63]">
+                      <span className="text-[11px] font-medium text-[#008F63]">
                         {previewBeforeInsert
                           ? 'Klik = Lihat Contoh'
                           : label('blok.badge.ready', 'Siap Pakai')}
@@ -1285,7 +1285,7 @@ export function LeftSidebar({
                     )}
                   </div>
                   {isVisible('blok.desc') && (
-                    <p className="text-[10px] text-[#8FA4BF] leading-snug">
+                    <p className="text-[11px] text-[#8FA4BF] leading-snug">
                       {label('blok.desc', 'Bagian halaman siap pakai yang tinggal diganti teks dan fotonya.')}
                     </p>
                   )}
@@ -1333,13 +1333,13 @@ export function LeftSidebar({
                             </span>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
-                                <span className="text-[11.5px] font-semibold text-[#17243D] truncate">
+                                <span className="text-xs font-semibold text-[#17243D] truncate">
                                   {displayTitle}
                                 </span>
                               </div>
                               <div
                                 data-guide-desc="true"
-                                className="text-[10px] text-[#8FA4BF] truncate mt-0.5"
+                                className="text-[11px] text-[#8FA4BF] truncate mt-0.5"
                               >
                                 {section.description}
                               </div>
@@ -1348,11 +1348,11 @@ export function LeftSidebar({
                                 className="flex items-center gap-1 mt-1 flex-wrap"
                               >
                                 {selectedBlockCategory === 'semua' && catLabel && (
-                                  <span className="inline-block px-1.5 py-0.5 rounded bg-[#F0F5FA] text-[9.5px] font-semibold text-[#5B708B]">
+                                  <span className="inline-block px-1.5 py-0.5 rounded bg-[#F0F5FA] text-[11px] font-semibold text-[#5B708B]">
                                     {catLabel}
                                   </span>
                                 )}
-                                <span className="inline-block px-1.5 py-0.5 rounded bg-[#ECFDF6] text-[9px] font-semibold text-[#008F63]">
+                                <span className="inline-block px-1.5 py-0.5 rounded bg-[#ECFDF6] text-[11px] font-semibold text-[#008F63]">
                                   Template
                                 </span>
                               </div>

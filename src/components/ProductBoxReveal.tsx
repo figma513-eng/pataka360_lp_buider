@@ -8,7 +8,14 @@ import {
   RotateCcw,
   ShoppingBag,
 } from 'lucide-react';
-import type { BlockContent, PageTheme, ProductBoxRevealItem } from '../types/builder';
+import type {
+  BlockContent,
+  ItemOrderButtonStyle,
+  PageTheme,
+  ProductBoxRevealItem,
+} from '../types/builder';
+import { OrderButtonIcon } from './OrderButtonIcon';
+import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
 
 interface ProductBoxRevealProps {
   blockId: string;
@@ -16,6 +23,7 @@ interface ProductBoxRevealProps {
   theme: PageTheme;
   borderRadius?: number;
   isEditor?: boolean;
+  getItemButtonStyle?: (itemId: string) => ItemOrderButtonStyle | undefined;
   cartQtyMap?: Record<string, number>;
   onAddCart?: (item: ProductBoxRevealItem, selectedVariant?: string) => void;
   onIncCart?: (item: ProductBoxRevealItem, selectedVariant?: string) => void;
@@ -98,6 +106,7 @@ export function ProductBoxReveal({
   theme,
   borderRadius = 24,
   isEditor = false,
+  getItemButtonStyle,
   cartQtyMap = {},
   onAddCart,
   onIncCart,
@@ -1024,21 +1033,43 @@ export function ProductBoxReveal({
                     </button>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onAddCart?.(currentItem, activeVariant || undefined);
-                    }}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold text-white transition-transform active:scale-[0.98] cursor-pointer whitespace-nowrap"
-                    style={{
-                      backgroundColor: cartButtonBg,
-                      boxShadow: '0 6px 16px rgba(92, 54, 38, 0.24)',
-                    }}
-                  >
-                    <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                    <span>Keranjang</span>
-                  </button>
+                  (() => {
+                    const customBtn = getItemButtonStyle?.(currentItem.id);
+                    const effLabel = customBtn?.label?.trim() || 'Keranjang';
+                    const effBg = customBtn?.bgColor?.trim() || cartButtonBg;
+                    const effColor =
+                      customBtn?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
+                    const effIconColor = customBtn?.iconColor?.trim() || effColor;
+                    return (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAddCart?.(currentItem, activeVariant || undefined);
+                        }}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold transition-transform active:scale-[0.98] cursor-pointer whitespace-nowrap"
+                        style={{
+                          backgroundColor: effBg,
+                          color: effColor,
+                          boxShadow: '0 6px 16px rgba(92, 54, 38, 0.24)',
+                        }}
+                      >
+                        {customBtn?.icon ? (
+                          <OrderButtonIcon
+                            icon={customBtn.icon}
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: effIconColor }}
+                          />
+                        ) : (
+                          <ShoppingBag
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: effIconColor }}
+                          />
+                        )}
+                        <span>{effLabel}</span>
+                      </button>
+                    );
+                  })()
                 )}
               </div>
             )}

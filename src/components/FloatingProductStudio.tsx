@@ -15,9 +15,12 @@ import {
   BlockContent,
   BuilderBlock,
   FnbHeroSlideItem,
+  ItemOrderButtonStyle,
   PageTheme,
   SubLayerPosition,
 } from '../types/builder';
+import { OrderButtonIcon } from './OrderButtonIcon';
+import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
 import {
   LONG_PRESS_DRAG_MS,
   LONG_PRESS_MOVE_TOLERANCE_PX,
@@ -33,6 +36,7 @@ interface FloatingProductStudioProps {
   isEditor?: boolean;
   isSelected?: boolean;
   defaultPrimaryLabel?: string;
+  getItemButtonStyle?: (itemId: string) => ItemOrderButtonStyle | undefined;
   cartQtyMap?: Record<string, number>;
   totalCartCount?: number;
   renderExtraBlock?: (blk: BuilderBlock) => React.ReactNode;
@@ -166,6 +170,7 @@ export function FloatingProductStudio({
   isEditor = false,
   isSelected = false,
   defaultPrimaryLabel,
+  getItemButtonStyle,
   cartQtyMap = {},
   totalCartCount,
   renderExtraBlock,
@@ -729,8 +734,8 @@ export function FloatingProductStudio({
         title={
           canEditSub
             ? free
-              ? `Tahan 0,35 dtk & geser bebas X/Y untuk ${subLabel}`
-              : `Tahan 0,35 dtk & geser naik/turun untuk atur urutan ${subLabel}`
+              ? `Tahan sebentar & geser bebas X/Y untuk ${subLabel}`
+              : `Tahan sebentar & geser naik/turun untuk atur urutan ${subLabel}`
             : undefined
         }
       >
@@ -954,19 +959,53 @@ export function FloatingProductStudio({
             <Plus className="w-4 h-4 stroke-[2.5]" />
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddCart?.(activeItem, currentVariant);
-            }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-full bg-white text-slate-900 font-bold text-xs shadow-md hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer ${
-              isSideBySide ? 'px-3.5 py-2 flex-1 min-w-0' : 'px-5 py-2'
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">{primaryBtnLabel}</span>
-          </button>
+          (() => {
+            const customBtn = getItemButtonStyle?.(activeItem.id);
+            const effLabel = customBtn?.label?.trim() || primaryBtnLabel;
+            const customBg = customBtn?.bgColor?.trim();
+            const customColor = customBtn?.textColor?.trim()
+              ? customBtn.textColor.trim()
+              : customBg
+              ? resolveButtonContrastText(customBg)
+              : undefined;
+            const customIconColor = customBtn?.iconColor?.trim() || customColor;
+            return (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAddCart?.(activeItem, currentVariant);
+                }}
+                style={
+                  customBg || customColor
+                    ? {
+                        ...(customBg ? { backgroundColor: customBg } : {}),
+                        ...(customColor ? { color: customColor } : {}),
+                      }
+                    : undefined
+                }
+                className={`inline-flex items-center justify-center gap-1.5 rounded-full font-bold text-xs shadow-md hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer ${
+                  customBg ? '' : 'bg-white'
+                } ${customColor ? '' : 'text-slate-900'} ${
+                  isSideBySide ? 'px-3.5 py-2 flex-1 min-w-0' : 'px-5 py-2'
+                }`}
+              >
+                {customBtn?.icon ? (
+                  <OrderButtonIcon
+                    icon={customBtn.icon}
+                    className="w-3.5 h-3.5 shrink-0"
+                    style={customIconColor ? { color: customIconColor } : undefined}
+                  />
+                ) : (
+                  <ShoppingBag
+                    className="w-3.5 h-3.5 shrink-0"
+                    style={customIconColor ? { color: customIconColor } : undefined}
+                  />
+                )}
+                <span className="truncate">{effLabel}</span>
+              </button>
+            );
+          })()
         );
 
       if (isSideBySide) {

@@ -129,7 +129,7 @@ function PhotoScaleControl({
               type="button"
               onClick={() => onChange(100)}
               title="Reset ke 100%"
-              className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#17243D] hover:bg-[#F8FAFC] cursor-pointer"
+              className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] hover:bg-[#F8FAFC] cursor-pointer"
             >
               100%
             </button>
@@ -169,7 +169,7 @@ function PhotoScaleControl({
           <Plus className="w-3 h-3" />
         </button>
       </div>
-      {hint && <div className="text-[10px] text-[#51637D] leading-snug">{hint}</div>}
+      {hint && <div className="text-[11px] text-[#51637D] leading-snug">{hint}</div>}
     </div>
   );
 }
@@ -519,7 +519,7 @@ export function BlockDesignTab({
                     <div className="text-xs font-semibold text-[#17243D]">
                       {label('desain.field.fullAtasSamping', 'Penuh')}
                     </div>
-                    <div data-guide-desc="true" className="text-[10.5px] text-[#8FA4BF]">
+                    <div data-guide-desc="true" className="text-[11px] text-[#8FA4BF]">
                       Tempel ke atas &amp; penuh kiri-kanan
                     </div>
                   </div>
@@ -607,7 +607,7 @@ export function BlockDesignTab({
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] font-medium text-[#8FA4BF] mb-1">
+                            <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
                               Warna Teks
                             </label>
                             <input
@@ -715,7 +715,7 @@ export function BlockDesignTab({
                     : Boolean(c.heroStatusEnabled)) && (
                     <div className="space-y-2.5 pt-1 border-t border-[#DCE5EF]">
                       <div>
-                        <label className="block text-[10.5px] font-medium text-[#5B708B] mb-1">
+                        <label className="block text-[11px] font-medium text-[#5B708B] mb-1">
                           Teks
                         </label>
                         <input
@@ -735,7 +735,7 @@ export function BlockDesignTab({
                         onChange={(val) => updateContent({ heroStatusFontSize: val })}
                       />
                       <div>
-                        <label className="block text-[10.5px] font-medium text-[#5B708B] mb-1">
+                        <label className="block text-[11px] font-medium text-[#5B708B] mb-1">
                           Gaya
                         </label>
                         <SegmentedControl<'bold' | 'normal' | 'italic-bold'>
@@ -751,7 +751,7 @@ export function BlockDesignTab({
                       </div>
                       <div className="grid grid-cols-3 gap-1.5">
                         <div>
-                          <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
+                          <label className="block text-[11px] font-medium text-[#5B708B] mb-0.5">
                             Teks
                           </label>
                           <input
@@ -764,7 +764,7 @@ export function BlockDesignTab({
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
+                          <label className="block text-[11px] font-medium text-[#5B708B] mb-0.5">
                             Titik
                           </label>
                           <input
@@ -775,7 +775,7 @@ export function BlockDesignTab({
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
+                          <label className="block text-[11px] font-medium text-[#5B708B] mb-0.5">
                             Latar
                           </label>
                           <input
@@ -796,7 +796,7 @@ export function BlockDesignTab({
                         <button
                           type="button"
                           onClick={() => updateContent({ heroStatusBgColor: '' })}
-                          className={`flex-1 py-1 px-2 rounded text-[10.5px] font-semibold border cursor-pointer transition-colors ${
+                          className={`flex-1 py-1 px-2 rounded text-[11px] font-semibold border cursor-pointer transition-colors ${
                             !c.heroStatusBgColor
                               ? 'bg-[#17243D] text-white border-[#17243D]'
                               : 'bg-white text-[#5B708B] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -807,7 +807,7 @@ export function BlockDesignTab({
                         <button
                           type="button"
                           onClick={() => updateContent({ heroStatusBgColor: 'transparent' })}
-                          className={`flex-1 py-1 px-2 rounded text-[10.5px] font-semibold border cursor-pointer transition-colors ${
+                          className={`flex-1 py-1 px-2 rounded text-[11px] font-semibold border cursor-pointer transition-colors ${
                             c.heroStatusBgColor === 'transparent'
                               ? 'bg-[#17243D] text-white border-[#17243D]'
                               : 'bg-white text-[#5B708B] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -919,7 +919,7 @@ export function BlockDesignTab({
 
             <div className="grid grid-cols-2 gap-2 pt-1">
               <div>
-                <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
+                <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
                   Tombol Aktif
                 </label>
                 <input
@@ -930,7 +930,7 @@ export function BlockDesignTab({
                 />
               </div>
               <div>
-                <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
+                <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
                   Teks Aktif
                 </label>
                 <input
@@ -941,7 +941,7 @@ export function BlockDesignTab({
                 />
               </div>
               <div>
-                <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
+                <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
                   Tombol Normal
                 </label>
                 <input
@@ -952,7 +952,7 @@ export function BlockDesignTab({
                 />
               </div>
               <div>
-                <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
+                <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
                   Teks Normal
                 </label>
                 <input
@@ -1037,7 +1037,7 @@ export function BlockDesignTab({
                 />
               </div>
               <div>
-                <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
+                <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
                   Warna Latar Bawah Kartu
                 </label>
                 <div className="flex items-center gap-2">
@@ -1070,7 +1070,7 @@ export function BlockDesignTab({
               </div>
               {showDots && (
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#64748B] mb-1">
+                  <label className="block text-[11px] font-medium text-[#64748B] mb-1">
                     Posisi Titik Slide
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -1186,7 +1186,7 @@ export function BlockDesignTab({
               </div>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
+                  <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
                     Warna Latar Kartu
                   </label>
                   <input
@@ -1197,7 +1197,7 @@ export function BlockDesignTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
+                  <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
                     Warna Aksen Tombol
                   </label>
                   <input
@@ -1223,7 +1223,7 @@ export function BlockDesignTab({
               </div>
               {showDots && (
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#64748B] mb-1">
+                  <label className="block text-[11px] font-medium text-[#64748B] mb-1">
                     Posisi Titik Slide
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -1324,7 +1324,7 @@ export function BlockDesignTab({
                 />
               </div>
               <div>
-                <label className="block text-[10.5px] font-medium text-[#8FA4BF] mb-1">
+                <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
                   Warna Teks Studio
                 </label>
                 <div className="flex items-center gap-2">
@@ -1357,7 +1357,7 @@ export function BlockDesignTab({
               </div>
               {showDots && (
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#64748B] mb-1">
+                  <label className="block text-[11px] font-medium text-[#64748B] mb-1">
                     Posisi Titik Slide
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -1493,7 +1493,7 @@ export function BlockDesignTab({
                         boxShowcaseImageScale: 100,
                       })
                     }
-                    className="text-[10px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                   >
                     Reset Auto
                   </button>
@@ -1542,7 +1542,7 @@ export function BlockDesignTab({
                   <button
                     type="button"
                     onClick={() => updateContent({ boxShowcaseBgColor: '#F4F4F6' })}
-                    className="text-[10px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                   >
                     Reset
                   </button>
@@ -1753,7 +1753,7 @@ export function BlockDesignTab({
                         boxRevealBorderThickness: 18,
                       })
                     }
-                    className="text-[10px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                   >
                     Reset
                   </button>
@@ -1843,7 +1843,7 @@ export function BlockDesignTab({
                   <button
                     type="button"
                     onClick={() => updateContent({ boxRevealBgColor: '#EFEFEF' })}
-                    className="text-[10px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                   >
                     Reset
                   </button>
@@ -1903,7 +1903,7 @@ export function BlockDesignTab({
               <div className="text-xs font-bold text-[#17243D]">Warna & Sudut Kartu</div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                     Latar Kartu
                   </label>
                   <input
@@ -1914,7 +1914,7 @@ export function BlockDesignTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                     Warna Aksen Utama
                   </label>
                   <input
@@ -1944,7 +1944,7 @@ export function BlockDesignTab({
                 onChange={(val) => updateContent({ mixRasaDividerWidth: val })}
               />
               <div>
-                <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
+                <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                   Warna Garis Pemisah
                 </label>
                 <input
@@ -2017,7 +2017,7 @@ export function BlockDesignTab({
                 Ukuran, Jarak &amp; Animasi Slide
               </div>
               <div>
-                <div className="flex items-center justify-between text-[10.5px] font-medium text-[#51637D] mb-1">
+                <div className="flex items-center justify-between text-[11px] font-medium text-[#51637D] mb-1">
                   <span>Diameter Produk Utama (Tengah)</span>
                   <span className="font-bold text-[#17243D] tabular-nums">{previewSize}px</span>
                 </div>
@@ -2032,7 +2032,7 @@ export function BlockDesignTab({
                 />
               </div>
               <div>
-                <div className="flex items-center justify-between text-[10.5px] font-medium text-[#51637D] mb-1">
+                <div className="flex items-center justify-between text-[11px] font-medium text-[#51637D] mb-1">
                   <span>Ukuran Produk Atas &amp; Bawah</span>
                   <span className="font-bold text-[#17243D] tabular-nums">{peekSize}px</span>
                 </div>
@@ -2047,7 +2047,7 @@ export function BlockDesignTab({
                 />
               </div>
               <div>
-                <div className="flex items-center justify-between text-[10.5px] font-medium text-[#51637D] mb-1">
+                <div className="flex items-center justify-between text-[11px] font-medium text-[#51637D] mb-1">
                   <span>Jarak Antar Produk (Atas &amp; Bawah Sama)</span>
                   <span className="font-bold text-[#17243D] tabular-nums">{itemGap}px</span>
                 </div>
@@ -2062,7 +2062,7 @@ export function BlockDesignTab({
                 />
               </div>
               <div>
-                <div className="flex items-center justify-between text-[10.5px] font-medium text-[#51637D] mb-1">
+                <div className="flex items-center justify-between text-[11px] font-medium text-[#51637D] mb-1">
                   <span>Opasitas Produk Atas &amp; Bawah</span>
                   <span className="font-bold text-[#17243D] tabular-nums">{peekOpacity}%</span>
                 </div>
@@ -2077,7 +2077,7 @@ export function BlockDesignTab({
                 />
               </div>
               <div>
-                <div className="flex items-center justify-between text-[10.5px] font-medium text-[#51637D] mb-1">
+                <div className="flex items-center justify-between text-[11px] font-medium text-[#51637D] mb-1">
                   <span>Durasi Animasi Transisi Slide</span>
                   <span className="font-bold text-[#17243D] tabular-nums">{transitionMs}ms</span>
                 </div>
@@ -2092,7 +2092,7 @@ export function BlockDesignTab({
                 />
               </div>
               <div>
-                <div className="flex items-center justify-between text-[10.5px] font-medium text-[#51637D] mb-1">
+                <div className="flex items-center justify-between text-[11px] font-medium text-[#51637D] mb-1">
                   <span>Ketebalan Garis Pemisah</span>
                   <span className="font-bold text-[#17243D] tabular-nums">
                     {dividerWidth === 0 ? '0px (Tanpa Garis)' : `${dividerWidth}px`}
@@ -2109,7 +2109,7 @@ export function BlockDesignTab({
                 />
               </div>
               <div>
-                <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
+                <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                   Warna Garis Pemisah
                 </label>
                 <input
@@ -2199,7 +2199,7 @@ export function BlockDesignTab({
               <div className="text-[11px] font-bold text-[#17243D]">Warna &amp; Sudut Kartu</div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                     Latar Kartu
                   </label>
                   <input
@@ -2210,7 +2210,7 @@ export function BlockDesignTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                     Warna Aksen
                   </label>
                   <input
@@ -2222,7 +2222,7 @@ export function BlockDesignTab({
                 </div>
               </div>
               <div>
-                <div className="flex items-center justify-between text-[10.5px] font-medium text-[#51637D] mb-1">
+                <div className="flex items-center justify-between text-[11px] font-medium text-[#51637D] mb-1">
                   <span>Radius Sudut Kartu</span>
                   <span className="font-bold text-[#17243D] tabular-nums">{s.borderRadius ?? 24}px</span>
                 </div>
@@ -2339,7 +2339,7 @@ export function BlockDesignTab({
                 <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#00A872]">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#00A872]">
                         {focusKind === 'img'
                           ? 'Layer Gambar & Shape'
                           : focusKind === 'info'
@@ -2357,7 +2357,7 @@ export function BlockDesignTab({
                         type="button"
                         onClick={resetItemVisuals}
                         title="Reset gaya item ke default katalog"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#DCE5EF] bg-white text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer shrink-0"
                       >
                         <RotateCcw className="w-3 h-3" />
                         Reset
@@ -2379,7 +2379,7 @@ export function BlockDesignTab({
                             key={tab.id}
                             type="button"
                             onClick={() => onSelectSubLayer(selectedBlock.id, tab.id)}
-                            className={`py-1 rounded-md text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                            className={`py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                               active
                                 ? 'bg-[#17243D] text-white border-[#17243D]'
                                 : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -2400,7 +2400,7 @@ export function BlockDesignTab({
                       <span className="text-xs font-bold text-[#17243D]">
                         Gambar Produk & Shape
                       </span>
-                      <span className="text-[10px] font-mono text-[#51637D] tabular-nums">
+                      <span className="text-[11px] font-mono text-[#51637D] tabular-nums">
                         {geo.frameWidth}×{geo.frameHeight}px · {geo.zoom}%
                       </span>
                     </div>
@@ -2420,7 +2420,7 @@ export function BlockDesignTab({
                               onClick={() =>
                                 updateFnbItemByKey(itemKey, { imageShape: opt.id })
                               }
-                              className={`py-1.5 px-1 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer ${
+                              className={`py-1.5 px-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                                 active
                                   ? 'bg-[#ECFDF6] text-[#047857] border-[#00C98A]'
                                   : 'bg-[#F8FAFC] text-[#51637D] border-[#DCE5EF] hover:border-[#94A3B8]'
@@ -2521,7 +2521,7 @@ export function BlockDesignTab({
                                 imagePositionY: 50,
                               })
                             }
-                            className="text-[10px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                            className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                           >
                             Tengah (50%)
                           </button>
@@ -2553,7 +2553,7 @@ export function BlockDesignTab({
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-[10.5px] font-medium text-[#51637D]">
+                          <label className="text-[11px] font-medium text-[#51637D]">
                             Latar Shape
                           </label>
                           {activeItem.imageBgColor && (
@@ -2562,7 +2562,7 @@ export function BlockDesignTab({
                               onClick={() =>
                                 updateFnbItemByKey(itemKey, { imageBgColor: undefined })
                               }
-                              className="text-[9.5px] text-[#00A872] hover:underline cursor-pointer"
+                              className="text-[11px] text-[#00A872] hover:underline cursor-pointer"
                             >
                               Auto
                             </button>
@@ -2585,7 +2585,7 @@ export function BlockDesignTab({
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-[10.5px] font-medium text-[#51637D]">
+                          <label className="text-[11px] font-medium text-[#51637D]">
                             Bingkai Shape
                           </label>
                           {activeItem.imageBorderColor && (
@@ -2597,7 +2597,7 @@ export function BlockDesignTab({
                                   imageBorderWidth: 0,
                                 })
                               }
-                              className="text-[9.5px] text-[#00A872] hover:underline cursor-pointer"
+                              className="text-[11px] text-[#00A872] hover:underline cursor-pointer"
                             >
                               Hapus
                             </button>
@@ -2654,7 +2654,7 @@ export function BlockDesignTab({
                     <div className="grid grid-cols-3 gap-2">
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-[10px] font-medium text-[#51637D]">
+                          <label className="text-[11px] font-medium text-[#51637D]">
                             Kartu
                           </label>
                           {activeItem.cardBgColor && (
@@ -2663,7 +2663,7 @@ export function BlockDesignTab({
                               onClick={() =>
                                 updateFnbItemByKey(itemKey, { cardBgColor: undefined })
                               }
-                              className="text-[9px] text-[#00A872] cursor-pointer"
+                              className="text-[11px] text-[#00A872] cursor-pointer"
                             >
                               Auto
                             </button>
@@ -2680,7 +2680,7 @@ export function BlockDesignTab({
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-[10px] font-medium text-[#51637D]">
+                          <label className="text-[11px] font-medium text-[#51637D]">
                             Latar Badge
                           </label>
                           {activeItem.badgeBgColor && (
@@ -2689,7 +2689,7 @@ export function BlockDesignTab({
                               onClick={() =>
                                 updateFnbItemByKey(itemKey, { badgeBgColor: undefined })
                               }
-                              className="text-[9px] text-[#00A872] cursor-pointer"
+                              className="text-[11px] text-[#00A872] cursor-pointer"
                             >
                               Auto
                             </button>
@@ -2706,7 +2706,7 @@ export function BlockDesignTab({
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-[10px] font-medium text-[#51637D]">
+                          <label className="text-[11px] font-medium text-[#51637D]">
                             Teks Badge
                           </label>
                           {activeItem.badgeTextColor && (
@@ -2715,7 +2715,7 @@ export function BlockDesignTab({
                               onClick={() =>
                                 updateFnbItemByKey(itemKey, { badgeTextColor: undefined })
                               }
-                              className="text-[9px] text-[#00A872] cursor-pointer"
+                              className="text-[11px] text-[#00A872] cursor-pointer"
                             >
                               Auto
                             </button>
@@ -2767,7 +2767,7 @@ export function BlockDesignTab({
                           onClick={() =>
                             updateFnbItemByKey(itemKey, { accentColor: undefined })
                           }
-                          className="text-[10px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                          className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                         >
                           Ikut Katalog
                         </button>
@@ -2827,7 +2827,7 @@ export function BlockDesignTab({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                     Latar Tab Aktif
                   </label>
                   <input
@@ -2838,7 +2838,7 @@ export function BlockDesignTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                     Teks Tab Aktif
                   </label>
                   <input
@@ -2849,7 +2849,7 @@ export function BlockDesignTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                     Latar Tab Normal
                   </label>
                   <input
@@ -2860,7 +2860,7 @@ export function BlockDesignTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                     Teks Tab Normal
                   </label>
                   <input
@@ -2906,7 +2906,7 @@ export function BlockDesignTab({
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[10px] font-medium text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                     Latar
                   </label>
                   <input
@@ -2917,7 +2917,7 @@ export function BlockDesignTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-medium text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                     Garis Tepi
                   </label>
                   <input
@@ -2928,7 +2928,7 @@ export function BlockDesignTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-medium text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-medium text-[#51637D] mb-1">
                     Teks
                   </label>
                   <input
@@ -2981,7 +2981,7 @@ export function BlockDesignTab({
                     <button
                       type="button"
                       onClick={() => updateContent({ fnbHeadingColor: undefined })}
-                      className="text-[10px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                     >
                       Ikut Tema
                     </button>
@@ -3005,7 +3005,7 @@ export function BlockDesignTab({
         ) {
           return (
             <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#DCE5EF] text-[11px] text-[#51637D] leading-relaxed">
-              Pengaturan Keranjang Mengambang, Form Data Pemesan, dan Opsi Pengiriman kini terpusat di halaman <strong>Pusat WA &amp; Keranjang</strong> (ikon di bilah atas).
+              Pengaturan Keranjang Mengambang, Form Data Pemesan, dan Opsi Pengiriman kini terpusat di halaman <strong>Pusat Atur Pesanan</strong> (ikon di bilah atas).
             </div>
           );
         }
@@ -3032,7 +3032,7 @@ export function BlockDesignTab({
                         key={opt.id}
                         type="button"
                         onClick={() => updateContent({ fnbItemImageShape: opt.id })}
-                        className={`py-1.5 px-1 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer ${
+                        className={`py-1.5 px-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#ECFDF6] text-[#047857] border-[#00C98A]'
                             : 'bg-[#F8FAFC] text-[#51637D] border-[#DCE5EF] hover:border-[#94A3B8]'
@@ -3101,14 +3101,14 @@ export function BlockDesignTab({
               />
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-[10.5px] font-medium text-[#51637D]">
+                  <label className="text-[11px] font-medium text-[#51637D]">
                     Latar Shape Default
                   </label>
                   {c.fnbItemImageBg && (
                     <button
                       type="button"
                       onClick={() => updateContent({ fnbItemImageBg: undefined })}
-                      className="text-[9.5px] text-[#00A872] hover:underline cursor-pointer"
+                      className="text-[11px] text-[#00A872] hover:underline cursor-pointer"
                     >
                       Auto
                     </button>
@@ -3131,14 +3131,14 @@ export function BlockDesignTab({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-[10.5px] font-medium text-[#51637D]">
+                    <label className="text-[11px] font-medium text-[#51637D]">
                       Latar Kartu
                     </label>
                     {c.fnbCardBg && (
                       <button
                         type="button"
                         onClick={() => updateContent({ fnbCardBg: undefined })}
-                        className="text-[9.5px] text-[#00A872] cursor-pointer"
+                        className="text-[11px] text-[#00A872] cursor-pointer"
                       >
                         Auto
                       </button>
@@ -3153,14 +3153,14 @@ export function BlockDesignTab({
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-[10.5px] font-medium text-[#51637D]">
+                    <label className="text-[11px] font-medium text-[#51637D]">
                       Garis Kartu
                     </label>
                     {c.fnbCardBorderColor && (
                       <button
                         type="button"
                         onClick={() => updateContent({ fnbCardBorderColor: undefined })}
-                        className="text-[9.5px] text-[#00A872] cursor-pointer"
+                        className="text-[11px] text-[#00A872] cursor-pointer"
                       >
                         Auto
                       </button>
@@ -3400,7 +3400,7 @@ export function BlockDesignTab({
                       }}
                       className="w-16 px-1.5 py-0.5 text-[11px] font-bold text-right rounded border border-[#DCE5EF] bg-white tabular-nums outline-none focus:border-[#00C98A]"
                     />
-                    <span className="text-[10px] font-semibold text-[#64748B]">px</span>
+                    <span className="text-[11px] font-semibold text-[#64748B]">px</span>
                   </div>
                 </div>
                 <input
@@ -3420,7 +3420,7 @@ export function BlockDesignTab({
                       key={px}
                       type="button"
                       onClick={() => updateContent({ carouselHeightPx: px })}
-                      className={`py-1 rounded text-[10px] font-semibold border cursor-pointer tabular-nums ${
+                      className={`py-1 rounded text-[11px] font-semibold border cursor-pointer tabular-nums ${
                         customHeightPx === px
                           ? 'bg-[#17243D] text-white border-[#17243D]'
                           : 'bg-white text-[#475569] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -3482,7 +3482,7 @@ export function BlockDesignTab({
               </div>
               {dotsVisible && (
                 <div className="space-y-1">
-                  <span className="block text-[10.5px] font-semibold text-[#5B708B]">
+                  <span className="block text-[11px] font-semibold text-[#5B708B]">
                     Posisi Titik Slide
                   </span>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -3494,7 +3494,7 @@ export function BlockDesignTab({
                         key={opt.id}
                         type="button"
                         onClick={() => updateContent({ carouselDotsPosition: opt.id })}
-                        className={`py-1.5 px-2 rounded-lg text-[10.5px] font-semibold border cursor-pointer ${
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer ${
                           dotsPos === opt.id
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -3557,7 +3557,7 @@ export function BlockDesignTab({
               </div>
               {feedDotsVisible && (
                 <div className="space-y-1">
-                  <span className="block text-[10.5px] font-semibold text-[#5B708B]">
+                  <span className="block text-[11px] font-semibold text-[#5B708B]">
                     Posisi Titik Slide
                   </span>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -3569,7 +3569,7 @@ export function BlockDesignTab({
                         key={opt.id}
                         type="button"
                         onClick={() => updateContent({ socialFeedDotsPosition: opt.id })}
-                        className={`py-1.5 px-2 rounded-lg text-[10.5px] font-semibold border cursor-pointer ${
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer ${
                           feedDotsPos === opt.id
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -3781,12 +3781,12 @@ export function BlockDesignTab({
                     <button
                       type="button"
                       onClick={() => updateContent({ menuIconImageSize: undefined })}
-                      className="px-1.5 py-0.5 rounded border border-[#DCE5EF] bg-white text-[10px] font-semibold text-[#17243D] cursor-pointer"
+                      className="px-1.5 py-0.5 rounded border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] cursor-pointer"
                     >
                       Auto
                     </button>
                   )}
-                  <span className="font-mono text-[10.5px] font-semibold text-[#17243D] tabular-nums">
+                  <span className="font-mono text-[11px] font-semibold text-[#17243D] tabular-nums">
                     {c.menuIconImageSize ? `${photoSize}px` : `${iconSize}px`}
                   </span>
                 </div>
@@ -4116,7 +4116,7 @@ export function BlockDesignTab({
                       onClick={() =>
                         updateContent({ imageOffsetX: 0, imageOffsetY: 0, imageRotate: 0 })
                       }
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer shrink-0"
                     >
                       <RotateCcw className="w-2.5 h-2.5" />
                       <span>Reset</span>
@@ -4248,7 +4248,7 @@ export function BlockDesignTab({
                         onChange={(val) => updateContent({ imageDropShadowBlur: val })}
                       />
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] font-medium text-[#51637D]">
+                        <span className="text-[11px] font-medium text-[#51637D]">
                           Warna Bayangan
                         </span>
                         <div className="flex items-center gap-1.5">
@@ -4261,7 +4261,7 @@ export function BlockDesignTab({
                               key={preset.label}
                               type="button"
                               onClick={() => updateContent({ imageDropShadowColor: preset.val })}
-                              className={`px-1.5 py-0.5 rounded border text-[9.5px] font-semibold cursor-pointer ${
+                              className={`px-1.5 py-0.5 rounded border text-[11px] font-semibold cursor-pointer ${
                                 (c.imageDropShadowColor ?? 'rgba(15, 23, 42, 0.36)') === preset.val
                                   ? 'bg-[#17243D] text-white border-[#17243D]'
                                   : 'bg-white text-[#51637D] border-[#DCE5EF]'
@@ -4309,7 +4309,7 @@ export function BlockDesignTab({
                       key={w}
                       type="button"
                       onClick={() => updateStyle({ borderWidth: w })}
-                      className={`py-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                      className={`py-1 rounded border text-[11px] font-semibold cursor-pointer ${
                         s.borderWidth === w
                           ? 'bg-[#17243D] text-white border-[#17243D]'
                           : 'bg-white text-[#17243D] border-[#DCE5EF]'
@@ -4385,7 +4385,7 @@ export function BlockDesignTab({
                 <button
                   type="button"
                   onClick={() => resetSubLayerStyle('button_icon')}
-                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>Reset</span>
@@ -4428,7 +4428,7 @@ export function BlockDesignTab({
                       <button
                         type="button"
                         onClick={() => updateContent({ buttonIconColor: undefined })}
-                        className="px-1.5 py-1 rounded border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] bg-white cursor-pointer"
+                        className="px-1.5 py-1 rounded border border-[#DCE5EF] text-[11px] font-semibold text-[#51637D] bg-white cursor-pointer"
                       >
                         Auto
                       </button>
@@ -4458,7 +4458,7 @@ export function BlockDesignTab({
                         onClick={() =>
                           updateSubLayerStyle('button_icon', { backgroundColor: undefined })
                         }
-                        className="px-1.5 py-1 rounded border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] bg-white cursor-pointer"
+                        className="px-1.5 py-1 rounded border border-[#DCE5EF] text-[11px] font-semibold text-[#51637D] bg-white cursor-pointer"
                       >
                         Clear
                       </button>
@@ -4521,7 +4521,7 @@ export function BlockDesignTab({
                 <button
                   type="button"
                   onClick={() => resetSubLayerStyle('button_text')}
-                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>Reset</span>
@@ -4561,7 +4561,7 @@ export function BlockDesignTab({
                   />
                 </div>
               </div>
-              <p className="text-[10.5px] text-[#51637D]">
+              <p className="text-[11px] text-[#51637D]">
                 Atur jenis font, ukuran, ketebalan, miring, dan jarak huruf khusus teks tombol pada bagian <strong>Tipografi</strong> di bawah.
               </p>
             </div>
@@ -4598,28 +4598,28 @@ export function BlockDesignTab({
           <div className="space-y-3">
             {onSelectSubLayer && (
               <div className="p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-1.5">
-                <div className="text-[10.5px] font-bold text-[#17243D]">
+                <div className="text-[11px] font-bold text-[#17243D]">
                   Struktur 3 Layer Tombol
                 </div>
                 <div className="grid grid-cols-3 gap-1">
                   <button
                     type="button"
                     onClick={() => onSelectSubLayer(selectedBlock.id, null)}
-                    className="py-1 px-1.5 rounded bg-[#17243D] text-white text-[10px] font-semibold cursor-pointer"
+                    className="py-1 px-1.5 rounded bg-[#17243D] text-white text-[11px] font-semibold cursor-pointer"
                   >
                     Wadah
                   </button>
                   <button
                     type="button"
                     onClick={() => onSelectSubLayer(selectedBlock.id, 'button_icon')}
-                    className="py-1 px-1.5 rounded bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[#17243D] text-[10px] font-semibold cursor-pointer"
+                    className="py-1 px-1.5 rounded bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[#17243D] text-[11px] font-semibold cursor-pointer"
                   >
                     Ikon Tombol
                   </button>
                   <button
                     type="button"
                     onClick={() => onSelectSubLayer(selectedBlock.id, 'button_text')}
-                    className="py-1 px-1.5 rounded bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[#17243D] text-[10px] font-semibold cursor-pointer"
+                    className="py-1 px-1.5 rounded bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[#17243D] text-[11px] font-semibold cursor-pointer"
                   >
                     Teks Tombol
                   </button>
@@ -4675,7 +4675,7 @@ export function BlockDesignTab({
                         };
                       })
                     }
-                    className="text-[10px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
                   >
                     Reset State
                   </button>
@@ -4695,7 +4695,7 @@ export function BlockDesignTab({
                     key={st.id}
                     type="button"
                     onClick={() => updateContent({ buttonVisualState: st.id })}
-                    className={`py-1 rounded border text-[9.5px] font-semibold cursor-pointer ${
+                    className={`py-1 rounded border text-[11px] font-semibold cursor-pointer ${
                       activeState === st.id
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-white text-[#51637D] border-[#DCE5EF] hover:text-[#17243D]'
@@ -4707,14 +4707,14 @@ export function BlockDesignTab({
               </div>
 
               {activeState === 'normal' ? (
-                <p className="text-[10px] text-[#51637D]">
+                <p className="text-[11px] text-[#51637D]">
                   State <strong>Normal</strong> menggunakan Warna Latar &amp; Teks utama di atas. Pilih Hover/Aktif/Fokus/Nonaktif untuk menyesuaikan tampilan saat tombol berinteraksi.
                 </p>
               ) : (
                 <div className="space-y-2 pt-1">
                   <div className="grid grid-cols-3 gap-1.5">
                     <div>
-                      <label className="block text-[9.5px] text-[#51637D] mb-0.5">Latar</label>
+                      <label className="block text-[11px] text-[#51637D] mb-0.5">Latar</label>
                       <input
                         type="color"
                         value={
@@ -4730,7 +4730,7 @@ export function BlockDesignTab({
                       />
                     </div>
                     <div>
-                      <label className="block text-[9.5px] text-[#51637D] mb-0.5">Teks</label>
+                      <label className="block text-[11px] text-[#51637D] mb-0.5">Teks</label>
                       <input
                         type="color"
                         value={currentStatePatch.textColor || c.buttonText || '#FFFFFF'}
@@ -4739,7 +4739,7 @@ export function BlockDesignTab({
                       />
                     </div>
                     <div>
-                      <label className="block text-[9.5px] text-[#51637D] mb-0.5">Border</label>
+                      <label className="block text-[11px] text-[#51637D] mb-0.5">Border</label>
                       <input
                         type="color"
                         value={currentStatePatch.borderColor || s.borderColor || '#00C98A'}
@@ -4813,7 +4813,7 @@ export function BlockDesignTab({
                     }}
                     className="w-12 px-1.5 py-0.5 text-[11px] font-mono text-right rounded border border-[#DCE5EF] bg-white"
                   />
-                  <span className="text-[10.5px] text-[#51637D] font-mono">px</span>
+                  <span className="text-[11px] text-[#51637D] font-mono">px</span>
                 </div>
               </div>
               <input
@@ -4921,7 +4921,7 @@ export function BlockDesignTab({
                     }}
                     className="w-16 px-1.5 py-0.5 text-[11px] font-mono text-right rounded border border-[#DCE5EF] bg-white"
                   />
-                  <span className="text-[10px] text-[#51637D] font-mono">px</span>
+                  <span className="text-[11px] text-[#51637D] font-mono">px</span>
                 </div>
               </div>
               <div className="grid grid-cols-4 gap-1">
@@ -4935,7 +4935,7 @@ export function BlockDesignTab({
                     key={opt.val}
                     type="button"
                     onClick={() => updateStyle({ borderRadius: opt.val, shapePreset: opt.shape })}
-                    className={`py-1 rounded border text-[10px] font-semibold cursor-pointer tabular-nums ${
+                    className={`py-1 rounded border text-[11px] font-semibold cursor-pointer tabular-nums ${
                       currentBackRadius === opt.val
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-white text-[#17243D] border-[#DCE5EF]'
@@ -5007,7 +5007,7 @@ export function BlockDesignTab({
                       type="button"
                       onClick={() => setZoom(100)}
                       title="Reset ke 100%"
-                      className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#17243D] hover:bg-[#F8FAFC] cursor-pointer"
+                      className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] hover:bg-[#F8FAFC] cursor-pointer"
                     >
                       Reset
                     </button>
@@ -5024,7 +5024,7 @@ export function BlockDesignTab({
                     }}
                     className="w-14 px-1.5 py-0.5 text-[11px] font-mono font-semibold text-right rounded border border-[#DCE5EF] bg-white text-[#17243D] tabular-nums outline-none focus:border-[#00C98A]"
                   />
-                  <span className="text-[10px] font-semibold text-[#64748B]">%</span>
+                  <span className="text-[11px] font-semibold text-[#64748B]">%</span>
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
@@ -5063,7 +5063,7 @@ export function BlockDesignTab({
                     key={pct}
                     type="button"
                     onClick={() => setZoom(pct)}
-                    className={`py-1 rounded text-[10px] font-semibold border cursor-pointer tabular-nums ${
+                    className={`py-1 rounded text-[11px] font-semibold border cursor-pointer tabular-nums ${
                       currentZoom === pct
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-white text-[#475569] border-[#DCE5EF] hover:bg-[#F8FAFC]'
@@ -5073,12 +5073,12 @@ export function BlockDesignTab({
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-[#64748B] leading-snug">
+              <p className="text-[11px] text-[#64748B] leading-snug">
                 Perbesar scale untuk menghilangkan garis hitam saat memakai rasio 1:1, 4:5, atau 9:16.
               </p>
             </div>
 
-            <p className="text-[10.5px] text-[#8FA4BF]">
+            <p className="text-[11px] text-[#8FA4BF]">
               Pengaturan Putar Otomatis, Mute, dan Volume tersedia pada tab <strong>Konten</strong>.
             </p>
           </div>
@@ -5202,14 +5202,14 @@ export function BlockDesignTab({
                   <span className="text-[11px] font-bold text-[#17243D]">
                     Grid (Kolom × Baris)
                   </span>
-                  <span className="text-[10px] font-semibold text-[#64748B] tabular-nums">
+                  <span className="text-[11px] font-semibold text-[#64748B] tabular-nums">
                     {rowChildren.length} / 20 sel
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="p-1.5 rounded-md bg-white border border-[#DCE5EF] space-y-1">
-                    <span className="block text-[10px] font-semibold text-[#64748B]">
+                    <span className="block text-[11px] font-semibold text-[#64748B]">
                       Kolom (1–6)
                     </span>
                     <div className="flex items-center justify-between gap-1">
@@ -5238,7 +5238,7 @@ export function BlockDesignTab({
                   </div>
 
                   <div className="p-1.5 rounded-md bg-white border border-[#DCE5EF] space-y-1">
-                    <span className="block text-[10px] font-semibold text-[#64748B]">
+                    <span className="block text-[11px] font-semibold text-[#64748B]">
                       Baris / Row (1–10)
                     </span>
                     <div className="flex items-center justify-between gap-1">
@@ -5272,7 +5272,7 @@ export function BlockDesignTab({
                     type="button"
                     disabled={gridCols >= 6 || (gridCols + 1) * gridRows > 20}
                     onClick={() => applyGridDimensions(gridCols + 1, gridRows)}
-                    className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-[#17243D] text-white text-[10.5px] font-semibold disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-[#17243D] text-white text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     <Plus className="w-3 h-3 text-[#00C98A]" />
                     <span>Tambah Kolom</span>
@@ -5281,7 +5281,7 @@ export function BlockDesignTab({
                     type="button"
                     disabled={gridRows >= 10 || gridCols * (gridRows + 1) > 20}
                     onClick={() => applyGridDimensions(gridCols, gridRows + 1)}
-                    className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-[#17243D] text-white text-[10.5px] font-semibold disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-[#17243D] text-white text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     <Plus className="w-3 h-3 text-[#00C98A]" />
                     <span>Tambah Baris</span>
@@ -5356,7 +5356,7 @@ export function BlockDesignTab({
                       key={p.px}
                       type="button"
                       onClick={() => updateContent({ rowColumnWidth: p.px })}
-                      className={`py-1 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                      className={`py-1 px-1.5 rounded text-[11px] font-semibold border cursor-pointer ${
                         rowColWidth === p.px
                           ? 'bg-[#17243D] text-white border-[#17243D]'
                           : 'bg-[#F0F5FA] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
@@ -5389,7 +5389,7 @@ export function BlockDesignTab({
                   </div>
                   {c.rowShowDots !== false && (
                     <div className="space-y-1 pt-1">
-                      <span className="block text-[10.5px] font-semibold text-[#5B708B]">
+                      <span className="block text-[11px] font-semibold text-[#5B708B]">
                         Posisi Indikator Titik
                       </span>
                       <div className="grid grid-cols-2 gap-1.5">
@@ -5401,7 +5401,7 @@ export function BlockDesignTab({
                             key={opt.id}
                             type="button"
                             onClick={() => updateContent({ rowDotsPosition: opt.id })}
-                            className={`py-1 px-2 rounded-lg text-[10.5px] font-semibold border cursor-pointer ${
+                            className={`py-1 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer ${
                               (c.rowDotsPosition ?? 'below') === opt.id
                                 ? 'bg-[#17243D] text-white border-[#17243D]'
                                 : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -5415,7 +5415,7 @@ export function BlockDesignTab({
                   )}
                 </div>
                 {isVisible('konten.desc.rowSlideProgress') && (
-                  <p className="text-[10px] text-[#8FA4BF]">
+                  <p className="text-[11px] text-[#8FA4BF]">
                     {label(
                       'konten.desc.rowSlideProgress',
                       'Slide horizontal menampilkan indikator progress 3 titik secara otomatis.'
@@ -5478,7 +5478,7 @@ export function BlockDesignTab({
                           cardSubtitleStyle: undefined,
                         })
                       }
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
                     >
                       <RotateCcw className="w-2.5 h-2.5" />
                       <span>Reset</span>
@@ -5525,7 +5525,7 @@ export function BlockDesignTab({
                       key={row.label}
                       className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5"
                     >
-                      <div className="text-[10.5px] font-bold text-[#17243D]">{row.label}</div>
+                      <div className="text-[11px] font-bold text-[#17243D]">{row.label}</div>
                       <SliderRow
                         label="Besar / Kecil Teks"
                         value={row.sizeVal ? `${row.sizeVal}px` : `Auto (${row.defaultSize}px)`}
@@ -5548,7 +5548,7 @@ export function BlockDesignTab({
                             key={opt.id}
                             type="button"
                             onClick={() => row.onStyle(opt.id)}
-                            className={`py-1 px-1 rounded border text-[10px] transition-colors cursor-pointer ${opt.cls} ${
+                            className={`py-1 px-1 rounded border text-[11px] transition-colors cursor-pointer ${opt.cls} ${
                               row.styleVal === opt.id
                                 ? 'bg-[#17243D] text-white border-[#17243D]'
                                 : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
@@ -5588,7 +5588,7 @@ export function BlockDesignTab({
                     cardImageZoom: 112,
                   })
                 }
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer shrink-0"
               >
                 <RotateCcw className="w-2.5 h-2.5" />
                 <span>Default</span>
@@ -5731,7 +5731,7 @@ export function BlockDesignTab({
                 <div className="text-[11px] font-bold text-[#008F63] truncate">
                   {selectedSubLayer.label}
                 </div>
-                <div data-guide-desc="true" className="text-[10px] text-[#51637D]">
+                <div data-guide-desc="true" className="text-[11px] text-[#51637D]">
                   Hanya mengubah bagian ini, tidak memengaruhi kartu induk.
                 </div>
               </div>
@@ -5739,7 +5739,7 @@ export function BlockDesignTab({
                 type="button"
                 onClick={() => resetSubLayerStyle(subId)}
                 title="Reset gaya bagian ini"
-                className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#DCE5EF] bg-white text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
               </button>
@@ -5774,7 +5774,7 @@ export function BlockDesignTab({
                     <button
                       type="button"
                       onClick={() => updateSubLayerStyle(subId, { backgroundColor: undefined })}
-                      className="px-1.5 py-1 rounded border border-[#DCE5EF] text-[10px] bg-white text-[#51637D] cursor-pointer"
+                      className="px-1.5 py-1 rounded border border-[#DCE5EF] text-[11px] bg-white text-[#51637D] cursor-pointer"
                     >
                       Auto
                     </button>
@@ -5797,7 +5797,7 @@ export function BlockDesignTab({
                       <button
                         type="button"
                         onClick={() => updateSubLayerStyle(subId, { textColor: undefined })}
-                        className="px-1.5 py-1 rounded border border-[#DCE5EF] text-[10px] bg-white text-[#51637D] cursor-pointer"
+                        className="px-1.5 py-1 rounded border border-[#DCE5EF] text-[11px] bg-white text-[#51637D] cursor-pointer"
                       >
                         Auto
                       </button>
@@ -5820,7 +5820,7 @@ export function BlockDesignTab({
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                       Tebal
                     </label>
                     <select
@@ -5841,7 +5841,7 @@ export function BlockDesignTab({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                       Gaya
                     </label>
                     <SegmentedControl<'normal' | 'italic'>
@@ -6040,7 +6040,7 @@ export function BlockDesignTab({
                   ['backgroundColor', 'textColor', 'borderColor']
                 )
               }
-              className="py-1.5 px-2 rounded-lg bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] cursor-pointer"
+              className="py-1.5 px-2 rounded-lg bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[11px] font-semibold text-[#17243D] cursor-pointer"
             >
               Kartu Bersih
             </button>
@@ -6065,7 +6065,7 @@ export function BlockDesignTab({
                   ['backgroundColor', 'textColor']
                 )
               }
-              className="py-1.5 px-2 rounded-lg text-[10.5px] font-semibold text-white cursor-pointer"
+              className="py-1.5 px-2 rounded-lg text-[11px] font-semibold text-white cursor-pointer"
               style={{ backgroundImage: 'linear-gradient(135deg, #EA580C, #9A3412)' }}
             >
               Gradasi
@@ -6200,11 +6200,11 @@ export function BlockDesignTab({
                 {s.gradientColor3 ? (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10.5px] font-semibold text-[#17243D]">Warna 3</span>
+                      <span className="text-[11px] font-semibold text-[#17243D]">Warna 3</span>
                       <button
                         type="button"
                         onClick={() => updateStyle({ gradientColor3: undefined })}
-                        className="text-[10px] font-semibold text-[#8FA4BF] hover:text-red-600 cursor-pointer"
+                        className="text-[11px] font-semibold text-[#8FA4BF] hover:text-red-600 cursor-pointer"
                       >
                         Hapus
                       </button>
@@ -6224,7 +6224,7 @@ export function BlockDesignTab({
                     onClick={() =>
                       updateStyleWithToken({ gradientColor3: '#7C2D12' }, ['backgroundColor'])
                     }
-                    className="w-full py-1 rounded-lg border border-dashed border-[#DCE5EF] bg-white text-[10.5px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                    className="w-full py-1 rounded-lg border border-dashed border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
                   >
                     + Tambah Warna 3
                   </button>
@@ -6234,7 +6234,7 @@ export function BlockDesignTab({
               <div>
                 <div className="flex items-center justify-between text-[11px] mb-1">
                   <span className="font-medium text-[#17243D]">Sudut Gradasi</span>
-                  <span className="font-mono text-[10.5px] font-semibold text-[#17243D] tabular-nums">
+                  <span className="font-mono text-[11px] font-semibold text-[#17243D] tabular-nums">
                     {clampGradientAngle(s.gradientAngle ?? 135)}°
                   </span>
                 </div>
@@ -6261,7 +6261,7 @@ export function BlockDesignTab({
                       onClick={() =>
                         updateStyleWithToken({ gradientAngle: deg }, ['backgroundColor'])
                       }
-                      className={`py-0.5 rounded border text-[10px] font-semibold cursor-pointer tabular-nums ${
+                      className={`py-0.5 rounded border text-[11px] font-semibold cursor-pointer tabular-nums ${
                         clampGradientAngle(s.gradientAngle ?? 135) === deg
                           ? 'bg-[#17243D] text-white border-[#17243D]'
                           : 'bg-white text-[#17243D] border-[#DCE5EF]'
@@ -6358,7 +6358,7 @@ export function BlockDesignTab({
                 <button
                   type="button"
                   onClick={() => updateStyle({ shadowColor: undefined })}
-                  className="px-1.5 py-0.5 rounded border border-[#DCE5EF] text-[10px] font-semibold text-[#17243D] hover:bg-[#F0F5FA] cursor-pointer"
+                  className="px-1.5 py-0.5 rounded border border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] hover:bg-[#F0F5FA] cursor-pointer"
                 >
                   Bawaan
                 </button>
@@ -6388,13 +6388,13 @@ export function BlockDesignTab({
             <div className="space-y-2">
               <div className="grid grid-cols-3 gap-1.5">
                 <div>
-                  <label className="block text-[10px] text-[#51637D] mb-0.5">Posisi</label>
+                  <label className="block text-[11px] text-[#51637D] mb-0.5">Posisi</label>
                   <select
                     value={s.bgPosition ?? 'center'}
                     onChange={(e) =>
                       updateStyle({ bgPosition: e.target.value as BlockStyle['bgPosition'] })
                     }
-                    className="w-full px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
+                    className="w-full px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
                   >
                     <option value="center">Tengah</option>
                     <option value="top">Atas</option>
@@ -6404,11 +6404,11 @@ export function BlockDesignTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] text-[#51637D] mb-0.5">Ukuran</label>
+                  <label className="block text-[11px] text-[#51637D] mb-0.5">Ukuran</label>
                   <select
                     value={s.bgSize ?? 'cover'}
                     onChange={(e) => updateStyle({ bgSize: e.target.value as BlockStyle['bgSize'] })}
-                    className="w-full px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
+                    className="w-full px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
                   >
                     <option value="cover">Penuh</option>
                     <option value="contain">Utuh</option>
@@ -6416,13 +6416,13 @@ export function BlockDesignTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] text-[#51637D] mb-0.5">Ulang</label>
+                  <label className="block text-[11px] text-[#51637D] mb-0.5">Ulang</label>
                   <select
                     value={s.bgRepeat ?? 'no-repeat'}
                     onChange={(e) =>
                       updateStyle({ bgRepeat: e.target.value as BlockStyle['bgRepeat'] })
                     }
-                    className="w-full px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
+                    className="w-full px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
                   >
                     <option value="no-repeat">Tidak</option>
                     <option value="repeat">Ulangi</option>
@@ -6447,7 +6447,7 @@ export function BlockDesignTab({
             <div className="text-[11px] font-semibold text-[#17243D]">
               {label('desain.field.efekHoverLift', 'Melayang')}
             </div>
-            <div data-guide-desc="true" className="text-[10px] text-[#8FA4BF]">Terangkat halus saat disentuh</div>
+            <div data-guide-desc="true" className="text-[11px] text-[#8FA4BF]">Terangkat halus saat disentuh</div>
           </div>
           <ToggleSwitch
             checked={Boolean(s.hoverLift)}
@@ -6472,7 +6472,7 @@ export function BlockDesignTab({
                 key={w}
                 type="button"
                 onClick={() => updateStyle({ borderWidth: w })}
-                className={`py-1 rounded border text-[10.5px] font-semibold cursor-pointer ${
+                className={`py-1 rounded border text-[11px] font-semibold cursor-pointer ${
                   s.borderWidth === w
                     ? 'bg-[#17243D] text-white border-[#17243D]'
                     : 'bg-[#F0F5FA] text-[#17243D] border-[#DCE5EF]'
@@ -6582,7 +6582,7 @@ export function BlockDesignTab({
             <button
               type="button"
               onClick={() => updateStyle({ borderRadius: 0, shapePreset: 'square' })}
-              className="px-2 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#17243D] hover:border-[#00C98A] cursor-pointer"
+              className="px-2 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] hover:border-[#00C98A] cursor-pointer"
             >
               Sudut 0px
             </button>
@@ -6607,7 +6607,7 @@ export function BlockDesignTab({
               <button
                 type="button"
                 onClick={() => updateStyle({ paddingBottom: 0 })}
-                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
                   padBottomVal === 0
                     ? 'bg-[#17243D] text-white border-[#17243D]'
                     : 'bg-white text-[#17243D] border-[#DCE5EF]'
@@ -6615,7 +6615,7 @@ export function BlockDesignTab({
               >
                 0px
               </button>
-              <span className="font-mono text-[10.5px] font-semibold text-[#17243D] tabular-nums">
+              <span className="font-mono text-[11px] font-semibold text-[#17243D] tabular-nums">
                 {padBottomVal}px
               </span>
             </div>
@@ -6639,7 +6639,7 @@ export function BlockDesignTab({
               <button
                 type="button"
                 onClick={() => updateStyle({ paddingRight: 0 })}
-                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
                   padRightVal === 0
                     ? 'bg-[#17243D] text-white border-[#17243D]'
                     : 'bg-white text-[#17243D] border-[#DCE5EF]'
@@ -6647,7 +6647,7 @@ export function BlockDesignTab({
               >
                 0px
               </button>
-              <span className="font-mono text-[10.5px] font-semibold text-[#17243D] tabular-nums">
+              <span className="font-mono text-[11px] font-semibold text-[#17243D] tabular-nums">
                 {padRightVal}px
               </span>
             </div>
@@ -6671,7 +6671,7 @@ export function BlockDesignTab({
               <button
                 type="button"
                 onClick={() => updateStyle({ paddingLeft: 0 })}
-                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
                   padLeftVal === 0
                     ? 'bg-[#17243D] text-white border-[#17243D]'
                     : 'bg-white text-[#17243D] border-[#DCE5EF]'
@@ -6679,7 +6679,7 @@ export function BlockDesignTab({
               >
                 0px
               </button>
-              <span className="font-mono text-[10.5px] font-semibold text-[#17243D] tabular-nums">
+              <span className="font-mono text-[11px] font-semibold text-[#17243D] tabular-nums">
                 {padLeftVal}px
               </span>
             </div>
@@ -6720,7 +6720,7 @@ export function BlockDesignTab({
         {/* Jarak Kiri & Kanan (Margin Horizontal) + Perataan Mandiri (Align Self) */}
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
+            <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">
               Margin Kiri (px)
             </label>
             <input
@@ -6738,7 +6738,7 @@ export function BlockDesignTab({
             />
           </div>
           <div>
-            <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
+            <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">
               Margin Kanan (px)
             </label>
             <input
@@ -6758,7 +6758,7 @@ export function BlockDesignTab({
         </div>
 
         <div>
-          <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+          <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
             Perataan di Dalam Wadah (Align Self)
           </label>
           <select
@@ -6797,7 +6797,7 @@ export function BlockDesignTab({
                   onClick={() =>
                     updateStyle({ widthPercent: pct, fullBleed: pct < 100 ? false : s.fullBleed })
                   }
-                  className={`py-0.5 rounded border text-[10px] font-semibold cursor-pointer tabular-nums ${
+                  className={`py-0.5 rounded border text-[11px] font-semibold cursor-pointer tabular-nums ${
                     s.widthPercent === pct
                       ? 'bg-[#17243D] text-white border-[#17243D]'
                       : 'bg-white text-[#17243D] border-[#DCE5EF]'
@@ -6828,7 +6828,7 @@ export function BlockDesignTab({
               />
               <div className="grid grid-cols-3 gap-1.5 pt-1">
                 <div>
-                  <label className="block text-[10px] text-[#51637D] mb-0.5">Lebar Min (px)</label>
+                  <label className="block text-[11px] text-[#51637D] mb-0.5">Lebar Min (px)</label>
                   <input
                     type="number"
                     min={0}
@@ -6844,7 +6844,7 @@ export function BlockDesignTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-[#51637D] mb-0.5">Lebar Maks (px)</label>
+                  <label className="block text-[11px] text-[#51637D] mb-0.5">Lebar Maks (px)</label>
                   <input
                     type="number"
                     min={0}
@@ -6860,7 +6860,7 @@ export function BlockDesignTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-[#51637D] mb-0.5">Tinggi Tetap</label>
+                  <label className="block text-[11px] text-[#51637D] mb-0.5">Tinggi Tetap</label>
                   <input
                     type="number"
                     min={0}
@@ -6896,7 +6896,7 @@ export function BlockDesignTab({
             <>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Tampilan
                   </label>
                   <select
@@ -6913,7 +6913,7 @@ export function BlockDesignTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Luapan Konten
                   </label>
                   <select
@@ -6934,7 +6934,7 @@ export function BlockDesignTab({
               {(s.displayMode === 'flex' || s.displayMode === 'inline-flex' || s.displayMode === 'grid') && (
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">Arah</label>
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">Arah</label>
                     <select
                       value={s.flexDirection ?? 'column'}
                       onChange={(e) =>
@@ -6949,7 +6949,7 @@ export function BlockDesignTab({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">Bungkus</label>
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">Bungkus</label>
                     <select
                       value={s.flexWrap ?? 'nowrap'}
                       onChange={(e) =>
@@ -6962,7 +6962,7 @@ export function BlockDesignTab({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">Perataan</label>
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">Perataan</label>
                     <select
                       value={s.alignItems ?? 'stretch'}
                       onChange={(e) =>
@@ -6977,7 +6977,7 @@ export function BlockDesignTab({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">
                       Perataan Konten
                     </label>
                     <select
@@ -7011,7 +7011,7 @@ export function BlockDesignTab({
           <div className="pt-1.5 border-t border-[#DCE5EF] space-y-2">
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Posisi
                 </label>
                 <select
@@ -7029,7 +7029,7 @@ export function BlockDesignTab({
                 </select>
               </div>
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Urutan Lapisan
                 </label>
                 <input
@@ -7054,7 +7054,7 @@ export function BlockDesignTab({
                   ] as const
                 ).map((item) => (
                   <div key={item.key}>
-                    <label className="block text-[9.5px] text-[#51637D] mb-0.5">{item.label}</label>
+                    <label className="block text-[11px] text-[#51637D] mb-0.5">{item.label}</label>
                     <input
                       type="number"
                       value={s[item.key] ?? ''}
@@ -7182,7 +7182,7 @@ export function BlockDesignTab({
                           });
                         }
                       }}
-                      className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#00C98A] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00C98A] hover:underline cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>Ikuti Global</span>
@@ -7236,12 +7236,12 @@ export function BlockDesignTab({
                             ? updateSubLayerStyle('button_text', { fontSize: undefined })
                             : updateStyle({ fontSize: undefined })
                         }
-                        className="px-1.5 py-0.5 rounded border border-[#DCE5EF] bg-white text-[10px] font-semibold text-[#17243D] cursor-pointer"
+                        className="px-1.5 py-0.5 rounded border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] cursor-pointer"
                       >
                         Auto
                       </button>
                     )}
-                    <span className="font-mono text-[10.5px] font-semibold text-[#17243D] bg-[#F0F5FA] px-1.5 py-0.5 rounded tabular-nums">
+                    <span className="font-mono text-[11px] font-semibold text-[#17243D] bg-[#F0F5FA] px-1.5 py-0.5 rounded tabular-nums">
                       {resolvedFontSize ? `${resolvedFontSize}px` : 'Auto'}
                     </span>
                   </div>
@@ -7278,7 +7278,7 @@ export function BlockDesignTab({
                         onClick={() =>
                           handleWeightChange(resolvedWeightCss === w ? undefined : w)
                         }
-                        className={`py-1 rounded border text-[10.5px] font-semibold cursor-pointer tabular-nums ${
+                        className={`py-1 rounded border text-[11px] font-semibold cursor-pointer tabular-nums ${
                           resolvedWeightCss === w
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -7327,12 +7327,12 @@ export function BlockDesignTab({
                             ? updateSubLayerStyle('button_text', { lineHeight: undefined })
                             : updateStyle({ lineHeight: undefined })
                         }
-                        className="px-1.5 py-0.5 rounded border border-[#DCE5EF] bg-white text-[10px] font-semibold text-[#17243D] cursor-pointer"
+                        className="px-1.5 py-0.5 rounded border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] cursor-pointer"
                       >
                         Auto
                       </button>
                     )}
-                    <span className="font-mono text-[10.5px] font-semibold text-[#17243D] bg-[#F0F5FA] px-1.5 py-0.5 rounded tabular-nums">
+                    <span className="font-mono text-[11px] font-semibold text-[#17243D] bg-[#F0F5FA] px-1.5 py-0.5 rounded tabular-nums">
                       {resolvedLineHeight ? resolvedLineHeight.toFixed(1) : 'Auto'}
                     </span>
                   </div>
@@ -7369,12 +7369,12 @@ export function BlockDesignTab({
                             ? updateSubLayerStyle('button_text', { letterSpacing: undefined })
                             : updateStyle({ letterSpacing: undefined })
                         }
-                        className="px-1.5 py-0.5 rounded border border-[#DCE5EF] bg-white text-[10px] font-semibold text-[#17243D] cursor-pointer"
+                        className="px-1.5 py-0.5 rounded border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] cursor-pointer"
                       >
                         0px
                       </button>
                     )}
-                    <span className="font-mono text-[10.5px] font-semibold text-[#17243D] bg-[#F0F5FA] px-1.5 py-0.5 rounded tabular-nums">
+                    <span className="font-mono text-[11px] font-semibold text-[#17243D] bg-[#F0F5FA] px-1.5 py-0.5 rounded tabular-nums">
                       {resolvedLetterSpacing ? `${resolvedLetterSpacing.toFixed(1)}px` : '0px'}
                     </span>
                   </div>
@@ -7403,7 +7403,7 @@ export function BlockDesignTab({
                   <div>
                     <div className="flex items-center justify-between text-[11px] mb-1">
                       <span className="font-medium text-[#17243D]">Jarak Antar Teks / Paragraf</span>
-                      <span className="font-mono text-[10.5px] font-semibold text-[#17243D] bg-[#F0F5FA] px-1.5 py-0.5 rounded tabular-nums">
+                      <span className="font-mono text-[11px] font-semibold text-[#17243D] bg-[#F0F5FA] px-1.5 py-0.5 rounded tabular-nums">
                         {s.paragraphGap !== undefined ? `${s.paragraphGap}px` : 'Auto'}
                       </span>
                     </div>
@@ -7439,7 +7439,7 @@ export function BlockDesignTab({
                           type="button"
                           title={opt.val === 0 ? 'Otomatis' : `${opt.val} Baris`}
                           onClick={() => updateStyle({ maxLines: opt.val })}
-                          className={`py-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                          className={`py-1 rounded border text-[11px] font-semibold cursor-pointer ${
                             (s.maxLines ?? 0) === opt.val
                               ? 'bg-[#17243D] text-white border-[#17243D]'
                               : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -7516,7 +7516,7 @@ export function BlockDesignTab({
                               : blk.content,
                           }));
                         }}
-                        className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                        className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
                           !isCustomTextColor
                             ? 'bg-[#17243D] text-white'
                             : 'text-[#8FA4BF] hover:text-[#17243D]'
@@ -7537,7 +7537,7 @@ export function BlockDesignTab({
                             )
                           );
                         }}
-                        className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                        className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
                           isCustomTextColor
                             ? 'bg-[#17243D] text-white'
                             : 'text-[#8FA4BF] hover:text-[#17243D]'
@@ -7643,7 +7643,7 @@ export function BlockDesignTab({
                                 cardLetterSpacing: undefined,
                               })
                             }
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
                           >
                             <RotateCcw className="w-2.5 h-2.5" />
                           </button>
@@ -7696,10 +7696,10 @@ export function BlockDesignTab({
                             className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[10.5px] font-bold text-[#17243D]">
+                              <span className="text-[11px] font-bold text-[#17243D]">
                                 {row.label}
                               </span>
-                              <span data-guide-desc="true" className="text-[10px] text-[#64748B] truncate max-w-[130px]">
+                              <span data-guide-desc="true" className="text-[11px] text-[#64748B] truncate max-w-[130px]">
                                 {row.preview}
                               </span>
                             </div>
@@ -7727,7 +7727,7 @@ export function BlockDesignTab({
                                   title={opt.title}
                                   aria-label={opt.title}
                                   onClick={() => row.onStyle(opt.id)}
-                                  className={`py-1 px-1 rounded border text-[10px] transition-colors cursor-pointer ${opt.cls} ${
+                                  className={`py-1 px-1 rounded border text-[11px] transition-colors cursor-pointer ${opt.cls} ${
                                     row.styleVal === opt.id
                                       ? 'bg-[#17243D] text-white border-[#17243D]'
                                       : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
@@ -7762,7 +7762,7 @@ export function BlockDesignTab({
 
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
+                          <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                             Maksimal Baris Judul
                           </label>
                           <div className="grid grid-cols-4 gap-0.5">
@@ -7778,7 +7778,7 @@ export function BlockDesignTab({
                                 key={opt.v}
                                 type="button"
                                 onClick={() => updateContent({ cardTitleLines: opt.v })}
-                                className={`py-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                                className={`py-1 rounded border text-[11px] font-semibold cursor-pointer ${
                                   (c.cardTitleLines ?? 0) === opt.v
                                     ? 'bg-[#17243D] text-white border-[#17243D]'
                                     : 'bg-white text-[#17243D] border-[#DCE5EF]'
@@ -7790,7 +7790,7 @@ export function BlockDesignTab({
                           </div>
                         </div>
                         <div>
-                          <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
+                          <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                             Maksimal Baris Paragraf
                           </label>
                           <div className="grid grid-cols-4 gap-0.5">
@@ -7806,7 +7806,7 @@ export function BlockDesignTab({
                                 key={opt.v}
                                 type="button"
                                 onClick={() => updateContent({ cardSubtitleLines: opt.v })}
-                                className={`py-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                                className={`py-1 rounded border text-[11px] font-semibold cursor-pointer ${
                                   (c.cardSubtitleLines ?? 0) === opt.v
                                     ? 'bg-[#17243D] text-white border-[#17243D]'
                                     : 'bg-white text-[#17243D] border-[#DCE5EF]'

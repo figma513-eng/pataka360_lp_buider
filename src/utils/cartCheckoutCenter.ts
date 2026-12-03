@@ -3,6 +3,7 @@ import type {
   BlockType,
   BuilderBlock,
   BuilderProject,
+  BusinessCategoryId,
   CatalogCustomerField,
   CatalogShippingOptionConfig,
   CheckoutActionMode,
@@ -12,6 +13,14 @@ import type {
   GlobalCartCheckoutConfig,
   GlobalCombinedCenterConfig,
   GlobalConsultCenterConfig,
+  ItemOrderButtonStyle,
+  OrderButtonDestination,
+  OrderCanvasButton,
+  OrderTypeCheckoutConfig,
+  OrderTypeCheckoutPricingMode,
+  OrderWaContact,
+  ProductStockAssignment,
+  ProductStockTypeConfig,
 } from '../types/builder.ts';
 import {
   DEFAULT_SHIPPING_NOTE,
@@ -87,7 +96,11 @@ const BLOCK_TYPE_READABLE: Partial<Record<BlockType, string>> = {
   cart_button: 'Tombol Keranjang',
   consult_button: 'Tombol Konsultasi',
   form: 'Formulir WA',
-  container: 'Wadah',
+  container: 'Kotak Isi',
+  toggle_container: 'Kotak Buka-Tutup',
+  row: 'Baris Kolom',
+  bottom_sheet: 'Panel Geser Bawah',
+  menu_icon: 'Ikon Menu',
   image: 'Gambar',
   text: 'Teks',
 };
@@ -324,6 +337,12 @@ export function resolveGlobalCartCheckout(
         : defaults.floatingCartLabel,
     floatingCartBg: existing.floatingCartBg || defaults.floatingCartBg,
     floatingCartAlwaysShow: Boolean(existing.floatingCartAlwaysShow),
+    floatingCartDisplay: existing.floatingCartDisplay,
+    stockTypes: existing.stockTypes,
+    groupProductNotes: existing.groupProductNotes,
+    itemProductNotes: existing.itemProductNotes,
+    groupStockMap: existing.groupStockMap,
+    itemStockMap: existing.itemStockMap,
     checkoutAccentColor: existing.checkoutAccentColor || defaults.checkoutAccentColor,
     checkoutButtonLabel:
       typeof existing.checkoutButtonLabel === 'string' && existing.checkoutButtonLabel.trim()
@@ -1469,7 +1488,7 @@ export const CHECKOUT_TRACKS: CheckoutTrackMeta[] = [
     id: 'kombinasi',
     title: 'Kombinasi (Belanja + Tanya Admin)',
     shortTitle: 'Kombinasi',
-    description: 'Kapsul Melayang Ganda (Keranjang + Tanya Admin) dan halaman checkout terpadu.',
+    description: 'Pop-Up Pesanan Ganda (Keranjang + Tanya Admin) dan halaman checkout terpadu.',
     suitableFor: 'Toko sekaligus konsultasi ukuran, resep, paket custom, atau grosir',
     capsuleKind: 'combined',
     supportsActionMode: true,
@@ -1481,6 +1500,1139 @@ export const CHECKOUT_TRACKS: CheckoutTrackMeta[] = [
     defaultWhatsappIntro: 'Halo Admin, berikut pesanan & pertanyaan saya:',
   },
 ];
+
+export interface BusinessCategoryMeta {
+  id: BusinessCategoryId;
+  label: string;
+  suitableFor: string;
+  defaultTrack: CheckoutTrackId;
+}
+
+export const BUSINESS_CATEGORIES: BusinessCategoryMeta[] = [
+  {
+    id: 'fnb',
+    label: 'F&B (Food & Beverage)',
+    suitableFor: 'Kafe, restoran, kedai kopi, katering, bakery, atau frozen food.',
+    defaultTrack: 'kuliner_fnb',
+  },
+  {
+    id: 'belanja_fisik',
+    label: 'Belanja Fisik / Toko',
+    suitableFor: 'Toko ritel atau online shop: pakaian, elektronik, kosmetik, alat rumah tangga, aksesoris.',
+    defaultTrack: 'belanja_fisik',
+  },
+  {
+    id: 'produk_jasa',
+    label: 'Produk Jasa',
+    suitableFor: 'Desain grafis, percetakan, fotografi, kontraktor, renovasi, atau event organizer.',
+    defaultTrack: 'booking_reservasi',
+  },
+  {
+    id: 'produk_digital',
+    label: 'Produk Digital',
+    suitableFor: 'E-book, template desain, software, aplikasi, voucher, atau aset digital.',
+    defaultTrack: 'produk_digital',
+  },
+  {
+    id: 'produk_pelatihan',
+    label: 'Produk Pelatihan / Pendidikan',
+    suitableFor: 'Kursus, bimbel, workshop, seminar, webinar, atau kelas online/offline.',
+    defaultTrack: 'booking_reservasi',
+  },
+  {
+    id: 'produk_layanan',
+    label: 'Produk Layanan',
+    suitableFor: 'Bengkel, salon/barbershop, klinik kecantikan, laundry, cuci mobil, atau servis AC.',
+    defaultTrack: 'booking_reservasi',
+  },
+];
+
+export const ORDER_BUTTON_PRESETS_BY_CATEGORY: Record<
+  BusinessCategoryId,
+  Array<Omit<OrderCanvasButton, 'id'>>
+> = {
+  fnb: [
+    {
+      orderTypeKey: 'dine_in',
+      label: 'Dine-in',
+      description: 'Makan di tempat — kumpulkan menu di Pop-Up Pesanan.',
+      enabled: true,
+      isPrimary: true,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Kak, saya mau pesan Dine-in untuk {produk} ({harga}).',
+    },
+    {
+      orderTypeKey: 'takeaway',
+      label: 'Takeaway',
+      description: 'Bungkus / ambil sendiri di outlet.',
+      enabled: true,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Kak, saya mau pesan Takeaway untuk {produk} ({harga}).',
+    },
+    {
+      orderTypeKey: 'delivery',
+      label: 'Delivery',
+      description: 'Pesan antar ke alamat via kurir/ojol.',
+      enabled: true,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Kak, saya mau pesan Delivery untuk {produk} ({harga}).',
+    },
+    {
+      orderTypeKey: 'pre_order_fnb',
+      label: 'Pre-Order',
+      description: 'PO makanan musiman / katering / menu khusus.',
+      enabled: false,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Kak, saya mau Pre-Order {produk} ({harga}). Kapan jadwal pengantaran terdekat?',
+    },
+    {
+      orderTypeKey: 'reservasi_meja',
+      label: 'Reservasi Meja',
+      description: 'Booking meja atau ruang makan untuk rombongan.',
+      enabled: false,
+      destination: 'direct_wa',
+      waMessageTemplate: 'Halo {usaha}, saya ingin Reservasi Meja untuk ... orang pada tanggal/jam ...',
+    },
+  ],
+  belanja_fisik: [
+    {
+      orderTypeKey: 'ready_stock',
+      label: 'Order Sekarang',
+      description: 'Barang ready stock — kumpulkan di Pop-Up Pesanan lalu Checkout.',
+      enabled: true,
+      isPrimary: true,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Admin, saya ingin order {produk} ({harga}).',
+    },
+    {
+      orderTypeKey: 'pre_order_toko',
+      label: 'Pre-Order (PO)',
+      description: 'PO barang impor atau produksi khusus.',
+      enabled: false,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Admin, saya ingin ikut Pre-Order {produk} ({harga}). Estimasi ready kapan?',
+    },
+    {
+      orderTypeKey: 'grosir_reseller',
+      label: 'Order Grosir / Reseller',
+      description: 'Pembelian jumlah banyak atau harga khusus reseller.',
+      enabled: false,
+      destination: 'direct_wa',
+      waMessageTemplate: 'Halo Admin {usaha}, saya tertarik Order Grosir / Reseller untuk {produk}. Mohon info minimal order & pricelist.',
+    },
+    {
+      orderTypeKey: 'tanya_ongkir',
+      label: 'Tanya Ongkir',
+      description: 'Cek estimasi ongkos kirim ke kecamatan tujuan.',
+      enabled: false,
+      destination: 'direct_wa',
+      waMessageTemplate: 'Halo Admin, boleh bantu cek ongkir untuk {produk} ke alamat saya?',
+    },
+  ],
+  produk_jasa: [
+    {
+      orderTypeKey: 'custom_order',
+      label: 'Custom Order',
+      description: 'Pesan jasa sesuai spesifikasi proyek Anda.',
+      enabled: true,
+      isPrimary: true,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Admin, saya ingin Custom Order layanan {produk}.',
+    },
+    {
+      orderTypeKey: 'konsultasi_proyek',
+      label: 'Konsultasi Proyek',
+      description: 'Diskusi kebutuhan & alur pengerjaan langsung ke WA.',
+      enabled: true,
+      destination: 'direct_wa',
+      waMessageTemplate: 'Halo {usaha}, saya ingin Konsultasi Proyek terkait {produk}.',
+    },
+    {
+      orderTypeKey: 'tanya_biaya',
+      label: 'Tanya Biaya / Quotation',
+      description: 'Minta penawaran harga & rincian paket.',
+      enabled: false,
+      destination: 'direct_wa',
+      waMessageTemplate: 'Halo Admin, mohon penawaran harga (Quotation) untuk layanan {produk}.',
+    },
+    {
+      orderTypeKey: 'booking_survei',
+      label: 'Booking Jadwal Survei',
+      description: 'Atur jadwal kunjungan survei lokasi proyek.',
+      enabled: false,
+      destination: 'direct_wa',
+      waMessageTemplate: 'Halo {usaha}, saya ingin Booking Jadwal Survei untuk kebutuhan {produk}.',
+    },
+  ],
+  produk_digital: [
+    {
+      orderTypeKey: 'beli_instan',
+      label: 'Beli Sekarang',
+      description: 'Akses instan via email / tautan setelah konfirmasi.',
+      enabled: true,
+      isPrimary: true,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Admin, saya ingin membeli produk digital {produk} ({harga}).',
+    },
+    {
+      orderTypeKey: 'lisensi_langganan',
+      label: 'Lisensi / Langganan',
+      description: 'Pilih paket lisensi tim atau berlangganan berkala.',
+      enabled: false,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Admin, saya ingin mengambil paket Lisensi / Langganan {produk} ({harga}).',
+    },
+    {
+      orderTypeKey: 'tanya_fitur_demo',
+      label: 'Tanya Fitur / Demo',
+      description: 'Tanya kecocokan fitur atau minta akses demo.',
+      enabled: true,
+      destination: 'direct_wa',
+      waMessageTemplate: 'Halo {usaha}, boleh tanya fitur atau lihat demo untuk {produk}?',
+    },
+  ],
+  produk_pelatihan: [
+    {
+      orderTypeKey: 'daftar_kelas',
+      label: 'Daftar Kelas / Batch',
+      description: 'Daftar peserta kelas atau batch terbaru.',
+      enabled: true,
+      isPrimary: true,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Admin, saya ingin Daftar Kelas {produk} ({harga}).',
+    },
+    {
+      orderTypeKey: 'booking_privat',
+      label: 'Booking Jadwal Privat',
+      description: 'Pilih sesi bimbingan / mentoring privat 1-on-1.',
+      enabled: false,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Admin, saya ingin Booking Jadwal Privat untuk {produk}.',
+    },
+    {
+      orderTypeKey: 'tanya_jadwal_kurikulum',
+      label: 'Tanya Jadwal & Kurikulum',
+      description: 'Info silabus, materi, dan jadwal kelas terdekat.',
+      enabled: true,
+      destination: 'direct_wa',
+      waMessageTemplate: 'Halo {usaha}, boleh minta info jadwal & kurikulum untuk {produk}?',
+    },
+    {
+      orderTypeKey: 'tanya_biaya_daftar',
+      label: 'Tanya Biaya Pendaftaran',
+      description: 'Cek rincian biaya, promo, atau opsi cicilan.',
+      enabled: false,
+      destination: 'direct_wa',
+      waMessageTemplate: 'Halo Admin, mohon info biaya pendaftaran & promo untuk {produk}.',
+    },
+  ],
+  produk_layanan: [
+    {
+      orderTypeKey: 'booking_jadwal',
+      label: 'Booking Jadwal',
+      description: 'Reservasi slot waktu perawatan / servis di lokasi.',
+      enabled: true,
+      isPrimary: true,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Admin, saya ingin Booking Jadwal layanan {produk} ({harga}).',
+    },
+    {
+      orderTypeKey: 'home_service',
+      label: 'Home Service',
+      description: 'Panggilan teknisi / terapis datang ke rumah.',
+      enabled: false,
+      destination: 'loop_pesanan',
+      waMessageTemplate: 'Halo Admin, saya ingin pesan Home Service {produk} ({harga}) ke alamat saya.',
+    },
+    {
+      orderTypeKey: 'tanya_jadwal_antrean',
+      label: 'Tanya Jadwal / Antrean',
+      description: 'Cek slot jam kosong atau status antrean hari ini.',
+      enabled: true,
+      destination: 'direct_wa',
+      waMessageTemplate: 'Halo {usaha}, apakah hari ini masih ada slot jadwal / antrean untuk {produk}?',
+    },
+    {
+      orderTypeKey: 'cek_estimasi_servis',
+      label: 'Cek Estimasi Biaya',
+      description: 'Tanyakan perkiraan biaya pengerjaan / servis.',
+      enabled: false,
+      destination: 'direct_wa',
+      waMessageTemplate: 'Halo Admin, boleh cek estimasi biaya servis untuk {produk}?',
+    },
+  ],
+};
+
+export function getOrderButtonPresetsForCategory(
+  categoryId: BusinessCategoryId
+): OrderCanvasButton[] {
+  const list = ORDER_BUTTON_PRESETS_BY_CATEGORY[categoryId] ?? ORDER_BUTTON_PRESETS_BY_CATEGORY.fnb;
+  return list.map((item) => ({
+    ...item,
+    id: `ob_${categoryId}_${item.orderTypeKey}`,
+  }));
+}
+
+export function resolveOrderCanvasButtons(
+  checkout?: GlobalCartCheckoutConfig
+): OrderCanvasButton[] {
+  const categoryId = resolveBusinessCategory(checkout);
+  if (Array.isArray(checkout?.orderButtons) && checkout.orderButtons.length > 0) {
+    return checkout.orderButtons;
+  }
+  return getOrderButtonPresetsForCategory(categoryId);
+}
+
+export function resolvePrimaryOrderButton(
+  checkout?: GlobalCartCheckoutConfig
+): OrderCanvasButton | null {
+  const buttons = resolveOrderCanvasButtons(checkout);
+  const enabled = buttons.filter((b) => b.enabled);
+  if (enabled.length === 0) return buttons[0] ?? null;
+  return (
+    enabled.find((b) => b.isPrimary) ??
+    enabled.find((b) => b.destination === 'loop_pesanan') ??
+    enabled[0]
+  );
+}
+
+export function resolveBlockOrderButton(
+  checkout: GlobalCartCheckoutConfig | undefined,
+  orderButtonId?: string
+): OrderCanvasButton | null {
+  const buttons = resolveOrderCanvasButtons(checkout);
+  if (orderButtonId) {
+    const exact = buttons.find((b) => b.id === orderButtonId && b.enabled);
+    if (exact) return exact;
+  }
+  return resolvePrimaryOrderButton(checkout);
+}
+
+export interface OrderableCanvasItem {
+  key: string;
+  blockId: string;
+  itemId?: string;
+  title: string;
+  price: string;
+  image?: string;
+  description?: string;
+  category?: string;
+  groupTitle?: string;
+  layerGroupId?: string;
+  layerGroupTitle?: string;
+  layerGroupTypeLabel?: string;
+  blockTypeLabel: string;
+  locationLabel: string;
+  blockOrderButtonId?: string;
+}
+
+export function resolveItemOrderButton(
+  checkout: GlobalCartCheckoutConfig | undefined,
+  itemKey: string,
+  blockOrderButtonId?: string
+): OrderCanvasButton | null {
+  const buttons = resolveOrderCanvasButtons(checkout);
+  const mappedId = checkout?.itemOrderButtonMap?.[itemKey];
+  if (mappedId) {
+    const exact = buttons.find((b) => b.id === mappedId && b.enabled);
+    if (exact) return exact;
+  }
+  return resolveBlockOrderButton(checkout, blockOrderButtonId);
+}
+
+export function resolveItemButtonStyle(
+  checkout: GlobalCartCheckoutConfig | undefined,
+  itemKey: string,
+  blockIdFallback?: string
+): ItemOrderButtonStyle | undefined {
+  const map = checkout?.itemButtonStyleMap;
+  if (!map) return undefined;
+  const direct = map[itemKey];
+  if (direct && (direct.label?.trim() || direct.icon || direct.bgColor || direct.textColor)) {
+    return direct;
+  }
+  if (blockIdFallback) {
+    const fallback = map[blockIdFallback];
+    if (
+      fallback &&
+      (fallback.label?.trim() || fallback.icon || fallback.bgColor || fallback.textColor)
+    ) {
+      return fallback;
+    }
+  }
+  return undefined;
+}
+
+export const DEFAULT_PRODUCT_STOCK_TYPES: ProductStockTypeConfig[] = [
+  { id: 'stock_ready', label: 'Tersedia', color: '#059669', isOutOfStock: false },
+  { id: 'stock_limited', label: 'Stok Terbatas', color: '#D97706', isOutOfStock: false },
+  { id: 'stock_po', label: 'Pre-Order', color: '#2563EB', isOutOfStock: false },
+  { id: 'stock_empty', label: 'Habis', color: '#DC2626', isOutOfStock: true },
+];
+
+export function resolveProductStockTypes(
+  checkout?: GlobalCartCheckoutConfig
+): ProductStockTypeConfig[] {
+  if (Array.isArray(checkout?.stockTypes) && checkout.stockTypes.length > 0) {
+    return checkout.stockTypes;
+  }
+  return DEFAULT_PRODUCT_STOCK_TYPES;
+}
+
+export function resolveEffectiveProductNotes(
+  checkout: GlobalCartCheckoutConfig | undefined,
+  itemKey: string,
+  groupId?: string,
+  blockId?: string
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const pushNotes = (list?: string[]) => {
+    if (!Array.isArray(list)) return;
+    for (const raw of list) {
+      const clean = String(raw ?? '').trim();
+      if (!clean) continue;
+      const lower = clean.toLowerCase();
+      if (seen.has(lower)) continue;
+      seen.add(lower);
+      out.push(clean);
+    }
+  };
+  if (groupId) pushNotes(checkout?.groupProductNotes?.[groupId]);
+  if (blockId && blockId !== groupId) pushNotes(checkout?.groupProductNotes?.[blockId]);
+  if (itemKey) pushNotes(checkout?.itemProductNotes?.[itemKey]);
+  return out;
+}
+
+export interface ResolvedProductStockBadge {
+  stockType: ProductStockTypeConfig;
+  quantity?: string;
+  source: 'item' | 'group';
+}
+
+export function resolveEffectiveProductStocks(
+  checkout: GlobalCartCheckoutConfig | undefined,
+  itemKey: string,
+  groupId?: string,
+  blockId?: string
+): ResolvedProductStockBadge[] {
+  const types = resolveProductStockTypes(checkout);
+  const typeById = new Map(types.map((t) => [t.id, t]));
+  const result: ResolvedProductStockBadge[] = [];
+  const seenIds = new Set<string>();
+
+  const appendFrom = (list: ProductStockAssignment[] | undefined, source: 'item' | 'group') => {
+    if (!Array.isArray(list)) return;
+    for (const entry of list) {
+      if (!entry?.stockTypeId || seenIds.has(entry.stockTypeId)) continue;
+      const st = typeById.get(entry.stockTypeId);
+      if (!st) continue;
+      seenIds.add(st.id);
+      result.push({
+        stockType: st,
+        quantity: entry.quantity?.trim() || undefined,
+        source,
+      });
+    }
+  };
+
+  // Item-level assignments take precedence, followed by inherited group-level stock types
+  if (itemKey) appendFrom(checkout?.itemStockMap?.[itemKey], 'item');
+  if (groupId) appendFrom(checkout?.groupStockMap?.[groupId], 'group');
+  if (blockId && blockId !== groupId) appendFrom(checkout?.groupStockMap?.[blockId], 'group');
+
+  return result;
+}
+
+export function resolveButtonContrastText(bgHex?: string, fallbackText = '#FFFFFF'): string {
+  if (!bgHex || !/^#[0-9a-fA-F]{6}$/.test(bgHex.trim())) return fallbackText;
+  const clean = bgHex.trim().slice(1);
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+  return yiq >= 165 ? '#17243D' : '#FFFFFF';
+}
+
+export function resolveOrderWaContacts(
+  checkout: GlobalCartCheckoutConfig | undefined,
+  fallbackMainPhone?: string
+): OrderWaContact[] {
+  const primaryFallbackPhone =
+    checkout?.whatsappNumber?.trim() || fallbackMainPhone?.trim() || '';
+  if (Array.isArray(checkout?.waContacts) && checkout.waContacts.length > 0) {
+    const hasPrimary = checkout.waContacts.some((c) => c.isPrimary);
+    return checkout.waContacts.map((c, idx) => ({
+      ...c,
+      isPrimary: hasPrimary ? Boolean(c.isPrimary) : idx === 0,
+    }));
+  }
+  return [
+    {
+      id: 'wa_primary',
+      name: 'Admin Utama',
+      phone: primaryFallbackPhone,
+      isPrimary: true,
+    },
+  ];
+}
+
+export function resolvePrimaryOrderWaContact(
+  checkout: GlobalCartCheckoutConfig | undefined,
+  fallbackMainPhone?: string
+): OrderWaContact {
+  const list = resolveOrderWaContacts(checkout, fallbackMainPhone);
+  return list.find((c) => c.isPrimary) || list[0];
+}
+
+export interface ResolvedItemWaDestination {
+  phone: string;
+  label: string;
+  mode: 'primary' | 'contact' | 'custom';
+  contactId?: string;
+  rawValue: string;
+  source?: 'item' | 'order_type' | 'primary';
+}
+
+function resolveRawWaTarget(
+  checkout: GlobalCartCheckoutConfig | undefined,
+  rawValue: string,
+  fallbackMainPhone?: string,
+  source: 'item' | 'order_type' | 'primary' = 'primary'
+): ResolvedItemWaDestination {
+  const contacts = resolveOrderWaContacts(checkout, fallbackMainPhone);
+  const primary = contacts.find((c) => c.isPrimary) || contacts[0];
+  const primaryPhone =
+    primary?.phone?.trim() ||
+    checkout?.whatsappNumber?.trim() ||
+    fallbackMainPhone?.trim() ||
+    '';
+
+  const trimmed = rawValue.trim();
+  if (!trimmed) {
+    return {
+      phone: primaryPhone,
+      label: primary?.name?.trim() || 'WA Utama',
+      mode: 'primary',
+      contactId: primary?.id,
+      rawValue: '',
+      source: 'primary',
+    };
+  }
+
+  if (trimmed.startsWith('contact:')) {
+    const cid = trimmed.slice('contact:'.length);
+    const matched = contacts.find((c) => c.id === cid);
+    if (matched) {
+      return {
+        phone: matched.phone?.trim() || primaryPhone,
+        label: matched.name?.trim() || 'Admin WA',
+        mode: matched.isPrimary ? 'primary' : 'contact',
+        contactId: matched.id,
+        rawValue: trimmed,
+        source: matched.isPrimary && source === 'primary' ? 'primary' : source,
+      };
+    }
+    return {
+      phone: primaryPhone,
+      label: primary?.name?.trim() || 'WA Utama',
+      mode: 'primary',
+      contactId: primary?.id,
+      rawValue: '',
+      source: 'primary',
+    };
+  }
+
+  return {
+    phone: trimmed,
+    label: `Khusus (${trimmed})`,
+    mode: 'custom',
+    rawValue: trimmed,
+    source,
+  };
+}
+
+export function resolveOrderButtonWaContact(
+  checkout: GlobalCartCheckoutConfig | undefined,
+  orderButtonId?: string | null,
+  fallbackMainPhone?: string
+): ResolvedItemWaDestination {
+  const buttons = resolveOrderCanvasButtons(checkout);
+  const matchedBtn = orderButtonId ? buttons.find((b) => b.id === orderButtonId) : null;
+  const rawTarget = matchedBtn?.waContactTarget?.trim() || '';
+  if (rawTarget) {
+    return resolveRawWaTarget(checkout, rawTarget, fallbackMainPhone, 'order_type');
+  }
+  return resolveRawWaTarget(checkout, '', fallbackMainPhone, 'primary');
+}
+
+export function resolveItemWaContact(
+  checkout: GlobalCartCheckoutConfig | undefined,
+  itemKey: string,
+  fallbackMainPhone?: string,
+  blockIdFallback?: string,
+  orderButtonIdFallback?: string
+): ResolvedItemWaDestination {
+  const itemRawValue =
+    checkout?.itemWaPhoneMap?.[itemKey]?.trim() ||
+    (blockIdFallback ? checkout?.itemWaPhoneMap?.[blockIdFallback]?.trim() : '') ||
+    '';
+
+  if (itemRawValue) {
+    return resolveRawWaTarget(checkout, itemRawValue, fallbackMainPhone, 'item');
+  }
+
+  // Fallback 2: Check WA connection configured on the item's Tipe Pesanan (Koneksi WhatsApp)
+  const resolvedBtn =
+    resolveItemOrderButton(checkout, itemKey, orderButtonIdFallback) ??
+    (blockIdFallback ? resolveItemOrderButton(checkout, blockIdFallback, orderButtonIdFallback) : null);
+
+  if (resolvedBtn?.waContactTarget?.trim()) {
+    return resolveRawWaTarget(checkout, resolvedBtn.waContactTarget, fallbackMainPhone, 'order_type');
+  }
+
+  return resolveRawWaTarget(checkout, '', fallbackMainPhone, 'primary');
+}
+
+export interface CartWhatsappRoutingResult {
+  targetPhone: string;
+  targetLabel: string;
+  isMixed: boolean;
+  routedToPrimary: boolean;
+  /** Keyed by cart entry key -> label shown next to each item when isMixed === true */
+  entryLabels: Record<string, string>;
+}
+
+export function resolveCartWhatsappRouting(
+  checkout: GlobalCartCheckoutConfig | undefined,
+  entries: Array<{ key: string; blockId: string; itemId?: string }>,
+  fallbackMainPhone?: string
+): CartWhatsappRoutingResult {
+  const primary = resolvePrimaryOrderWaContact(checkout, fallbackMainPhone);
+  const primaryPhone =
+    primary?.phone?.trim() ||
+    checkout?.whatsappNumber?.trim() ||
+    fallbackMainPhone?.trim() ||
+    '';
+  const primaryLabel = primary?.name?.trim() || 'WA Utama';
+  const normalizedPrimary = primaryPhone ? normalizeWhatsappNumber(primaryPhone) : '';
+
+  if (entries.length === 0) {
+    return {
+      targetPhone: primaryPhone,
+      targetLabel: primaryLabel,
+      isMixed: false,
+      routedToPrimary: true,
+      entryLabels: {},
+    };
+  }
+
+  const resolvedPerEntry = entries.map((entry) => {
+    const lookupKey = entry.itemId ? `${entry.blockId}::${entry.itemId}` : entry.blockId;
+    const dest = resolveItemWaContact(checkout, lookupKey, fallbackMainPhone, entry.blockId);
+    const effectivePhone = dest.phone.trim() || primaryPhone;
+    const normalized = effectivePhone ? normalizeWhatsappNumber(effectivePhone) : '';
+    return { entry, dest, effectivePhone, normalized };
+  });
+
+  const uniqueNormalized = new Set(
+    resolvedPerEntry.map((r) => r.normalized).filter((p) => p.length > 0)
+  );
+
+  // Rule 3 (Pilihan 1 — Pintar): If ALL items resolve to the exact same WA number, send directly to that WA.
+  if (uniqueNormalized.size === 1) {
+    const shared = resolvedPerEntry[0];
+    const isPrimary = !normalizedPrimary || shared.normalized === normalizedPrimary;
+    return {
+      targetPhone: shared.effectivePhone,
+      targetLabel: isPrimary ? primaryLabel : shared.dest.label,
+      isMixed: false,
+      routedToPrimary: isPrimary,
+      entryLabels: {},
+    };
+  }
+
+  // Rule 2: Mixed WA numbers across items -> route to WA Utama & annotate each item's Tujuan label.
+  const entryLabels: Record<string, string> = {};
+  for (const r of resolvedPerEntry) {
+    entryLabels[r.entry.key] =
+      r.dest.mode === 'custom'
+        ? r.effectivePhone
+        : r.dest.label || primaryLabel;
+  }
+
+  return {
+    targetPhone: primaryPhone,
+    targetLabel: primaryLabel,
+    isMixed: uniqueNormalized.size > 1,
+    routedToPrimary: true,
+    entryLabels,
+  };
+}
+
+export function extractOrderableCanvasItems(project: BuilderProject): OrderableCanvasItem[] {
+  const items: OrderableCanvasItem[] = [];
+  const seen = new Set<string>();
+
+  const pushItem = (item: OrderableCanvasItem) => {
+    if (seen.has(item.key)) return;
+    seen.add(item.key);
+    items.push(item);
+  };
+
+  const walk = (
+    blocks: BuilderBlock[] | undefined,
+    locationLabel: string,
+    parentLayerGroup?: { id: string; title: string; typeLabel: string }
+  ) => {
+    if (!Array.isArray(blocks)) return;
+    for (const blk of blocks) {
+      const c = blk.content ?? {};
+      const typeLabel = BLOCK_TYPE_READABLE[blk.type] || blk.type;
+      const blockOrderButtonId = c.cardActionButtons?.orderButtonId;
+      const blockGroupTitle =
+        (typeof c.cardTitle === 'string' && c.cardTitle.trim()) ||
+        (typeof c.label === 'string' && c.label.trim()) ||
+        (typeof blk.label === 'string' && blk.label.trim()) ||
+        typeLabel;
+      const currentLayerGroup = parentLayerGroup ?? {
+        id: blk.id,
+        title: (typeof blk.label === 'string' && blk.label.trim()) || blockGroupTitle,
+        typeLabel,
+      };
+      const layerFields = {
+        layerGroupId: currentLayerGroup.id,
+        layerGroupTitle: currentLayerGroup.title,
+        layerGroupTypeLabel: currentLayerGroup.typeLabel,
+      };
+
+      if (blk.type === 'fnb_catalog' && Array.isArray(c.fnbItems)) {
+        for (const it of c.fnbItems) {
+          pushItem({
+            key: `${blk.id}::${it.id}`,
+            blockId: blk.id,
+            itemId: it.id,
+            title: it.title?.trim() || 'Menu F&B',
+            price: it.price?.trim() || '',
+            image: it.image?.trim() || undefined,
+            description: it.description?.trim() || undefined,
+            category: it.category?.trim() || it.badge?.trim() || undefined,
+            groupTitle: blockGroupTitle,
+            ...layerFields,
+            blockTypeLabel: typeLabel,
+            locationLabel,
+            blockOrderButtonId,
+          });
+        }
+      } else if (blk.type === 'catalog' && Array.isArray(c.catalogItems)) {
+        for (const it of c.catalogItems) {
+          pushItem({
+            key: `${blk.id}::${it.id}`,
+            blockId: blk.id,
+            itemId: it.id,
+            title: it.title?.trim() || 'Produk Katalog',
+            price: it.price?.trim() || '',
+            image: it.image?.trim() || undefined,
+            description: it.description?.trim() || undefined,
+            category: it.badge?.trim() || undefined,
+            groupTitle: blockGroupTitle,
+            ...layerFields,
+            blockTypeLabel: typeLabel,
+            locationLabel,
+            blockOrderButtonId,
+          });
+        }
+      } else if (blk.type === 'floating_product_studio' && Array.isArray(c.floatingStudioItems)) {
+        for (const it of c.floatingStudioItems) {
+          pushItem({
+            key: `${blk.id}::${it.id}`,
+            blockId: blk.id,
+            itemId: it.id,
+            title: it.title?.trim() || 'Produk Studio',
+            price: it.price?.trim() || '',
+            image: it.image?.trim() || undefined,
+            description: it.description?.trim() || it.subtitle?.trim() || undefined,
+            category: it.badge?.trim() || undefined,
+            groupTitle: blockGroupTitle,
+            ...layerFields,
+            blockTypeLabel: typeLabel,
+            locationLabel,
+            blockOrderButtonId,
+          });
+        }
+      } else if (blk.type === 'fnb_hero_slider' && Array.isArray(c.fnbSliderItems)) {
+        for (const it of c.fnbSliderItems) {
+          pushItem({
+            key: `${blk.id}::${it.id}`,
+            blockId: blk.id,
+            itemId: it.id,
+            title: it.title?.trim() || 'Menu Hero Slider',
+            price: it.price?.trim() || '',
+            image: it.image?.trim() || undefined,
+            description: it.description?.trim() || it.subtitle?.trim() || undefined,
+            category: it.badge?.trim() || undefined,
+            groupTitle: blockGroupTitle,
+            ...layerFields,
+            blockTypeLabel: typeLabel,
+            locationLabel,
+            blockOrderButtonId,
+          });
+        }
+      } else if (blk.type === 'culinary_spin_slider' && Array.isArray(c.culinarySpinItems)) {
+        for (const it of c.culinarySpinItems) {
+          pushItem({
+            key: `${blk.id}::${it.id}`,
+            blockId: blk.id,
+            itemId: it.id,
+            title: it.title?.trim() || 'Menu Piring Kuliner',
+            price: it.price?.trim() || '',
+            image: it.image?.trim() || undefined,
+            description: it.description?.trim() || undefined,
+            category: it.badge?.trim() || undefined,
+            groupTitle: blockGroupTitle,
+            ...layerFields,
+            blockTypeLabel: typeLabel,
+            locationLabel,
+            blockOrderButtonId,
+          });
+        }
+      } else if (blk.type === 'interactive_box_showcase' && Array.isArray(c.boxShowcaseItems)) {
+        for (const it of c.boxShowcaseItems) {
+          pushItem({
+            key: `${blk.id}::${it.id}`,
+            blockId: blk.id,
+            itemId: it.id,
+            title: it.title?.trim() || 'Produk Box Interaktif',
+            price: it.price?.trim() || '',
+            image: it.image?.trim() || undefined,
+            description: it.description?.trim() || undefined,
+            groupTitle: blockGroupTitle,
+            ...layerFields,
+            blockTypeLabel: typeLabel,
+            locationLabel,
+            blockOrderButtonId,
+          });
+        }
+      } else if (blk.type === 'product_box_reveal' && Array.isArray(c.boxRevealItems)) {
+        for (const it of c.boxRevealItems) {
+          pushItem({
+            key: `${blk.id}::${it.id}`,
+            blockId: blk.id,
+            itemId: it.id,
+            title: it.title?.trim() || 'Produk Box Reveal',
+            price: it.price?.trim() || '',
+            image: it.image?.trim() || undefined,
+            description: it.description?.trim() || undefined,
+            groupTitle: blockGroupTitle,
+            ...layerFields,
+            blockTypeLabel: typeLabel,
+            locationLabel,
+            blockOrderButtonId,
+          });
+        }
+      } else if (blk.type === 'training_catalog' && Array.isArray(c.trainingPrograms)) {
+        for (const it of c.trainingPrograms) {
+          pushItem({
+            key: `${blk.id}::${it.id}`,
+            blockId: blk.id,
+            itemId: it.id,
+            title: it.title?.trim() || 'Program Pelatihan',
+            price: it.price?.trim() || '',
+            image: c.trainingMedia?.[0]?.imageUrl?.trim() || undefined,
+            description: it.description?.trim() || undefined,
+            category: it.badge?.trim() || undefined,
+            groupTitle: blockGroupTitle,
+            ...layerFields,
+            blockTypeLabel: typeLabel,
+            locationLabel,
+            blockOrderButtonId,
+          });
+        }
+      } else if (blk.type === 'mix_rasa' && Array.isArray(c.mixRasaFlavors)) {
+        for (const it of c.mixRasaFlavors) {
+          pushItem({
+            key: `${blk.id}::${it.id}`,
+            blockId: blk.id,
+            itemId: it.id,
+            title: it.name?.trim() || 'Mix Rasa',
+            price: it.price?.trim() || '',
+            image: it.image?.trim() || undefined,
+            groupTitle: blockGroupTitle,
+            ...layerFields,
+            blockTypeLabel: typeLabel,
+            locationLabel,
+            blockOrderButtonId,
+          });
+        }
+      } else if (blk.type === 'slide_mix_rasa' && Array.isArray(c.slideMixFlavors)) {
+        for (const it of c.slideMixFlavors) {
+          pushItem({
+            key: `${blk.id}::${it.id}`,
+            blockId: blk.id,
+            itemId: it.id,
+            title: it.name?.trim() || 'Slide Mix Rasa',
+            price: it.price?.trim() || '',
+            image: it.image?.trim() || undefined,
+            groupTitle: blockGroupTitle,
+            ...layerFields,
+            blockTypeLabel: typeLabel,
+            locationLabel,
+            blockOrderButtonId,
+          });
+        }
+      } else if (
+        blk.type === 'showcase_card' &&
+        (c.cardVariant === 'popout_product' || c.cardVariant === 'store_card') &&
+        c.cardEnableCart
+      ) {
+        pushItem({
+          key: blk.id,
+          blockId: blk.id,
+          title: c.cardTitle?.trim() || blk.label?.trim() || 'Kartu Produk',
+          price: c.cardPrice?.trim() || '',
+          image: c.cardImage?.trim() || undefined,
+          description: c.cardSubtitle?.trim() || undefined,
+          category: c.cardBadge?.trim() || undefined,
+          groupTitle:
+            c.cardVariant === 'popout_product' ? 'Kartu Produk 3D' : 'Kartu Toko',
+          ...layerFields,
+          blockTypeLabel:
+            c.cardVariant === 'popout_product' ? 'Kartu Produk 3D' : 'Kartu Toko',
+          locationLabel,
+          blockOrderButtonId,
+        });
+      } else if (blk.type === 'cart_button') {
+        pushItem({
+          key: blk.id,
+          blockId: blk.id,
+          title: c.cartProductName?.trim() || c.cartButtonLabel?.trim() || 'Tombol Keranjang',
+          price: c.cartProductPrice?.trim() || '',
+          image: c.cartProductImage?.trim() || undefined,
+          groupTitle: typeLabel,
+          ...layerFields,
+          blockTypeLabel: typeLabel,
+          locationLabel,
+          blockOrderButtonId,
+        });
+      } else if (c.universalCartEnabled || c.actionType === 'cart') {
+        pushItem({
+          key: blk.id,
+          blockId: blk.id,
+          title:
+            c.universalCartName?.trim() ||
+            c.cardTitle?.trim() ||
+            c.label?.trim() ||
+            blk.label?.trim() ||
+            typeLabel,
+          price: String(c.universalCartPrice ?? c.cardPrice ?? '').trim(),
+          image: (c.universalCartImage || c.cardImage || c.src || '').trim() || undefined,
+          description: c.cardSubtitle?.trim() || c.text?.trim() || undefined,
+          groupTitle: blockGroupTitle,
+          ...layerFields,
+          blockTypeLabel: typeLabel,
+          locationLabel,
+          blockOrderButtonId,
+        });
+      }
+
+      if (blk.children?.length) walk(blk.children, locationLabel, currentLayerGroup);
+      if (c.topSlotBlocks?.length)
+        walk(c.topSlotBlocks, `${locationLabel} • Atas Visual`, currentLayerGroup);
+      if (c.cardFooterBlocks?.length) walk(c.cardFooterBlocks, locationLabel, currentLayerGroup);
+      if (c.actionSheetBlocks?.length) walk(c.actionSheetBlocks, locationLabel, currentLayerGroup);
+      const itemArrays = [
+        c.floatingStudioItems,
+        c.fnbSliderItems,
+        c.culinarySpinItems,
+        c.catalogItems,
+        c.fnbItems,
+        c.boxShowcaseItems,
+        c.boxRevealItems,
+        c.trainingPrograms,
+        c.carouselItems,
+        c.mixRasaFlavors,
+        c.slideMixFlavors,
+      ];
+      for (const arr of itemArrays) {
+        if (!Array.isArray(arr)) continue;
+        for (const it of arr) {
+          if (Array.isArray(it?.extraBlocks) && it.extraBlocks.length) {
+            walk(it.extraBlocks, `${locationLabel} • Bawah Foto`, currentLayerGroup);
+          }
+        }
+      }
+    }
+  };
+
+  walk(project.blocks, 'Halaman Utama');
+  for (const pg of project.pages ?? []) {
+    walk(pg.blocks, `Halaman: ${pg.title || 'Sub-Halaman'}`);
+  }
+  if (project.bottomNavbar?.enabled) {
+    for (const nav of project.bottomNavbar.items ?? []) {
+      if (nav.enabled !== false && nav.action === 'sheet' && nav.children?.length) {
+        walk(nav.children, `Nav Bawah: ${nav.label || 'Menu'}`);
+      }
+    }
+  }
+
+  return items;
+}
+
+export function formatOrderButtonWaMessage(
+  btn: OrderCanvasButton,
+  vars: {
+    product?: string;
+    price?: string;
+    storeName?: string;
+    qty?: number;
+    note?: string;
+    customerName?: string;
+    customerPhone?: string;
+    customerEmail?: string;
+    customerAddress?: string;
+    variant?: string;
+    schedule?: string;
+    shippingMethod?: string;
+  }
+): string {
+  const tpl =
+    btn.waMessageTemplate?.trim() ||
+    `Halo {usaha}, saya ingin *${btn.label}* untuk:\n• Produk: *{produk}*\n• Harga: {harga}\nMohon informasinya ya.`;
+  const productVal = vars.product?.trim() || 'Produk Pilihan';
+  const priceVal = vars.price?.trim() || 'Konfirmasi Admin';
+  const storeVal = vars.storeName?.trim() || 'Admin';
+  const qtyNum = Math.max(1, vars.qty ?? 1);
+  const qtyVal = String(qtyNum);
+  const noteVal = vars.note?.trim() || '-';
+  const customerNameVal = vars.customerName?.trim() || 'Pelanggan';
+  const customerPhoneVal = vars.customerPhone?.trim() || '-';
+  const customerEmailVal = vars.customerEmail?.trim() || '-';
+  const customerAddressVal = vars.customerAddress?.trim() || '-';
+  const variantVal = vars.variant?.trim() || '-';
+  const scheduleVal = vars.schedule?.trim() || '-';
+  const shippingVal = vars.shippingMethod?.trim() || btn.label;
+  const cartListVal = `1. ${productVal} (${qtyVal}x) - ${priceVal}`;
+
+  return tpl
+    .replace(/\{\{\s*nama_produk\s*\}\}|\{\{\s*nama_program\s*\}\}|\{produk\}|\{nama\}/gi, productVal)
+    .replace(/\{\{\s*harga_produk\s*\}\}|\{\{\s*total_harga\s*\}\}|\{\{\s*subtotal\s*\}\}|\{harga\}/gi, priceVal)
+    .replace(/\{\{\s*nama_usaha\s*\}\}|\{usaha\}/gi, storeVal)
+    .replace(/\{\{\s*tipe_order\s*\}\}|\{\{\s*jenis_layanan\s*\}\}|\{tipe_order\}|\{tipe\}/gi, btn.label)
+    .replace(/\{\{\s*jumlah_produk\s*\}\}|\{\{\s*total_item\s*\}\}|\{\{\s*jumlah\s*\}\}|\{qty\}|\{jumlah\}/gi, qtyVal)
+    .replace(/\{\{\s*catatan_pesanan\s*\}\}|\{\{\s*catatan\s*\}\}|\{catatan\}/gi, noteVal)
+    .replace(/\{\{\s*nama_pelanggan\s*\}\}|\{nama_pelanggan\}/gi, customerNameVal)
+    .replace(/\{\{\s*nomor_hp\s*\}\}|\{nomor_hp\}/gi, customerPhoneVal)
+    .replace(/\{\{\s*email_pelanggan\s*\}\}|\{email\}/gi, customerEmailVal)
+    .replace(/\{\{\s*alamat_pelanggan\s*\}\}|\{alamat\}/gi, customerAddressVal)
+    .replace(/\{\{\s*varian_produk\s*\}\}|\{varian\}/gi, variantVal)
+    .replace(/\{\{\s*jadwal_pendaftaran\s*\}\}|\{jadwal\}/gi, scheduleVal)
+    .replace(/\{\{\s*metode_pengiriman\s*\}\}|\{pengiriman\}/gi, shippingVal)
+    .replace(/\{\{\s*daftar_keranjang\s*\}\}/gi, cartListVal)
+    .replace(/\{\{\s*ringkasan_formulir\s*\}\}/gi, `Nama: ${customerNameVal}\nKebutuhan: ${productVal}`)
+    .replace(/\{\{\s*[a-zA-Z0-9_]+\s*\}\}/g, '-')
+    .replace(/\(\s*\)/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function syncCartCheckoutFromOrderButtons(
+  current: GlobalCartCheckoutConfig,
+  rawButtons: OrderCanvasButton[]
+): GlobalCartCheckoutConfig {
+  // Ensure at least one enabled button is marked primary if any button is enabled
+  const enabledList = rawButtons.filter((b) => b.enabled);
+  const hasValidPrimary = enabledList.some((b) => b.isPrimary);
+  const promotedPrimaryId = !hasValidPrimary
+    ? (enabledList.find((b) => b.destination === 'loop_pesanan') ?? enabledList[0])?.id
+    : undefined;
+
+  const normalizedButtons: OrderCanvasButton[] = rawButtons.map((b) => ({
+    ...b,
+    isPrimary: promotedPrimaryId ? b.id === promotedPrimaryId : Boolean(b.isPrimary && b.enabled),
+  }));
+
+  const loopButtons = normalizedButtons.filter(
+    (b) => b.enabled && b.destination === 'loop_pesanan'
+  );
+  const hasLoop = loopButtons.length > 0;
+  const primary =
+    normalizedButtons.find((b) => b.enabled && b.isPrimary) ??
+    loopButtons[0] ??
+    normalizedButtons.find((b) => b.enabled) ??
+    null;
+
+  // Sync shippingOptions labels if F&B dine-in/takeaway/delivery buttons exist
+  return {
+    ...current,
+    enabled: true,
+    orderButtons: normalizedButtons,
+    floatingCartEnabled: hasLoop,
+    checkoutActionMode: primary?.destination === 'loop_pesanan' ? 'cart' : current.checkoutActionMode ?? 'cart',
+    combinedCenter: current.combinedCenter
+      ? {
+          ...current.combinedCenter,
+          mode: 'off',
+        }
+      : undefined,
+    updatedAt: Date.now(),
+  };
+}
+
+export function applyBusinessCategoryPreset(
+  current: GlobalCartCheckoutConfig,
+  categoryId: BusinessCategoryId,
+  project?: Partial<BuilderProject>
+): GlobalCartCheckoutConfig {
+  const catMeta = getBusinessCategoryMeta(categoryId);
+  const trackApplied = applyCheckoutTrackPreset(current, catMeta.defaultTrack, project);
+  const nextButtons = getOrderButtonPresetsForCategory(categoryId);
+  const synced = syncCartCheckoutFromOrderButtons(
+    {
+      ...trackApplied,
+      businessCategory: categoryId,
+      consultCenter: trackApplied.consultCenter
+        ? {
+            ...trackApplied.consultCenter,
+            floatingEnabled: false,
+            floatingAlwaysShow: false,
+          }
+        : undefined,
+      combinedCenter: trackApplied.combinedCenter
+        ? {
+            ...trackApplied.combinedCenter,
+            mode: 'off',
+          }
+        : undefined,
+    },
+    nextButtons
+  );
+  return synced;
+}
+
+export function getBusinessCategoryMeta(categoryId?: BusinessCategoryId): BusinessCategoryMeta {
+  return BUSINESS_CATEGORIES.find((c) => c.id === categoryId) ?? BUSINESS_CATEGORIES[0];
+}
+
+export function resolveBusinessCategory(checkout?: GlobalCartCheckoutConfig): BusinessCategoryId {
+  if (
+    checkout?.businessCategory === 'fnb' ||
+    checkout?.businessCategory === 'belanja_fisik' ||
+    checkout?.businessCategory === 'produk_jasa' ||
+    checkout?.businessCategory === 'produk_digital' ||
+    checkout?.businessCategory === 'produk_pelatihan' ||
+    checkout?.businessCategory === 'produk_layanan'
+  ) {
+    return checkout.businessCategory;
+  }
+  const track = resolveCheckoutTrack(checkout);
+  if (track === 'kuliner_fnb') return 'fnb';
+  if (track === 'produk_digital') return 'produk_digital';
+  if (track === 'booking_reservasi') return 'produk_layanan';
+  if (track === 'konsultasi_admin') return 'produk_jasa';
+  return 'belanja_fisik';
+}
 
 export function getCheckoutTrackMeta(trackId?: CheckoutTrackId): CheckoutTrackMeta {
   return CHECKOUT_TRACKS.find((t) => t.id === trackId) ?? CHECKOUT_TRACKS[0];
@@ -1500,9 +2652,29 @@ export function resolveTrackPrimaryButtonDefaults(checkout?: GlobalCartCheckoutC
   actionMode: CheckoutActionMode;
   label: string;
   isConsultOnly: boolean;
+  destination: OrderButtonDestination;
+  primaryButton?: OrderCanvasButton | null;
 } {
   const trackId = resolveCheckoutTrack(checkout);
   const meta = getCheckoutTrackMeta(trackId);
+  const hasExplicitButtons =
+    Array.isArray(checkout?.orderButtons) && checkout.orderButtons.length > 0;
+  const primaryBtn = hasExplicitButtons ? resolvePrimaryOrderButton(checkout) : null;
+
+  if (primaryBtn) {
+    return {
+      trackId,
+      actionMode:
+        primaryBtn.destination === 'loop_pesanan'
+          ? checkout?.checkoutActionMode ?? 'cart'
+          : 'direct_checkout',
+      label: primaryBtn.label.trim() || meta.primaryButtonLabelCart,
+      isConsultOnly: false,
+      destination: primaryBtn.destination,
+      primaryButton: primaryBtn,
+    };
+  }
+
   const actionMode: CheckoutActionMode = meta.supportsActionMode
     ? checkout?.checkoutActionMode ?? meta.defaultActionMode
     : 'direct_checkout';
@@ -1514,6 +2686,8 @@ export function resolveTrackPrimaryButtonDefaults(checkout?: GlobalCartCheckoutC
         ? meta.primaryButtonLabelDirect
         : meta.primaryButtonLabelCart,
     isConsultOnly: trackId === 'konsultasi_admin',
+    destination: trackId === 'konsultasi_admin' ? 'direct_wa' : 'loop_pesanan',
+    primaryButton: null,
   };
 }
 
@@ -1763,4 +2937,533 @@ export function applyCheckoutTrackPreset(
     updatedAt: Date.now(),
   };
 }
+
+export const ORDER_TYPE_CARD_PREFIX = 'order_type:';
+export const CUSTOMER_INFO_CARD_KEY = 'customer_info';
+
+export function makeOrderTypeCardKey(orderButtonId: string): string {
+  return `${ORDER_TYPE_CARD_PREFIX}${orderButtonId}`;
+}
+
+export function parseOrderTypeCardKey(cardKey: string): string | null {
+  if (!cardKey.startsWith(ORDER_TYPE_CARD_PREFIX)) return null;
+  const id = cardKey.slice(ORDER_TYPE_CARD_PREFIX.length).trim();
+  return id || null;
+}
+
+export interface ResolvedOrderTypeCheckoutConfig {
+  shippingEnabled: boolean;
+  shippingSectionTitle: string;
+  shippingOptions: CatalogShippingOptionConfig[];
+  itemNoteEnabled: boolean;
+  itemNotePlaceholder: string;
+  itemNoteRequired: boolean;
+  pricingMode: OrderTypeCheckoutPricingMode;
+  unitLabel: string;
+  cardNoticeEnabled: boolean;
+  cardNoticeTitle: string;
+  cardNoticeText: string;
+}
+
+export function inferDefaultOrderTypeCheckoutConfig(
+  checkout: GlobalCartCheckoutConfig,
+  btn: Pick<OrderCanvasButton, 'id' | 'label'>
+): ResolvedOrderTypeCheckoutConfig {
+  const idLower = (btn.id || '').toLowerCase();
+  const labelLower = (btn.label || '').toLowerCase();
+  const baseShippingOptions = resolveCatalogShippingOptions({
+    catalogShippingOptions: checkout.shippingOptions,
+    catalogShippingNote: checkout.shippingNote,
+  });
+  const customGlobalTitle = (checkout.shippingSectionTitle ?? '').trim();
+
+  const isDineIn =
+    idLower.includes('dine_in') ||
+    idLower.includes('dinein') ||
+    labelLower.includes('dine-in') ||
+    labelLower.includes('dine in') ||
+    labelLower.includes('makan di tempat');
+
+  const isTakeaway =
+    idLower.includes('takeaway') ||
+    idLower.includes('take_away') ||
+    labelLower.includes('takeaway') ||
+    labelLower.includes('take away') ||
+    labelLower.includes('bungkus');
+
+  const isDelivery =
+    idLower.includes('delivery') ||
+    labelLower.includes('delivery') ||
+    labelLower.includes('antar');
+
+  const isPreOrder =
+    idLower.includes('pre_order') ||
+    idLower.includes('preorder') ||
+    idLower === 'po' ||
+    idLower.startsWith('po_') ||
+    labelLower.includes('pre-order') ||
+    labelLower.includes('preorder') ||
+    /\bpo\b/.test(labelLower);
+
+  const isReservasi =
+    idLower.includes('reservasi') ||
+    idLower.includes('booking') ||
+    labelLower.includes('reservasi') ||
+    labelLower.includes('booking');
+
+  const isTraining =
+    idLower.includes('kelas') ||
+    idLower.includes('daftar') ||
+    labelLower.includes('kelas') ||
+    labelLower.includes('pelatihan') ||
+    labelLower.includes('kursus');
+
+  const isCustomOrBulk =
+    idLower.includes('custom') ||
+    idLower.includes('grosir') ||
+    labelLower.includes('custom') ||
+    labelLower.includes('grosir');
+
+  const contextSectionTitle = isDineIn
+    ? 'Opsi Makan di Tempat'
+    : isTakeaway
+    ? 'Opsi Ambil di Outlet'
+    : isDelivery
+    ? 'Opsi Pengiriman'
+    : isPreOrder
+    ? 'Opsi Pengambilan / Kirim PO'
+    : isReservasi
+    ? 'Detail Reservasi'
+    : customGlobalTitle || 'Opsi Layanan / Pengiriman';
+
+  if (isPreOrder) {
+    return {
+      shippingEnabled: false,
+      shippingSectionTitle: contextSectionTitle,
+      shippingOptions: baseShippingOptions,
+      itemNoteEnabled: true,
+      itemNotePlaceholder: 'Catatan: Tanggal kirim & porsi...',
+      itemNoteRequired: false,
+      pricingMode: 'confirm_admin',
+      unitLabel: 'porsi',
+      cardNoticeEnabled: false,
+      cardNoticeTitle: 'Info Pre-Order:',
+      cardNoticeText: 'Pesanan Pre-Order diproses sesuai jadwal pengiriman yang disepakati.',
+    };
+  }
+
+  if (isReservasi) {
+    return {
+      shippingEnabled: false,
+      shippingSectionTitle: contextSectionTitle,
+      shippingOptions: baseShippingOptions,
+      itemNoteEnabled: true,
+      itemNotePlaceholder: 'Catatan: Tanggal, jam & jumlah tamu...',
+      itemNoteRequired: false,
+      pricingMode: 'confirm_admin',
+      unitLabel: 'meja',
+      cardNoticeEnabled: false,
+      cardNoticeTitle: 'Info Reservasi:',
+      cardNoticeText: 'Harap konfirmasi kedatangan maksimal 30 menit sebelum jadwal.',
+    };
+  }
+
+  if (isCustomOrBulk) {
+    return {
+      shippingEnabled: false,
+      shippingSectionTitle: contextSectionTitle,
+      shippingOptions: baseShippingOptions,
+      itemNoteEnabled: true,
+      itemNotePlaceholder: 'Catatan: Spesifikasi & jumlah pesanan...',
+      itemNoteRequired: false,
+      pricingMode: 'confirm_admin',
+      unitLabel: 'paket',
+      cardNoticeEnabled: false,
+      cardNoticeTitle: 'Catatan:',
+      cardNoticeText: '',
+    };
+  }
+
+  return {
+    shippingEnabled: checkout.shippingEnabled !== false,
+    shippingSectionTitle: contextSectionTitle,
+    shippingOptions: baseShippingOptions,
+    itemNoteEnabled: false,
+    itemNotePlaceholder: isDineIn
+      ? 'Catatan: Level pedas, tanpa bawang, dll...'
+      : 'Catatan item (opsional)...',
+    itemNoteRequired: false,
+    pricingMode: 'auto',
+    unitLabel: isDineIn || isTakeaway || isDelivery ? 'porsi' : isTraining ? 'peserta' : 'produk',
+    cardNoticeEnabled: false,
+    cardNoticeTitle: 'Catatan:',
+    cardNoticeText: isDineIn ? 'Durasi masak ± 30 menit' : '',
+  };
+}
+
+export function resolveOrderTypeCheckoutConfig(
+  checkout: GlobalCartCheckoutConfig,
+  btn: Pick<OrderCanvasButton, 'id' | 'label'>
+): ResolvedOrderTypeCheckoutConfig {
+  const defaults = inferDefaultOrderTypeCheckoutConfig(checkout, btn);
+  const saved: OrderTypeCheckoutConfig | undefined = checkout.orderTypeCheckoutConfigs?.[btn.id];
+  if (!saved) return defaults;
+
+  return {
+    shippingEnabled:
+      typeof saved.shippingEnabled === 'boolean'
+        ? saved.shippingEnabled
+        : defaults.shippingEnabled,
+    shippingSectionTitle:
+      typeof saved.shippingSectionTitle === 'string' && saved.shippingSectionTitle.trim()
+        ? saved.shippingSectionTitle
+        : defaults.shippingSectionTitle,
+    shippingOptions:
+      Array.isArray(saved.shippingOptions) && saved.shippingOptions.length > 0
+        ? resolveCatalogShippingOptions({
+            catalogShippingOptions: saved.shippingOptions,
+            catalogShippingNote: checkout.shippingNote,
+          })
+        : defaults.shippingOptions,
+    itemNoteEnabled:
+      typeof saved.itemNoteEnabled === 'boolean'
+        ? saved.itemNoteEnabled
+        : defaults.itemNoteEnabled,
+    itemNotePlaceholder:
+      typeof saved.itemNotePlaceholder === 'string' && saved.itemNotePlaceholder.trim()
+        ? saved.itemNotePlaceholder
+        : defaults.itemNotePlaceholder,
+    itemNoteRequired:
+      typeof saved.itemNoteRequired === 'boolean'
+        ? saved.itemNoteRequired
+        : defaults.itemNoteRequired,
+    pricingMode:
+      saved.pricingMode === 'auto' ||
+      saved.pricingMode === 'estimate' ||
+      saved.pricingMode === 'confirm_admin'
+        ? saved.pricingMode
+        : defaults.pricingMode,
+    unitLabel:
+      typeof saved.unitLabel === 'string' && saved.unitLabel.trim()
+        ? saved.unitLabel.trim()
+        : defaults.unitLabel,
+    cardNoticeEnabled:
+      typeof saved.cardNoticeEnabled === 'boolean'
+        ? saved.cardNoticeEnabled
+        : defaults.cardNoticeEnabled,
+    cardNoticeTitle:
+      typeof saved.cardNoticeTitle === 'string'
+        ? saved.cardNoticeTitle
+        : defaults.cardNoticeTitle,
+    cardNoticeText:
+      typeof saved.cardNoticeText === 'string'
+        ? saved.cardNoticeText
+        : defaults.cardNoticeText,
+  };
+}
+
+export function resolveCheckoutCardOrder(
+  checkout: GlobalCartCheckoutConfig,
+  loopOrderButtons: Array<Pick<OrderCanvasButton, 'id'>>
+): string[] {
+  const orderTypeKeys = loopOrderButtons.map((b) => makeOrderTypeCardKey(b.id));
+  const validSet = new Set<string>([...orderTypeKeys, CUSTOMER_INFO_CARD_KEY]);
+  const saved = Array.isArray(checkout.checkoutCardOrder) ? checkout.checkoutCardOrder : [];
+
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const key of saved) {
+    if (validSet.has(key) && !seen.has(key)) {
+      seen.add(key);
+      result.push(key);
+    }
+  }
+
+  // Insert any newly activated order type cards right before customer_info if customer_info is present
+  const missingOrderKeys = orderTypeKeys.filter((k) => !seen.has(k));
+  if (missingOrderKeys.length > 0) {
+    const customerIdx = result.indexOf(CUSTOMER_INFO_CARD_KEY);
+    if (customerIdx >= 0) {
+      result.splice(customerIdx, 0, ...missingOrderKeys);
+    } else {
+      result.push(...missingOrderKeys);
+    }
+    missingOrderKeys.forEach((k) => seen.add(k));
+  }
+
+  if (!seen.has(CUSTOMER_INFO_CARD_KEY)) {
+    result.push(CUSTOMER_INFO_CARD_KEY);
+  }
+
+  return result;
+}
+
+export type RealCardFocusScope =
+  | { type: 'all'; groupIds: string[]; allowedItemKeys?: Set<string> }
+  | { type: 'group'; groupId: string; allowedItemKeys?: Set<string> }
+  | {
+      type: 'item';
+      groupId: string;
+      item: Pick<OrderableCanvasItem, 'key' | 'blockId' | 'itemId'>;
+    };
+
+function findTopLevelLayerBlock(
+  project: BuilderProject,
+  layerBlockId: string
+): BuilderBlock | null {
+  for (const blk of project.blocks ?? []) {
+    if (blk.id === layerBlockId) return blk;
+  }
+  for (const pg of project.pages ?? []) {
+    for (const blk of pg.blocks ?? []) {
+      if (blk.id === layerBlockId) return blk;
+    }
+  }
+  if (project.bottomNavbar?.enabled) {
+    for (const nav of project.bottomNavbar.items ?? []) {
+      if (nav.enabled !== false && nav.action === 'sheet') {
+        for (const blk of nav.children ?? []) {
+          if (blk.id === layerBlockId) return blk;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function prepareGroupBlockForPreview(block: BuilderBlock): BuilderBlock {
+  if (block.type === 'toggle_container') {
+    return {
+      ...block,
+      content: { ...block.content, toggleDefaultOpen: true },
+    };
+  }
+  if (block.type === 'bottom_sheet') {
+    return {
+      ...block,
+      type: 'container',
+      content: { ...block.content, containerLayoutMode: 'normal' },
+    };
+  }
+  return block;
+}
+
+function normalizePrunedWrapper(
+  block: BuilderBlock,
+  children: BuilderBlock[],
+  singleFocus: boolean
+): BuilderBlock {
+  const nextContent = { ...(block.content ?? {}) };
+  let nextType = block.type;
+
+  if (block.type === 'toggle_container') {
+    nextContent.toggleDefaultOpen = true;
+  } else if (block.type === 'bottom_sheet') {
+    nextType = 'container';
+    nextContent.containerLayoutMode = 'normal';
+  }
+
+  if (singleFocus && children.length === 1) {
+    if (nextType === 'container') {
+      nextContent.sliderVisibleItems = 1;
+      if (
+        nextContent.containerLayoutMode === 'slider_horizontal' ||
+        nextContent.containerLayoutMode === 'slider_vertical'
+      ) {
+        nextContent.containerLayoutMode = 'normal';
+      }
+    } else if (nextType === 'row') {
+      nextContent.rowLayoutMode = 'vertical';
+      nextContent.rowColumns = 1;
+    }
+  }
+
+  return {
+    ...block,
+    type: nextType,
+    content: nextContent,
+    children,
+  };
+}
+
+function pruneBlockTreeForItems(
+  block: BuilderBlock,
+  allowedKeys: Set<string>,
+  singleFocus: boolean
+): BuilderBlock | null {
+  const c = block.content ?? {};
+
+  // 1. Direct single-item block match (showcase_card, cart_button, universalCartEnabled, etc.)
+  if (allowedKeys.has(block.id)) {
+    return block;
+  }
+
+  // 2. Direct multi-item block match (filter item array down to allowed items)
+  const arrayFieldByType: Array<[BuilderBlock['type'], keyof BuilderBlock['content']]> = [
+    ['fnb_catalog', 'fnbItems'],
+    ['catalog', 'catalogItems'],
+    ['floating_product_studio', 'floatingStudioItems'],
+    ['fnb_hero_slider', 'fnbSliderItems'],
+    ['culinary_spin_slider', 'culinarySpinItems'],
+    ['interactive_box_showcase', 'boxShowcaseItems'],
+    ['product_box_reveal', 'boxRevealItems'],
+    ['training_catalog', 'trainingPrograms'],
+    ['mix_rasa', 'mixRasaFlavors'],
+    ['slide_mix_rasa', 'slideMixFlavors'],
+  ];
+
+  for (const [blkType, field] of arrayFieldByType) {
+    const arr = c[field];
+    if (block.type === blkType && Array.isArray(arr)) {
+      const matchedItems = (arr as Array<{ id?: string }>).filter((it) =>
+        Boolean(it?.id && allowedKeys.has(`${block.id}::${it.id}`))
+      );
+      if (matchedItems.length > 0) {
+        return {
+          ...block,
+          content: {
+            ...c,
+            [field]: matchedItems,
+          },
+        };
+      }
+    }
+  }
+
+  // 3. Nested children containers (Kotak Isi, Baris/Grid, Toggle Container, Bottom Sheet, dll.)
+  if (Array.isArray(block.children) && block.children.length > 0) {
+    const matchedChildren = block.children
+      .map((child) => pruneBlockTreeForItems(child, allowedKeys, singleFocus))
+      .filter((child): child is BuilderBlock => child !== null);
+    if (matchedChildren.length > 0) {
+      return normalizePrunedWrapper(block, matchedChildren, singleFocus);
+    }
+  }
+
+  // 4. Nested slot blocks (topSlotBlocks, cardFooterBlocks, actionSheetBlocks)
+  const slotFields: Array<'topSlotBlocks' | 'cardFooterBlocks' | 'actionSheetBlocks'> = [
+    'topSlotBlocks',
+    'cardFooterBlocks',
+    'actionSheetBlocks',
+  ];
+  for (const slotField of slotFields) {
+    const slotArr = c[slotField];
+    if (Array.isArray(slotArr) && slotArr.length > 0) {
+      const matchedSlot = slotArr
+        .map((child) => pruneBlockTreeForItems(child, allowedKeys, singleFocus))
+        .filter((child): child is BuilderBlock => child !== null);
+      if (matchedSlot.length > 0) {
+        return matchedSlot.length === 1 && singleFocus
+          ? matchedSlot[0]
+          : {
+              ...block,
+              content: {
+                ...c,
+                [slotField]: matchedSlot,
+              },
+            };
+      }
+    }
+  }
+
+  // 5. Nested extraBlocks inside item arrays
+  const extraBlockArrayFields: Array<keyof BuilderBlock['content']> = [
+    'floatingStudioItems',
+    'fnbSliderItems',
+    'culinarySpinItems',
+    'catalogItems',
+    'fnbItems',
+    'boxShowcaseItems',
+    'boxRevealItems',
+    'trainingPrograms',
+    'carouselItems',
+    'mixRasaFlavors',
+    'slideMixFlavors',
+  ];
+  for (const field of extraBlockArrayFields) {
+    const arr = c[field];
+    if (!Array.isArray(arr)) continue;
+    for (const it of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+      if (!Array.isArray(it?.extraBlocks) || it.extraBlocks.length === 0) continue;
+      const matchedExtra = it.extraBlocks
+        .map((child) => pruneBlockTreeForItems(child, allowedKeys, singleFocus))
+        .filter((child): child is BuilderBlock => child !== null);
+      if (matchedExtra.length > 0) {
+        return matchedExtra[0];
+      }
+    }
+  }
+
+  return null;
+}
+
+export function buildFocusedRealCardProject(
+  project: BuilderProject,
+  scope: RealCardFocusScope
+): BuilderProject {
+  const outputBlocks: BuilderBlock[] = [];
+
+  if (scope.type === 'item') {
+    const layerBlock = findTopLevelLayerBlock(project, scope.groupId);
+    const allowed = new Set<string>([scope.item.key]);
+    if (layerBlock) {
+      const pruned = pruneBlockTreeForItems(layerBlock, allowed, true);
+      if (pruned) {
+        outputBlocks.push(pruned);
+      }
+    }
+    if (outputBlocks.length === 0) {
+      const allRoots: BuilderBlock[] = [
+        ...(project.blocks ?? []),
+        ...(project.pages ?? []).flatMap((pg) => pg.blocks ?? []),
+        ...(project.bottomNavbar?.enabled
+          ? (project.bottomNavbar.items ?? []).flatMap((nav) =>
+              nav.enabled !== false && nav.action === 'sheet' ? nav.children ?? [] : []
+            )
+          : []),
+      ];
+      for (const root of allRoots) {
+        const pruned = pruneBlockTreeForItems(root, allowed, true);
+        if (pruned) {
+          outputBlocks.push(pruned);
+          break;
+        }
+      }
+    }
+  } else if (scope.type === 'group') {
+    const layerBlock = findTopLevelLayerBlock(project, scope.groupId);
+    if (layerBlock) {
+      if (scope.allowedItemKeys) {
+        const pruned = pruneBlockTreeForItems(layerBlock, scope.allowedItemKeys, false);
+        if (pruned) outputBlocks.push(prepareGroupBlockForPreview(pruned));
+      } else {
+        outputBlocks.push(prepareGroupBlockForPreview(layerBlock));
+      }
+    }
+  } else {
+    const seenIds = new Set<string>();
+    for (const gid of scope.groupIds) {
+      if (seenIds.has(gid)) continue;
+      seenIds.add(gid);
+      const layerBlock = findTopLevelLayerBlock(project, gid);
+      if (!layerBlock) continue;
+      if (scope.allowedItemKeys) {
+        const pruned = pruneBlockTreeForItems(layerBlock, scope.allowedItemKeys, false);
+        if (pruned) outputBlocks.push(prepareGroupBlockForPreview(pruned));
+      } else {
+        outputBlocks.push(prepareGroupBlockForPreview(layerBlock));
+      }
+    }
+  }
+
+  return {
+    ...project,
+    blocks: outputBlocks,
+    pages: [],
+    bottomNavbar: project.bottomNavbar
+      ? { ...project.bottomNavbar, enabled: false }
+      : undefined,
+  };
+}
+
 

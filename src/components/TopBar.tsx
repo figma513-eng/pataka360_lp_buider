@@ -171,7 +171,7 @@ export function TopBar({
           <span className="w-7 h-7 rounded-lg bg-[#17243D] text-white text-[11px] font-extrabold tracking-tight flex items-center justify-center shrink-0">
             <span className="text-[#00C98A]">I</span>D
           </span>
-          <span className="font-bold text-[#17243D] tracking-tight text-[14px] whitespace-nowrap">
+          <span className="font-bold text-[#17243D] tracking-tight text-sm whitespace-nowrap">
             IDEA
           </span>
         </button>
@@ -204,7 +204,7 @@ export function TopBar({
             aria-expanded={bizOpen}
             aria-haspopup="listbox"
             title={`${projectTitle} (${displaySlug})`}
-            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/70 hover:bg-[#F0F5FA] text-[#17243D] text-[12.5px] font-semibold transition-colors max-w-[165px] xl:max-w-[215px] cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/70 hover:bg-[#F0F5FA] text-[#17243D] text-xs font-semibold transition-colors max-w-[165px] xl:max-w-[215px] cursor-pointer"
           >
             <span className="truncate">{projectTitle || 'Pilih Usaha'}</span>
             <ChevronDown className="w-3.5 h-3.5 text-[#8FA4BF] shrink-0" />
@@ -347,7 +347,7 @@ export function TopBar({
                 ? `${authUser.name} (${authUser.email})`
                 : 'Mode tamu tanpa login'
             }
-            className="w-7 h-7 rounded-full bg-[#17243D] text-white text-[10.5px] font-bold flex items-center justify-center border border-[#DCE5EF] select-none shrink-0"
+            className="w-7 h-7 rounded-full bg-[#17243D] text-white text-xs font-bold flex items-center justify-center border border-[#DCE5EF] select-none shrink-0"
           >
             {userInitials}
           </span>
@@ -361,7 +361,7 @@ export function TopBar({
                   key={peer.userId}
                   title={`Sedang membuka: ${peer.name}`}
                   style={{ backgroundColor: peer.color }}
-                  className="w-6 h-6 rounded-full text-[9.5px] font-bold text-white flex items-center justify-center ring-2 ring-white select-none"
+                  className="w-6 h-6 rounded-full text-[11px] font-bold text-white flex items-center justify-center ring-2 ring-white select-none"
                 >
                   {getUserInitials(peer.name)}
                 </span>
@@ -369,7 +369,7 @@ export function TopBar({
               {uniquePeers.length > 3 && (
                 <span
                   title={`${uniquePeers.length - 3} rekan lainnya aktif`}
-                  className="w-6 h-6 rounded-full text-[9.5px] font-bold bg-[#8FA4BF] text-white flex items-center justify-center ring-2 ring-white select-none"
+                  className="w-6 h-6 rounded-full text-[11px] font-bold bg-[#8FA4BF] text-white flex items-center justify-center ring-2 ring-white select-none"
                 >
                   +{uniquePeers.length - 3}
                 </span>
@@ -388,7 +388,7 @@ export function TopBar({
           <button
             type="button"
             onClick={() => onNavigatePage('editor')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activePage === 'editor'
                 ? 'bg-[#17243D] text-white'
                 : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
@@ -408,8 +408,8 @@ export function TopBar({
           <button
             type="button"
             onClick={() => onNavigatePage('wa_checkout')}
-            title="WA & Keranjang"
-            aria-label="WA & Keranjang"
+            title="Pusat Atur Pesanan"
+            aria-label="Pusat Atur Pesanan"
             className={`group relative w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
               activePage === 'wa_checkout'
                 ? 'bg-[#17243D] text-white'
@@ -424,7 +424,7 @@ export function TopBar({
               }`}
               strokeWidth={1.9}
             />
-            <TopBarTooltip text="WA & Keranjang" />
+            <TopBarTooltip text="Pusat Atur Pesanan" />
           </button>
         )}
 
@@ -582,13 +582,13 @@ export function TopBar({
             target="_blank"
             rel="noopener noreferrer"
             title={`Buka halaman publik ${displaySlug} (${isPublished ? 'Tayang' : 'Pratinjau Draf'})`}
-            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/70 hover:bg-[#ECFDF6] hover:border-[#00C98A] text-[#17243D] text-[12px] font-mono font-medium transition-colors whitespace-nowrap shrink-0 max-w-[165px]"
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/70 hover:bg-[#ECFDF6] hover:border-[#00C98A] text-[#17243D] text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 max-w-[165px]"
           >
             <span className="truncate">{displaySlug}</span>
             <ExternalLink className="w-3 h-3 text-[#8FA4BF] shrink-0" />
           </a>
         ) : (
-          <span className="hidden md:inline-block text-[12px] font-mono text-[#8FA4BF] px-2">
+          <span className="hidden md:inline-block text-xs font-mono text-[#8FA4BF] px-2">
             /—
           </span>
         )}
@@ -611,7 +611,7 @@ export function TopBar({
             type="button"
             onClick={onOpenLogin}
             title="Masuk ke Akun Builder"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#17243D] hover:bg-[#223456] text-white text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#17243D] hover:bg-[#223456] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogIn className="w-3.5 h-3.5 text-[#00C98A]" />
             <span>{label('topbar.action.login', 'Masuk')}</span>

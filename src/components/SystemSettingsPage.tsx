@@ -161,7 +161,7 @@ export function SystemSettingsPage({
     <div className="flex-1 h-full flex flex-col bg-[#F0F5FA] overflow-hidden">
       {/* Horizontal Sub-Tabs Bar */}
       <div className="bg-white border-b border-[#DCE5EF] px-4 sm:px-6 shrink-0">
-        <div className="max-w-6xl mx-auto flex items-center gap-1 overflow-x-auto">
+        <div className="max-w-6xl mx-auto flex items-center justify-center gap-1 overflow-x-auto">
           {allowedTabs.map((t) => {
             const isActive = effectiveTab === t.id;
             return (

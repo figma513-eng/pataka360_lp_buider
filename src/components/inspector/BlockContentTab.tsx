@@ -479,7 +479,7 @@ export function BlockContentTab({
         {enabled && (
           <div className="space-y-2.5 pt-2 border-t border-[#DCE5EF]">
             <div>
-              <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                 Teks Tombol (Bisa Diubah)
               </label>
               <input
@@ -492,7 +492,7 @@ export function BlockContentTab({
             </div>
 
             <div>
-              <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                 Tujuan Tombol
               </label>
               <div className="grid grid-cols-3 gap-1">
@@ -517,7 +517,7 @@ export function BlockContentTab({
                           : {}),
                       })
                     }
-                    className={`py-1.5 px-1.5 rounded-lg text-[10.5px] font-bold border transition-colors cursor-pointer ${
+                    className={`py-1.5 px-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
                       actionType === opt.id
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -531,17 +531,17 @@ export function BlockContentTab({
 
             {actionType === 'whatsapp' && (
               <div className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5">
-                <p className="text-[10.5px] text-[#51637D] leading-snug">
+                <p className="text-[11px] text-[#51637D] leading-snug">
                   Nomor tujuan &amp; template pesan WhatsApp tombol ini diatur di{' '}
-                  <strong className="text-[#17243D]">Pusat WA &amp; Keranjang</strong>.
+                  <strong className="text-[#17243D]">Pusat Atur Pesanan</strong>.
                 </p>
                 {onOpenWaCheckoutCenter && (
                   <button
                     type="button"
                     onClick={() => onOpenWaCheckoutCenter('wa')}
-                    className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#00A873] hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#00A873] hover:underline cursor-pointer"
                   >
-                    <span>Atur di Pusat WA &amp; Keranjang</span>
+                    <span>Atur di Pusat Atur Pesanan</span>
                     <ArrowUpRight className="w-3 h-3" />
                   </button>
                 )}
@@ -550,7 +550,7 @@ export function BlockContentTab({
 
             {actionType === 'page' && (
               <div className="space-y-2">
-                <label className="block text-[10.5px] font-semibold text-[#17243D]">
+                <label className="block text-[11px] font-semibold text-[#17243D]">
                   Pilih Halaman Tujuan
                 </label>
                 <select
@@ -574,7 +574,7 @@ export function BlockContentTab({
                         const createdId = onAddSubPage();
                         if (createdId) updateContent({ adminCtaTargetPageId: createdId });
                       }}
-                      className="flex-1 py-1.5 px-2 rounded-lg border border-dashed border-[#00C98A] bg-[#ECFDF6] text-[10.5px] font-bold text-[#0F766E] cursor-pointer"
+                      className="flex-1 py-1.5 px-2 rounded-lg border border-dashed border-[#00C98A] bg-[#ECFDF6] text-[11px] font-bold text-[#0F766E] cursor-pointer"
                     >
                       + Buat Halaman Baru
                     </button>
@@ -585,7 +585,7 @@ export function BlockContentTab({
                       <button
                         type="button"
                         onClick={() => onSelectSubPage(c.adminCtaTargetPageId || null)}
-                        className="py-1.5 px-2 rounded-lg border border-[#DCE5EF] bg-white text-[10.5px] font-semibold text-[#17243D] cursor-pointer"
+                        className="py-1.5 px-2 rounded-lg border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] cursor-pointer"
                       >
                         Edit Halaman
                       </button>
@@ -597,7 +597,7 @@ export function BlockContentTab({
             {actionType === 'sheet' && (
               <div className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-2">
                 <div>
-                  <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Arah Muncul Sheet
                   </label>
                   <div className="grid grid-cols-4 gap-1">
@@ -613,7 +613,7 @@ export function BlockContentTab({
                         key={pos.id}
                         type="button"
                         onClick={() => updateContent({ actionSheetPosition: pos.id })}
-                        className={`py-1 rounded text-[10px] font-semibold border cursor-pointer ${
+                        className={`py-1 rounded text-[11px] font-semibold border cursor-pointer ${
                           sheetPos === pos.id
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF]'
@@ -625,7 +625,7 @@ export function BlockContentTab({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Judul Panel Sheet
                   </label>
                   <input
@@ -637,11 +637,11 @@ export function BlockContentTab({
                   />
                 </div>
                 <div className="space-y-1.5 pt-1 border-t border-[#DCE5EF]">
-                  <span className="block text-[10.5px] font-bold text-[#17243D]">
+                  <span className="block text-[11px] font-bold text-[#17243D]">
                     Isi Komponen Sheet ({sheetBlocks.length})
                   </span>
                   {sheetBlocks.length === 0 ? (
-                    <p className="text-[10px] text-[#8FA4BF]">
+                    <p className="text-[11px] text-[#8FA4BF]">
                       Belum ada isi di panel sheet. Tambahkan elemen di bawah ini:
                     </p>
                   ) : (
@@ -681,7 +681,7 @@ export function BlockContentTab({
                           key={qt.type}
                           type="button"
                           onClick={() => onAddChildToActionSheet(selectedBlock.id, qt.type)}
-                          className="py-1 px-2 rounded border border-dashed border-[#00C98A] bg-white hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] cursor-pointer text-left"
+                          className="py-1 px-2 rounded border border-dashed border-[#00C98A] bg-white hover:bg-[#ECFDF6] text-[11px] font-semibold text-[#17243D] cursor-pointer text-left"
                         >
                           {qt.label}
                         </button>
@@ -694,7 +694,7 @@ export function BlockContentTab({
 
             <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#DCE5EF]">
               <div>
-                <label className="block text-[10px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Warna Tombol
                 </label>
                 <div className="flex items-center gap-1.5">
@@ -704,13 +704,13 @@ export function BlockContentTab({
                     onChange={(e) => updateContent({ adminCtaBgColor: e.target.value })}
                     className="w-7 h-7 rounded border border-[#DCE5EF] cursor-pointer bg-white p-0.5"
                   />
-                  <span className="text-[10px] font-mono text-[#51637D] uppercase">
+                  <span className="text-[11px] font-mono text-[#51637D] uppercase">
                     {c.adminCtaBgColor || '#16A34A'}
                   </span>
                 </div>
               </div>
               <div>
-                <label className="block text-[10px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Warna Teks
                 </label>
                 <div className="flex items-center gap-1.5">
@@ -720,7 +720,7 @@ export function BlockContentTab({
                     onChange={(e) => updateContent({ adminCtaTextColor: e.target.value })}
                     className="w-7 h-7 rounded border border-[#DCE5EF] cursor-pointer bg-white p-0.5"
                   />
-                  <span className="text-[10px] font-mono text-[#51637D] uppercase">
+                  <span className="text-[11px] font-mono text-[#51637D] uppercase">
                     {c.adminCtaTextColor || '#FFFFFF'}
                   </span>
                 </div>
@@ -862,7 +862,7 @@ export function BlockContentTab({
                 <button
                   type="button"
                   onClick={() => setBgRemoveMode('auto_corners')}
-                  className={`px-2 py-1 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer ${
+                  className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                     bgRemoveMode === 'auto_corners'
                       ? 'bg-[#17243D] text-white border-[#17243D]'
                       : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -873,7 +873,7 @@ export function BlockContentTab({
                 <button
                   type="button"
                   onClick={() => setBgRemoveMode('white')}
-                  className={`px-2 py-1 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer ${
+                  className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                     bgRemoveMode === 'white'
                       ? 'bg-[#17243D] text-white border-[#17243D]'
                       : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -929,13 +929,13 @@ export function BlockContentTab({
                   </>
                 )}
               </button>
-              <p className="text-[9.5px] text-[#51637D] leading-snug">
+              <p className="text-[11px] text-[#51637D] leading-snug">
                 Cocok untuk foto produk berlatar putih/polos. Atur bayangan siluet &amp; posisi pop-out di tab <strong>Desain</strong>.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Nama Gambar
                 </label>
                 <input
@@ -947,7 +947,7 @@ export function BlockContentTab({
                 />
               </div>
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Teks Alt (SEO / Aksesibilitas)
                 </label>
                 <input
@@ -961,7 +961,7 @@ export function BlockContentTab({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Object Fit
                 </label>
                 <select
@@ -981,7 +981,7 @@ export function BlockContentTab({
                 </select>
               </div>
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Posisi Fokus
                 </label>
                 <select
@@ -998,7 +998,7 @@ export function BlockContentTab({
               </div>
             </div>
             <div>
-              <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                 Rasio Aspek
               </label>
               <SegmentedControl<'auto' | '16/9' | '4/3' | '1/1'>
@@ -1144,7 +1144,7 @@ export function BlockContentTab({
                       key={opt.id}
                       type="button"
                       onClick={() => updateContent({ heroBrandDisplay: opt.id })}
-                      className={`py-1.5 px-1.5 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                      className={`py-1.5 px-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                         brandDisplay === opt.id
                           ? 'bg-[#17243D] text-white border-[#17243D]'
                           : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#E7EEF7]'
@@ -1277,7 +1277,7 @@ export function BlockContentTab({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#17243D]">Pengaturan Cover</span>
-                <span className="px-2 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#8FA4BF]">
+                <span className="px-2 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#8FA4BF]">
                   {getImgSourceLabel(c.heroCoverImage)} · {coverHeightPx}px
                 </span>
               </div>
@@ -1319,7 +1319,7 @@ export function BlockContentTab({
               />
 
               {heroVariant === 'compact' && isVisible('konten.desc.heroBannerOverlap') && (
-                <p className="text-[10.5px] text-[#8FA4BF] leading-snug">
+                <p className="text-[11px] text-[#8FA4BF] leading-snug">
                   {label(
                     'konten.desc.heroBannerOverlap',
                     'Pilih model Banner Overlap di tab Desain untuk menampilkan cover di bagian atas profil.'
@@ -1357,7 +1357,7 @@ export function BlockContentTab({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#17243D]">Pengaturan Foto</span>
-                <span className="px-2 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#8FA4BF]">
+                <span className="px-2 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#8FA4BF]">
                   {c.heroLogoImage ? getImgSourceLabel(c.heroLogoImage) : 'Inisial'} · {photoSizePx}px
                 </span>
               </div>
@@ -1385,7 +1385,7 @@ export function BlockContentTab({
                 </div>
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-[#17243D]">Preview Foto Profil</div>
-                  <div className="text-[10.5px] text-[#8FA4BF] tabular-nums">
+                  <div className="text-[11px] text-[#8FA4BF] tabular-nums">
                     Diameter tampil: {photoSizePx}px × {photoSizePx}px
                   </div>
                 </div>
@@ -1414,7 +1414,7 @@ export function BlockContentTab({
 
               <div className="grid grid-cols-3 gap-1.5">
                 <div>
-                  <label className="block text-[10px] font-medium text-[#8FA4BF] mb-0.5">
+                  <label className="block text-[11px] font-medium text-[#8FA4BF] mb-0.5">
                     Inisial
                   </label>
                   <input
@@ -1426,7 +1426,7 @@ export function BlockContentTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-medium text-[#8FA4BF] mb-0.5">
+                  <label className="block text-[11px] font-medium text-[#8FA4BF] mb-0.5">
                     Latar
                   </label>
                   <input
@@ -1437,7 +1437,7 @@ export function BlockContentTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-medium text-[#8FA4BF] mb-0.5">
+                  <label className="block text-[11px] font-medium text-[#8FA4BF] mb-0.5">
                     Teks
                   </label>
                   <input
@@ -1831,7 +1831,7 @@ export function BlockContentTab({
               </div>
               {slideMode === 'auto' && (
                 <div>
-                  <div className="flex items-center justify-between text-[10.5px] mb-1">
+                  <div className="flex items-center justify-between text-[11px] mb-1">
                     <span className="font-semibold text-[#17243D]">Jeda Auto Slide</span>
                     <span className="font-mono font-semibold text-[#17243D] tabular-nums">
                       {intervalSec.toFixed(1)} dtk
@@ -1990,7 +1990,7 @@ export function BlockContentTab({
                         boxRevealLidLogoFit: 'cover',
                       })
                     }
-                    className="text-[10px] font-bold text-[#00A872] hover:underline cursor-pointer"
+                    className="text-[11px] font-bold text-[#00A872] hover:underline cursor-pointer"
                   >
                     Penuh (0px)
                   </button>
@@ -2060,7 +2060,7 @@ export function BlockContentTab({
                         key={opt.id}
                         type="button"
                         onClick={() => updateContent({ boxRevealLidLogoFit: opt.id })}
-                        className={`py-1 px-2 rounded-lg text-[10.5px] font-bold border cursor-pointer transition-colors ${
+                        className={`py-1 px-2 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
                           lidLogoFit === opt.id
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -2160,7 +2160,7 @@ export function BlockContentTab({
                         key={opt.id}
                         type="button"
                         onClick={() => updateContent({ boxRevealDotsPosition: opt.id })}
-                        className={`py-1.5 px-2 rounded-lg text-[10.5px] font-bold border cursor-pointer transition-colors ${
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
                           dotsPos === opt.id
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -2234,7 +2234,7 @@ export function BlockContentTab({
                 {zoomEnabled && (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#51637D] mb-0.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D] mb-0.5">
                         <span>Set Awal</span>
                         <span className="tabular-nums">{zoomStart}%</span>
                       </div>
@@ -2251,7 +2251,7 @@ export function BlockContentTab({
                       />
                     </div>
                     <div>
-                      <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#51637D] mb-0.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D] mb-0.5">
                         <span>Set Akhir</span>
                         <span className="tabular-nums">{zoomEnd}%</span>
                       </div>
@@ -2294,7 +2294,7 @@ export function BlockContentTab({
                 <button
                   type="button"
                   onClick={() => onOpenWaCheckoutCenter('checkout')}
-                  className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#00A873] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#00A873] hover:underline cursor-pointer"
                 >
                   <span>Atur Keranjang Mengambang &amp; Checkout</span>
                   <ArrowUpRight className="w-3 h-3" />
@@ -2352,7 +2352,7 @@ export function BlockContentTab({
                   <div className="text-[11px] font-semibold text-[#17243D]">
                     Pilihan 2 / 3 / 4 Rasa di Halaman
                   </div>
-                  <div className="text-[10px] text-[#51637D]">
+                  <div className="text-[11px] text-[#51637D]">
                     Pengunjung dapat langsung memilih 2, 3, atau 4 rasa
                   </div>
                 </div>
@@ -2370,7 +2370,7 @@ export function BlockContentTab({
                 <span className="text-[11px] font-bold text-[#17243D]">
                   Ukuran Foto Produk (Bundar)
                 </span>
-                <span className="text-[10.5px] font-bold text-[#EA6314] tabular-nums">
+                <span className="text-[11px] font-bold text-[#EA6314] tabular-nums">
                   {previewSize}px
                 </span>
               </div>
@@ -2409,10 +2409,10 @@ export function BlockContentTab({
               </div>
               <div className="space-y-1.5 pt-2 border-t border-[#DCE5EF]/80">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10.5px] font-semibold text-[#51637D]">
+                  <span className="text-[11px] font-semibold text-[#51637D]">
                     Ketebalan Garis Pemisah
                   </span>
-                  <span className="text-[10.5px] font-bold text-[#EA6314] tabular-nums">
+                  <span className="text-[11px] font-bold text-[#EA6314] tabular-nums">
                     {dividerWidth === 0 ? '0px (Tanpa Garis)' : `${dividerWidth}px`}
                   </span>
                 </div>
@@ -2462,7 +2462,7 @@ export function BlockContentTab({
                     <div className="text-[11px] font-bold text-[#17243D]">
                       Pilih / Ukuran Produk
                     </div>
-                    <div className="text-[10px] text-[#51637D]">
+                    <div className="text-[11px] text-[#51637D]">
                       {showProductSize
                         ? 'Ditampilkan di bawah judul & detail pesanan'
                         : 'Disembunyikan dari tampilan & detail pesanan'}
@@ -2489,7 +2489,7 @@ export function BlockContentTab({
                           key={sz}
                           type="button"
                           onClick={() => updateContent({ mixRasaProductSize: sz })}
-                          className={`px-2 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
                             (c.mixRasaProductSize ?? 'Pizza 35 cm') === sz
                               ? 'bg-[#FFF3EC] border-[#EA6314] text-[#C2410C]'
                               : 'bg-white border-[#DCE5EF] text-[#51637D]'
@@ -2510,7 +2510,7 @@ export function BlockContentTab({
                     <div className="text-[11px] font-bold text-[#17243D]">
                       Keterangan Produk
                     </div>
-                    <div className="text-[10px] text-[#51637D]">
+                    <div className="text-[11px] text-[#51637D]">
                       {showDescription
                         ? 'Menampilkan deskripsi singkat di bawah header'
                         : 'Aktifkan untuk menampilkan keterangan produk'}
@@ -2554,7 +2554,7 @@ export function BlockContentTab({
                   <div className="text-xs font-semibold text-[#17243D]">
                     Tampilkan Tombol Back
                   </div>
-                  <div className="text-[10px] text-[#51637D]">
+                  <div className="text-[11px] text-[#51637D]">
                     Matikan untuk menghilangkan tombol panah kembali di kiri atas
                   </div>
                 </div>
@@ -2569,7 +2569,7 @@ export function BlockContentTab({
                   <div className="text-xs font-semibold text-[#17243D]">
                     Judul Produk di Tengah
                   </div>
-                  <div className="text-[10px] text-[#51637D]">
+                  <div className="text-[11px] text-[#51637D]">
                     Letakkan teks judul dan ukuran produk tepat di tengah header
                   </div>
                 </div>
@@ -2582,7 +2582,7 @@ export function BlockContentTab({
               {showBack && (
                 <div className="pt-2 border-t border-[#DCE5EF]/80 space-y-2">
                   <div>
-                    <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                       Aksi Tombol Back
                     </label>
                     <select
@@ -2640,7 +2640,7 @@ export function BlockContentTab({
                         : flavors[slotIdx % flavors.length]?.id || '';
                     return (
                       <div key={slotIdx}>
-                        <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
+                        <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">
                           {sliceCount === 2
                             ? slotIdx === 0
                               ? 'Bagian Kiri'
@@ -2707,10 +2707,10 @@ export function BlockContentTab({
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10.5px] font-semibold text-[#51637D]">
+                  <span className="text-[11px] font-semibold text-[#51637D]">
                     Produk Utama (Tengah)
                   </span>
-                  <span className="text-[10.5px] font-bold text-[#EA6314] tabular-nums">
+                  <span className="text-[11px] font-bold text-[#EA6314] tabular-nums">
                     {previewSize}px
                   </span>
                 </div>
@@ -2749,10 +2749,10 @@ export function BlockContentTab({
 
               <div className="space-y-1 pt-2 border-t border-[#DCE5EF]/80">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10.5px] font-semibold text-[#51637D]">
+                  <span className="text-[11px] font-semibold text-[#51637D]">
                     Produk Atas &amp; Bawah
                   </span>
-                  <span className="text-[10.5px] font-bold text-[#EA6314] tabular-nums">
+                  <span className="text-[11px] font-bold text-[#EA6314] tabular-nums">
                     {peekSize}px
                   </span>
                 </div>
@@ -2769,10 +2769,10 @@ export function BlockContentTab({
 
               <div className="space-y-1 pt-2 border-t border-[#DCE5EF]/80">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10.5px] font-semibold text-[#51637D]">
+                  <span className="text-[11px] font-semibold text-[#51637D]">
                     Jarak Antar Produk (Atas &amp; Bawah Sama)
                   </span>
-                  <span className="text-[10.5px] font-bold text-[#EA6314] tabular-nums">
+                  <span className="text-[11px] font-bold text-[#EA6314] tabular-nums">
                     {itemGap}px
                   </span>
                 </div>
@@ -2789,7 +2789,7 @@ export function BlockContentTab({
 
               <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#DCE5EF]/80">
                 <div>
-                  <div className="flex items-center justify-between text-[10px] font-semibold text-[#51637D] mb-1">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D] mb-1">
                     <span>Opasitas Atas/Bawah</span>
                     <span className="font-bold text-[#17243D] tabular-nums">{peekOpacity}%</span>
                   </div>
@@ -2804,7 +2804,7 @@ export function BlockContentTab({
                   />
                 </div>
                 <div>
-                  <div className="flex items-center justify-between text-[10px] font-semibold text-[#51637D] mb-1">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D] mb-1">
                     <span>Kehalusan Slide</span>
                     <span className="font-bold text-[#17243D] tabular-nums">{transitionMs}ms</span>
                   </div>
@@ -2822,10 +2822,10 @@ export function BlockContentTab({
 
               <div className="space-y-1.5 pt-2 border-t border-[#DCE5EF]/80">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10.5px] font-semibold text-[#51637D]">
+                  <span className="text-[11px] font-semibold text-[#51637D]">
                     Ketebalan Garis Pemisah
                   </span>
-                  <span className="text-[10.5px] font-bold text-[#EA6314] tabular-nums">
+                  <span className="text-[11px] font-bold text-[#EA6314] tabular-nums">
                     {dividerWidth === 0 ? '0px (Tanpa Garis)' : `${dividerWidth}px`}
                   </span>
                 </div>
@@ -2874,7 +2874,7 @@ export function BlockContentTab({
                     <div className="text-[11px] font-bold text-[#17243D]">
                       Ukuran Produk
                     </div>
-                    <div className="text-[10px] text-[#51637D]">
+                    <div className="text-[11px] text-[#51637D]">
                       {showProductSize
                         ? 'Ditampilkan bersama judul & detail pesanan'
                         : 'Disembunyikan dari tampilan & detail pesanan'}
@@ -2901,7 +2901,7 @@ export function BlockContentTab({
                           key={sz}
                           type="button"
                           onClick={() => updateContent({ slideMixProductSize: sz })}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer ${
                             (c.slideMixProductSize ?? '35 cm') === sz
                               ? 'bg-[#EA6314] text-white border-[#EA6314]'
                               : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#EA6314]'
@@ -2921,7 +2921,7 @@ export function BlockContentTab({
                     <div className="text-[11px] font-bold text-[#17243D]">
                       Keterangan Produk
                     </div>
-                    <div className="text-[10px] text-[#51637D]">
+                    <div className="text-[11px] text-[#51637D]">
                       Tampilkan catatan singkat di bawah judul produk
                     </div>
                   </div>
@@ -2966,7 +2966,7 @@ export function BlockContentTab({
                   <div className="text-xs font-semibold text-[#17243D]">
                     Tampilkan Tombol Kembali
                   </div>
-                  <div className="text-[10px] text-[#51637D]">
+                  <div className="text-[11px] text-[#51637D]">
                     Tombol navigasi di sudut kiri atas (misal: &lt; Menu)
                   </div>
                 </div>
@@ -2981,7 +2981,7 @@ export function BlockContentTab({
                   <div className="text-xs font-semibold text-[#17243D]">
                     Judul Produk di Tengah
                   </div>
-                  <div className="text-[10px] text-[#51637D]">
+                  <div className="text-[11px] text-[#51637D]">
                     Posisikan teks judul tepat di tengah header
                   </div>
                 </div>
@@ -2994,7 +2994,7 @@ export function BlockContentTab({
               {showBack && (
                 <div className="pt-2 border-t border-[#DCE5EF]/80 space-y-2">
                   <div>
-                    <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                       Label Tombol Kembali
                     </label>
                     <input
@@ -3006,7 +3006,7 @@ export function BlockContentTab({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                       Aksi Tombol Kembali
                     </label>
                     <select
@@ -3060,7 +3060,7 @@ export function BlockContentTab({
                   <div className="text-xs font-semibold text-[#17243D]">
                     Tombol Acak Rasa (Dadu)
                   </div>
-                  <div className="text-[10px] text-[#51637D]">
+                  <div className="text-[11px] text-[#51637D]">
                     Tombol bulat di kanan bawah untuk mengacak kombinasi rasa
                   </div>
                 </div>
@@ -3075,7 +3075,7 @@ export function BlockContentTab({
                   <div className="text-xs font-semibold text-[#17243D]">
                     Putar Tanpa Batas (Loop)
                   </div>
-                  <div className="text-[10px] text-[#51637D]">
+                  <div className="text-[11px] text-[#51637D]">
                     Geser terus menerus kembali ke rasa pertama
                   </div>
                 </div>
@@ -3090,7 +3090,7 @@ export function BlockContentTab({
                   <div className="text-xs font-semibold text-[#17243D]">
                     Slide Otomatis (Auto Slide)
                   </div>
-                  <div className="text-[10px] text-[#51637D]">
+                  <div className="text-[11px] text-[#51637D]">
                     Ganti rasa secara berkala otomatis di halaman publik
                   </div>
                 </div>
@@ -3102,7 +3102,7 @@ export function BlockContentTab({
               </div>
               {autoSlide && (
                 <div className="pt-1.5 space-y-1">
-                  <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#51637D]">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D]">
                     <span>Interval Slide Otomatis</span>
                     <span className="font-bold text-[#EA6314] tabular-nums">{autoSlideSec} detik</span>
                   </div>
@@ -3127,7 +3127,7 @@ export function BlockContentTab({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">
                       Sisi Kiri
                     </label>
                     <select
@@ -3143,7 +3143,7 @@ export function BlockContentTab({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-semibold text-[#51637D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-0.5">
                       Sisi Kanan
                     </label>
                     <select
@@ -3498,7 +3498,7 @@ export function BlockContentTab({
                 }
               />
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Tooltip Ikon (Opsional)
                 </label>
                 <input
@@ -3551,7 +3551,7 @@ export function BlockContentTab({
             {/* Teks Tombol */}
             <div className="p-2.5 rounded-xl bg-white border border-[#DCE5EF] space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-bold text-[#17243D]">
+                <span className="text-xs font-bold text-[#17243D]">
                   {label('konten.field.teksTombol', 'Teks Tombol')}
                 </span>
                 <ToggleSwitch
@@ -3583,7 +3583,7 @@ export function BlockContentTab({
             {/* Ikon Tombol */}
             <div className="p-2.5 rounded-xl bg-white border border-[#DCE5EF] space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-bold text-[#17243D]">Ikon Tombol</span>
+                <span className="text-xs font-bold text-[#17243D]">Ikon Tombol</span>
                 <ToggleSwitch
                   checked={showIcon}
                   onChange={(val) => {
@@ -3987,12 +3987,12 @@ export function BlockContentTab({
               </div>
               {c.consultFloatingEnabled !== false && (
                 <div className="space-y-2 pt-1.5 border-t border-[#DCE5EF]">
-                  <p data-guide-desc="true" className="text-[10.5px] text-[#51637D] leading-snug">
-                    Tampil sebagai pil melayang gaya keranjang. Pengaturan global juga tersedia di Pusat WA &amp; Keranjang.
+                  <p data-guide-desc="true" className="text-[11px] text-[#51637D] leading-snug">
+                    Tampil sebagai pil melayang gaya keranjang. Pengaturan global juga tersedia di Pusat Atur Pesanan.
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                         Judul Bar
                       </label>
                       <input
@@ -4004,7 +4004,7 @@ export function BlockContentTab({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                         Subjudul Kecil
                       </label>
                       <input
@@ -4018,7 +4018,7 @@ export function BlockContentTab({
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                         Teks Tombol Kanan
                       </label>
                       <input
@@ -4032,7 +4032,7 @@ export function BlockContentTab({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                         Posisi
                       </label>
                       <select
@@ -4079,7 +4079,7 @@ export function BlockContentTab({
             {/* Tampilan Halaman Penuh Konsultasi (Tanpa Pop-up) */}
             <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
               <div className="text-[11px] font-bold text-[#17243D]">Halaman Konsultasi (Tanpa Pop-up)</div>
-              <p data-guide-desc="true" className="text-[10.5px] text-[#51637D] leading-snug">
+              <p data-guide-desc="true" className="text-[11px] text-[#51637D] leading-snug">
                 Saat diklik, pengunjung masuk ke halaman konsultasi penuh dengan tombol Kembali.
               </p>
               <input
@@ -4114,7 +4114,7 @@ export function BlockContentTab({
                       ],
                     })
                   }
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[11px] font-semibold text-[#17243D] cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Tambah</span>
@@ -4174,7 +4174,7 @@ export function BlockContentTab({
                       ],
                     })
                   }
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[11px] font-semibold text-[#17243D] cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Kolom</span>
@@ -4209,7 +4209,7 @@ export function BlockContentTab({
                           );
                           updateContent({ consultFormFields: next });
                         }}
-                        className="px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
+                        className="px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
                       >
                         <option value="text">Teks</option>
                         <option value="tel">No. HP</option>
@@ -4241,7 +4241,7 @@ export function BlockContentTab({
                         placeholder="Placeholder..."
                         className="flex-1 min-w-0 px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
                       />
-                      <label className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#51637D] cursor-pointer shrink-0">
+                      <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#51637D] cursor-pointer shrink-0">
                         <input
                           type="checkbox"
                           checked={Boolean(field.required)}
@@ -4280,7 +4280,7 @@ export function BlockContentTab({
               />
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Nomor WA Tujuan
                   </label>
                   <input
@@ -4292,7 +4292,7 @@ export function BlockContentTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Tombol Kirim WA
                   </label>
                   <input
@@ -4304,7 +4304,7 @@ export function BlockContentTab({
                 </div>
               </div>
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Pesan Pembuka WA
                 </label>
                 <input
@@ -4421,7 +4421,7 @@ export function BlockContentTab({
           <div className="space-y-2.5">
             {!subId && (
               <div className="p-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-1.5">
-                <div className="text-[10px] font-bold text-[#51637D] uppercase tracking-wide">
+                <div className="text-[11px] font-bold text-[#51637D] uppercase tracking-wide">
                   Struktur Bagian Kartu
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -4432,7 +4432,7 @@ export function BlockContentTab({
                         onUpdateBlock(selectedBlock.id, (blk) => restoreSubLayer(blk, 'card_header'));
                         onSelectSubLayer?.(selectedBlock.id, 'card_header');
                       }}
-                      className="px-2 py-1 rounded-md border border-dashed border-[#00C98A] bg-white text-[10px] font-semibold text-[#008F63] hover:bg-[#ECFDF6] cursor-pointer"
+                      className="px-2 py-1 rounded-md border border-dashed border-[#00C98A] bg-white text-[11px] font-semibold text-[#008F63] hover:bg-[#ECFDF6] cursor-pointer"
                     >
                       + Tambah Header
                     </button>
@@ -4440,7 +4440,7 @@ export function BlockContentTab({
                     <button
                       type="button"
                       onClick={() => onSelectSubLayer?.(selectedBlock.id, 'card_header')}
-                      className="px-2 py-1 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[10px] font-semibold text-[#17243D] cursor-pointer"
+                      className="px-2 py-1 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[11px] font-semibold text-[#17243D] cursor-pointer"
                     >
                       Header →
                     </button>
@@ -4454,7 +4454,7 @@ export function BlockContentTab({
                         onClick={() =>
                           onUpdateBlock(selectedBlock.id, (blk) => restoreSubLayer(blk, id))
                         }
-                        className="px-2 py-1 rounded-md border border-dashed border-amber-400 bg-amber-50 text-[10px] font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
+                        className="px-2 py-1 rounded-md border border-dashed border-amber-400 bg-amber-50 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
                       >
                         + Pulihkan{' '}
                         {id === 'card_media'
@@ -4492,7 +4492,7 @@ export function BlockContentTab({
                                 type="button"
                                 onClick={() => onSelectSubLayer?.(selectedBlock.id, entry.subLayer.id)}
                                 title={entry.subLayer.label}
-                                className={`min-w-0 flex-1 text-left text-[11.5px] font-semibold truncate cursor-pointer ${
+                                className={`min-w-0 flex-1 text-left text-xs font-semibold truncate cursor-pointer ${
                                   partVisible
                                     ? 'text-[#17243D] hover:text-[#00A873]'
                                     : 'text-[#8FA4BF] line-through'
@@ -4526,7 +4526,7 @@ export function BlockContentTab({
                               type="button"
                               onClick={() => onSelectBlock?.(child.id)}
                               title={childName}
-                              className={`min-w-0 flex-1 text-left text-[11.5px] font-semibold truncate cursor-pointer ${
+                              className={`min-w-0 flex-1 text-left text-xs font-semibold truncate cursor-pointer ${
                                 childVisible
                                   ? 'text-[#17243D] hover:text-[#00A873]'
                                   : 'text-[#8FA4BF] line-through'
@@ -4684,7 +4684,7 @@ export function BlockContentTab({
                       <button
                         type="button"
                         onClick={() => setBgRemoveMode('auto_corners')}
-                        className={`px-2 py-1 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer ${
+                        className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                           bgRemoveMode === 'auto_corners'
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -4695,7 +4695,7 @@ export function BlockContentTab({
                       <button
                         type="button"
                         onClick={() => setBgRemoveMode('white')}
-                        className={`px-2 py-1 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer ${
+                        className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
                           bgRemoveMode === 'white'
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -4817,12 +4817,12 @@ export function BlockContentTab({
                         <button
                           type="button"
                           onClick={() => updateContent({ cardImageZoom: 100 })}
-                          className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#17243D] cursor-pointer"
+                          className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#17243D] cursor-pointer"
                         >
                           100%
                         </button>
                       )}
-                      <span className="font-mono text-[10.5px] font-semibold text-[#17243D] tabular-nums">
+                      <span className="font-mono text-[11px] font-semibold text-[#17243D] tabular-nums">
                         {c.cardImageZoom ?? 100}%
                       </span>
                     </div>
@@ -4840,7 +4840,7 @@ export function BlockContentTab({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] font-semibold text-[#51637D] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                       Fit Foto
                     </label>
                     <SegmentedControl<'cover' | 'contain'>
@@ -4978,7 +4978,7 @@ export function BlockContentTab({
                 {c.cardEnableCart && (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[10px] font-semibold text-[#17243D] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                         Posisi
                       </label>
                       <SegmentedControl<'bottom-left' | 'top-right'>
@@ -5010,7 +5010,7 @@ export function BlockContentTab({
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-semibold text-[#17243D] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                         Arah
                       </label>
                       <SegmentedControl<'horizontal' | 'vertical'>
@@ -5041,7 +5041,7 @@ export function BlockContentTab({
                     </div>
                   </div>
                 )}
-                <p data-guide-desc="true" className="text-[9.5px] text-[#51637D] leading-snug">
+                <p data-guide-desc="true" className="text-[11px] text-[#51637D] leading-snug">
                   Klik kartu mendukung <strong>Aksi Universal</strong> (Buka Link, Bottom Sheet, Halaman, atau Keranjang) di seksi <strong>Aksi</strong> di bawah.
                 </p>
               </div>
@@ -5051,7 +5051,7 @@ export function BlockContentTab({
               <div className="space-y-2 p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                       Tanggal
                     </label>
                     <input
@@ -5062,7 +5062,7 @@ export function BlockContentTab({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                       Jumlah Views
                     </label>
                     <input
@@ -5200,7 +5200,7 @@ export function BlockContentTab({
               <div className="text-[11px] font-bold text-[#17243D]">Warna & Gradasi Kartu</div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10px] font-semibold text-[#8FA4BF] mb-0.5">
+                  <label className="block text-[11px] font-semibold text-[#8FA4BF] mb-0.5">
                     Gradasi Awal / Utama
                   </label>
                   <input
@@ -5211,7 +5211,7 @@ export function BlockContentTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-[#8FA4BF] mb-0.5">
+                  <label className="block text-[11px] font-semibold text-[#8FA4BF] mb-0.5">
                     Gradasi Akhir
                   </label>
                   <input
@@ -5222,7 +5222,7 @@ export function BlockContentTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-[#8FA4BF] mb-0.5">
+                  <label className="block text-[11px] font-semibold text-[#8FA4BF] mb-0.5">
                     Warna Aksen / Strip
                   </label>
                   <input
@@ -5233,7 +5233,7 @@ export function BlockContentTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-[#8FA4BF] mb-0.5">
+                  <label className="block text-[11px] font-semibold text-[#8FA4BF] mb-0.5">
                     Warna Teks
                   </label>
                   <input
@@ -5248,7 +5248,7 @@ export function BlockContentTab({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Label Tautan
                 </label>
                 <input
@@ -5259,7 +5259,7 @@ export function BlockContentTab({
                 />
               </div>
               <div>
-                <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   URL Tautan (Opsional)
                 </label>
                 <input
@@ -5741,7 +5741,7 @@ export function BlockContentTab({
                       <div className="text-xs font-bold text-[#17243D] truncate">
                         {item.title || `Produk #${idx + 1}`}
                       </div>
-                      <div className="text-[10.5px] text-[#8FA4BF] truncate tabular-nums">
+                      <div className="text-[11px] text-[#8FA4BF] truncate tabular-nums">
                         {item.price || 'Tanpa harga'} · {item.unitSold} terjual
                       </div>
                     </div>
@@ -5833,7 +5833,7 @@ export function BlockContentTab({
 
               <div className="p-2 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/35 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] font-bold text-[#0F5132]">
+                  <span className="text-[11px] font-bold text-[#0F5132]">
                     Foto Masih Ada Background Polos?
                   </span>
                 </div>
@@ -5965,7 +5965,7 @@ export function BlockContentTab({
                           gradientTo: preset.to,
                         })
                       }
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[10px] font-semibold text-[#17243D] cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[11px] font-semibold text-[#17243D] cursor-pointer"
                     >
                       <span
                         className="w-3 h-3 rounded-full shrink-0"
@@ -5979,7 +5979,7 @@ export function BlockContentTab({
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-[10px] font-medium text-[#64748B] mb-1">
+                    <label className="block text-[11px] font-medium text-[#64748B] mb-1">
                       Gradasi Awal
                     </label>
                     <input
@@ -5990,7 +5990,7 @@ export function BlockContentTab({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-medium text-[#64748B] mb-1">
+                    <label className="block text-[11px] font-medium text-[#64748B] mb-1">
                       Gradasi Akhir
                     </label>
                     <input
@@ -6001,7 +6001,7 @@ export function BlockContentTab({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-medium text-[#64748B] mb-1">
+                    <label className="block text-[11px] font-medium text-[#64748B] mb-1">
                       Warna Judul
                     </label>
                     <input
@@ -6067,12 +6067,12 @@ export function BlockContentTab({
                       className="w-full h-full object-contain drop-shadow"
                     />
                   ) : (
-                    <span className="text-[10px] font-bold text-white">F&B</span>
+                    <span className="text-[11px] font-bold text-white">F&B</span>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-bold text-[#17243D] truncate">{item.title}</div>
-                  <div className="text-[10.5px] text-[#8FA4BF] truncate tabular-nums">
+                  <div className="text-[11px] text-[#8FA4BF] truncate tabular-nums">
                     {item.price}
                     {item.badge ? ` · ${item.badge}` : ''}
                   </div>
@@ -6159,7 +6159,7 @@ export function BlockContentTab({
               />
 
               <div className="p-2 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/35 space-y-1.5">
-                <div className="text-[10.5px] font-bold text-[#0F5132]">
+                <div className="text-[11px] font-bold text-[#0F5132]">
                   Foto Masih Ada Background Polos?
                 </div>
                 <button
@@ -6331,12 +6331,12 @@ export function BlockContentTab({
                       className="w-full h-full object-contain drop-shadow"
                     />
                   ) : (
-                    <span className="text-[10px] font-bold text-[#64748B]">PNG</span>
+                    <span className="text-[11px] font-bold text-[#64748B]">PNG</span>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-bold text-[#17243D] truncate">{item.title}</div>
-                  <div className="text-[10.5px] text-[#8FA4BF] truncate tabular-nums">
+                  <div className="text-[11px] text-[#8FA4BF] truncate tabular-nums">
                     {item.price}
                     {item.badge ? ` · ${item.badge}` : ''}
                   </div>
@@ -6432,7 +6432,7 @@ export function BlockContentTab({
               />
 
               <div className="p-2 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/35 space-y-1.5">
-                <div className="text-[10.5px] font-bold text-[#0F5132]">
+                <div className="text-[11px] font-bold text-[#0F5132]">
                   Foto Masih Ada Background Polos?
                 </div>
                 <button
@@ -6559,7 +6559,7 @@ export function BlockContentTab({
                           gradientTo: preset.to,
                         })
                       }
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[10px] font-semibold text-[#17243D] cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[11px] font-semibold text-[#17243D] cursor-pointer"
                     >
                       <span
                         className="w-3 h-3 rounded-full shrink-0"
@@ -6573,7 +6573,7 @@ export function BlockContentTab({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] font-medium text-[#64748B] mb-1">
+                    <label className="block text-[11px] font-medium text-[#64748B] mb-1">
                       Spotlight Tengah
                     </label>
                     <input
@@ -6584,7 +6584,7 @@ export function BlockContentTab({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-medium text-[#64748B] mb-1">
+                    <label className="block text-[11px] font-medium text-[#64748B] mb-1">
                       Latar Tepi Studio
                     </label>
                     <input
@@ -6650,12 +6650,12 @@ export function BlockContentTab({
                       className="w-full h-full object-contain drop-shadow"
                     />
                   ) : (
-                    <span className="text-[10px] font-bold text-white">PNG</span>
+                    <span className="text-[11px] font-bold text-white">PNG</span>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-bold text-[#17243D] truncate">{item.title}</div>
-                  <div className="text-[10.5px] text-[#8FA4BF] truncate tabular-nums">
+                  <div className="text-[11px] text-[#8FA4BF] truncate tabular-nums">
                     {item.price}
                     {item.badge ? ` · ${item.badge}` : ''}
                   </div>
@@ -6808,7 +6808,7 @@ export function BlockContentTab({
                     <button
                       type="button"
                       onClick={() => updateBoxItem(item.id, { boxColorOverride: undefined })}
-                      className="text-[10px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                     >
                       Ikut Warna Utama
                     </button>
@@ -6821,7 +6821,7 @@ export function BlockContentTab({
                     onChange={(e) => updateBoxItem(item.id, { boxColorOverride: e.target.value })}
                     className="w-9 h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
                   />
-                  <span className="text-[10.5px] text-[#51637D] font-mono">
+                  <span className="text-[11px] text-[#51637D] font-mono">
                     {item.boxColorOverride || `${boxColor} (Utama)`}
                   </span>
                 </div>
@@ -6838,7 +6838,7 @@ export function BlockContentTab({
             {/* Quick Controls: Mode Slide & Warna Box */}
             <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
               <div>
-                <div className="text-[10.5px] font-bold text-[#17243D] mb-1">Mode Slide</div>
+                <div className="text-[11px] font-bold text-[#17243D] mb-1">Mode Slide</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(
                     [
@@ -6864,8 +6864,8 @@ export function BlockContentTab({
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-[10.5px] font-bold text-[#17243D]">Warna Box</span>
-                  <span className="text-[10px] font-mono text-[#51637D]">{boxColor}</span>
+                  <span className="text-[11px] font-bold text-[#17243D]">Warna Box</span>
+                  <span className="text-[11px] font-mono text-[#51637D]">{boxColor}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <input
@@ -6935,12 +6935,12 @@ export function BlockContentTab({
                       className="w-full h-full object-contain"
                     />
                   ) : (
-                    <span className="text-[9px] font-bold text-[#7C5B3A]">BOX</span>
+                    <span className="text-[11px] font-bold text-[#7C5B3A]">BOX</span>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-bold text-[#17243D] truncate">{item.title}</div>
-                  <div className="text-[10.5px] text-[#8FA4BF] truncate tabular-nums">
+                  <div className="text-[11px] text-[#8FA4BF] truncate tabular-nums">
                     {item.price}
                     {item.rating ? ` · ★ ${item.rating}` : ''}
                   </div>
@@ -7142,7 +7142,7 @@ export function BlockContentTab({
                           lidLogoFit: 'cover',
                         })
                       }
-                      className="text-[10px] font-bold text-[#00A872] hover:underline cursor-pointer shrink-0"
+                      className="text-[11px] font-bold text-[#00A872] hover:underline cursor-pointer shrink-0"
                     >
                       Penuh (0px)
                     </button>
@@ -7173,7 +7173,7 @@ export function BlockContentTab({
                 {(item.lidLogoImage || c.boxRevealLidLogoImage) && (
                   <div className="space-y-2 pt-1.5 border-t border-[#DCE5EF]">
                     <div>
-                      <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#51637D] mb-0.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D] mb-0.5">
                         <span>Jarak Tepi Tutup (0px = Penuh)</span>
                         <span className="tabular-nums">
                           {item.lidLogoPadding ?? c.boxRevealLidLogoPadding ?? 12}px
@@ -7192,7 +7192,7 @@ export function BlockContentTab({
                       />
                     </div>
                     <div>
-                      <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#51637D] mb-0.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D] mb-0.5">
                         <span>Ukuran Gambar dalam Tutup</span>
                         <span className="tabular-nums">
                           {item.lidLogoSize ?? c.boxRevealLidLogoSize ?? 44}%
@@ -7223,7 +7223,7 @@ export function BlockContentTab({
                             key={opt.id}
                             type="button"
                             onClick={() => updateRevealItem(item.id, { lidLogoFit: opt.id })}
-                            className={`py-1 px-2 rounded-lg text-[10.5px] font-bold border cursor-pointer transition-colors ${
+                            className={`py-1 px-2 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
                               activeFit === opt.id
                                 ? 'bg-[#17243D] text-white border-[#17243D]'
                                 : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -7246,7 +7246,7 @@ export function BlockContentTab({
                             lidLogoFit: undefined,
                           })
                         }
-                        className="text-[10px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                       >
                         Ikuti Pengaturan Global Tutup
                       </button>
@@ -7263,7 +7263,7 @@ export function BlockContentTab({
                     <button
                       type="button"
                       onClick={() => updateRevealItem(item.id, { boxShapeOverride: undefined })}
-                      className="text-[10px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                     >
                       Ikuti Global
                     </button>
@@ -7284,7 +7284,7 @@ export function BlockContentTab({
                         key={opt.id}
                         type="button"
                         onClick={() => updateRevealItem(item.id, { boxShapeOverride: opt.id })}
-                        className={`py-1 px-2 rounded-lg text-[10.5px] font-bold border cursor-pointer transition-colors ${
+                        className={`py-1 px-2 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
                           effectiveShape === opt.id
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -7303,7 +7303,7 @@ export function BlockContentTab({
                     <button
                       type="button"
                       onClick={() => updateRevealItem(item.id, { boxColorOverride: undefined })}
-                      className="text-[10px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                     >
                       Reset
                     </button>
@@ -7334,7 +7334,7 @@ export function BlockContentTab({
                     }
                     className="w-9 h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
                   />
-                  <span className="text-[10.5px] text-[#51637D] font-mono">
+                  <span className="text-[11px] text-[#51637D] font-mono">
                     {item.boxColorOverride || boxColor}
                   </span>
                 </div>
@@ -7397,7 +7397,7 @@ export function BlockContentTab({
                         className="w-full h-full object-contain"
                       />
                     ) : (
-                      <span className="text-[9px] font-bold text-white/70">Kosong</span>
+                      <span className="text-[11px] font-bold text-white/70">Kosong</span>
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -7413,7 +7413,7 @@ export function BlockContentTab({
                   <button
                     type="button"
                     onClick={() => setEditingItemKey(`pbr:${item.id}`)}
-                    className="px-2 py-1 rounded-md bg-[#F0F5FA] text-[10.5px] font-semibold text-[#17243D] hover:bg-[#E2ECF5] cursor-pointer"
+                    className="px-2 py-1 rounded-md bg-[#F0F5FA] text-[11px] font-semibold text-[#17243D] hover:bg-[#E2ECF5] cursor-pointer"
                   >
                     Ganti Foto
                   </button>
@@ -7514,14 +7514,14 @@ export function BlockContentTab({
                         Skala Foto Rasa (Perbesar / Perkecil)
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[10.5px] font-bold text-[#EA6314] tabular-nums">
+                        <span className="text-[11px] font-bold text-[#EA6314] tabular-nums">
                           {flvScale}%
                         </span>
                         {flvScale !== 100 && (
                           <button
                             type="button"
                             onClick={() => updateFlavor(editingFlavor.id, { imageScale: 100 })}
-                            className="text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] underline cursor-pointer"
+                            className="text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] underline cursor-pointer"
                           >
                             Reset
                           </button>
@@ -7690,14 +7690,14 @@ export function BlockContentTab({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-bold text-[#17243D] truncate">{flv.name}</div>
-                    <div className="text-[10.5px] font-semibold text-[#51637D] tabular-nums">
+                    <div className="text-[11px] font-semibold text-[#51637D] tabular-nums">
                       {flv.price}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setEditingItemKey(`mixr:${flv.id}`)}
-                    className="px-2 py-1 rounded-md bg-[#F0F5FA] text-[10.5px] font-semibold text-[#17243D] hover:bg-[#E2ECF5] cursor-pointer"
+                    className="px-2 py-1 rounded-md bg-[#F0F5FA] text-[11px] font-semibold text-[#17243D] hover:bg-[#E2ECF5] cursor-pointer"
                   >
                     Edit
                   </button>
@@ -7805,14 +7805,14 @@ export function BlockContentTab({
                         Skala Foto Rasa (Perbesar / Perkecil)
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[10.5px] font-bold text-[#EA6314] tabular-nums">
+                        <span className="text-[11px] font-bold text-[#EA6314] tabular-nums">
                           {flvScale}%
                         </span>
                         {flvScale !== 100 && (
                           <button
                             type="button"
                             onClick={() => updateFlavor(editingFlavor.id, { imageScale: 100 })}
-                            className="text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] underline cursor-pointer"
+                            className="text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] underline cursor-pointer"
                           >
                             Reset
                           </button>
@@ -7990,7 +7990,7 @@ export function BlockContentTab({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-bold text-[#17243D] truncate">{flv.name}</div>
-                    <div className="text-[10.5px] font-semibold text-[#51637D] tabular-nums">
+                    <div className="text-[11px] font-semibold text-[#51637D] tabular-nums">
                       {flv.price}
                     </div>
                   </div>
@@ -8021,7 +8021,7 @@ export function BlockContentTab({
                   <button
                     type="button"
                     onClick={() => setEditingItemKey(`smr:${flv.id}`)}
-                    className="px-2 py-1 rounded-md bg-[#F0F5FA] text-[10.5px] font-semibold text-[#17243D] hover:bg-[#E2ECF5] cursor-pointer"
+                    className="px-2 py-1 rounded-md bg-[#F0F5FA] text-[11px] font-semibold text-[#17243D] hover:bg-[#E2ECF5] cursor-pointer"
                   >
                     Edit
                   </button>
@@ -8120,7 +8120,7 @@ export function BlockContentTab({
             <Plus className="w-3.5 h-3.5 text-[#00C98A]" />
             <span>Item</span>
           </button>
-          <p className="text-[10.5px] text-[#8FA4BF] leading-snug text-center">
+          <p className="text-[11px] text-[#8FA4BF] leading-snug text-center">
             Menambahkan ruang kosong ke wadah — tarik elemen atau blok dari panel kiri ke ruang tersebut.
           </p>
         </div>
@@ -8182,7 +8182,7 @@ export function BlockContentTab({
                       <span className="text-[11px] font-bold text-[#17243D]">
                         Pengaturan Gambar dalam Shape
                       </span>
-                      <span className="text-[10px] font-mono text-[#51637D] tabular-nums">
+                      <span className="text-[11px] font-mono text-[#51637D] tabular-nums">
                         {geo.baseSize}px · {geo.zoom}%
                       </span>
                     </div>
@@ -8194,7 +8194,7 @@ export function BlockContentTab({
                           onClick={() =>
                             updateFnbItem(item.id, { imageShape: opt.id as FnbImageShape })
                           }
-                          className={`py-1 px-1 rounded text-[10px] font-semibold border transition-colors cursor-pointer ${
+                          className={`py-1 px-1 rounded text-[11px] font-semibold border transition-colors cursor-pointer ${
                             geo.shape === opt.id
                               ? 'bg-[#ECFDF6] text-[#047857] border-[#00C98A]'
                               : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#94A3B8]'
@@ -8205,7 +8205,7 @@ export function BlockContentTab({
                       ))}
                     </div>
                     <div>
-                      <div className="flex items-center justify-between text-[10.5px] mb-1">
+                      <div className="flex items-center justify-between text-[11px] mb-1">
                         <span className="font-semibold text-[#17243D]">
                           Besar Gambar dalam Shape
                         </span>
@@ -8214,7 +8214,7 @@ export function BlockContentTab({
                             <button
                               type="button"
                               onClick={() => updateFnbItem(item.id, { imageZoom: 100 })}
-                              className="text-[9.5px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                              className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
                             >
                               100%
                             </button>
@@ -8247,7 +8247,7 @@ export function BlockContentTab({
                           key={opt.id}
                           type="button"
                           onClick={() => updateFnbItem(item.id, { imageFit: opt.id })}
-                          className={`py-1 px-2 rounded text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                          className={`py-1 px-2 rounded text-[11px] font-semibold border transition-colors cursor-pointer ${
                             geo.fit === opt.id
                               ? 'bg-[#ECFDF6] text-[#047857] border-[#00C98A]'
                               : 'bg-white text-[#51637D] border-[#DCE5EF]'
@@ -8258,7 +8258,7 @@ export function BlockContentTab({
                       ))}
                     </div>
                     <div>
-                      <div className="flex items-center justify-between text-[10.5px] mb-1">
+                      <div className="flex items-center justify-between text-[11px] mb-1">
                         <span className="font-semibold text-[#17243D]">Ukuran Frame Shape</span>
                         <span className="font-mono font-semibold text-[#17243D] tabular-nums">
                           {geo.baseSize}px
@@ -8276,7 +8276,7 @@ export function BlockContentTab({
                         className="w-full cursor-pointer"
                       />
                     </div>
-                    <div className="text-[10px] text-[#51637D]">
+                    <div className="text-[11px] text-[#51637D]">
                       Pengaturan posisi X/Y, padding, bingkai & warna kartu tersedia di tab <strong>Desain</strong>.
                     </div>
                   </div>
@@ -8394,7 +8394,7 @@ export function BlockContentTab({
                   key={tab.id}
                   type="button"
                   onClick={() => setFnbSubList(tab.id)}
-                  className={`py-1 px-1.5 rounded text-[10.5px] font-semibold cursor-pointer truncate ${
+                  className={`py-1 px-1.5 rounded text-[11px] font-semibold cursor-pointer truncate ${
                     fnbSubList === tab.id
                       ? 'bg-[#17243D] text-white'
                       : 'text-[#8FA4BF] hover:text-[#17243D]'
@@ -8418,7 +8418,7 @@ export function BlockContentTab({
                         onClick={() =>
                           updateContent({ fnbChildrenPosition: 'below', fnbItemOrder: undefined })
                         }
-                        className={`py-1 px-2 rounded-lg text-[10.5px] font-bold border cursor-pointer ${
+                        className={`py-1 px-2 rounded-lg text-[11px] font-bold border cursor-pointer ${
                           (c.fnbChildrenPosition ?? 'below') === 'below' &&
                           !(Array.isArray(c.fnbItemOrder) && c.fnbItemOrder.length > 0)
                             ? 'bg-[#17243D] text-white border-[#17243D]'
@@ -8432,7 +8432,7 @@ export function BlockContentTab({
                         onClick={() =>
                           updateContent({ fnbChildrenPosition: 'above', fnbItemOrder: undefined })
                         }
-                        className={`py-1 px-2 rounded-lg text-[10.5px] font-bold border cursor-pointer ${
+                        className={`py-1 px-2 rounded-lg text-[11px] font-bold border cursor-pointer ${
                           c.fnbChildrenPosition === 'above' &&
                           !(Array.isArray(c.fnbItemOrder) && c.fnbItemOrder.length > 0)
                             ? 'bg-[#17243D] text-white border-[#17243D]'
@@ -8479,7 +8479,7 @@ export function BlockContentTab({
                             {child.label ||
                               label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type])}
                           </div>
-                          <div className="text-[10.5px] text-[#8FA4BF] truncate">
+                          <div className="text-[11px] text-[#8FA4BF] truncate">
                             {label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type])} ·
                             Klik untuk edit
                           </div>
@@ -8576,7 +8576,7 @@ export function BlockContentTab({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-[#17243D] truncate">{item.title}</div>
-                      <div className="text-[10.5px] text-[#8FA4BF] truncate tabular-nums">
+                      <div className="text-[11px] text-[#8FA4BF] truncate tabular-nums">
                         {item.category} · {item.price}
                       </div>
                     </div>
@@ -8830,7 +8830,7 @@ export function BlockContentTab({
                   key={t.id}
                   type="button"
                   onClick={() => setTrainingSubList(t.id)}
-                  className={`px-2 py-1 rounded text-[10.5px] font-semibold cursor-pointer ${
+                  className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer ${
                     trainingSubList === t.id
                       ? 'bg-[#17243D] text-white'
                       : 'text-[#8FA4BF] hover:text-[#17243D]'
@@ -8873,7 +8873,7 @@ export function BlockContentTab({
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-[#17243D] truncate">{prog.title}</div>
-                      <div className="text-[10.5px] text-[#8FA4BF] truncate tabular-nums">
+                      <div className="text-[11px] text-[#8FA4BF] truncate tabular-nums">
                         {prog.price}
                       </div>
                     </div>
@@ -8934,7 +8934,7 @@ export function BlockContentTab({
                       <div className="text-xs font-bold text-[#17243D] truncate">
                         {box.title || `Box #${idx + 1}`}
                       </div>
-                      <div className="text-[10.5px] text-[#8FA4BF]">
+                      <div className="text-[11px] text-[#8FA4BF]">
                         {box.showBorder !== false ? 'Dengan Bingkai' : 'Tanpa Bingkai'}
                       </div>
                     </div>
@@ -9028,7 +9028,7 @@ export function BlockContentTab({
                     onClick={() =>
                       updateContent({ trainingChecklistRequired: !c.trainingChecklistRequired })
                     }
-                    className={`px-2 py-0.5 rounded text-[10.5px] font-bold border cursor-pointer transition-colors ${
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer transition-colors ${
                       c.trainingChecklistRequired
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-white text-[#64748B] border-[#DCE5EF]'
@@ -9141,7 +9141,7 @@ export function BlockContentTab({
                             ),
                           })
                         }
-                        className="px-1.5 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
+                        className="px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
                       >
                         <option value="text">Teks</option>
                         <option value="tel">No. WA</option>
@@ -9172,7 +9172,7 @@ export function BlockContentTab({
                             ),
                           })
                         }
-                        className="flex-1 min-w-0 px-2 py-1 text-[10.5px] rounded border border-[#DCE5EF] bg-white"
+                        className="flex-1 min-w-0 px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white"
                       />
                       <button
                         type="button"
@@ -9183,7 +9183,7 @@ export function BlockContentTab({
                             ),
                           })
                         }
-                        className={`shrink-0 px-2 py-1 rounded text-[10px] font-bold border cursor-pointer transition-colors ${
+                        className={`shrink-0 px-2 py-1 rounded text-[11px] font-bold border cursor-pointer transition-colors ${
                           field.required
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-white text-[#64748B] border-[#DCE5EF]'
@@ -9310,7 +9310,7 @@ export function BlockContentTab({
         body: (
           <div className="space-y-2">
             <div className="p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-1.5">
-              <div className="text-[10.5px] font-bold text-[#5B708B]">
+              <div className="text-[11px] font-bold text-[#5B708B]">
                 Opsi Tampilan Slide
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -9333,7 +9333,7 @@ export function BlockContentTab({
                       key={opt.id}
                       type="button"
                       onClick={() => updateContent({ carouselDotsPosition: opt.id })}
-                      className={`py-1 px-2 rounded-lg text-[10.5px] font-semibold border cursor-pointer ${
+                      className={`py-1 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer ${
                         (c.carouselDotsPosition ?? 'below') === opt.id
                           ? 'bg-[#17243D] text-white border-[#17243D]'
                           : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -9418,7 +9418,7 @@ export function BlockContentTab({
                   <div className="text-xs font-bold text-[#17243D] truncate">
                     {item.title || `Foto #${idx + 1}`}
                   </div>
-                  <div className="text-[10.5px] text-[#8FA4BF] truncate">{item.caption}</div>
+                  <div className="text-[11px] text-[#8FA4BF] truncate">{item.caption}</div>
                 </div>
                 <ItemOverflowMenu
                   onEdit={() => setEditingItemKey(`slide:${item.id}`)}
@@ -9568,7 +9568,7 @@ export function BlockContentTab({
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-bold text-[#17243D] truncate">{meta.label}</div>
-                    <div className="text-[10.5px] text-[#8FA4BF] truncate">{item.url}</div>
+                    <div className="text-[11px] text-[#8FA4BF] truncate">{item.url}</div>
                   </div>
                   <button
                     type="button"
@@ -9743,7 +9743,7 @@ export function BlockContentTab({
                     type="text"
                     value={acc.postsLabel ?? 'Postingan'}
                     onChange={(e) => updateAcc(acc.id, { postsLabel: e.target.value })}
-                    className="w-full px-1 py-0.5 text-[10px] text-center rounded border border-[#DCE5EF] bg-white"
+                    className="w-full px-1 py-0.5 text-[11px] text-center rounded border border-[#DCE5EF] bg-white"
                   />
                 </div>
                 <div className="space-y-1">
@@ -9758,7 +9758,7 @@ export function BlockContentTab({
                     type="text"
                     value={acc.followersLabel ?? 'Follower'}
                     onChange={(e) => updateAcc(acc.id, { followersLabel: e.target.value })}
-                    className="w-full px-1 py-0.5 text-[10px] text-center rounded border border-[#DCE5EF] bg-white"
+                    className="w-full px-1 py-0.5 text-[11px] text-center rounded border border-[#DCE5EF] bg-white"
                   />
                 </div>
                 <div className="space-y-1">
@@ -9773,7 +9773,7 @@ export function BlockContentTab({
                     type="text"
                     value={acc.followingLabel ?? 'Mengikuti'}
                     onChange={(e) => updateAcc(acc.id, { followingLabel: e.target.value })}
-                    className="w-full px-1 py-0.5 text-[10px] text-center rounded border border-[#DCE5EF] bg-white"
+                    className="w-full px-1 py-0.5 text-[11px] text-center rounded border border-[#DCE5EF] bg-white"
                   />
                 </div>
               </div>
@@ -9792,7 +9792,7 @@ export function BlockContentTab({
                     <div className="text-[11px] font-bold text-[#17243D]">
                       Tombol Dropdown Postingan
                     </div>
-                    <div className="text-[10px] text-[#64748B]">
+                    <div className="text-[11px] text-[#64748B]">
                       Tampilkan / embed postingan foto atau video di dalam kartu
                     </div>
                   </div>
@@ -9848,7 +9848,7 @@ export function BlockContentTab({
                     <div className="space-y-2 pt-1.5 border-t border-[#DCE5EF]">
                       <div className="grid grid-cols-2 gap-1.5">
                         <div className="space-y-1">
-                          <label className="block text-[10px] font-semibold text-[#5B708B]">
+                          <label className="block text-[11px] font-semibold text-[#5B708B]">
                             Teks Tombol Dropdown
                           </label>
                           <input
@@ -9862,7 +9862,7 @@ export function BlockContentTab({
                           />
                         </div>
                         <div className="space-y-1">
-                          <label className="block text-[10px] font-semibold text-[#5B708B]">
+                          <label className="block text-[11px] font-semibold text-[#5B708B]">
                             Rasio Media
                           </label>
                           <select
@@ -9889,7 +9889,7 @@ export function BlockContentTab({
                       </div>
 
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] font-semibold text-[#17243D]">
+                        <span className="text-[11px] font-semibold text-[#17243D]">
                           Terbuka secara Default
                         </span>
                         <ToggleSwitch
@@ -9939,7 +9939,7 @@ export function BlockContentTab({
                                     onClick={() =>
                                       updateAccPost(post.id, { mediaType: 'image' })
                                     }
-                                    className={`px-2 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                                    className={`px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
                                       (post.mediaType ?? 'image') === 'image'
                                         ? 'bg-[#17243D] text-white border-[#17243D]'
                                         : 'bg-[#F8FBFE] text-[#475569] border-[#DCE5EF]'
@@ -9952,7 +9952,7 @@ export function BlockContentTab({
                                     onClick={() =>
                                       updateAccPost(post.id, { mediaType: 'video' })
                                     }
-                                    className={`px-2 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                                    className={`px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
                                       post.mediaType === 'video'
                                         ? 'bg-[#17243D] text-white border-[#17243D]'
                                         : 'bg-[#F8FBFE] text-[#475569] border-[#DCE5EF]'
@@ -10133,7 +10133,7 @@ export function BlockContentTab({
                     <div className="text-xs font-bold text-[#17243D] truncate">
                       {acc.accountName || meta.label}
                     </div>
-                    <div className="text-[10.5px] text-[#8FA4BF] truncate">
+                    <div className="text-[11px] text-[#8FA4BF] truncate">
                       {acc.handle} · {acc.followers} {acc.followersLabel || 'Follower'}
                     </div>
                   </div>
@@ -10341,7 +10341,7 @@ export function BlockContentTab({
         body: (
           <div className="space-y-2">
             <div className="p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-1.5">
-              <div className="text-[10.5px] font-bold text-[#5B708B]">
+              <div className="text-[11px] font-bold text-[#5B708B]">
                 Opsi Titik Slide (Dots)
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -10364,7 +10364,7 @@ export function BlockContentTab({
                       key={opt.id}
                       type="button"
                       onClick={() => updateContent({ socialFeedDotsPosition: opt.id })}
-                      className={`py-1 px-2 rounded-lg text-[10.5px] font-semibold border cursor-pointer ${
+                      className={`py-1 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer ${
                         (c.socialFeedDotsPosition ?? 'below') === opt.id
                           ? 'bg-[#17243D] text-white border-[#17243D]'
                           : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -10428,7 +10428,7 @@ export function BlockContentTab({
                   <div className="text-xs font-bold text-[#17243D] truncate">
                     Postingan #{idx + 1} · {post.mediaType === 'video' ? 'Video' : 'Gambar'}
                   </div>
-                  <div className="text-[10.5px] text-[#8FA4BF] truncate">{post.caption}</div>
+                  <div className="text-[11px] text-[#8FA4BF] truncate">{post.caption}</div>
                 </div>
                 <ItemOverflowMenu
                   onEdit={() => setEditingItemKey(`sfp:${post.id}`)}
@@ -10510,7 +10510,7 @@ export function BlockContentTab({
                   <div className="text-[11px] font-semibold text-[#17243D]">
                     Tombol &ldquo;Tampilkan Semua&rdquo;
                   </div>
-                  <div className="text-[10px] text-[#64748B]">
+                  <div className="text-[11px] text-[#64748B]">
                     Menampilkan kembali semua card &amp; blok di halaman
                   </div>
                 </div>
@@ -10537,7 +10537,7 @@ export function BlockContentTab({
                       placeholder="Contoh: Serabi, Minuman, Kambing..."
                       className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
                     />
-                    <p className="mt-1 text-[10px] text-[#64748B] leading-snug">
+                    <p className="mt-1 text-[11px] text-[#64748B] leading-snug">
                       Cocok otomatis dengan judul card/blok bila tidak ada item yang dicentang di
                       bawah.
                     </p>
@@ -10552,7 +10552,7 @@ export function BlockContentTab({
                         <button
                           type="button"
                           onClick={() => updateBtn(btn.id, { targetIds: [] })}
-                          className="text-[10.5px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                          className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
                         >
                           Bersihkan
                         </button>
@@ -10582,10 +10582,10 @@ export function BlockContentTab({
                                   className="mt-0.5 accent-[#00C98A] rounded cursor-pointer"
                                 />
                                 <div className="min-w-0 flex-1">
-                                  <div className="text-[11.5px] font-bold text-[#17243D] truncate">
+                                  <div className="text-xs font-bold text-[#17243D] truncate">
                                     {grp.label}
                                   </div>
-                                  <div className="text-[10px] text-[#64748B] truncate">
+                                  <div className="text-[11px] text-[#64748B] truncate">
                                     {typeLabel}
                                     {grp.cards.length > 0
                                       ? ` · ${grp.cards.length} card di dalam blok`
@@ -10619,7 +10619,7 @@ export function BlockContentTab({
                                           {card.title}
                                         </span>
                                         {card.subtitle && (
-                                          <span className="text-[10px] text-[#8FA4BF] truncate ml-auto">
+                                          <span className="text-[11px] text-[#8FA4BF] truncate ml-auto">
                                             {card.subtitle}
                                           </span>
                                         )}
@@ -10675,7 +10675,7 @@ export function BlockContentTab({
                   Lompat ke Card/Blok
                 </button>
               </div>
-              <p className="text-[10px] text-[#64748B] leading-snug">
+              <p className="text-[11px] text-[#64748B] leading-snug">
                 {actionMode === 'filter'
                   ? 'Saat kategori diklik, hanya card & blok yang terhubung atau cocok yang ditampilkan.'
                   : 'Saat kategori diklik, layar menggulir otomatis dan menyorot card/blok tujuan.'}
@@ -10688,7 +10688,7 @@ export function BlockContentTab({
                   <div className="text-[11px] font-bold text-[#17243D]">
                     Tetap di Atas Saat Scroll (Header)
                   </div>
-                  <div className="text-[10px] text-[#64748B] leading-snug">
+                  <div className="text-[11px] text-[#64748B] leading-snug">
                     Tombol kategori tidak ikut tergulir dan menempel menjadi header di atas layar.
                   </div>
                 </div>
@@ -10720,7 +10720,7 @@ export function BlockContentTab({
                         <button
                           type="button"
                           onClick={() => updateContent({ categoryStickyBg: '' })}
-                          className="text-[10px] font-semibold text-[#64748B] hover:text-[#17243D] underline cursor-pointer"
+                          className="text-[11px] font-semibold text-[#64748B] hover:text-[#17243D] underline cursor-pointer"
                         >
                           Otomatis
                         </button>
@@ -10730,7 +10730,7 @@ export function BlockContentTab({
                   <div>
                     <div className="flex items-center justify-between text-[11px] mb-1">
                       <span className="font-semibold text-[#17243D]">Jarak dari Atas</span>
-                      <span className="font-mono text-[10.5px] text-[#64748B]">
+                      <span className="font-mono text-[11px] text-[#64748B]">
                         {c.categoryStickyTopOffset ?? 0}px
                       </span>
                     </div>
@@ -10813,7 +10813,7 @@ export function BlockContentTab({
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-[#17243D] truncate">{btn.label}</div>
-                    <div className="text-[10.5px] text-[#8FA4BF] truncate">
+                    <div className="text-[11px] text-[#8FA4BF] truncate">
                       {isAll
                         ? 'Tampilkan Semua Card & Blok'
                         : targetCount > 0
@@ -10940,7 +10940,7 @@ export function BlockContentTab({
             {/* Opsi Tampilan Slide Horizontal: Hide/Show Scrollbar & Titik Indikator (Dots) */}
             {isRowHorizontal && (
               <div className="p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-1.5">
-                <div className="text-[10.5px] font-bold text-[#5B708B]">
+                <div className="text-[11px] font-bold text-[#5B708B]">
                   Opsi Tampilan Slide
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -10973,7 +10973,7 @@ export function BlockContentTab({
                         key={opt.id}
                         type="button"
                         onClick={() => updateContent({ rowDotsPosition: opt.id })}
-                        className={`py-1 px-2 rounded-lg text-[10.5px] font-semibold border cursor-pointer ${
+                        className={`py-1 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer ${
                           (c.rowDotsPosition ?? 'below') === opt.id
                             ? 'bg-[#17243D] text-white border-[#17243D]'
                             : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -11006,7 +11006,7 @@ export function BlockContentTab({
                     children: next,
                   }));
                 }}
-                className="py-1.5 px-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] hover:border-[#00C98A] text-[10.5px] font-bold text-[#17243D] cursor-pointer text-center"
+                className="py-1.5 px-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] hover:border-[#00C98A] text-[11px] font-bold text-[#17243D] cursor-pointer text-center"
               >
                 Slide Kosong Horizontal
               </button>
@@ -11026,7 +11026,7 @@ export function BlockContentTab({
                     children: next,
                   }));
                 }}
-                className="py-1.5 px-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] hover:border-[#00C98A] text-[10.5px] font-bold text-[#17243D] cursor-pointer text-center"
+                className="py-1.5 px-2 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] hover:border-[#00C98A] text-[11px] font-bold text-[#17243D] cursor-pointer text-center"
               >
                 Slide Kosong Vertikal
               </button>
@@ -11080,7 +11080,7 @@ export function BlockContentTab({
                         type="button"
                         onClick={() => onSelectBlock?.(child.id)}
                         title={childName}
-                        className={`min-w-0 flex-1 text-left text-[11.5px] font-semibold truncate cursor-pointer ${
+                        className={`min-w-0 flex-1 text-left text-xs font-semibold truncate cursor-pointer ${
                           isChildVisible
                             ? 'text-[#17243D] hover:text-[#00A873]'
                             : 'text-[#8FA4BF] line-through'
@@ -11141,7 +11141,7 @@ export function BlockContentTab({
 
               {heroVariant === 'banner' && (
                 <div className="pt-1.5 border-t border-[#E6EEF6] space-y-1">
-                  <div className="text-[10.5px] font-semibold text-[#5B708B]">
+                  <div className="text-[11px] font-semibold text-[#5B708B]">
                     Posisi Isi Wadah
                   </div>
                   <SegmentedControl<'on_cover' | 'inside_card' | 'below_card'>
@@ -11154,7 +11154,7 @@ export function BlockContentTab({
                     ]}
                   />
                   {childrenPos === 'on_cover' && (
-                    <p className="text-[10px] text-[#5B708B] leading-snug">
+                    <p className="text-[11px] text-[#5B708B] leading-snug">
                       Lapisan 1: Cover (Background) · Lapisan 2: Data &amp; Daftar Item di atas cover.
                     </p>
                   )}
@@ -11184,7 +11184,7 @@ export function BlockContentTab({
                         {child.label.trim() ||
                           label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type])}
                       </div>
-                      <div className="text-[10.5px] text-[#8FA4BF]">
+                      <div className="text-[11px] text-[#8FA4BF]">
                         {label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type])} · Klik
                         untuk edit
                       </div>
@@ -11382,7 +11382,7 @@ export function BlockContentTab({
                         type="button"
                         onClick={() => onSelectBlock?.(child.id)}
                         title={childName}
-                        className={`min-w-0 flex-1 text-left text-[11.5px] font-semibold truncate cursor-pointer ${
+                        className={`min-w-0 flex-1 text-left text-xs font-semibold truncate cursor-pointer ${
                           isChildVisible
                             ? 'text-[#17243D] hover:text-[#00A873]'
                             : 'text-[#8FA4BF] line-through'
@@ -11604,7 +11604,7 @@ export function BlockContentTab({
                   <div className="text-xs font-bold text-[#17243D]">
                     Tombol Tambah ke Keranjang
                   </div>
-                  <div className="text-[10px] text-[#51637D]">
+                  <div className="text-[11px] text-[#51637D]">
                     Masukkan kombinasi rasa terpilih ke keranjang belanja
                   </div>
                 </div>
@@ -11621,7 +11621,7 @@ export function BlockContentTab({
               </div>
               {floatingCartEnabled && (
                 <div className="pt-1.5 border-t border-[#DCE5EF]/80">
-                  <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                     Label Tombol Utama
                   </label>
                   <input
@@ -11643,8 +11643,8 @@ export function BlockContentTab({
                   <div className="text-xs font-bold text-[#14532D]">
                     Tombol Pesan Langsung WA
                   </div>
-                  <div className="text-[10px] text-[#166534]">
-                    Nomor &amp; pesan diatur di Pusat WA &amp; Keranjang
+                  <div className="text-[11px] text-[#166534]">
+                    Nomor &amp; pesan diatur di Pusat Atur Pesanan
                   </div>
                 </div>
                 <ToggleSwitch
@@ -11655,7 +11655,7 @@ export function BlockContentTab({
               </div>
               {waEnabled && (
                 <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#BBF7D0]">
-                  <span className="text-[10.5px] font-semibold text-[#14532D]">
+                  <span className="text-[11px] font-semibold text-[#14532D]">
                     Sertakan Detail Kombinasi Rasa
                   </span>
                   <ToggleSwitch
@@ -11668,7 +11668,7 @@ export function BlockContentTab({
             </div>
 
             {!floatingCartEnabled && !waEnabled && (
-              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[10.5px] text-amber-800 font-medium">
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-medium">
                 Kedua aksi nonaktif — tidak ada tombol pemesanan tambahan yang ditampilkan pada halaman publik.
               </div>
             )}
@@ -11698,7 +11698,7 @@ export function BlockContentTab({
                 Ukuran &amp; Tampilan Tombol (Gabung Rasa / WA)
               </div>
               <div>
-                <label className="block text-[10px] font-semibold text-[#9A3412] mb-1">
+                <label className="block text-[11px] font-semibold text-[#9A3412] mb-1">
                   Tampilan Isi Tombol
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -11724,7 +11724,7 @@ export function BlockContentTab({
                 </div>
               </div>
               <div>
-                <label className="block text-[10px] font-semibold text-[#9A3412] mb-1">
+                <label className="block text-[11px] font-semibold text-[#9A3412] mb-1">
                   Ukuran Tombol
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -11752,7 +11752,7 @@ export function BlockContentTab({
               </div>
               {buttonDisplay === 'icon_text' && (
                 <div>
-                  <label className="block text-[10px] font-semibold text-[#9A3412] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#9A3412] mb-1">
                     Susunan Tombol
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -11786,7 +11786,7 @@ export function BlockContentTab({
                   <div className="text-xs font-bold text-[#17243D]">
                     Tombol Tambah ke Keranjang
                   </div>
-                  <div className="text-[10px] text-[#51637D]">
+                  <div className="text-[11px] text-[#51637D]">
                     Masukkan kombinasi kiri &amp; kanan ke keranjang belanja
                   </div>
                 </div>
@@ -11803,7 +11803,7 @@ export function BlockContentTab({
               </div>
               {floatingCartEnabled && (
                 <div className="pt-1.5 border-t border-[#DCE5EF]/80">
-                  <label className="block text-[10.5px] font-semibold text-[#51637D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                     Label Tombol Utama
                   </label>
                   <input
@@ -11825,8 +11825,8 @@ export function BlockContentTab({
                   <div className="text-xs font-bold text-[#14532D]">
                     Tombol Pesan Langsung WA
                   </div>
-                  <div className="text-[10px] text-[#166534]">
-                    Nomor &amp; pesan diatur di Pusat WA &amp; Keranjang
+                  <div className="text-[11px] text-[#166534]">
+                    Nomor &amp; pesan diatur di Pusat Atur Pesanan
                   </div>
                 </div>
                 <ToggleSwitch
@@ -11837,7 +11837,7 @@ export function BlockContentTab({
               </div>
               {waEnabled && (
                 <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#BBF7D0]">
-                  <span className="text-[10.5px] font-semibold text-[#14532D]">
+                  <span className="text-[11px] font-semibold text-[#14532D]">
                     Sertakan Detail Kombinasi Rasa
                   </span>
                   <ToggleSwitch
@@ -11855,7 +11855,7 @@ export function BlockContentTab({
             )}
 
             {!floatingCartEnabled && !waEnabled && !adminEnabled && (
-              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[10.5px] text-amber-800 font-medium">
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-medium">
                 Semua aksi nonaktif — tidak ada tombol pemesanan tambahan yang ditampilkan pada halaman publik.
               </div>
             )}
@@ -12077,7 +12077,7 @@ export function BlockContentTab({
                     key={pos.id}
                     type="button"
                     onClick={() => updateContent({ sheetPosition: pos.id })}
-                    className={`py-1 px-1.5 rounded-md border text-[10.5px] font-semibold cursor-pointer transition-colors ${
+                    className={`py-1 px-1.5 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
                       (c.sheetPosition ?? 'bottom') === pos.id
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-[#F0F5FA] text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -12148,7 +12148,7 @@ export function BlockContentTab({
             {statusActive && (
               <div className="p-2.5 rounded-lg bg-[#F0F5FA]/70 border border-[#DCE5EF] space-y-2.5">
                 <div>
-                  <label className="block text-[10.5px] font-medium text-[#5B708B] mb-1">
+                  <label className="block text-[11px] font-medium text-[#5B708B] mb-1">
                     Teks Status
                   </label>
                   <input
@@ -12168,7 +12168,7 @@ export function BlockContentTab({
                 />
                 <div className="grid grid-cols-3 gap-1.5">
                   <div>
-                    <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
+                    <label className="block text-[11px] font-medium text-[#5B708B] mb-0.5">
                       Warna Teks
                     </label>
                     <input
@@ -12179,7 +12179,7 @@ export function BlockContentTab({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
+                    <label className="block text-[11px] font-medium text-[#5B708B] mb-0.5">
                       Warna Titik
                     </label>
                     <input
@@ -12190,7 +12190,7 @@ export function BlockContentTab({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-medium text-[#5B708B] mb-0.5">
+                    <label className="block text-[11px] font-medium text-[#5B708B] mb-0.5">
                       Warna Latar
                     </label>
                     <input
@@ -12211,7 +12211,7 @@ export function BlockContentTab({
                   <button
                     type="button"
                     onClick={() => updateContent({ heroStatusBgColor: '' })}
-                    className={`flex-1 py-1 px-2 rounded text-[10.5px] font-semibold border cursor-pointer transition-colors ${
+                    className={`flex-1 py-1 px-2 rounded text-[11px] font-semibold border cursor-pointer transition-colors ${
                       !c.heroStatusBgColor
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-white text-[#5B708B] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -12222,7 +12222,7 @@ export function BlockContentTab({
                   <button
                     type="button"
                     onClick={() => updateContent({ heroStatusBgColor: 'transparent' })}
-                    className={`flex-1 py-1 px-2 rounded text-[10.5px] font-semibold border cursor-pointer transition-colors ${
+                    className={`flex-1 py-1 px-2 rounded text-[11px] font-semibold border cursor-pointer transition-colors ${
                       c.heroStatusBgColor === 'transparent'
                         ? 'bg-[#17243D] text-white border-[#17243D]'
                         : 'bg-white text-[#5B708B] border-[#DCE5EF] hover:bg-[#F0F5FA]'
@@ -12471,10 +12471,10 @@ export function BlockContentTab({
       {onOpenWaCheckoutCenter && supportsWaCenterIntegration && (
         <div className="rounded-xl border border-[#DCE5EF] bg-white px-2.5 py-2 shadow-2xs space-y-1.5">
           <div data-guide-title="true" className="flex items-center justify-between gap-2">
-            <span className="text-[10.5px] font-bold text-[#17243D]">
-              Pusat Pesanan &amp; WA
+            <span className="text-[11px] font-bold text-[#17243D]">
+              Pusat Atur Pesanan
             </span>
-            <span data-guide-desc="true" className="text-[9.5px] text-[#5B708B]">Atur terpusat</span>
+            <span data-guide-desc="true" className="text-[11px] text-[#5B708B]">Atur terpusat</span>
           </div>
           <div
             className={`grid gap-1.5 ${
@@ -12487,10 +12487,10 @@ export function BlockContentTab({
               <button
                 type="button"
                 onClick={() => onOpenWaCheckoutCenter('jalur')}
-                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[11px] font-semibold text-[#17243D] transition-colors cursor-pointer"
               >
                 <ShoppingCart className="w-3 h-3 text-[#00A873] shrink-0" />
-                <span className="truncate">Jalur &amp; Kapsul</span>
+                <span className="truncate">Tipe &amp; Pop-Up Pesanan</span>
                 <ArrowUpRight className="w-3 h-3 text-[#8FA4BF] shrink-0" />
               </button>
             )}
@@ -12498,10 +12498,10 @@ export function BlockContentTab({
               <button
                 type="button"
                 onClick={() => onOpenWaCheckoutCenter('kapsul')}
-                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[11px] font-semibold text-[#17243D] transition-colors cursor-pointer"
               >
                 <MessageCircle className="w-3 h-3 text-[#00A873] shrink-0" />
-                <span className="truncate">Kapsul &amp; WA</span>
+                <span className="truncate">Pop-Up Pesanan &amp; WA</span>
                 <ArrowUpRight className="w-3 h-3 text-[#8FA4BF] shrink-0" />
               </button>
             )}

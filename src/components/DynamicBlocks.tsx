@@ -14,10 +14,14 @@ import {
 import type {
   BuilderBlock,
   CategoryJumpItem,
+  FloatingCartDisplayConfig,
   FloatingCartPosition,
   FnbMenuItem,
+  ItemOrderButtonStyle,
   PageTheme,
 } from '../types/builder';
+import { OrderButtonIcon } from './OrderButtonIcon';
+import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
 import { formatRupiah, parsePriceToNumber } from '../utils/cartHelpers';
 import { resolveCssFontFamily } from '../utils/fontHelpers';
 import { resolveBackgroundInlineProps } from '../utils/gradientHelpers';
@@ -827,6 +831,7 @@ export function FnbCatalogCard({
   onAddItem,
   onIncrementItem,
   onDecrementItem,
+  getItemButtonStyle,
   renderChildNode,
   childrenSlot,
 }: {
@@ -838,6 +843,7 @@ export function FnbCatalogCard({
   onAddItem: (item: FnbMenuItem) => void;
   onIncrementItem: (item: FnbMenuItem) => void;
   onDecrementItem: (item: FnbMenuItem) => void;
+  getItemButtonStyle?: (itemId: string) => ItemOrderButtonStyle | undefined;
   renderChildNode?: (child: BuilderBlock) => React.ReactNode;
   childrenSlot?: React.ReactNode;
 }) {
@@ -1211,21 +1217,49 @@ export function FnbCatalogCard({
                             </div>
 
                             {qty <= 0 ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onAddItem(item);
-                                }}
-                                style={{
-                                  backgroundColor: `${itemAccent}14`,
-                                  color: itemAccent,
-                                  borderColor: `${itemAccent}38`,
-                                }}
-                                className="px-3.5 py-1.5 rounded-full border text-xs font-bold cursor-pointer hover:opacity-90 active:scale-95 transition-all shrink-0"
-                              >
-                                {buttonLabel}
-                              </button>
+                              (() => {
+                                const customBtn = getItemButtonStyle?.(item.id);
+                                const effectiveLabel = customBtn?.label?.trim() || buttonLabel;
+                                const customBg = customBtn?.bgColor?.trim();
+                                const customText = customBtn?.textColor?.trim()
+                                  ? customBtn.textColor.trim()
+                                  : customBg
+                                  ? resolveButtonContrastText(customBg)
+                                  : itemAccent;
+                                const customIconColor = customBtn?.iconColor?.trim() || customText;
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onAddItem(item);
+                                    }}
+                                    style={
+                                      customBg
+                                        ? {
+                                            backgroundColor: customBg,
+                                            color: customText,
+                                            borderColor: customBg,
+                                          }
+                                        : {
+                                            backgroundColor: `${itemAccent}14`,
+                                            color: customText,
+                                            borderColor: `${itemAccent}38`,
+                                          }
+                                    }
+                                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full border text-xs font-bold cursor-pointer hover:opacity-90 active:scale-95 transition-all shrink-0"
+                                  >
+                                    {customBtn?.icon && customBtn.icon !== 'none' && (
+                                      <OrderButtonIcon
+                                        icon={customBtn.icon}
+                                        className="w-3 h-3 shrink-0"
+                                        style={{ color: customIconColor }}
+                                      />
+                                    )}
+                                    <span>{effectiveLabel}</span>
+                                  </button>
+                                );
+                              })()
                             ) : (
                               <div
                                 style={{ backgroundColor: `${itemAccent}16` }}
@@ -1281,6 +1315,54 @@ export function FnbCatalogCard({
   );
 }
 
+export interface FloatingOrderTypeSummaryItem {
+  id: string;
+  label: string;
+  count: number;
+  amount: number;
+  confirmOnly?: boolean;
+}
+
+export function resolveFloatingCartCombinedBadge(
+  template: string | undefined,
+  typeCount: number
+): string {
+  if (template === undefined) {
+    return `Gabungan ${typeCount} Tipe`;
+  }
+  const trimmed = template.trim();
+  if (!trimmed) return '';
+  return trimmed.replace(/\{n\}/gi, String(typeCount));
+}
+
+export function resolveFloatingCartCombinedTotal(
+  totalAmount: number,
+  count: number,
+  hasConfirmOnly: boolean,
+  displayConfig?: FloatingCartDisplayConfig
+): string | null {
+  const mode = displayConfig?.combinedTotalMode ?? 'auto';
+  if (mode === 'hidden') return null;
+  if (mode === 'confirm_only') return 'Konfirmasi Admin';
+  if (mode === 'custom') {
+    const custom = (displayConfig?.combinedTotalCustomText ?? '').trim();
+    return custom || 'Konfirmasi Admin';
+  }
+  if (mode === 'total_only') {
+    return totalAmount > 0 ? formatRupiah(totalAmount) : 'Rp 0';
+  }
+  // mode === 'auto'
+  return totalAmount > 0
+    ? hasConfirmOnly
+      ? `${formatRupiah(totalAmount)} + Konfirmasi`
+      : formatRupiah(totalAmount)
+    : count === 0
+    ? 'Rp 0'
+    : hasConfirmOnly
+    ? 'Konfirmasi Admin'
+    : 'Siap pesan';
+}
+
 export function FnbFloatingCartCapsule({
   count,
   totalAmount,
@@ -1289,8 +1371,10 @@ export function FnbFloatingCartCapsule({
   extraBottomOffset = 0,
   positioning = 'sticky',
   bgColor = '#EA580C',
-  actionLabel = 'Lanjut',
+  actionLabel = 'Lihat Pesanan',
   alwaysShowWhenEmpty = false,
+  orderTypeSummary,
+  displayConfig,
   onClick,
 }: {
   count: number;
@@ -1302,9 +1386,16 @@ export function FnbFloatingCartCapsule({
   bgColor?: string;
   actionLabel?: string;
   alwaysShowWhenEmpty?: boolean;
+  orderTypeSummary?: FloatingOrderTypeSummaryItem[];
+  displayConfig?: FloatingCartDisplayConfig;
   onClick: () => void;
 }) {
   if (count <= 0 && !alwaysShowWhenEmpty) return null;
+
+  const activeOrderTypes = (orderTypeSummary ?? []).filter((t) => t.count > 0);
+  const isCombinedTypes = activeOrderTypes.length > 1;
+  const isSingleType = activeOrderTypes.length === 1;
+  const hasConfirmOnly = activeOrderTypes.some((t) => t.confirmOnly);
 
   const isTop =
     position === 'top-floating' || position === 'top-left' || position === 'top-right';
@@ -1331,12 +1422,50 @@ export function FnbFloatingCartCapsule({
   const buttonStyle: React.CSSProperties = {
     backgroundColor: bgColor,
     color: '#FFFFFF',
-    borderRadius: isDocked ? '0px' : '9999px',
+    borderRadius: isDocked ? '0px' : isCombinedTypes ? '18px' : '9999px',
     width: isLeft || isRight ? 'auto' : '100%',
-    maxWidth: isDocked ? '100%' : isLeft || isRight ? '300px' : '400px',
+    maxWidth: isDocked ? '100%' : isLeft || isRight ? '320px' : '400px',
     pointerEvents: 'auto',
     boxShadow: '0 10px 26px rgba(15, 23, 42, 0.22)',
   };
+
+  const leadIcon = isCombinedTypes
+    ? displayConfig?.combinedIcon ?? displayConfig?.singleIcon ?? 'shopping-bag'
+    : displayConfig?.singleIcon ?? 'shopping-bag';
+
+  const rawUnit = isCombinedTypes
+    ? displayConfig?.combinedItemUnit
+    : displayConfig?.singleItemUnit;
+  const itemUnit = rawUnit !== undefined ? rawUnit.trim() : 'item';
+
+  const combinedBadgeText = isCombinedTypes
+    ? resolveFloatingCartCombinedBadge(displayConfig?.combinedBadgeLabel, activeOrderTypes.length)
+    : '';
+  const showCombinedOrderTypes = displayConfig?.combinedShowOrderTypes !== false;
+
+  const headlineAmount = isCombinedTypes
+    ? resolveFloatingCartCombinedTotal(totalAmount, count, hasConfirmOnly, displayConfig)
+    : totalAmount > 0
+    ? hasConfirmOnly
+      ? `${formatRupiah(totalAmount)} + Konfirmasi`
+      : formatRupiah(totalAmount)
+    : count === 0
+    ? 'Rp 0'
+    : hasConfirmOnly
+    ? 'Konfirmasi Admin'
+    : 'Siap pesan';
+
+  const resolvedActionLabel = isCombinedTypes
+    ? displayConfig?.combinedActionLabel !== undefined
+      ? displayConfig.combinedActionLabel
+      : actionLabel || 'Lihat Pesanan'
+    : displayConfig?.singleActionLabel !== undefined
+    ? displayConfig.singleActionLabel
+    : actionLabel || 'Lihat Pesanan';
+
+  const resolvedActionIcon = isCombinedTypes
+    ? displayConfig?.combinedActionIcon
+    : displayConfig?.singleActionIcon;
 
   return (
     <div style={wrapperStyle}>
@@ -1344,25 +1473,53 @@ export function FnbFloatingCartCapsule({
         type="button"
         onClick={onClick}
         style={buttonStyle}
-        className="px-4 py-2.5 flex items-center justify-between gap-3 border-0 cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
+        className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 border-0 cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
       >
         <div className="flex items-center gap-2.5 min-w-0 text-left">
-          <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-            <ShoppingBag className="w-4 h-4 text-white" />
-          </span>
+          {leadIcon !== 'none' && (
+            <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+              <OrderButtonIcon icon={leadIcon} className="w-4 h-4 text-white" />
+            </span>
+          )}
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-white/90 leading-tight tabular-nums">
-              {count} item
+            <div className="flex items-center gap-1.5 flex-wrap leading-tight">
+              {isCombinedTypes ? (
+                combinedBadgeText ? (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-bold text-white whitespace-nowrap">
+                    {combinedBadgeText}
+                  </span>
+                ) : null
+              ) : isSingleType ? (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-bold text-white truncate max-w-[120px]">
+                  {activeOrderTypes[0].label}
+                </span>
+              ) : null}
+              <span className="text-[11px] font-semibold text-white/90 tabular-nums whitespace-nowrap">
+                {itemUnit ? `${count} ${itemUnit}` : count}
+              </span>
             </div>
-            <div className="text-sm font-extrabold leading-tight tabular-nums truncate">
-              {totalAmount > 0 ? formatRupiah(totalAmount) : count === 0 ? 'Rp 0' : 'Siap pesan'}
-            </div>
+            {isCombinedTypes && showCombinedOrderTypes && (
+              <div className="text-[10px] font-medium text-white/85 truncate mt-0.5">
+                {activeOrderTypes.map((t) => `${t.label} (${t.count})`).join(' · ')}
+              </div>
+            )}
+            {headlineAmount !== null && (
+              <div className="text-[13px] font-extrabold leading-tight tabular-nums truncate mt-0.5">
+                {headlineAmount}
+              </div>
+            )}
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 text-xs font-extrabold shrink-0 whitespace-nowrap">
-          <span>{actionLabel || 'Lanjut'}</span>
-          <Check className="w-3.5 h-3.5" />
-        </span>
+        {(resolvedActionLabel.trim() !== '' || resolvedActionIcon !== 'none') && (
+          <span className="inline-flex items-center gap-1 text-xs font-extrabold shrink-0 whitespace-nowrap">
+            {resolvedActionLabel.trim() !== '' && <span>{resolvedActionLabel}</span>}
+            {resolvedActionIcon === undefined ? (
+              <Check className="w-3.5 h-3.5 shrink-0" />
+            ) : resolvedActionIcon !== 'none' ? (
+              <OrderButtonIcon icon={resolvedActionIcon} className="w-3.5 h-3.5 shrink-0" />
+            ) : null}
+          </span>
+        )}
       </button>
     </div>
   );

@@ -169,7 +169,7 @@ export function UniversalClickActionEditor({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <MousePointerClick className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
-          <span className="text-[11.5px] font-bold text-[#17243D] truncate">Perilaku Klik</span>
+          <span className="text-xs font-bold text-[#17243D] truncate">Perilaku Klik</span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {isEnabled && (
@@ -191,7 +191,7 @@ export function UniversalClickActionEditor({
       </div>
 
       {!isEnabled ? (
-        <p data-guide-desc="true" className="text-[10.5px] text-[#64748B] leading-snug">
+        <p data-guide-desc="true" className="text-[11px] text-[#64748B] leading-snug">
           Nonaktif — item bersifat pasif dan tidak merespons klik.
         </p>
       ) : (
@@ -285,7 +285,7 @@ export function UniversalClickActionEditor({
                 <button
                   type="button"
                   onClick={() => onOpenWaCheckoutCenter('wa')}
-                  className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#00A873] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#00A873] hover:underline cursor-pointer"
                 >
                   <span>Atur default di Pusat WA</span>
                   <ArrowUpRight className="w-3 h-3" />
@@ -322,7 +322,7 @@ export function UniversalClickActionEditor({
                       const createdId = onAddSubPage();
                       if (createdId) onUpdateContent({ actionTargetPageId: createdId });
                     }}
-                    className="flex-1 py-1.5 px-2 rounded-lg border border-dashed border-[#00C98A] bg-[#ECFDF6] text-[10.5px] font-bold text-[#0F766E] cursor-pointer"
+                    className="flex-1 py-1.5 px-2 rounded-lg border border-dashed border-[#00C98A] bg-[#ECFDF6] text-[11px] font-bold text-[#0F766E] cursor-pointer"
                   >
                     + Halaman Baru
                   </button>
@@ -331,7 +331,7 @@ export function UniversalClickActionEditor({
                   <button
                     type="button"
                     onClick={() => onSelectSubPage(c.actionTargetPageId || null)}
-                    className="py-1.5 px-2.5 rounded-lg border border-[#DCE5EF] bg-white text-[10.5px] font-semibold text-[#17243D] cursor-pointer"
+                    className="py-1.5 px-2.5 rounded-lg border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] cursor-pointer"
                   >
                     Edit Halaman
                   </button>
@@ -381,7 +381,7 @@ export function UniversalClickActionEditor({
                           ...(isMenuIconSheet ? { menuIconSheetPosition: pos.id } : {}),
                         })
                       }
-                      className={`py-1 rounded-md text-[10.5px] font-semibold border cursor-pointer ${
+                      className={`py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
                         resolved.sheetPosition === pos.id
                           ? 'bg-[#17243D] text-white border-[#17243D]'
                           : 'bg-white text-[#17243D] border-[#DCE5EF] hover:border-[#00C98A]'
@@ -393,7 +393,7 @@ export function UniversalClickActionEditor({
                 </div>
               </div>
               <div className="space-y-1.5 pt-1 border-t border-[#DCE5EF]">
-                <span className="block text-[10.5px] font-bold text-[#17243D]">
+                <span className="block text-[11px] font-bold text-[#17243D]">
                   Isi Panel Sheet ({sheetBlocks.length})
                 </span>
                 {sheetBlocks.length > 0 && (
@@ -441,7 +441,7 @@ export function UniversalClickActionEditor({
                             onAddChildToActionSheet(block.id, qt.type);
                           }
                         }}
-                        className="py-1 px-2 rounded-md border border-dashed border-[#00C98A] bg-white hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#17243D] cursor-pointer text-left"
+                        className="py-1 px-2 rounded-md border border-dashed border-[#00C98A] bg-white hover:bg-[#ECFDF6] text-[11px] font-semibold text-[#17243D] cursor-pointer text-left"
                       >
                         {qt.label}
                       </button>
@@ -508,7 +508,7 @@ export function UniversalClickActionEditor({
                 <button
                   type="button"
                   onClick={() => onOpenWaCheckoutCenter('checkout')}
-                  className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#00A873] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#00A873] hover:underline cursor-pointer"
                 >
                   <span>Atur Keranjang &amp; Checkout</span>
                   <ArrowUpRight className="w-3 h-3" />

@@ -228,13 +228,13 @@ export function RichTextEditor({
               onChange={(e) => applySelectionColor(e.target.value)}
               className="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer"
             />
-            <span className="text-[10.5px] font-medium text-slate-600">Warna</span>
+            <span className="text-xs font-medium text-slate-600">Warna</span>
           </label>
         </div>
 
         {/* Preset Swatch Warna Cepat */}
         <div className="flex flex-wrap items-center gap-1">
-          <span className="text-[10px] text-slate-500 mr-0.5">Cepat:</span>
+          <span className="text-[11px] text-slate-500 mr-0.5">Cepat:</span>
           {PRESET_TEXT_COLORS.map((col) => (
             <button
               key={col}
@@ -252,7 +252,7 @@ export function RichTextEditor({
               title="Reset ke warna teks tema"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onChangeStyle({ textColor: '' })}
-              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-slate-200 bg-white text-[10px] text-slate-600 hover:bg-slate-100 cursor-pointer ml-auto"
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-slate-200 bg-white text-[11px] text-slate-600 hover:bg-slate-100 cursor-pointer ml-auto"
             >
               <RotateCcw className="w-2.5 h-2.5" />
               <span>Ikuti Tema</span>
@@ -290,7 +290,7 @@ export function RichTextEditor({
       {showStyleControls && onChangeStyle && (
         <div className="grid grid-cols-2 gap-1.5">
           <div>
-            <label className="block text-[10.5px] font-medium text-slate-600 mb-0.5">
+            <label className="block text-xs font-medium text-slate-600 mb-0.5">
               Jarak Antar Baris ({lineHeight.toFixed(1)})
             </label>
             <select
@@ -307,7 +307,7 @@ export function RichTextEditor({
             </select>
           </div>
           <div>
-            <label className="block text-[10.5px] font-medium text-slate-600 mb-0.5">
+            <label className="block text-xs font-medium text-slate-600 mb-0.5">
               Jarak Enter / Spasi ({paragraphGap}px)
             </label>
             <select
@@ -329,7 +329,7 @@ export function RichTextEditor({
       {/* Preview mini live spasi enter jika paragraphGap > 0 */}
       {showStyleControls && paragraphGap > 0 && !isEmpty && (
         <div className="px-2 py-1.5 rounded bg-slate-50 border border-slate-200/70">
-          <div className="text-[10px] font-medium text-slate-400 mb-1">
+          <div className="text-[11px] font-medium text-slate-400 mb-1">
             Pratinjau hasil jarak &amp; warna:
           </div>
           <div

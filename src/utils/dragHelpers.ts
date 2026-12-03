@@ -16,7 +16,7 @@ export const DRAG_MIME = {
 } as const;
 
 /** Durasi tahan (long-press) untuk mengaktifkan mode seret di Kanvas */
-export const LONG_PRESS_DRAG_MS = 350;
+export const LONG_PRESS_DRAG_MS = 180;
 /** Toleransi gerak jari/mouse (px) sebelum timer long-press dibatalkan (agar scroll mulus) */
 export const LONG_PRESS_MOVE_TOLERANCE_PX = 8;
 

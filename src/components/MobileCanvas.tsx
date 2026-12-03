@@ -93,6 +93,7 @@ import {
   resolveProjectFloatingConsultConfig,
 } from './ConsultFloatingWidget';
 import {
+  resolveBlockOrderButton,
   resolveCheckoutTrack,
   resolveGlobalCombinedCenter,
   resolveGlobalConsultCenter,
@@ -3543,7 +3544,12 @@ export function MobileCanvas({
             borderRadius={innerCardRadius}
             isEditor
             isSelected={isSelected}
-            defaultPrimaryLabel={resolveTrackPrimaryButtonDefaults(cartCheckout).label}
+            defaultPrimaryLabel={
+              resolveBlockOrderButton(
+                cartCheckout,
+                block.content.cardActionButtons?.orderButtonId
+              )?.label || resolveTrackPrimaryButtonDefaults(cartCheckout).label
+            }
             cartQtyMap={fnbPreviewQtys}
             onActiveItemChange={(itemId) => {
               setActiveItemIdByBlockId((prev) =>

@@ -778,7 +778,7 @@ export function TampilanSettingsPanel() {
                 <h3 className="text-xs font-bold text-[#17243D]">
                   Import HTML untuk Update Pengaturan Tampilan
                 </h3>
-                <p className="text-[11.5px] text-[#5B708B] leading-relaxed">
+                <p className="text-xs text-[#5B708B] leading-relaxed">
                   Unggah file <code>.html</code> hasil <strong>Export HTML</strong> yang sudah Anda edit (di browser atau text editor), atau tempelkan langsung kode HTML di bawah ini untuk melihat pratinjau perubahan sebelum disimpan.
                 </p>
               </div>
@@ -869,7 +869,7 @@ export function TampilanSettingsPanel() {
             }}
             placeholder="Tempelkan isi file HTML hasil Export HTML di sini (atau klik Pilih File HTML di atas)..."
             aria-label="Konten HTML untuk diimpor"
-            className="w-full px-3 py-2 text-[11.5px] font-mono rounded-xl border border-[#DCE5EF] bg-[#F0F5FA]/40 text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:bg-white focus:border-[#00C98A] resize-y"
+            className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-[#DCE5EF] bg-[#F0F5FA]/40 text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:bg-white focus:border-[#00C98A] resize-y"
           />
 
           {parsedImport && !parsedImport.ok && (
@@ -882,7 +882,7 @@ export function TampilanSettingsPanel() {
           {parsedImport && parsedImport.ok && importDiffSummary && (
             <div className="rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[#5B708B] tabular-nums">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B708B] tabular-nums">
                   <span className="px-2 py-0.5 rounded-md bg-[#ECFDF6] border border-[#00C98A]/40 text-[#008F63] font-bold">
                     {parsedImport.source === 'html-table'
                       ? 'Tabel HTML'
@@ -921,7 +921,7 @@ export function TampilanSettingsPanel() {
                   )}
                 </div>
                 {parsedImport.unknownKeys.length > 0 && (
-                  <span className="text-[10.5px] text-amber-700 font-medium">
+                  <span className="text-xs text-amber-700 font-medium">
                     {parsedImport.unknownKeys.length} kunci tidak dikenal (diabaikan jika tidak terpakai)
                   </span>
                 )}
@@ -939,7 +939,7 @@ export function TampilanSettingsPanel() {
                       className="px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2"
                     >
                       <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="font-mono text-[10px] text-[#8FA4BF] truncate">
+                        <div className="font-mono text-[11px] text-[#8FA4BF] truncate">
                           {diff.key}
                         </div>
                         {diff.textChanged ? (
@@ -954,7 +954,7 @@ export function TampilanSettingsPanel() {
                       </div>
                       {diff.visibilityChanged && (
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 ${
                             diff.nextVisible
                               ? 'bg-[#ECFDF6] text-[#008F63]'
                               : 'bg-rose-50 text-rose-600'
@@ -966,7 +966,7 @@ export function TampilanSettingsPanel() {
                     </div>
                   ))}
                   {importDiffSummary.previewItems.length > 20 && (
-                    <div className="px-3 py-1.5 text-[10.5px] text-[#8FA4BF] bg-[#F8FBFE] text-center">
+                    <div className="px-3 py-1.5 text-xs text-[#8FA4BF] bg-[#F8FBFE] text-center">
                       + {importDiffSummary.previewItems.length - 20} perubahan lainnya...
                     </div>
                   )}
@@ -1061,7 +1061,7 @@ export function TampilanSettingsPanel() {
 
         {/* Band 1: 5 Bagian Utama Konten (1 - 5) */}
         <div className="space-y-1.5">
-          <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#5B708B]">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#5B708B]">
             5 Bagian Utama Konten (Judul, Label &amp; Deskripsi)
           </div>
           <div
@@ -1107,7 +1107,7 @@ export function TampilanSettingsPanel() {
 
         {/* Band 2: Bagian Editor Lainnya */}
         <div className="space-y-1.5 pt-1 border-t border-[#EEF3F8]">
-          <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#8FA4BF]">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#8FA4BF]">
             Bagian Editor Lainnya (Desain, Tema, Layer, Navbar, Alat, Blok, Inspektor &amp; Navigasi Atas)
           </div>
           <div
@@ -1223,7 +1223,7 @@ export function TampilanSettingsPanel() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#DCE5EF] bg-[#F0F5FA]/70 text-[11.5px] font-semibold text-[#5B708B]">
+                <tr className="border-b border-[#DCE5EF] bg-[#F0F5FA]/70 text-xs font-semibold text-[#5B708B]">
                   <th className="py-2.5 pl-4 pr-2 w-12 text-right tabular-nums">No.</th>
                   <th className="py-2.5 px-3 min-w-[230px]">Jenis, Nama &amp; Komponen Terkait</th>
                   <th className="py-2.5 px-3 min-w-[260px]">Ubah / Ringkas Teks</th>
@@ -1252,7 +1252,7 @@ export function TampilanSettingsPanel() {
                               {section.category.description}
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5 text-[10.5px] font-semibold shrink-0 tabular-nums">
+                          <div className="flex items-center gap-1.5 text-xs font-semibold shrink-0 tabular-nums">
                             <span className="px-2 py-0.5 rounded-md bg-white border border-[#00C98A]/40 text-[#008F63]">
                               {section.judulCount} Judul
                             </span>
@@ -1310,12 +1310,12 @@ export function TampilanSettingsPanel() {
                           <td className="py-2.5 px-3 align-top space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span
-                                className={`inline-flex items-center px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none ${kindBadge.cls}`}
+                                className={`inline-flex items-center px-1.5 py-0.5 rounded-md border text-[11px] font-bold leading-none ${kindBadge.cls}`}
                               >
                                 {kindBadge.label}
                               </span>
                               {item.groupTitle && (
-                                <span className="text-[10.5px] font-semibold text-[#5B708B]">
+                                <span className="text-xs font-semibold text-[#5B708B]">
                                   {item.groupTitle}
                                 </span>
                               )}
@@ -1327,7 +1327,7 @@ export function TampilanSettingsPanel() {
                             >
                               {item.defaultLabel}
                             </div>
-                            <div className="text-[10.5px] text-[#8FA4BF] flex flex-wrap items-center gap-1.5">
+                            <div className="text-xs text-[#8FA4BF] flex flex-wrap items-center gap-1.5">
                               <span>{item.scopeNote}</span>
                               {isCustomized && (
                                 <>
@@ -1368,7 +1368,7 @@ export function TampilanSettingsPanel() {
                                       : 'border-[#DCE5EF] bg-[#F0F5FA]/40 text-[#17243D] focus:bg-white focus:border-[#00C98A]'
                                   }`}
                                 />
-                                <div className="flex items-center justify-between text-[10px] text-[#8FA4BF] tabular-nums">
+                                <div className="flex items-center justify-between text-[11px] text-[#8FA4BF] tabular-nums">
                                   <span>Ketik versi lebih ringkas lalu klik Simpan</span>
                                   <span>{inputValue.trim().length} karakter</span>
                                 </div>
@@ -1412,7 +1412,7 @@ export function TampilanSettingsPanel() {
                                 label={`Tampilkan atau sembunyikan ${item.defaultLabel}`}
                               />
                               <span
-                                className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
+                                className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
                                   isVisibleRow ? 'text-[#00A873]' : 'text-[#8FA4BF]'
                                 }`}
                               >

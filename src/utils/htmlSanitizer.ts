@@ -1,4 +1,9 @@
-import type { BuilderBlock, BuilderProject, PageTheme } from '../types/builder.ts';
+import type {
+  BuilderBlock,
+  BuilderProject,
+  OrderButtonIconId,
+  PageTheme,
+} from '../types/builder.ts';
 import { sanitizeExternalUrl } from './urlHelpers.ts';
 import { sanitizeFontFamily } from './fontHelpers.ts';
 
@@ -1713,6 +1718,10 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
                 typeof c.cardActionButtons.primaryLabel === 'string'
                   ? c.cardActionButtons.primaryLabel.replace(/<[^>]+>/g, '').slice(0, 60)
                   : undefined,
+              orderButtonId:
+                typeof c.cardActionButtons.orderButtonId === 'string'
+                  ? c.cardActionButtons.orderButtonId.replace(/[^\w-]/g, '').slice(0, 80)
+                  : undefined,
               secondaryEnabled:
                 typeof c.cardActionButtons.secondaryEnabled === 'boolean'
                   ? c.cardActionButtons.secondaryEnabled
@@ -1989,10 +1998,24 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
         businessInfo: String(raw.whatsappCenter.businessInfo || '').slice(0, 300),
         defaultTemplateByType: { ...(raw.whatsappCenter.defaultTemplateByType || {}) },
         templates: Array.isArray(raw.whatsappCenter.templates)
-          ? raw.whatsappCenter.templates.slice(0, 50).map((t, idx) => ({
+          ? raw.whatsappCenter.templates.slice(0, 60).map((t, idx) => ({
               id: String(t.id || `wa_tpl_${idx + 1}`).replace(/[^\w-]/g, '').slice(0, 64),
               name: String(t.name || `Templat ${idx + 1}`).slice(0, 100),
               type: t.type || 'templat_khusus',
+              ...(t.purpose === 'belanja' || t.purpose === 'konsultasi'
+                ? { purpose: t.purpose }
+                : {}),
+              ...(t.businessCategory &&
+              [
+                'fnb',
+                'belanja_fisik',
+                'produk_jasa',
+                'produk_digital',
+                'produk_pelatihan',
+                'produk_layanan',
+              ].includes(t.businessCategory)
+                ? { businessCategory: t.businessCategory }
+                : {}),
               body: String(t.body || '')
                 .replace(/<[^>]+>/g, '')
                 .slice(0, 4000),
@@ -2046,6 +2069,285 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
     ? {
         ...rawCheckout,
         enabled: rawCheckout.enabled !== false,
+        businessCategory:
+          rawCheckout.businessCategory === 'fnb' ||
+          rawCheckout.businessCategory === 'belanja_fisik' ||
+          rawCheckout.businessCategory === 'produk_jasa' ||
+          rawCheckout.businessCategory === 'produk_digital' ||
+          rawCheckout.businessCategory === 'produk_pelatihan' ||
+          rawCheckout.businessCategory === 'produk_layanan'
+            ? rawCheckout.businessCategory
+            : undefined,
+        orderButtons: Array.isArray(rawCheckout.orderButtons)
+          ? rawCheckout.orderButtons.slice(0, 24).map((btn, idx) => ({
+              id: String(btn?.id || `ob_${idx + 1}`).replace(/[^\w-]/g, '').slice(0, 64),
+              orderTypeKey: String(btn?.orderTypeKey || 'custom').replace(/[^\w-]/g, '').slice(0, 64),
+              label: String(btn?.label || `Tombol ${idx + 1}`).replace(/<[^>]+>/g, '').slice(0, 60),
+              description:
+                typeof btn?.description === 'string'
+                  ? btn.description.replace(/<[^>]+>/g, '').slice(0, 160)
+                  : undefined,
+              enabled: btn?.enabled !== false,
+              isPrimary: Boolean(btn?.isPrimary),
+              destination:
+                btn?.destination === 'direct_wa' ? ('direct_wa' as const) : ('loop_pesanan' as const),
+              waMessageTemplate:
+                typeof btn?.waMessageTemplate === 'string'
+                  ? btn.waMessageTemplate.replace(/<[^>]+>/g, '').slice(0, 500)
+                  : undefined,
+              waContactTarget:
+                typeof btn?.waContactTarget === 'string' && btn.waContactTarget.trim()
+                  ? btn.waContactTarget.replace(/[^\w:+\s-]/g, '').slice(0, 80)
+                  : undefined,
+            }))
+          : undefined,
+        itemOrderButtonMap:
+          rawCheckout.itemOrderButtonMap && typeof rawCheckout.itemOrderButtonMap === 'object'
+            ? Object.fromEntries(
+                Object.entries(rawCheckout.itemOrderButtonMap)
+                  .slice(0, 300)
+                  .filter(
+                    ([k, v]) =>
+                      typeof k === 'string' &&
+                      k.trim().length > 0 &&
+                      typeof v === 'string' &&
+                      v.trim().length > 0
+                  )
+                  .map(([k, v]) => [
+                    k.replace(/[^\w:-]/g, '').slice(0, 120),
+                    String(v).replace(/[^\w-]/g, '').slice(0, 80),
+                  ])
+              )
+            : undefined,
+        itemButtonStyleMap:
+          rawCheckout.itemButtonStyleMap && typeof rawCheckout.itemButtonStyleMap === 'object'
+            ? Object.fromEntries(
+                Object.entries(rawCheckout.itemButtonStyleMap)
+                  .slice(0, 500)
+                  .filter(
+                    ([k, v]) =>
+                      typeof k === 'string' && k.trim().length > 0 && v && typeof v === 'object'
+                  )
+                  .map(([k, v]: [string, any]) => {
+                    const allowedIcons = new Set([
+                      'shopping-bag',
+                      'shopping-cart',
+                      'message-circle',
+                      'utensils',
+                      'package',
+                      'calendar',
+                      'zap',
+                      'plus',
+                      'check-circle',
+                      'none',
+                    ]);
+                    const safeLabel =
+                      typeof v.label === 'string' && v.label.trim()
+                        ? v.label.replace(/<[^>]+>/g, '').slice(0, 60)
+                        : undefined;
+                    const safeIcon =
+                      typeof v.icon === 'string' && allowedIcons.has(v.icon)
+                        ? (v.icon as any)
+                        : undefined;
+                    const safeBg =
+                      typeof v.bgColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v.bgColor.trim())
+                        ? v.bgColor.trim()
+                        : undefined;
+                    const safeText =
+                      typeof v.textColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v.textColor.trim())
+                        ? v.textColor.trim()
+                        : undefined;
+                    const safeIconColor =
+                      typeof v.iconColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v.iconColor.trim())
+                        ? v.iconColor.trim()
+                        : undefined;
+                    return [
+                      k.replace(/[^\w:-]/g, '').slice(0, 120),
+                      {
+                        ...(safeLabel ? { label: safeLabel } : {}),
+                        ...(safeIcon ? { icon: safeIcon } : {}),
+                        ...(safeBg ? { bgColor: safeBg } : {}),
+                        ...(safeText ? { textColor: safeText } : {}),
+                        ...(safeIconColor ? { iconColor: safeIconColor } : {}),
+                      },
+                    ];
+                  })
+                  .filter(([, obj]) => Object.keys(obj as object).length > 0)
+              )
+            : undefined,
+        waContacts: Array.isArray(rawCheckout.waContacts)
+          ? rawCheckout.waContacts.slice(0, 30).map((c: any, idx: number) => ({
+              id: String(c?.id || `wa_c_${idx + 1}`).replace(/[^\w-]/g, '').slice(0, 64),
+              name: String(c?.name ?? '').replace(/<[^>]+>/g, '').slice(0, 60),
+              phone: String(c?.phone ?? '').replace(/[^\d+\s-]/g, '').slice(0, 24),
+              isPrimary: Boolean(c?.isPrimary),
+            }))
+          : undefined,
+        itemWaPhoneMap:
+          rawCheckout.itemWaPhoneMap && typeof rawCheckout.itemWaPhoneMap === 'object'
+            ? Object.fromEntries(
+                Object.entries(rawCheckout.itemWaPhoneMap)
+                  .slice(0, 500)
+                  .filter(
+                    ([k, v]) =>
+                      typeof k === 'string' &&
+                      k.trim().length > 0 &&
+                      typeof v === 'string' &&
+                      v.trim().length > 0
+                  )
+                  .map(([k, v]) => [
+                    k.replace(/[^\w:-]/g, '').slice(0, 120),
+                    String(v).replace(/[^\w:+\s-]/g, '').slice(0, 80),
+                  ])
+              )
+            : undefined,
+        orderTypeCheckoutConfigs:
+          rawCheckout.orderTypeCheckoutConfigs &&
+          typeof rawCheckout.orderTypeCheckoutConfigs === 'object'
+            ? Object.fromEntries(
+                Object.entries(rawCheckout.orderTypeCheckoutConfigs)
+                  .slice(0, 32)
+                  .filter(
+                    ([k, v]) => typeof k === 'string' && k.trim().length > 0 && v && typeof v === 'object'
+                  )
+                  .map(([k, v]: [string, any]) => [
+                    k.replace(/[^\w-]/g, '').slice(0, 80),
+                    {
+                      shippingEnabled: typeof v.shippingEnabled === 'boolean' ? v.shippingEnabled : undefined,
+                      shippingSectionTitle:
+                        typeof v.shippingSectionTitle === 'string'
+                          ? v.shippingSectionTitle.replace(/<[^>]+>/g, '').slice(0, 80)
+                          : undefined,
+                      shippingOptions: Array.isArray(v.shippingOptions)
+                        ? v.shippingOptions.slice(0, 12).map((opt: any, oi: number) => ({
+                            ...opt,
+                            id: String(opt?.id || `opt_${oi + 1}`).replace(/[^\w-]/g, '').slice(0, 64),
+                            enabled: opt?.enabled !== false,
+                            label: String(opt?.label || `Pilihan ${oi + 1}`).replace(/<[^>]+>/g, '').slice(0, 100),
+                            askArrivalTime: Boolean(opt?.askArrivalTime),
+                            arrivalTimeRequired: Boolean(opt?.arrivalTimeRequired),
+                            arrivalTimeLabel:
+                              typeof opt?.arrivalTimeLabel === 'string'
+                                ? opt.arrivalTimeLabel.replace(/<[^>]+>/g, '').slice(0, 60)
+                                : undefined,
+                            arrivalTimePlaceholder:
+                              typeof opt?.arrivalTimePlaceholder === 'string'
+                                ? opt.arrivalTimePlaceholder.replace(/<[^>]+>/g, '').slice(0, 80)
+                                : undefined,
+                            askGuestCount: Boolean(opt?.askGuestCount),
+                            guestCountRequired: Boolean(opt?.guestCountRequired),
+                            guestCountLabel:
+                              typeof opt?.guestCountLabel === 'string'
+                                ? opt.guestCountLabel.replace(/<[^>]+>/g, '').slice(0, 60)
+                                : undefined,
+                            guestCountPlaceholder:
+                              typeof opt?.guestCountPlaceholder === 'string'
+                                ? opt.guestCountPlaceholder.replace(/<[^>]+>/g, '').slice(0, 80)
+                                : undefined,
+                            checklistEnabled: Boolean(opt?.checklistEnabled),
+                            checklistRequired: Boolean(opt?.checklistRequired),
+                            checklistText:
+                              typeof opt?.checklistText === 'string'
+                                ? opt.checklistText.replace(/<[^>]+>/g, '').slice(0, 1000)
+                                : undefined,
+                            checklistItems: Array.isArray(opt?.checklistItems)
+                              ? opt.checklistItems
+                                  .slice(0, 16)
+                                  .map((it: any) => String(it ?? '').replace(/<[^>]+>/g, '').slice(0, 200))
+                              : undefined,
+                            noteTitle:
+                              typeof opt?.noteTitle === 'string'
+                                ? opt.noteTitle.replace(/<[^>]+>/g, '').slice(0, 80)
+                                : undefined,
+                            noteText:
+                              typeof opt?.noteText === 'string'
+                                ? opt.noteText.replace(/<[^>]+>/g, '').slice(0, 500)
+                                : undefined,
+                            notes: Array.isArray(opt?.notes)
+                              ? opt.notes.slice(0, 8).map((n: any, ni: number) => ({
+                                  id: String(n?.id || `note_${ni + 1}`).replace(/[^\w-]/g, '').slice(0, 64),
+                                  title: String(n?.title ?? 'Catatan:').replace(/<[^>]+>/g, '').slice(0, 80),
+                                  items: Array.isArray(n?.items)
+                                    ? n.items
+                                        .slice(0, 12)
+                                        .map((it: any) => String(it ?? '').replace(/<[^>]+>/g, '').slice(0, 240))
+                                    : [],
+                                }))
+                              : undefined,
+                          }))
+                        : undefined,
+                      itemNoteEnabled: typeof v.itemNoteEnabled === 'boolean' ? v.itemNoteEnabled : undefined,
+                      itemNotePlaceholder:
+                        typeof v.itemNotePlaceholder === 'string'
+                          ? v.itemNotePlaceholder.replace(/<[^>]+>/g, '').slice(0, 140)
+                          : undefined,
+                      itemNoteRequired:
+                        typeof v.itemNoteRequired === 'boolean' ? v.itemNoteRequired : undefined,
+                      pricingMode:
+                        v.pricingMode === 'confirm_admin' ||
+                        v.pricingMode === 'estimate' ||
+                        v.pricingMode === 'auto'
+                          ? v.pricingMode
+                          : undefined,
+                      unitLabel:
+                        typeof v.unitLabel === 'string'
+                          ? v.unitLabel.replace(/<[^>]+>/g, '').slice(0, 30)
+                          : undefined,
+                      cardNoticeEnabled:
+                        typeof v.cardNoticeEnabled === 'boolean' ? v.cardNoticeEnabled : undefined,
+                      cardNoticeTitle:
+                        typeof v.cardNoticeTitle === 'string'
+                          ? v.cardNoticeTitle.replace(/<[^>]+>/g, '').slice(0, 80)
+                          : undefined,
+                      cardNoticeText:
+                        typeof v.cardNoticeText === 'string'
+                          ? v.cardNoticeText.replace(/<[^>]+>/g, '').slice(0, 400)
+                          : undefined,
+                    },
+                  ])
+              )
+            : undefined,
+        checkoutCardOrder: Array.isArray(rawCheckout.checkoutCardOrder)
+          ? rawCheckout.checkoutCardOrder
+              .slice(0, 40)
+              .filter((k: any): k is string => typeof k === 'string' && k.trim().length > 0)
+              .map((k: string) => k.replace(/[^\w:-]/g, '').slice(0, 100))
+          : undefined,
+        checkoutPageTitleEnabled:
+          typeof rawCheckout.checkoutPageTitleEnabled === 'boolean'
+            ? rawCheckout.checkoutPageTitleEnabled
+            : undefined,
+        checkoutPageTitle:
+          typeof rawCheckout.checkoutPageTitle === 'string'
+            ? rawCheckout.checkoutPageTitle.replace(/<[^>]+>/g, '').slice(0, 100)
+            : undefined,
+        checkoutSummaryTitleEnabled:
+          typeof rawCheckout.checkoutSummaryTitleEnabled === 'boolean'
+            ? rawCheckout.checkoutSummaryTitleEnabled
+            : undefined,
+        checkoutSummaryTitle:
+          typeof rawCheckout.checkoutSummaryTitle === 'string'
+            ? rawCheckout.checkoutSummaryTitle.replace(/<[^>]+>/g, '').slice(0, 100)
+            : undefined,
+        checkoutTotalEnabled:
+          typeof rawCheckout.checkoutTotalEnabled === 'boolean'
+            ? rawCheckout.checkoutTotalEnabled
+            : undefined,
+        checkoutTotalLabel:
+          typeof rawCheckout.checkoutTotalLabel === 'string'
+            ? rawCheckout.checkoutTotalLabel.replace(/<[^>]+>/g, '').slice(0, 80)
+            : undefined,
+        checkoutSummaryRows: Array.isArray(rawCheckout.checkoutSummaryRows)
+          ? rawCheckout.checkoutSummaryRows
+              .slice(0, 16)
+              .filter((r: any) => r && typeof r === 'object')
+              .map((r: any, idx: number) => ({
+                id: String(r.id || `sum_row_${idx + 1}`).replace(/[^\w-]/g, '').slice(0, 64),
+                label: String(r.label ?? '').replace(/<[^>]+>/g, '').slice(0, 80),
+                value: String(r.value ?? '').replace(/<[^>]+>/g, '').slice(0, 120),
+                enabled: r.enabled !== false,
+              }))
+          : undefined,
         checkoutTrack:
           rawCheckout.checkoutTrack === 'belanja_fisik' ||
           rawCheckout.checkoutTrack === 'kuliner_fnb' ||
@@ -2071,6 +2373,41 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
         whatsappIntro:
           typeof rawCheckout.whatsappIntro === 'string'
             ? rawCheckout.whatsappIntro.replace(/<[^>]+>/g, '').slice(0, 1000)
+            : undefined,
+        whatsappFormat:
+          rawCheckout.whatsappFormat && typeof rawCheckout.whatsappFormat === 'object'
+            ? {
+                showStoreName:
+                  typeof rawCheckout.whatsappFormat.showStoreName === 'boolean'
+                    ? rawCheckout.whatsappFormat.showStoreName
+                    : undefined,
+                showItemPrice:
+                  typeof rawCheckout.whatsappFormat.showItemPrice === 'boolean'
+                    ? rawCheckout.whatsappFormat.showItemPrice
+                    : undefined,
+                showItemNotes:
+                  typeof rawCheckout.whatsappFormat.showItemNotes === 'boolean'
+                    ? rawCheckout.whatsappFormat.showItemNotes
+                    : undefined,
+                showShippingDetails:
+                  typeof rawCheckout.whatsappFormat.showShippingDetails === 'boolean'
+                    ? rawCheckout.whatsappFormat.showShippingDetails
+                    : undefined,
+                showSummary:
+                  typeof rawCheckout.whatsappFormat.showSummary === 'boolean'
+                    ? rawCheckout.whatsappFormat.showSummary
+                    : undefined,
+                showCustomerInfo:
+                  typeof rawCheckout.whatsappFormat.showCustomerInfo === 'boolean'
+                    ? rawCheckout.whatsappFormat.showCustomerInfo
+                    : undefined,
+                closingText:
+                  typeof rawCheckout.whatsappFormat.closingText === 'string'
+                    ? rawCheckout.whatsappFormat.closingText
+                        .replace(/<[^>]+>/g, '')
+                        .slice(0, 600)
+                    : undefined,
+              }
             : undefined,
         askCustomerInfo: rawCheckout.askCustomerInfo !== false,
         customerFields: Array.isArray(rawCheckout.customerFields)
@@ -2108,6 +2445,151 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
           ? sanitizeCssColor(rawCheckout.floatingCartBg, '#059669')
           : undefined,
         floatingCartAlwaysShow: Boolean(rawCheckout.floatingCartAlwaysShow),
+        floatingCartDisplay:
+          rawCheckout.floatingCartDisplay &&
+          typeof rawCheckout.floatingCartDisplay === 'object'
+            ? (() => {
+                const fd = rawCheckout.floatingCartDisplay;
+                const validIcon = (val: unknown): OrderButtonIconId | undefined =>
+                  typeof val === 'string' &&
+                  [
+                    'shopping-bag',
+                    'shopping-cart',
+                    'message-circle',
+                    'utensils',
+                    'package',
+                    'calendar',
+                    'zap',
+                    'plus',
+                    'check-circle',
+                    'none',
+                  ].includes(val)
+                    ? (val as OrderButtonIconId)
+                    : undefined;
+                const validTotalMode = (
+                  val: unknown
+                ): 'auto' | 'total_only' | 'confirm_only' | 'custom' | 'hidden' =>
+                  typeof val === 'string' &&
+                  ['auto', 'total_only', 'confirm_only', 'custom', 'hidden'].includes(val)
+                    ? (val as 'auto' | 'total_only' | 'confirm_only' | 'custom' | 'hidden')
+                    : 'auto';
+                const cleanStr = (val: unknown, maxLen: number): string | undefined =>
+                  typeof val === 'string'
+                    ? val.replace(/<[^>]+>/g, '').slice(0, maxLen)
+                    : undefined;
+                return {
+                  singleIcon: validIcon(fd.singleIcon),
+                  singleItemUnit: cleanStr(fd.singleItemUnit, 24),
+                  singleActionLabel: cleanStr(fd.singleActionLabel, 50),
+                  singleActionIcon: validIcon(fd.singleActionIcon),
+                  combinedIcon: validIcon(fd.combinedIcon),
+                  combinedBadgeLabel: cleanStr(fd.combinedBadgeLabel, 50),
+                  combinedItemUnit: cleanStr(fd.combinedItemUnit, 24),
+                  combinedShowOrderTypes:
+                    typeof fd.combinedShowOrderTypes === 'boolean'
+                      ? fd.combinedShowOrderTypes
+                      : undefined,
+                  combinedTotalMode:
+                    fd.combinedTotalMode !== undefined
+                      ? validTotalMode(fd.combinedTotalMode)
+                      : undefined,
+                  combinedTotalCustomText: cleanStr(fd.combinedTotalCustomText, 60),
+                  combinedActionLabel: cleanStr(fd.combinedActionLabel, 50),
+                  combinedActionIcon: validIcon(fd.combinedActionIcon),
+                };
+              })()
+            : undefined,
+        stockTypes: Array.isArray(rawCheckout.stockTypes)
+          ? rawCheckout.stockTypes
+              .slice(0, 32)
+              .filter((st) => st && typeof st === 'object')
+              .map((st, idx) => ({
+                id: String(st.id || `stock_${idx + 1}`).replace(/[^\w-]/g, '').slice(0, 64),
+                label: String(st.label || `Stok ${idx + 1}`)
+                  .replace(/<[^>]+>/g, '')
+                  .slice(0, 50),
+                color: sanitizeCssColor(st.color, '#059669'),
+                isOutOfStock: Boolean(st.isOutOfStock),
+              }))
+          : undefined,
+        groupProductNotes:
+          rawCheckout.groupProductNotes && typeof rawCheckout.groupProductNotes === 'object'
+            ? Object.fromEntries(
+                Object.entries(rawCheckout.groupProductNotes)
+                  .slice(0, 300)
+                  .filter(([k, v]) => typeof k === 'string' && k.trim().length > 0 && Array.isArray(v))
+                  .map(([k, v]) => [
+                    k.replace(/[^\w:-]/g, '').slice(0, 120),
+                    (v as unknown[])
+                      .slice(0, 12)
+                      .filter((n): n is string => typeof n === 'string')
+                      .map((n) => n.replace(/<[^>]+>/g, '').slice(0, 160)),
+                  ])
+              )
+            : undefined,
+        itemProductNotes:
+          rawCheckout.itemProductNotes && typeof rawCheckout.itemProductNotes === 'object'
+            ? Object.fromEntries(
+                Object.entries(rawCheckout.itemProductNotes)
+                  .slice(0, 600)
+                  .filter(([k, v]) => typeof k === 'string' && k.trim().length > 0 && Array.isArray(v))
+                  .map(([k, v]) => [
+                    k.replace(/[^\w:-]/g, '').slice(0, 120),
+                    (v as unknown[])
+                      .slice(0, 12)
+                      .filter((n): n is string => typeof n === 'string')
+                      .map((n) => n.replace(/<[^>]+>/g, '').slice(0, 160)),
+                  ])
+              )
+            : undefined,
+        groupStockMap:
+          rawCheckout.groupStockMap && typeof rawCheckout.groupStockMap === 'object'
+            ? Object.fromEntries(
+                Object.entries(rawCheckout.groupStockMap)
+                  .slice(0, 300)
+                  .filter(([k, v]) => typeof k === 'string' && k.trim().length > 0 && Array.isArray(v))
+                  .map(([k, v]) => [
+                    k.replace(/[^\w:-]/g, '').slice(0, 120),
+                    (v as unknown[])
+                      .slice(0, 16)
+                      .filter((x): x is { stockTypeId?: unknown; quantity?: unknown } => Boolean(x && typeof x === 'object'))
+                      .map((x) => ({
+                        stockTypeId: String(x.stockTypeId || '')
+                          .replace(/[^\w-]/g, '')
+                          .slice(0, 64),
+                        quantity:
+                          typeof x.quantity === 'string' && x.quantity.trim()
+                            ? x.quantity.replace(/<[^>]+>/g, '').slice(0, 40)
+                            : undefined,
+                      }))
+                      .filter((x) => x.stockTypeId.length > 0),
+                  ])
+              )
+            : undefined,
+        itemStockMap:
+          rawCheckout.itemStockMap && typeof rawCheckout.itemStockMap === 'object'
+            ? Object.fromEntries(
+                Object.entries(rawCheckout.itemStockMap)
+                  .slice(0, 600)
+                  .filter(([k, v]) => typeof k === 'string' && k.trim().length > 0 && Array.isArray(v))
+                  .map(([k, v]) => [
+                    k.replace(/[^\w:-]/g, '').slice(0, 120),
+                    (v as unknown[])
+                      .slice(0, 16)
+                      .filter((x): x is { stockTypeId?: unknown; quantity?: unknown } => Boolean(x && typeof x === 'object'))
+                      .map((x) => ({
+                        stockTypeId: String(x.stockTypeId || '')
+                          .replace(/[^\w-]/g, '')
+                          .slice(0, 64),
+                        quantity:
+                          typeof x.quantity === 'string' && x.quantity.trim()
+                            ? x.quantity.replace(/<[^>]+>/g, '').slice(0, 40)
+                            : undefined,
+                      }))
+                      .filter((x) => x.stockTypeId.length > 0),
+                  ])
+              )
+            : undefined,
         checkoutAccentColor: rawCheckout.checkoutAccentColor
           ? sanitizeCssColor(rawCheckout.checkoutAccentColor, '#059669')
           : undefined,

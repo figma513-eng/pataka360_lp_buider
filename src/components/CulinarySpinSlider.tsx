@@ -8,7 +8,9 @@ import {
   Plus,
   ShoppingBag,
 } from 'lucide-react';
-import { BlockContent, FnbHeroSlideItem, PageTheme } from '../types/builder';
+import { BlockContent, FnbHeroSlideItem, ItemOrderButtonStyle, PageTheme } from '../types/builder';
+import { OrderButtonIcon } from './OrderButtonIcon';
+import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
 
 interface CulinarySpinSliderProps {
   blockId: string;
@@ -16,6 +18,7 @@ interface CulinarySpinSliderProps {
   theme: PageTheme;
   borderRadius?: number;
   isEditor?: boolean;
+  getItemButtonStyle?: (itemId: string) => ItemOrderButtonStyle | undefined;
   cartQtyMap?: Record<string, number>;
   totalCartCount?: number;
   onAddCart?: (item: FnbHeroSlideItem, variant: string) => void;
@@ -53,6 +56,7 @@ export function CulinarySpinSlider({
   theme,
   borderRadius = 24,
   isEditor = false,
+  getItemButtonStyle,
   cartQtyMap = {},
   totalCartCount,
   onAddCart,
@@ -924,15 +928,36 @@ export function CulinarySpinSlider({
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => onAddCart?.(activeItem, currentVariant)}
-                  style={{ backgroundColor: accentColor }}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full text-white font-bold text-xs shadow-sm hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer"
-                >
-                  <ShoppingBag className="w-3.5 h-3.5" />
-                  <span>Pesan Sekarang</span>
-                </button>
+                (() => {
+                  const customBtn = getItemButtonStyle?.(activeItem.id);
+                  const effLabel = customBtn?.label?.trim() || 'Pesan Sekarang';
+                  const effBg = customBtn?.bgColor?.trim() || accentColor;
+                  const effColor =
+                    customBtn?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
+                  const effIconColor = customBtn?.iconColor?.trim() || effColor;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => onAddCart?.(activeItem, currentVariant)}
+                      style={{ backgroundColor: effBg, color: effColor }}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full font-bold text-xs shadow-sm hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer"
+                    >
+                      {customBtn?.icon ? (
+                        <OrderButtonIcon
+                          icon={customBtn.icon}
+                          className="w-3.5 h-3.5 shrink-0"
+                          style={{ color: effIconColor }}
+                        />
+                      ) : (
+                        <ShoppingBag
+                          className="w-3.5 h-3.5 shrink-0"
+                          style={{ color: effIconColor }}
+                        />
+                      )}
+                      <span>{effLabel}</span>
+                    </button>
+                  );
+                })()
               )}
             </div>
           )}
