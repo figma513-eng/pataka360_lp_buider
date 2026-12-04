@@ -1769,6 +1769,7 @@ export function getOrderButtonPresetsForCategory(
   const list = ORDER_BUTTON_PRESETS_BY_CATEGORY[categoryId] ?? ORDER_BUTTON_PRESETS_BY_CATEGORY.fnb;
   return list.map((item) => ({
     ...item,
+    enabled: true,
     id: `ob_${categoryId}_${item.orderTypeKey}`,
   }));
 }
@@ -1778,7 +1779,7 @@ export function resolveOrderCanvasButtons(
 ): OrderCanvasButton[] {
   const categoryId = resolveBusinessCategory(checkout);
   if (Array.isArray(checkout?.orderButtons) && checkout.orderButtons.length > 0) {
-    return checkout.orderButtons;
+    return checkout.orderButtons.map((btn) => (btn.enabled ? btn : { ...btn, enabled: true }));
   }
   return getOrderButtonPresetsForCategory(categoryId);
 }
@@ -1848,14 +1849,29 @@ export function resolveItemButtonStyle(
   const map = checkout?.itemButtonStyleMap;
   if (!map) return undefined;
   const direct = map[itemKey];
-  if (direct && (direct.label?.trim() || direct.icon || direct.bgColor || direct.textColor)) {
+  if (
+    direct &&
+    (direct.label?.trim() ||
+      direct.icon ||
+      direct.iconOnly ||
+      direct.bgColor ||
+      direct.textColor ||
+      direct.iconColor ||
+      direct.buttonPosition)
+  ) {
     return direct;
   }
   if (blockIdFallback) {
     const fallback = map[blockIdFallback];
     if (
       fallback &&
-      (fallback.label?.trim() || fallback.icon || fallback.bgColor || fallback.textColor)
+      (fallback.label?.trim() ||
+        fallback.icon ||
+        fallback.iconOnly ||
+        fallback.bgColor ||
+        fallback.textColor ||
+        fallback.iconColor ||
+        fallback.buttonPosition)
     ) {
       return fallback;
     }
@@ -2541,26 +2557,30 @@ export function syncCartCheckoutFromOrderButtons(
   current: GlobalCartCheckoutConfig,
   rawButtons: OrderCanvasButton[]
 ): GlobalCartCheckoutConfig {
-  // Ensure at least one enabled button is marked primary if any button is enabled
-  const enabledList = rawButtons.filter((b) => b.enabled);
-  const hasValidPrimary = enabledList.some((b) => b.isPrimary);
+  const alwaysEnabledButtons: OrderCanvasButton[] = rawButtons.map((b) => ({
+    ...b,
+    enabled: true,
+  }));
+  const hasValidPrimary = alwaysEnabledButtons.some((b) => b.isPrimary);
   const promotedPrimaryId = !hasValidPrimary
-    ? (enabledList.find((b) => b.destination === 'loop_pesanan') ?? enabledList[0])?.id
+    ? (
+        alwaysEnabledButtons.find((b) => b.destination === 'loop_pesanan') ??
+        alwaysEnabledButtons[0]
+      )?.id
     : undefined;
 
-  const normalizedButtons: OrderCanvasButton[] = rawButtons.map((b) => ({
+  const normalizedButtons: OrderCanvasButton[] = alwaysEnabledButtons.map((b) => ({
     ...b,
-    isPrimary: promotedPrimaryId ? b.id === promotedPrimaryId : Boolean(b.isPrimary && b.enabled),
+    enabled: true,
+    isPrimary: promotedPrimaryId ? b.id === promotedPrimaryId : Boolean(b.isPrimary),
   }));
 
-  const loopButtons = normalizedButtons.filter(
-    (b) => b.enabled && b.destination === 'loop_pesanan'
-  );
+  const loopButtons = normalizedButtons.filter((b) => b.destination === 'loop_pesanan');
   const hasLoop = loopButtons.length > 0;
   const primary =
-    normalizedButtons.find((b) => b.enabled && b.isPrimary) ??
+    normalizedButtons.find((b) => b.isPrimary) ??
     loopButtons[0] ??
-    normalizedButtons.find((b) => b.enabled) ??
+    normalizedButtons[0] ??
     null;
 
   // Sync shippingOptions labels if F&B dine-in/takeaway/delivery buttons exist

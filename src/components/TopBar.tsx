@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   Check,
@@ -379,141 +379,166 @@ export function TopBar({
         </div>
       </div>
 
-      {/* TENGAH — Navigasi halaman (Editor pertama) */}
+      {/* TENGAH — Navigasi halaman (aktif: ikon + teks, nonaktif: ikon saja, dengan pemisah jelas) */}
       <nav
         aria-label="Navigasi Halaman Utama"
-        className="flex items-center gap-1 sm:gap-1.5 overflow-visible shrink-0 md:justify-self-center"
+        className="flex items-center gap-1 overflow-visible shrink-0 md:justify-self-center"
       >
-        {isVisible('topbar.nav.editor') && (
-          <button
-            type="button"
-            onClick={() => onNavigatePage('editor')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activePage === 'editor'
-                ? 'bg-[#17243D] text-white'
-                : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
-            }`}
-          >
-            <PenTool
-              className={`w-3.5 h-3.5 shrink-0 ${
-                activePage === 'editor' ? 'text-[#00C98A]' : 'text-[#8FA4BF]'
-              }`}
-              strokeWidth={1.9}
-            />
-            <span>{label('topbar.nav.editor', 'Editor')}</span>
-          </button>
-        )}
+        {(() => {
+          const navItems: Array<{
+            id: string;
+            label: string;
+            tooltip: string;
+            isActive: boolean;
+            isGuide?: boolean;
+            onClick: () => void;
+            renderIcon: (active: boolean) => ReactNode;
+          }> = [];
 
-        {Boolean(activeProjectId) && (
-          <button
-            type="button"
-            onClick={() => onNavigatePage('wa_checkout')}
-            title="Pusat Atur Pesanan"
-            aria-label="Pusat Atur Pesanan"
-            className={`group relative w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-              activePage === 'wa_checkout'
-                ? 'bg-[#17243D] text-white'
-                : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
-            }`}
-          >
-            <ShoppingCart
-              className={`w-4 h-4 shrink-0 ${
-                activePage === 'wa_checkout'
-                  ? 'text-[#00C98A]'
-                  : 'text-[#8FA4BF] group-hover:text-[#17243D]'
-              }`}
-              strokeWidth={1.9}
-            />
-            <TopBarTooltip text="Pusat Atur Pesanan" />
-          </button>
-        )}
+          if (isVisible('topbar.nav.editor')) {
+            const txt = label('topbar.nav.editor', 'Editor');
+            navItems.push({
+              id: 'editor',
+              label: txt,
+              tooltip: txt,
+              isActive: activePage === 'editor',
+              onClick: () => onNavigatePage('editor'),
+              renderIcon: (active) => (
+                <PenTool
+                  className={`w-4 h-4 shrink-0 ${
+                    active ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                  }`}
+                  strokeWidth={1.9}
+                />
+              ),
+            });
+          }
 
-        {canAnalytics && isVisible('topbar.nav.analytics') && (
-          <button
-            type="button"
-            onClick={() => onNavigatePage('analitik')}
-            title={label('topbar.nav.analytics', 'Analitik')}
-            aria-label={label('topbar.nav.analytics', 'Analitik')}
-            className={`group relative w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-              activePage === 'analitik'
-                ? 'bg-[#17243D] text-white'
-                : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
-            }`}
-          >
-            <BarChart3
-              className={`w-4 h-4 shrink-0 ${
-                activePage === 'analitik' ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
-              }`}
-              strokeWidth={1.9}
-            />
-            <TopBarTooltip text={label('topbar.nav.analytics', 'Analitik')} />
-          </button>
-        )}
+          if (Boolean(activeProjectId)) {
+            navItems.push({
+              id: 'wa_checkout',
+              label: 'Pusat Atur Pesanan',
+              tooltip: 'Pusat Atur Pesanan',
+              isActive: activePage === 'wa_checkout',
+              onClick: () => onNavigatePage('wa_checkout'),
+              renderIcon: (active) => (
+                <ShoppingCart
+                  className={`w-4 h-4 shrink-0 ${
+                    active ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                  }`}
+                  strokeWidth={1.9}
+                />
+              ),
+            });
+          }
 
-        {canAds && isVisible('topbar.nav.ads') && (
-          <button
-            type="button"
-            onClick={() => onNavigatePage('ads')}
-            title={label('topbar.nav.ads', 'Iklan')}
-            aria-label={label('topbar.nav.ads', 'Iklan')}
-            className={`group relative w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-              activePage === 'ads'
-                ? 'bg-[#17243D] text-white'
-                : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
-            }`}
-          >
-            <Megaphone
-              className={`w-4 h-4 shrink-0 ${
-                activePage === 'ads' ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
-              }`}
-              strokeWidth={1.9}
-            />
-            <TopBarTooltip text={label('topbar.nav.ads', 'Iklan')} />
-          </button>
-        )}
+          if (canAnalytics && isVisible('topbar.nav.analytics')) {
+            const txt = label('topbar.nav.analytics', 'Analitik');
+            navItems.push({
+              id: 'analitik',
+              label: txt,
+              tooltip: txt,
+              isActive: activePage === 'analitik',
+              onClick: () => onNavigatePage('analitik'),
+              renderIcon: (active) => (
+                <BarChart3
+                  className={`w-4 h-4 shrink-0 ${
+                    active ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                  }`}
+                  strokeWidth={1.9}
+                />
+              ),
+            });
+          }
 
-        {canSystemSettings && isVisible('topbar.nav.settings') && (
-          <button
-            type="button"
-            onClick={() => onNavigatePage('setting_sistem')}
-            title={label('topbar.nav.settings', 'Pengaturan')}
-            aria-label={label('topbar.nav.settings', 'Pengaturan')}
-            className={`group relative w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-              activePage === 'setting_sistem'
-                ? 'bg-[#17243D] text-white'
-                : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
-            }`}
-          >
-            <SlidersHorizontal
-              className={`w-4 h-4 shrink-0 ${
-                activePage === 'setting_sistem' ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
-              }`}
-              strokeWidth={1.9}
-            />
-            <TopBarTooltip text={label('topbar.nav.settings', 'Pengaturan')} />
-          </button>
-        )}
+          if (canAds && isVisible('topbar.nav.ads')) {
+            const txt = label('topbar.nav.ads', 'Iklan');
+            navItems.push({
+              id: 'ads',
+              label: txt,
+              tooltip: txt,
+              isActive: activePage === 'ads',
+              onClick: () => onNavigatePage('ads'),
+              renderIcon: (active) => (
+                <Megaphone
+                  className={`w-4 h-4 shrink-0 ${
+                    active ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                  }`}
+                  strokeWidth={1.9}
+                />
+              ),
+            });
+          }
 
-        <button
-          type="button"
-          onClick={toggleInspectorGuide}
-          aria-pressed={showInspectorGuide}
-          title={showInspectorGuide ? 'Sembunyikan Panduan' : 'Tampilkan Panduan'}
-          aria-label={showInspectorGuide ? 'Sembunyikan Panduan' : 'Tampilkan Panduan'}
-          className={`group relative w-8 h-8 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-            showInspectorGuide
-              ? 'bg-[#ECFDF6] text-[#008F63] ring-1 ring-[#00C98A]/60'
-              : 'text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
-          }`}
-        >
-          <HelpCircle
-            className={`w-4 h-4 shrink-0 ${
-              showInspectorGuide ? 'text-[#00A873]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
-            }`}
-            strokeWidth={1.9}
-          />
-          <TopBarTooltip text={showInspectorGuide ? 'Panduan: Aktif' : 'Panduan'} />
-        </button>
+          if (canSystemSettings && isVisible('topbar.nav.settings')) {
+            const txt = label('topbar.nav.settings', 'Pengaturan');
+            navItems.push({
+              id: 'setting_sistem',
+              label: txt,
+              tooltip: txt,
+              isActive: activePage === 'setting_sistem',
+              onClick: () => onNavigatePage('setting_sistem'),
+              renderIcon: (active) => (
+                <SlidersHorizontal
+                  className={`w-4 h-4 shrink-0 ${
+                    active ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                  }`}
+                  strokeWidth={1.9}
+                />
+              ),
+            });
+          }
+
+          navItems.push({
+            id: 'guide',
+            label: 'Panduan',
+            tooltip: showInspectorGuide ? 'Sembunyikan Panduan' : 'Tampilkan Panduan',
+            isActive: showInspectorGuide,
+            isGuide: true,
+            onClick: toggleInspectorGuide,
+            renderIcon: (active) => (
+              <HelpCircle
+                className={`w-4 h-4 shrink-0 ${
+                  active ? 'text-[#00A873]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                }`}
+                strokeWidth={1.9}
+              />
+            ),
+          });
+
+          return navItems.map((item, idx) => (
+            <Fragment key={item.id}>
+              {idx > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-[1.5px] bg-[#CBD5E1] rounded-full shrink-0 mx-0.5"
+                />
+              )}
+              <button
+                type="button"
+                onClick={item.onClick}
+                aria-pressed={item.isGuide ? item.isActive : undefined}
+                aria-current={!item.isGuide && item.isActive ? 'page' : undefined}
+                title={item.tooltip}
+                aria-label={item.tooltip}
+                className={`group relative h-8 rounded-lg inline-flex items-center justify-center transition-all shrink-0 cursor-pointer whitespace-nowrap ${
+                  item.isActive
+                    ? item.isGuide
+                      ? 'px-2.5 gap-1.5 bg-[#ECFDF6] text-[#008F63] ring-1 ring-[#00C98A]/60 text-xs font-semibold'
+                      : 'px-3 gap-1.5 bg-[#17243D] text-white text-xs font-semibold shadow-xs'
+                    : 'w-8 text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
+                }`}
+              >
+                {item.renderIcon(item.isActive)}
+                {item.isActive ? (
+                  <span>{item.label}</span>
+                ) : (
+                  <TopBarTooltip text={item.tooltip} />
+                )}
+              </button>
+            </Fragment>
+          ));
+        })()}
       </nav>
 
       {/* KANAN — Simpan, Preview, /p/slug, Logout */}

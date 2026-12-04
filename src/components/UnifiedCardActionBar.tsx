@@ -117,6 +117,37 @@ export function UnifiedCardActionBar({
       );
     }
 
+    const isPrimaryIconOnly = Boolean(primary.iconOnly) && !isOutOfStock;
+
+    if (isPrimaryIconOnly) {
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            if (isEditor) return;
+            e.stopPropagation();
+            onPrimaryClick?.();
+          }}
+          onPointerDown={stopProp}
+          title={primary.label}
+          aria-label={primary.label}
+          style={{
+            backgroundColor: primary.bgColor,
+            color: primary.textColor,
+          }}
+          className={`inline-flex items-center justify-center rounded-full font-bold shadow-sm transition-all active:scale-95 cursor-pointer hover:opacity-95 shrink-0 ${
+            dense ? 'w-8 h-8' : 'w-9 h-9'
+          }`}
+        >
+          <OrderButtonIcon
+            icon={primary.icon === 'none' ? 'shopping-bag' : primary.icon}
+            color={primary.iconColor}
+            size={dense ? 15 : 16}
+          />
+        </button>
+      );
+    }
+
     if (layout === 'compact') {
       return (
         <button
@@ -181,6 +212,34 @@ export function UnifiedCardActionBar({
 
   const renderSecondaryControl = (extraClass = '') => {
     if (!secondary.enabled) return null;
+    if (secondary.iconOnly) {
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            if (isEditor) return;
+            e.stopPropagation();
+            onSecondaryClick?.();
+          }}
+          onPointerDown={stopProp}
+          title={secondary.label}
+          aria-label={secondary.label}
+          style={{
+            backgroundColor: secondary.bgColor,
+            color: secondary.textColor,
+          }}
+          className={`inline-flex items-center justify-center rounded-full font-semibold shadow-xs transition-all active:scale-95 cursor-pointer hover:opacity-95 shrink-0 ${
+            dense ? 'w-8 h-8' : 'w-9 h-9'
+          }`}
+        >
+          <OrderButtonIcon
+            icon={secondary.icon === 'none' ? 'message-circle' : secondary.icon}
+            color={secondary.iconColor}
+            size={dense ? 14 : 15}
+          />
+        </button>
+      );
+    }
     return (
       <button
         type="button"
@@ -216,12 +275,50 @@ export function UnifiedCardActionBar({
     );
   };
 
+  const pos = buttons.buttonPosition;
+  const hAlign: 'left' | 'center' | 'right' = pos?.endsWith('-left')
+    ? 'left'
+    : pos?.endsWith('-right')
+    ? 'right'
+    : 'center';
+  const justifyCls =
+    hAlign === 'left'
+      ? 'justify-start'
+      : hAlign === 'right'
+      ? 'justify-end'
+      : 'justify-center';
+  const itemsCls =
+    hAlign === 'left'
+      ? 'items-start'
+      : hAlign === 'right'
+      ? 'items-end'
+      : 'items-center';
+
   if (layout === 'side_by_side') {
+    const bothIconOnly = Boolean(primary.iconOnly && (!secondary.enabled || secondary.iconOnly));
+    if (bothIconOnly) {
+      return (
+        <div
+          onClick={stopProp}
+          onPointerDown={stopProp}
+          className={`w-full flex items-center ${justifyCls} gap-2 ${dense ? 'pt-1' : 'pt-1.5'} ${className}`}
+        >
+          {renderPrimaryControl()}
+          {renderSecondaryControl()}
+        </div>
+      );
+    }
     return (
       <div
         onClick={stopProp}
         onPointerDown={stopProp}
-        className={`w-full grid gap-1.5 ${
+        className={`w-full grid gap-1.5 items-center ${
+          hAlign === 'left'
+            ? 'justify-items-start'
+            : hAlign === 'right'
+            ? 'justify-items-end'
+            : 'justify-items-center'
+        } ${
           primary.enabled && secondary.enabled ? 'grid-cols-2' : 'grid-cols-1'
         } ${dense ? 'pt-1' : 'pt-1.5'} ${className}`}
       >
@@ -236,7 +333,7 @@ export function UnifiedCardActionBar({
       <div
         onClick={stopProp}
         onPointerDown={stopProp}
-        className={`flex flex-wrap items-center justify-center gap-1.5 ${
+        className={`flex flex-wrap items-center ${justifyCls} gap-1.5 ${
           dense ? 'pt-1' : 'pt-1.5'
         } ${className || 'w-full'}`}
       >
@@ -246,12 +343,25 @@ export function UnifiedCardActionBar({
     );
   }
 
-  // Default: 'full' (1 Penuh — full-width primary button, optional full-width secondary stacked below)
+  // Default: 'full' (1 Penuh — full-width primary button, or aligned circular button when iconOnly)
+  const isSingleIconOnly = Boolean(primary.iconOnly && (!secondary.enabled || secondary.iconOnly));
+  if (isSingleIconOnly) {
+    return (
+      <div
+        onClick={stopProp}
+        onPointerDown={stopProp}
+        className={`w-full flex items-center ${justifyCls} gap-2 ${dense ? 'pt-1' : 'pt-1.5'} ${className}`}
+      >
+        {renderPrimaryControl()}
+        {renderSecondaryControl()}
+      </div>
+    );
+  }
   return (
     <div
       onClick={stopProp}
       onPointerDown={stopProp}
-      className={`w-full flex flex-col items-center gap-1.5 ${dense ? 'pt-1' : 'pt-1.5'} ${className}`}
+      className={`w-full flex flex-col ${itemsCls} gap-1.5 ${dense ? 'pt-1' : 'pt-1.5'} ${className}`}
     >
       {renderPrimaryControl('w-full')}
       {renderSecondaryControl('w-full')}

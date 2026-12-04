@@ -60,6 +60,7 @@ import { buildWaMeUrl, resolveWhatsappDispatch } from './whatsappBuilder.ts';
 import {
   resolveBlockOrderButton,
   resolveButtonContrastText,
+  resolveItemButtonStyle,
   resolveItemWaContact,
 } from './cartCheckoutCenter.ts';
 import {
@@ -68,12 +69,14 @@ import {
   resolveUnifiedCardButtons,
 } from './cardActionResolver.ts';
 import {
-  applyMergedHeaderContrastToRow,
+  applyMergedHeaderContrastToBlock,
+  findPrimaryMergedCardMatch,
   getStandardFooterTools,
   hasBlockSectionHeader,
   hasUnifiedBlockCardChrome,
   isContainerMergingInnerCard,
   isInnerCardBgMerged,
+  isMergedContainerHeaderChild,
   isSectionHeaderRowBlock,
   isSelfCardedBlockType,
   resolveCardSurfaceStyle,
@@ -907,10 +910,24 @@ ${indent}  </div>${arrowsHtml}${dotsHtml}
 ${indent}</div>`;
       }
 
-      const containerMergeInfo = isContainerMergingInnerCard(block);
-      if (containerMergeInfo.merged && containerMergeInfo.primaryChild) {
+      const containerMergeInfo = !inMergedContainerCard
+        ? isContainerMergingInnerCard(block)
+        : {
+            merged: false,
+            primaryChild: null,
+            directChild: null,
+            wrapperIds: [],
+            flushInner: false,
+            isInnerContainerCard: false,
+          };
+      if (
+        containerMergeInfo.merged &&
+        containerMergeInfo.primaryChild &&
+        containerMergeInfo.directChild
+      ) {
         const mergedSurface = resolveCardSurfaceStyle(containerMergeInfo.primaryChild, theme, {
           fallbackTextColor: resolvedTextColor,
+          outerContainer: block,
         });
         const cssVarsStr = mergedSurface.cssVars
           ? Object.entries(mergedSurface.cssVars)
@@ -920,37 +937,50 @@ ${indent}</div>`;
         const bgImgCss = mergedSurface.cardBgImage
           ? ` background-image:${mergedSurface.cardBgImage};`
           : '';
+        const primaryDirectIdx = children.findIndex(
+          (c) => c.id === containerMergeInfo.directChild?.id
+        );
+        const mergedBodyInherited = mergedSurface.isDarkBody
+          ? '#FFFFFF'
+          : nextInheritedTextColor;
         const mergedInner = children
-          .map((child) => {
-            if (isSectionHeaderRowBlock(child)) {
-              const adaptedRow = applyMergedHeaderContrastToRow(child, mergedSurface);
-              const headerBgCss = mergedSurface.headerBgImage
-                ? ` background-color:${sanitizeCssColor(mergedSurface.headerBg, mergedSurface.cardBg)}; background-image:${mergedSurface.headerBgImage};`
-                : mergedSurface.headerBg
-                ? ` background-color:${sanitizeCssColor(mergedSurface.headerBg, mergedSurface.cardBg)};`
+          .map((child, childIdx) => {
+            if (isMergedContainerHeaderChild(child, childIdx, primaryDirectIdx)) {
+              const adaptedHeader = applyMergedHeaderContrastToBlock(child, mergedSurface);
+              const headerBgCss = containerMergeInfo.flushInner
+                ? mergedSurface.headerBgImage
+                  ? ` background-color:${sanitizeCssColor(mergedSurface.headerBg, mergedSurface.cardBg)}; background-image:${mergedSurface.headerBgImage};`
+                  : mergedSurface.headerBg
+                  ? ` background-color:${sanitizeCssColor(mergedSurface.headerBg, mergedSurface.cardBg)};`
+                  : ''
                 : '';
-              const headerPad = mergedSurface.seamlessTopArch
-                ? '14px 16px 4px 16px'
-                : '14px 16px 6px 16px';
+              const headerPad = containerMergeInfo.flushInner
+                ? mergedSurface.seamlessTopArch
+                  ? '14px 16px 4px 16px'
+                  : '14px 16px 6px 16px'
+                : '0px 0px 8px 0px';
               const rowHtml = renderBlockHtml(
-                adaptedRow,
+                adaptedHeader,
                 theme,
                 advance,
                 indent + '    ',
                 mergedSurface.headerTextColor,
-                whatsappCenter
+                whatsappCenter,
+                false,
+                cartCheckout
               );
               return `${indent}  <div style="position:relative; z-index:35; padding:${headerPad};${headerBgCss}">\n${rowHtml}\n${indent}  </div>`;
             }
-            if (child.id === containerMergeInfo.primaryChild?.id) {
+            if (child.id === containerMergeInfo.directChild?.id) {
               return renderBlockHtml(
                 child,
                 theme,
                 advance,
                 indent + '  ',
-                nextInheritedTextColor,
+                mergedBodyInherited,
                 whatsappCenter,
-                true
+                true,
+                cartCheckout
               );
             }
             const extraHtml = renderBlockHtml(
@@ -958,27 +988,60 @@ ${indent}</div>`;
               theme,
               advance,
               indent + '    ',
-              nextInheritedTextColor,
-              whatsappCenter
+              mergedBodyInherited,
+              whatsappCenter,
+              false,
+              cartCheckout
             );
             return extraHtml
-              ? `${indent}  <div style="padding:8px 14px;">\n${extraHtml}\n${indent}  </div>`
+              ? `${indent}  <div style="padding:${containerMergeInfo.flushInner ? '8px 14px' : '8px 0 0 0'};">\n${extraHtml}\n${indent}  </div>`
               : '';
           })
           .filter(Boolean)
           .join('\n');
+        const outerPadCss = containerMergeInfo.flushInner ? ' padding:0;' : '';
         return `${indent}<div${hoverCls}${jumpAttr} data-merged-card-root="1" style="${css}; background-color:${sanitizeCssColor(
           mergedSurface.cardBg,
           '#FFFFFF'
-        )};${bgImgCss}${cssVarsStr} padding:0; overflow:hidden;">\n${mergedInner}\n${indent}</div>`;
+        )};${bgImgCss}${cssVarsStr}${outerPadCss} overflow:hidden;">\n${mergedInner}\n${indent}</div>`;
       }
+
+      const isIntermediateMergedWrapper =
+        inMergedContainerCard &&
+        children.length === 1 &&
+        !children.some(isSectionHeaderRowBlock) &&
+        Boolean(findPrimaryMergedCardMatch(block));
+      const isMergedLeafContainerCard =
+        inMergedContainerCard && !isIntermediateMergedWrapper;
 
       const inner = children
         .map((child) =>
-          renderBlockHtml(child, theme, advance, indent + '  ', nextInheritedTextColor, whatsappCenter)
+          renderBlockHtml(
+            child,
+            theme,
+            advance,
+            indent + '  ',
+            nextInheritedTextColor,
+            whatsappCenter,
+            isIntermediateMergedWrapper,
+            cartCheckout
+          )
         )
         .filter(Boolean)
         .join('\n');
+      if (isMergedLeafContainerCard) {
+        const s = block.style;
+        const padX = s.paddingX ?? s.padding;
+        const pt = s.paddingTop ?? s.padding;
+        const pb = s.paddingBottom ?? s.padding;
+        const pl = s.paddingLeft ?? padX;
+        const pr = s.paddingRight ?? padX;
+        const leafPad =
+          pt === 0 && pb === 0 && pl === 0 && pr === 0
+            ? '14px'
+            : `${pt}px ${pr}px ${pb}px ${pl}px`;
+        return `${indent}<div${hoverCls}${jumpAttr} style="${css}; padding:${leafPad};">\n${inner}\n${indent}</div>`;
+      }
       return `${indent}<div${hoverCls}${jumpAttr} style="${css}">\n${inner}\n${indent}</div>`;
     }
 
@@ -1291,6 +1354,7 @@ ${indent}</div>`;
       }
 
       if (rowMode === 'vertical') {
+        const passMergedToSingleChild = inMergedContainerCard && rowChildren.length === 1;
         const cols = rowChildren
           .map(
             (child) =>
@@ -1299,7 +1363,10 @@ ${indent}</div>`;
                 theme,
                 advance,
                 indent + '    ',
-                nextInheritedTextColor
+                nextInheritedTextColor,
+                whatsappCenter,
+                passMergedToSingleChild,
+                cartCheckout
               )}\n${indent}  </div>`
           )
           .join('\n');
@@ -1314,6 +1381,7 @@ ${indent}</div>`;
         rowGridRows > 0
           ? ` grid-template-rows: repeat(${rowGridRows}, minmax(${rowColMinH > 0 ? `${rowColMinH}px` : 'auto'}, 1fr));`
           : '';
+      const passMergedToSingleGridChild = inMergedContainerCard && rowChildren.length === 1;
       const cols = rowChildren
         .map(
           (child) =>
@@ -1322,11 +1390,17 @@ ${indent}</div>`;
               theme,
               advance,
               indent + '    ',
-              nextInheritedTextColor
+              nextInheritedTextColor,
+              whatsappCenter,
+              passMergedToSingleGridChild,
+              cartCheckout
             )}\n${indent}  </div>`
         )
         .join('\n');
-      return `${indent}<div${hoverCls} data-row-mode="grid" style="${css}; display: grid; grid-template-columns: repeat(${rowCols}, minmax(0, 1fr));${gridRowsCss} gap: ${rowGap}px; align-items: stretch;">\n${cols}\n${indent}</div>`;
+      const gridColsCss = passMergedToSingleGridChild
+        ? 'minmax(0, 1fr)'
+        : `repeat(${rowCols}, minmax(0, 1fr))`;
+      return `${indent}<div${hoverCls} data-row-mode="grid" style="${css}; display: grid; grid-template-columns: ${gridColsCss};${gridRowsCss} gap: ${rowGap}px; align-items: stretch;">\n${cols}\n${indent}</div>`;
     }
 
     case 'text': {
@@ -3683,7 +3757,9 @@ ${indent}</div>`;
       const accent = c.fnbAccentColor || theme.accentColor || '#EA580C';
       const titleSize = Math.max(12, Math.min(24, c.fnbItemTitleSize ?? block.style.fontSize ?? 15));
       const descSize = Math.max(10, Math.min(18, c.fnbItemDescSize ?? 12));
-      const showCats = Boolean(c.fnbShowCategories) && !hiddenSubSet.has('fnb_categories');
+      const showCats =
+        Boolean(c.fnbShowCategories) &&
+        !hiddenSubSet.has('fnb_categories');
       const showSearch = c.fnbShowSearch !== false && !hiddenSubSet.has('fnb_search');
       const groupByCat = c.fnbGroupByCategory !== false && !hiddenSubSet.has('fnb_section_heading');
       const searchPh = c.fnbSearchPlaceholder || 'Cari makanan dan minuman...';
@@ -6048,7 +6124,12 @@ ${indent}</div>`;
         const mediaH = Math.round(mediaW * 0.78);
         const itemKey = `${escapeHtml(block.id)}::sc_${escapeHtml(block.id)}`;
         const showAccentLine = c.cardPopoutAccentLine !== false;
-        const cartPos = c.cardPopoutCartPosition ?? 'bottom-left';
+        const itemStyleForPop = resolveItemButtonStyle(cartCheckout, block.id, block.id);
+        const cartPos =
+          c.cardActionButtons?.buttonPosition ||
+          itemStyleForPop?.buttonPosition ||
+          c.cardPopoutCartPosition ||
+          'bottom-left';
         const cartLayout = c.cardPopoutCartLayout ?? 'horizontal';
         const isVerticalStepper = cartLayout === 'vertical';
         const pop = resolveImagePopoutMetrics(c, {
@@ -6068,16 +6149,46 @@ ${indent}</div>`;
           3
         )};--pop-shadow:${pop.dropShadowCss};--pop-shadow-hover:${pop.hoverDropShadowCss};`;
         const cartPosCss =
-          cartPos === 'top-right'
-            ? 'position:absolute; top:10px; right:10px; z-index:30;'
-            : 'position:relative; margin-top:auto; padding-top:12px; z-index:30; align-self:flex-start;';
+          cartPos === 'top-left'
+            ? 'position:absolute; top:10px; left:10px; z-index:35;'
+            : cartPos === 'top-center'
+            ? 'position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:35;'
+            : cartPos === 'top-right'
+            ? 'position:absolute; top:10px; right:10px; z-index:35;'
+            : cartPos === 'middle-left'
+            ? 'position:absolute; top:50%; left:10px; transform:translateY(-50%); z-index:35;'
+            : cartPos === 'middle-center'
+            ? 'position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:35;'
+            : cartPos === 'middle-right'
+            ? 'position:absolute; top:50%; right:10px; transform:translateY(-50%); z-index:35;'
+            : cartPos === 'bottom-right'
+            ? 'position:absolute; bottom:10px; right:10px; z-index:35;'
+            : cartPos === 'bottom-center'
+            ? 'position:relative; margin-top:auto; padding-top:12px; z-index:35; align-self:center;'
+            : 'position:relative; margin-top:auto; padding-top:12px; z-index:35; align-self:flex-start;';
+        const popBodyTopPad =
+          cartPos === 'top-left' || cartPos === 'top-center' ? '48px' : '14px';
         const cartIconSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>`;
         const stepperLayoutCss = isVerticalStepper
           ? 'flex-direction:column; gap:4px; padding:6px 4px;'
           : 'flex-direction:row; gap:5px; padding:2px 6px;';
+        const popBtnBg =
+          c.cardActionButtons?.primaryStyleOverride?.bgColor?.trim() ||
+          itemStyleForPop?.bgColor?.trim() ||
+          'rgba(255,255,255,0.95)';
+        const popBtnColor =
+          c.cardActionButtons?.primaryStyleOverride?.iconColor?.trim() ||
+          itemStyleForPop?.iconColor?.trim() ||
+          (popBtnBg === 'rgba(255,255,255,0.95)' ? '#0F172A' : '#FFFFFF');
         const cartHtml =
           !hideDefaultContent && c.cardEnableCart && !c.universalCartEnabled
-            ? `<div style="${cartPosCss}" data-cart-stop-link="1"><button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="Tambah ke Keranjang" style="display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:9999px; border:0; background:rgba(255,255,255,0.95); color:#0F172A; line-height:1; cursor:pointer; box-shadow:0 4px 10px rgba(15,23,42,0.18);">${cartIconSvg}</button><div data-fnb-stepper="${itemKey}" style="display:none; ${stepperLayoutCss} align-items:center; border-radius:9999px; background:rgba(255,255,255,0.96); color:#0F172A; box-shadow:0 4px 12px rgba(15,23,42,0.18);"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;${isVerticalStepper ? ' line-height:1; padding:2px 0;' : ''}">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#059669; color:#FFFFFF; font-weight:700; cursor:pointer;">+</button></div></div>`
+            ? `<div style="${cartPosCss}" data-cart-stop-link="1"><button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="Tambah ke Keranjang" style="display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:9999px; border:0; background:${sanitizeCssColor(
+                popBtnBg,
+                '#FFFFFF'
+              )}; color:${sanitizeCssColor(
+                popBtnColor,
+                '#0F172A'
+              )}; line-height:1; cursor:pointer; box-shadow:0 4px 10px rgba(15,23,42,0.18);">${cartIconSvg}</button><div data-fnb-stepper="${itemKey}" style="display:none; ${stepperLayoutCss} align-items:center; border-radius:9999px; background:rgba(255,255,255,0.96); color:#0F172A; box-shadow:0 4px 12px rgba(15,23,42,0.18);"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;${isVerticalStepper ? ' line-height:1; padding:2px 0;' : ''}">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#059669; color:#FFFFFF; font-weight:700; cursor:pointer;">+</button></div></div>`
             : '';
         const popMediaEl =
           !isMediaOff && c.cardImage
@@ -6134,7 +6245,7 @@ ${indent}</div>`;
         }" style="position:relative; background:linear-gradient(160deg, ${gradFrom} 0%, ${gradTo} 100%); border-radius:${radius}px; overflow:visible; color:${fg}; min-height:${Math.max(
           208,
           block.style.minHeight || 0
-        )}px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 14px 26px -12px rgba(15,23,42,0.24);">${cardHeaderHtml}<div style="position:relative; padding:14px 14px 12px 14px; flex:1; display:flex; flex-direction:column; justify-content:space-between;">${defaultPopBody}${bodySlotHtml}${cartHtml}</div>${popMediaEl}${optionalAccentStripHtml}</div></div>`;
+        )}px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 14px 26px -12px rgba(15,23,42,0.24);">${cardHeaderHtml}<div style="position:relative; padding:${popBodyTopPad} 14px 12px 14px; flex:1; display:flex; flex-direction:column; justify-content:space-between;">${defaultPopBody}${bodySlotHtml}${cartHtml}</div>${popMediaEl}${optionalAccentStripHtml}</div></div>`;
         cardHtml = actionUrl
           ? `<a href="${escapeHtml(actionUrl)}" target="_blank" rel="noopener noreferrer" style="display:block; text-decoration:none; color:inherit;">${innerPopCard}</a>`
           : innerPopCard;

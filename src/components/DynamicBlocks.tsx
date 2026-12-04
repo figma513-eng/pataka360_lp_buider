@@ -887,7 +887,8 @@ export function FnbCatalogCard({
   const fontStack = resolveCssFontFamily(s.fontFamily) || resolveCssFontFamily(theme.fontFamily);
 
   const showCategories =
-    Boolean(c.fnbShowCategories) && !isSubLayerHidden(block, 'fnb_categories');
+    Boolean(c.fnbShowCategories) &&
+    !isSubLayerHidden(block, 'fnb_categories');
   const showSearch =
     c.fnbShowSearch !== false && !isSubLayerHidden(block, 'fnb_search');
   const showSectionHeadings =

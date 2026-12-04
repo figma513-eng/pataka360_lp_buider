@@ -107,12 +107,14 @@ import {
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
 import {
-  applyMergedHeaderContrastToRow,
+  applyMergedHeaderContrastToBlock,
+  findPrimaryMergedCardMatch,
   getStandardFooterTools,
   hasBlockSectionHeader,
   hasUnifiedBlockCardChrome,
   isContainerMergingInnerCard,
   isInnerCardBgMerged,
+  isMergedContainerHeaderChild,
   isSectionHeaderRowBlock,
   isSelfCardedBlockType,
   resolveCardSurfaceStyle,
@@ -1229,15 +1231,34 @@ export function MobileCanvas({
     const hasUnifiedCardChrome = hasUnifiedBlockCardChrome(block);
     const isMergedStandalone = hasUnifiedCardChrome && isInnerCardBgMerged(block);
     const containerMergeInfo =
-      block.type === 'container'
+      block.type === 'container' && !inMergedContainerCard
         ? isContainerMergingInnerCard(block)
-        : { merged: false, primaryChild: null };
-    const isContainerMerged = containerMergeInfo.merged && Boolean(containerMergeInfo.primaryChild);
+        : {
+            merged: false,
+            primaryChild: null,
+            directChild: null,
+            wrapperIds: [],
+            flushInner: false,
+            isInnerContainerCard: false,
+          };
+    const isContainerMerged =
+      containerMergeInfo.merged &&
+      Boolean(containerMergeInfo.primaryChild) &&
+      Boolean(containerMergeInfo.directChild);
+    const isIntermediateMergedContainerWrapper =
+      inMergedContainerCard &&
+      block.type === 'container' &&
+      (block.children ?? []).length === 1 &&
+      !(block.children ?? []).some(isSectionHeaderRowBlock) &&
+      Boolean(findPrimaryMergedCardMatch(block));
+    const isMergedLeafContainerCard =
+      inMergedContainerCard && block.type === 'container' && !isIntermediateMergedContainerWrapper;
     const containerMergedSurface =
       isContainerMerged && containerMergeInfo.primaryChild
         ? resolveCardSurfaceStyle(containerMergeInfo.primaryChild, theme, {
             activeItemId: activeItemIdByBlockId[containerMergeInfo.primaryChild.id],
             fallbackTextColor: resolvedTextColor,
+            outerContainer: block,
           })
         : null;
     const standaloneMergedSurface = isMergedStandalone
@@ -1454,13 +1475,21 @@ export function MobileCanvas({
                   ...(containerMergedSurface.cssVars
                     ? (containerMergedSurface.cssVars as React.CSSProperties)
                     : {}),
-                  padding: '0px',
+                  ...(containerMergeInfo.flushInner
+                    ? { padding: '0px' }
+                    : padTop === 0 && padBottom === 0 && padLeft === 0 && padRight === 0
+                    ? { padding: '12px' }
+                    : {}),
                   overflow: 'hidden',
                   transition: 'background-color 280ms ease',
                 }
               : inMergedContainerCard
               ? {
-                  padding: '0px',
+                  padding: isMergedLeafContainerCard
+                    ? padTop === 0 && padBottom === 0 && padLeft === 0 && padRight === 0
+                      ? '14px'
+                      : `${padTop}px ${padRight}px ${padBottom}px ${padLeft}px`
+                    : '0px',
                   marginTop: '0px',
                   marginBottom: '0px',
                   borderRadius: '0px',
@@ -1771,50 +1800,73 @@ export function MobileCanvas({
                         </div>
                       ))}
                     </div>
-                  ) : isContainerMerged && containerMergedSurface && containerMergeInfo.primaryChild ? (
-                    children.map((child) => {
-                      if (isSectionHeaderRowBlock(child)) {
-                        const adaptedRow = applyMergedHeaderContrastToRow(
-                          child,
-                          containerMergedSurface
-                        );
+                  ) : isContainerMerged && containerMergedSurface && containerMergeInfo.directChild ? (
+                    (() => {
+                      const primaryDirectIdx = children.findIndex(
+                        (c) => c.id === containerMergeInfo.directChild?.id
+                      );
+                      const mergedBodyInherited = containerMergedSurface.isDarkBody
+                        ? '#FFFFFF'
+                        : nextInheritedTextColor;
+                      return children.map((child, childIdx) => {
+                        if (isMergedContainerHeaderChild(child, childIdx, primaryDirectIdx)) {
+                          const adaptedHeader = applyMergedHeaderContrastToBlock(
+                            child,
+                            containerMergedSurface
+                          );
+                          return (
+                            <div
+                              key={child.id}
+                              style={
+                                containerMergeInfo.flushInner
+                                  ? {
+                                      position: 'relative',
+                                      zIndex: 35,
+                                      padding: containerMergedSurface.seamlessTopArch
+                                        ? '14px 16px 4px 16px'
+                                        : '14px 16px 6px 16px',
+                                      backgroundColor: containerMergedSurface.headerBg,
+                                      backgroundImage: containerMergedSurface.headerBgImage,
+                                      transition: 'background-color 280ms ease',
+                                    }
+                                  : {
+                                      position: 'relative',
+                                      zIndex: 35,
+                                      paddingBottom: '8px',
+                                    }
+                              }
+                            >
+                              {renderBlockContent(
+                                adaptedHeader,
+                                depth + 1,
+                                containerMergedSurface.headerTextColor
+                              )}
+                            </div>
+                          );
+                        }
+                        if (child.id === containerMergeInfo.directChild?.id) {
+                          return renderBlockContent(
+                            child,
+                            depth + 1,
+                            mergedBodyInherited,
+                            false,
+                            true
+                          );
+                        }
                         return (
                           <div
                             key={child.id}
-                            style={{
-                              position: 'relative',
-                              zIndex: 35,
-                              padding: containerMergedSurface.seamlessTopArch
-                                ? '14px 16px 4px 16px'
-                                : '14px 16px 6px 16px',
-                              backgroundColor: containerMergedSurface.headerBg,
-                              backgroundImage: containerMergedSurface.headerBgImage,
-                              transition: 'background-color 280ms ease',
-                            }}
+                            className={containerMergeInfo.flushInner ? 'px-3.5 py-2' : 'pt-2'}
                           >
-                            {renderBlockContent(
-                              adaptedRow,
-                              depth + 1,
-                              containerMergedSurface.headerTextColor
-                            )}
+                            {renderBlockContent(child, depth + 1, mergedBodyInherited)}
                           </div>
                         );
-                      }
-                      if (child.id === containerMergeInfo.primaryChild?.id) {
-                        return renderBlockContent(
-                          child,
-                          depth + 1,
-                          nextInheritedTextColor,
-                          false,
-                          true
-                        );
-                      }
-                      return (
-                        <div key={child.id} className="px-3.5 py-2">
-                          {renderBlockContent(child, depth + 1, nextInheritedTextColor)}
-                        </div>
-                      );
-                    })
+                      });
+                    })()
+                  ) : isIntermediateMergedContainerWrapper ? (
+                    children.map((child) =>
+                      renderBlockContent(child, depth + 1, nextInheritedTextColor, false, true)
+                    )
                   ) : (
                     children.map((child) =>
                       renderBlockContent(child, depth + 1, nextInheritedTextColor)
@@ -2489,6 +2541,7 @@ export function MobileCanvas({
           }
 
           if (rowMode === 'vertical') {
+            const passMergedToSingleChild = inMergedContainerCard && rowChildren.length === 1;
             return (
               <div
                 style={{
@@ -2504,7 +2557,13 @@ export function MobileCanvas({
                     }}
                     className="w-full min-w-0 flex flex-col [&>*]:flex-1"
                   >
-                    {renderBlockContent(child, depth + 1, nextInheritedTextColor)}
+                    {renderBlockContent(
+                      child,
+                      depth + 1,
+                      nextInheritedTextColor,
+                      false,
+                      passMergedToSingleChild
+                    )}
                   </div>
                 ))}
               </div>
@@ -2515,11 +2574,14 @@ export function MobileCanvas({
             typeof block.content.rowGridRows === 'number' && block.content.rowGridRows > 0
               ? Math.max(1, Math.min(10, Math.round(block.content.rowGridRows)))
               : 0;
+          const passMergedToSingleGridChild = inMergedContainerCard && rowChildren.length === 1;
           return (
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: `repeat(${rowCols}, minmax(0, 1fr))`,
+                gridTemplateColumns: passMergedToSingleGridChild
+                  ? 'minmax(0, 1fr)'
+                  : `repeat(${rowCols}, minmax(0, 1fr))`,
                 gridTemplateRows:
                   rowGridRows > 0
                     ? `repeat(${rowGridRows}, minmax(${rowColMinH > 0 ? `${rowColMinH}px` : 'auto'}, 1fr))`
@@ -2536,7 +2598,13 @@ export function MobileCanvas({
                   }}
                   className="min-w-0 flex flex-col [&>*]:flex-1"
                 >
-                  {renderBlockContent(child, depth + 1, nextInheritedTextColor, rowCols > 1)}
+                  {renderBlockContent(
+                    child,
+                    depth + 1,
+                    nextInheritedTextColor,
+                    !passMergedToSingleGridChild && rowCols > 1,
+                    passMergedToSingleGridChild
+                  )}
                 </div>
               ))}
             </div>

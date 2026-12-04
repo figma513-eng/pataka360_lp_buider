@@ -1202,8 +1202,8 @@ export interface BlockContent {
   cardActionButtons?: CardActionButtonsConfig;
   /** Garis vertikal aksen halus di kiri bawah harga pada Kartu Produk 3D Pop-Out */
   cardPopoutAccentLine?: boolean;
-  /** Posisi tombol keranjang kompak pada Kartu Produk 3D Pop-Out */
-  cardPopoutCartPosition?: 'bottom-left' | 'top-right';
+  /** Posisi tombol keranjang / aksi pada Kartu Produk 3D Pop-Out (9 arah) */
+  cardPopoutCartPosition?: CardButtonPosition;
   /** Arah tampilan stepper kuantitas (- 1 +) pada Kartu Produk 3D Pop-Out */
   cardPopoutCartLayout?: 'horizontal' | 'vertical';
   // Aksi Universal (Berlaku pada semua lapisan: Tipe Pesanan Pusat, URL, WhatsApp, Halaman, Sheet 4 Arah, Bagian/Card, Keranjang, Kembali)
@@ -1651,6 +1651,8 @@ export interface CardActionButtonsConfig {
   /** Optional manual color/icon override for secondary button (empty = follow Pusat default) */
   secondaryStyleOverride?: ItemOrderButtonStyle;
   layout?: CardActionLayoutStyle;
+  /** Penempatan tombol/ikon di kartu (9 posisi arah) */
+  buttonPosition?: CardButtonPosition;
 }
 
 export type BusinessCategoryId =
@@ -1729,17 +1731,32 @@ export type OrderButtonIconId =
   | 'check-circle'
   | 'none';
 
+export type CardButtonPosition =
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'middle-left'
+  | 'middle-center'
+  | 'middle-right'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'bottom-right';
+
 export interface ItemOrderButtonStyle {
   /** Custom button text shown on the product card */
   label?: string;
   /** Icon rendered inside the product order button */
   icon?: OrderButtonIconId;
+  /** When true, renders only the icon button without text label */
+  iconOnly?: boolean;
   /** Hex background color of the product order button */
   bgColor?: string;
   /** Optional text color override */
   textColor?: string;
   /** Optional icon color override */
   iconColor?: string;
+  /** Penempatan posisi tombol/ikon di kartu (9 posisi arah) */
+  buttonPosition?: CardButtonPosition;
 }
 
 export interface ProductStockTypeConfig {
@@ -1758,6 +1775,8 @@ export interface ProductStockAssignment {
 
 export interface GlobalCartCheckoutConfig {
   enabled: boolean;
+  /** Master ON/OFF toggle in Usaha & WA connected to all category_tabs and fnb_catalog category tools/blocks */
+  productCategoriesEnabled?: boolean;
   businessCategory?: BusinessCategoryId;
   orderButtons?: OrderCanvasButton[];
   /** Per-item / per-block OrderCanvasButton binding map: key = `${blockId}::${itemId}` or `${blockId}` */

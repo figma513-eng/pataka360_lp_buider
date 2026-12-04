@@ -93,12 +93,14 @@ import {
 } from '../../utils/formValidation';
 import { hydrateDefaultFormFields } from '../inspector/DynamicFormBuilderEditor';
 import {
-  applyMergedHeaderContrastToRow,
+  applyMergedHeaderContrastToBlock,
+  findPrimaryMergedCardMatch,
   getStandardFooterTools,
   hasBlockSectionHeader,
   hasUnifiedBlockCardChrome,
   isContainerMergingInnerCard,
   isInnerCardBgMerged,
+  isMergedContainerHeaderChild,
   isSectionHeaderRowBlock,
   isSelfCardedBlockType,
   resolveCardSurfaceStyle,
@@ -1777,7 +1779,8 @@ export function PageRuntimeRenderer({
       : s.borderRadius;
     const useSeamlessInnerSurface =
       inMergedContainerCard ||
-      (isMergedInUnified && block.type === 'floating_product_studio');
+      (isMergedInUnified &&
+        (block.type === 'floating_product_studio' || block.type === 'culinary_spin_slider'));
     const useSeamlessTopArch =
       inMergedContainerCard ||
       (isMergedInUnified && block.type === 'fnb_hero_slider');
@@ -1888,14 +1891,35 @@ export function PageRuntimeRenderer({
       const sliderDotsPosition = block.content.sliderDotsPosition ?? 'below';
       const showScrollbar = Boolean(block.content.sliderShowScrollbar);
       const dotCount = Math.min(children.length, 6);
-      const containerMergeInfo = isContainerMergingInnerCard(block);
+      const containerMergeInfo = !inMergedContainerCard
+        ? isContainerMergingInnerCard(block)
+        : {
+            merged: false,
+            primaryChild: null,
+            directChild: null,
+            wrapperIds: [],
+            flushInner: false,
+            isInnerContainerCard: false,
+          };
       const isContainerMerged =
-        !isSlider && containerMergeInfo.merged && Boolean(containerMergeInfo.primaryChild);
+        !isSlider &&
+        containerMergeInfo.merged &&
+        Boolean(containerMergeInfo.primaryChild) &&
+        Boolean(containerMergeInfo.directChild);
+      const isIntermediateMergedWrapper =
+        inMergedContainerCard &&
+        !isSlider &&
+        children.length === 1 &&
+        !children.some(isSectionHeaderRowBlock) &&
+        Boolean(findPrimaryMergedCardMatch(block));
+      const isMergedLeafContainerCard =
+        inMergedContainerCard && !isSlider && !isIntermediateMergedWrapper;
       const containerMergedSurface =
         isContainerMerged && containerMergeInfo.primaryChild
           ? resolveCardSurfaceStyle(containerMergeInfo.primaryChild, project.theme, {
               activeItemId: activeItemIdByBlockId[containerMergeInfo.primaryChild.id],
               fallbackTextColor: resolvedTextColor,
+              outerContainer: block,
             })
           : null;
       const containerStyle: React.CSSProperties =
@@ -1907,9 +1931,21 @@ export function PageRuntimeRenderer({
               ...(containerMergedSurface.cssVars
                 ? (containerMergedSurface.cssVars as React.CSSProperties)
                 : {}),
-              padding: '0px',
+              padding: containerMergeInfo.flushInner
+                ? '0px'
+                : padTop === 0 && padBottom === 0 && padLeft === 0 && padRight === 0
+                ? '12px'
+                : style.padding,
               overflow: 'hidden',
               transition: 'background-color 280ms ease',
+            }
+          : isMergedLeafContainerCard
+          ? {
+              ...style,
+              padding:
+                padTop === 0 && padBottom === 0 && padLeft === 0 && padRight === 0
+                  ? '14px'
+                  : `${padTop}px ${padRight}px ${padBottom}px ${padLeft}px`,
             }
           : style;
 
@@ -1972,41 +2008,67 @@ export function PageRuntimeRenderer({
             <div className="rounded-xl border-2 border-dashed border-slate-300/80 bg-slate-50/70 px-4 py-6 text-center text-xs font-medium text-slate-500">
               Kotak Isi · Tarik teks, gambar, atau tombol ke sini
             </div>
-          ) : isContainerMerged && containerMergedSurface && containerMergeInfo.primaryChild ? (
-            children.map((child) => {
-              if (isSectionHeaderRowBlock(child)) {
-                const adaptedRow = applyMergedHeaderContrastToRow(child, containerMergedSurface);
+          ) : isContainerMerged && containerMergedSurface && containerMergeInfo.directChild ? (
+            (() => {
+              const primaryDirectIdx = children.findIndex(
+                (c) => c.id === containerMergeInfo.directChild?.id
+              );
+              const mergedBodyInherited = containerMergedSurface.isDarkBody
+                ? '#FFFFFF'
+                : nextInheritedTextColor;
+              return children.map((child, childIdx) => {
+                if (isMergedContainerHeaderChild(child, childIdx, primaryDirectIdx)) {
+                  const adaptedHeader = applyMergedHeaderContrastToBlock(
+                    child,
+                    containerMergedSurface
+                  );
+                  return (
+                    <div
+                      key={child.id}
+                      style={
+                        containerMergeInfo.flushInner
+                          ? {
+                              position: 'relative',
+                              zIndex: 35,
+                              padding: containerMergedSurface.seamlessTopArch
+                                ? '14px 16px 4px 16px'
+                                : '14px 16px 6px 16px',
+                              backgroundColor: containerMergedSurface.headerBg,
+                              backgroundImage: containerMergedSurface.headerBgImage,
+                              transition: 'background-color 280ms ease',
+                            }
+                          : {
+                              position: 'relative',
+                              zIndex: 35,
+                              paddingBottom: '8px',
+                            }
+                      }
+                    >
+                      {renderPreviewBlock(
+                        adaptedHeader,
+                        depth + 1,
+                        containerMergedSurface.headerTextColor
+                      )}
+                    </div>
+                  );
+                }
+                if (child.id === containerMergeInfo.directChild?.id) {
+                  return renderPreviewBlock(child, depth + 1, mergedBodyInherited, true);
+                }
                 return (
                   <div
                     key={child.id}
-                    style={{
-                      position: 'relative',
-                      zIndex: 35,
-                      padding: containerMergedSurface.seamlessTopArch
-                        ? '14px 16px 4px 16px'
-                        : '14px 16px 6px 16px',
-                      backgroundColor: containerMergedSurface.headerBg,
-                      backgroundImage: containerMergedSurface.headerBgImage,
-                      transition: 'background-color 280ms ease',
-                    }}
+                    className={containerMergeInfo.flushInner ? 'px-3.5 py-2' : 'pt-2'}
                   >
-                    {renderPreviewBlock(
-                      adaptedRow,
-                      depth + 1,
-                      containerMergedSurface.headerTextColor
-                    )}
+                    {renderPreviewBlock(child, depth + 1, mergedBodyInherited)}
                   </div>
                 );
-              }
-              if (child.id === containerMergeInfo.primaryChild?.id) {
-                return renderPreviewBlock(child, depth + 1, nextInheritedTextColor, true);
-              }
-              return (
-                <div key={child.id} className="px-3.5 py-2">
-                  {renderPreviewBlock(child, depth + 1, nextInheritedTextColor)}
-                </div>
-              );
-            })
+              });
+            })()
+          ) : isIntermediateMergedWrapper ? (
+            children.map((child) =>
+              renderPreviewBlock(child, depth + 1, nextInheritedTextColor, true)
+            )
           ) : (
             children.map((child) =>
               renderPreviewBlock(child, depth + 1, nextInheritedTextColor)
@@ -2442,6 +2504,7 @@ export function PageRuntimeRenderer({
       }
 
       if (rowMode === 'vertical') {
+        const passMergedToSingleChild = inMergedContainerCard && rowChildren.length === 1;
         return (
           <div
             key={block.id}
@@ -2459,7 +2522,12 @@ export function PageRuntimeRenderer({
                 style={{ minHeight: rowColMinH > 0 ? `${rowColMinH}px` : undefined }}
                 className="w-full min-w-0 flex flex-col [&>*]:h-full"
               >
-                {renderPreviewBlock(child, depth + 1, nextInheritedTextColor)}
+                {renderPreviewBlock(
+                  child,
+                  depth + 1,
+                  nextInheritedTextColor,
+                  passMergedToSingleChild
+                )}
               </div>
             ))}
           </div>
@@ -2470,13 +2538,16 @@ export function PageRuntimeRenderer({
         typeof block.content.rowGridRows === 'number' && block.content.rowGridRows > 0
           ? Math.max(1, Math.min(10, Math.round(block.content.rowGridRows)))
           : 0;
+      const passMergedToSingleGridChild = inMergedContainerCard && rowChildren.length === 1;
       return (
         <div
           key={block.id}
           style={{
             ...style,
             display: 'grid',
-            gridTemplateColumns: `repeat(${rowCols}, minmax(0, 1fr))`,
+            gridTemplateColumns: passMergedToSingleGridChild
+              ? 'minmax(0, 1fr)'
+              : `repeat(${rowCols}, minmax(0, 1fr))`,
             gridTemplateRows:
               rowGridRows > 0
                 ? `repeat(${rowGridRows}, minmax(${rowColMinH > 0 ? `${rowColMinH}px` : 'auto'}, 1fr))`
@@ -2500,7 +2571,12 @@ export function PageRuntimeRenderer({
                   style={{ minHeight: rowColMinH > 0 ? `${rowColMinH}px` : undefined }}
                   className="min-w-0 flex flex-col [&>*]:h-full"
                 >
-                  {renderPreviewBlock(child, depth + 1, nextInheritedTextColor)}
+                  {renderPreviewBlock(
+                    child,
+                    depth + 1,
+                    nextInheritedTextColor,
+                    passMergedToSingleGridChild
+                  )}
                 </div>
               ))}
         </div>

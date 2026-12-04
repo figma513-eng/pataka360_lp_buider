@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Code,
   Copy,
   CornerDownLeft,
@@ -16,12 +17,14 @@ import {
   FileText,
   Italic,
   Layers,
+  LayoutTemplate,
   Link2,
   List,
   ListChecks,
   ListOrdered,
   MessageCircle,
   Minus,
+  Package,
   Pencil,
   Plus,
   RefreshCw,
@@ -36,6 +39,7 @@ import {
   Store,
   Strikethrough,
   Tag,
+  Tags,
   Trash2,
   Truck,
   UserCheck,
@@ -65,6 +69,7 @@ import type {
   ProductStockAssignment,
   ProductStockTypeConfig,
   ProjectRecord,
+  SavedWebTemplate,
   ShippingNoteGroup,
   WhatsappCenterConfig,
   WhatsappCheckoutFormatConfig,
@@ -146,6 +151,7 @@ import {
   ORDER_BUTTON_ICON_OPTIONS,
   OrderButtonIcon,
 } from './OrderButtonIcon';
+import { CardButtonPositionPicker } from './CardButtonPositionPicker';
 import {
   CombinedCenterSettingsPanel,
   ConsultCenterSettingsPanel,
@@ -160,9 +166,24 @@ import {
   resolveFloatingCartCombinedTotal,
   type FloatingOrderTypeSummaryItem,
 } from './DynamicBlocks';
+import {
+  insertDefaultCategoryTabsBlock,
+  inspectCategoryBlocksInProject,
+  toggleProductCategoriesInProject,
+} from '../utils/canvasProductEditor';
+import {
+  TemplateWebHubLeft,
+  TemplateWebHubPreview,
+} from './waCenter/TemplateWebHubPanel';
+import {
+  CanvasProductsHubLeft,
+  CanvasProductsHubPreview,
+} from './waCenter/CanvasProductsHubPanel';
 
 export type WaCheckoutHubTab =
   | 'usaha'
+  | 'template_web'
+  | 'produk'
   | 'item_tipe'
   | 'catatan_stok'
   | 'jalur'
@@ -174,6 +195,8 @@ export type WaCheckoutHubTab =
   | 'kombinasi';
 type CanonicalHubTab =
   | 'usaha'
+  | 'template_web'
+  | 'produk'
   | 'item_tipe'
   | 'catatan_stok'
   | 'jalur'
@@ -184,6 +207,8 @@ type CanonicalHubTab =
 type HubSubTab = 'simulasi' | 'pengaturan' | 'tautan';
 type LivePreviewMode =
   | 'bisnis'
+  | 'template_web'
+  | 'produk'
   | 'item_tipe'
   | 'catatan_stok'
   | 'tombol'
@@ -245,6 +270,8 @@ const BUSINESS_TYPE_GUIDE_ROWS: Array<{
 
 function normalizeHubTab(tab?: WaCheckoutHubTab): CanonicalHubTab {
   if (tab === 'usaha') return 'usaha';
+  if (tab === 'template_web') return 'template_web';
+  if (tab === 'produk') return 'produk';
   if (tab === 'item_tipe') return 'item_tipe';
   if (tab === 'catatan_stok') return 'catatan_stok';
   if (tab === 'jalur') return 'jalur';
@@ -257,6 +284,8 @@ function normalizeHubTab(tab?: WaCheckoutHubTab): CanonicalHubTab {
 
 function previewModeForTab(tab: CanonicalHubTab): LivePreviewMode {
   if (tab === 'usaha') return 'bisnis';
+  if (tab === 'template_web') return 'template_web';
+  if (tab === 'produk') return 'produk';
   if (tab === 'item_tipe') return 'item_tipe';
   if (tab === 'catatan_stok') return 'catatan_stok';
   if (tab === 'jalur') return 'tombol';
@@ -299,6 +328,14 @@ interface WaAndCheckoutPageProps {
   onUpdateProject: (updater: (prev: BuilderProject) => BuilderProject) => void;
   onBackToEditor?: () => void;
   onJumpToBlock: (blockId: string) => void;
+  webTemplates?: SavedWebTemplate[];
+  webTemplatesLoading?: boolean;
+  canEditCanvas?: boolean;
+  canCreateProject?: boolean;
+  onApplyWebTemplate?: (tpl: SavedWebTemplate) => void;
+  onCreateProjectFromWebTemplate?: (tpl: SavedWebTemplate) => void;
+  onOpenSaveWebTemplate?: () => void;
+  onRefreshWebTemplates?: () => void;
 }
 
 type CanvasEntryFilter = 'all' | 'belanja' | 'konsultasi' | 'form';
@@ -346,12 +383,22 @@ export function WaAndCheckoutPage({
   initialTab = 'jalur',
   onUpdateProject,
   onJumpToBlock,
+  webTemplates = [],
+  webTemplatesLoading = false,
+  canEditCanvas = true,
+  canCreateProject = true,
+  onApplyWebTemplate,
+  onCreateProjectFromWebTemplate,
+  onOpenSaveWebTemplate,
+  onRefreshWebTemplates,
 }: WaAndCheckoutPageProps) {
   const [activeTab, setActiveTab] = useState<CanonicalHubTab>(() => normalizeHubTab(initialTab));
   const [subTab, setSubTab] = useState<HubSubTab>('simulasi');
   const [previewMode, setPreviewMode] = useState<LivePreviewMode>(() =>
     previewModeForTab(normalizeHubTab(initialTab))
   );
+  const [selectedWebTemplateId, setSelectedWebTemplateId] = useState<string>('');
+  const [selectedEditProductKey, setSelectedEditProductKey] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [itemGroupSearchQuery, setItemGroupSearchQuery] = useState('');
   const [itemGroupFilterOrderBtnId, setItemGroupFilterOrderBtnId] = useState<string>('all');
@@ -397,7 +444,6 @@ export function WaAndCheckoutPage({
   const [libraryTargetOrderBtnId, setLibraryTargetOrderBtnId] = useState<string>('');
   const [libraryApplyFeedback, setLibraryApplyFeedback] = useState<string | null>(null);
   const [showInactiveFormatOrderTypes, setShowInactiveFormatOrderTypes] = useState(false);
-  const [showInactiveWaConnections, setShowInactiveWaConnections] = useState(false);
   const [formatActionNotice, setFormatActionNotice] = useState<string | null>(null);
   const [waConnectionNotice, setWaConnectionNotice] = useState<string | null>(null);
   const [selectedTemplateOrderBtnId, setSelectedTemplateOrderBtnId] = useState<string>('__checkout_combined__');
@@ -463,6 +509,8 @@ export function WaAndCheckoutPage({
     [checkout, waCenter.mainPhone]
   );
   const [expandedTombolGroups, setExpandedTombolGroups] = useState<Record<string, boolean>>({});
+  const [expandedTombolBulk, setExpandedTombolBulk] = useState<Record<string, boolean>>({});
+  const [expandedTombolItems, setExpandedTombolItems] = useState<Record<string, boolean>>({});
   const [tombolPreviewFocus, setTombolPreviewFocus] = useState<
     | { type: 'all' }
     | { type: 'group'; groupId: string }
@@ -980,13 +1028,6 @@ export function WaAndCheckoutPage({
     );
   };
 
-  const handleToggleOrderButton = (buttonId: string, enabled: boolean) => {
-    const next = orderButtons.map((b) =>
-      b.id === buttonId ? { ...b, enabled, ...(enabled ? {} : { isPrimary: false }) } : b
-    );
-    commitOrderButtons(next);
-  };
-
   const handleUpdateOrderButton = (
     buttonId: string,
     patch: Partial<
@@ -1143,6 +1184,8 @@ export function WaAndCheckoutPage({
       };
       if (merged.label !== undefined && !merged.label.trim()) delete merged.label;
       if (!merged.icon) delete merged.icon;
+      if (!merged.iconOnly) delete merged.iconOnly;
+      if (!merged.buttonPosition) delete merged.buttonPosition;
       if (merged.bgColor !== undefined && !merged.bgColor.trim()) delete merged.bgColor;
       if (merged.textColor !== undefined && !merged.textColor.trim()) delete merged.textColor;
       if (merged.iconColor !== undefined && !merged.iconColor.trim()) delete merged.iconColor;
@@ -1194,6 +1237,8 @@ export function WaAndCheckoutPage({
         };
         if (merged.label !== undefined && !merged.label.trim()) delete merged.label;
         if (!merged.icon) delete merged.icon;
+        if (!merged.iconOnly) delete merged.iconOnly;
+        if (!merged.buttonPosition) delete merged.buttonPosition;
         if (merged.bgColor !== undefined && !merged.bgColor.trim()) delete merged.bgColor;
         if (merged.textColor !== undefined && !merged.textColor.trim()) delete merged.textColor;
         if (merged.iconColor !== undefined && !merged.iconColor.trim()) delete merged.iconColor;
@@ -2909,70 +2954,140 @@ export function WaAndCheckoutPage({
     }));
   };
 
+  const categoryBlocksSummary = useMemo(
+    () => inspectCategoryBlocksInProject(project),
+    [project]
+  );
+  const hasHiddenCategoryBlock = useMemo(
+    () =>
+      categoryBlocksSummary.categoryTabsBlocks.some((b) => b.hidden) ||
+      categoryBlocksSummary.fnbCatalogBlocks.some((b) => !b.showCategories),
+    [categoryBlocksSummary]
+  );
+  const activeWebTemplate = useMemo(
+    () =>
+      webTemplates.find((tpl) => tpl.id === selectedWebTemplateId) ??
+      webTemplates[0] ??
+      null,
+    [webTemplates, selectedWebTemplateId]
+  );
+
+  const showQuickSyncNotice = (msg: string) => {
+    setSyncNotice(msg);
+    window.setTimeout(() => setSyncNotice(null), 3500);
+  };
+
+  const handleEnsureCategoryBlocksVisible = () => {
+    onUpdateProject((prev) => toggleProductCategoriesInProject(prev, true));
+    showQuickSyncNotice('Seluruh alat dan blok Kategori Produk di kanvas telah ditampilkan.');
+  };
+
+  const handleInsertCategoryBlockFromHub = () => {
+    onUpdateProject((prev) => insertDefaultCategoryTabsBlock(prev).project);
+    showQuickSyncNotice('Blok Tombol Kategori ditambahkan ke kanvas dan terhubung aktif.');
+  };
+
   return (
     <div className="flex-1 flex flex-col bg-[#F0F5FA] overflow-hidden min-h-0">
-      {/* Horizontal Centered Sub-Tabs Bar (matches SystemSettingsPage) */}
-      <div className="bg-white border-b border-[#DCE5EF] px-4 sm:px-6 shrink-0">
-        <div className="max-w-6xl mx-auto flex items-center justify-center gap-1 overflow-x-auto">
+      {/* Horizontal Centered Sub-Tabs Bar — aktif: ikon + teks, nonaktif: ikon saja, dengan pemisah jelas */}
+      <div className="bg-white border-b border-[#DCE5EF] px-4 sm:px-6 py-2 shrink-0 overflow-x-auto sm:overflow-visible">
+        <div className="max-w-6xl mx-auto flex items-center justify-center gap-1 w-max sm:w-full">
           {(
             [
               {
                 id: 'usaha' as CanonicalHubTab,
                 label: 'Usaha & WA',
-                icon: <Store className="w-3.5 h-3.5" />,
+                icon: <Store className="w-4 h-4" />,
+              },
+              {
+                id: 'template_web' as CanonicalHubTab,
+                label: `Template (${webTemplates.length})`,
+                icon: <LayoutTemplate className="w-4 h-4" />,
+              },
+              {
+                id: 'produk' as CanonicalHubTab,
+                label: `Produk (${orderableItems.length})`,
+                icon: <Package className="w-4 h-4" />,
               },
               {
                 id: 'item_tipe' as CanonicalHubTab,
                 label: 'Kategori',
-                icon: <Layers className="w-3.5 h-3.5" />,
+                icon: <Layers className="w-4 h-4" />,
               },
               {
                 id: 'catatan_stok' as CanonicalHubTab,
                 label: 'Catatan & Stok',
-                icon: <StickyNote className="w-3.5 h-3.5" />,
+                icon: <StickyNote className="w-4 h-4" />,
               },
               {
                 id: 'jalur' as CanonicalHubTab,
                 label: `Tombol Pesan (${orderableItems.length})`,
-                icon: <Zap className="w-3.5 h-3.5" />,
+                icon: <Zap className="w-4 h-4" />,
               },
               {
                 id: 'kapsul' as CanonicalHubTab,
                 label: 'Pop-Up Pesanan',
-                icon: <ShoppingBag className="w-3.5 h-3.5" />,
+                icon: <ShoppingBag className="w-4 h-4" />,
               },
               {
                 id: 'checkout' as CanonicalHubTab,
                 label: 'Checkout',
-                icon: <ShoppingCart className="w-3.5 h-3.5" />,
+                icon: <ShoppingCart className="w-4 h-4" />,
               },
               {
                 id: 'template_wa' as CanonicalHubTab,
                 label: 'Format Pesan WA',
-                icon: <FileText className="w-3.5 h-3.5" />,
+                icon: <FileText className="w-4 h-4" />,
               },
               {
                 id: 'terhubung' as CanonicalHubTab,
                 label: 'Tampilan Wa Pesanan',
-                icon: <MessageCircle className="w-3.5 h-3.5" />,
+                icon: <MessageCircle className="w-4 h-4" />,
               },
             ] as const
-          ).map((t) => {
+          ).map((t, idx) => {
             const isActive = activeTab === t.id;
             return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => handleTabSwitch(t.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-[11.5px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'border-[#00C98A] text-[#17243D]'
-                    : 'border-transparent text-[#5B708B] hover:text-[#17243D]'
-                }`}
-              >
-                <span className={isActive ? 'text-[#00A873]' : 'text-[#8FA4BF]'}>{t.icon}</span>
-                <span>{t.label}</span>
-              </button>
+              <Fragment key={t.id}>
+                {idx > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-[1.5px] bg-[#CBD5E1] rounded-full shrink-0 mx-0.5"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleTabSwitch(t.id)}
+                  title={t.label}
+                  aria-label={t.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`group relative h-8 rounded-lg inline-flex items-center justify-center transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                    isActive
+                      ? 'px-3 gap-1.5 bg-[#ECFDF6] border border-[#00C98A]/70 text-[#17243D] text-[11.5px] font-bold shadow-2xs'
+                      : 'w-8 text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA] border border-transparent'
+                  }`}
+                >
+                  <span
+                    className={
+                      isActive
+                        ? 'text-[#00A873] shrink-0'
+                        : 'text-[#8FA4BF] group-hover:text-[#17243D] shrink-0'
+                    }
+                  >
+                    {t.icon}
+                  </span>
+                  {isActive ? (
+                    <span>{t.label}</span>
+                  ) : (
+                    <span
+                      role="tooltip"
+                      className="pointer-events-none hidden sm:block absolute top-full mt-1.5 left-1/2 -translate-x-1/2 z-50 px-2 py-1 rounded-md bg-[#17243D] text-white text-[11px] font-semibold whitespace-nowrap shadow-md opacity-0 translate-y-0.5 group-hover:opacity-100 group-hover:translate-y-0 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 transition-all duration-150"
+                    >
+                      {t.label}
+                    </span>
+                  )}
+                </button>
+              </Fragment>
             );
           })}
         </div>
@@ -3043,8 +3158,64 @@ export function WaAndCheckoutPage({
 
             {activeTab === 'usaha' ? (
               <section className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-1 min-h-0 overflow-hidden">
-                {/* Header Gabungan: Usaha & Kategori + Bar Tipe dan Aksi Pesanan */}
+                {/* Header Gabungan: Kategori Produk (Atas) + Usaha & Kategori + Bar Tipe dan Aksi Pesanan */}
                 <div className="p-3.5 border-b border-[#EEF3F8] shrink-0 space-y-3">
+                  {/* KATEGORI PRODUK (Selalu tampil & terhubung ke alat & blok kategori produk) */}
+                  <div className="rounded-lg border border-[#00C98A]/45 bg-[#ECFDF6]/45 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-[#00C98A] text-white">
+                        <Tags className="w-3.5 h-3.5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[12px] font-bold text-[#17243D]">
+                            Kategori Produk
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#00C98A]/15 text-[#059669]">
+                            Tampil
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-[#5B708B] truncate mt-0.5">
+                          {categoryBlocksSummary.totalConnected > 0
+                            ? `Terhubung ke ${categoryBlocksSummary.categoryTabsBlocks.length} blok Tombol Kategori & ${categoryBlocksSummary.fnbCatalogBlocks.length} Katalog F&B`
+                            : 'Terhubung ke alat & blok Tombol Kategori di kanvas (belum terpasang)'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {hasHiddenCategoryBlock && (
+                        <button
+                          type="button"
+                          onClick={handleEnsureCategoryBlocksVisible}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[10.5px] font-semibold transition-colors cursor-pointer"
+                        >
+                          <Check className="w-3 h-3" />
+                          <span>Tampilkan Semua</span>
+                        </button>
+                      )}
+                      {categoryBlocksSummary.firstBlockId ? (
+                        <button
+                          type="button"
+                          onClick={() => onJumpToBlock(categoryBlocksSummary.firstBlockId!)}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer"
+                        >
+                          <ExternalLink className="w-3 h-3 text-[#00A873]" />
+                          <span>Atur Blok</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleInsertCategoryBlockFromHub}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#00C98A]/50 bg-white hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#059669] transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Tambah Blok Kategori</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
                   {/* 3 Menu Sejajar: 1. Pilih Usaha, 2. Pilih Kategori Usaha, 3. Pilih Tipe Order Utama */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                     <div className="rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] px-2.5 py-2">
@@ -3140,7 +3311,7 @@ export function WaAndCheckoutPage({
                         Tipe dan Aksi Pesanan
                       </h2>
                       <span className="px-1.5 py-0.5 rounded bg-[#F0F5FA] border border-[#DCE5EF] text-[10.5px] font-semibold text-[#5B708B] tabular-nums shrink-0">
-                        {activeOrderButtons.length}/{orderButtons.length} aktif
+                        {orderButtons.length} tipe
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -3173,10 +3344,10 @@ export function WaAndCheckoutPage({
                       </div>
                     )}
 
-                    {/* Daftar Tipe Pesanan */}
+                    {/* Daftar Tipe Pesanan (selalu tampil tanpa toggle on/off) */}
                     {orderButtons.map((btn) => {
                       const isLoop = btn.destination === 'loop_pesanan';
-                      const isPrimary = Boolean(btn.isPrimary && btn.enabled);
+                      const isPrimary = Boolean(btn.isPrimary);
                       const cleanDesc = (
                         btn.description || 'Tipe pesanan untuk tombol produk di kanvas.'
                       ).replace(/Bar Pesanan Melayang|Bar Pesanan/gi, 'Pop-Up Pesanan');
@@ -3184,20 +3355,13 @@ export function WaAndCheckoutPage({
                         <div
                           key={btn.id}
                           className={`rounded-lg border transition-all overflow-hidden ${
-                            btn.enabled
-                              ? isPrimary
-                                ? 'border-[#00C98A]/70 border-l-[3px] border-l-[#00C98A] bg-white'
-                                : 'border-[#DCE5EF] bg-white hover:border-[#BFD0E2]'
-                              : 'border-[#E6EEF6] bg-[#F8FBFE]/80 opacity-65'
+                            isPrimary
+                              ? 'border-[#00C98A]/70 border-l-[3px] border-l-[#00C98A] bg-white'
+                              : 'border-[#DCE5EF] bg-white hover:border-[#BFD0E2]'
                           }`}
                         >
-                          {/* Row 1: Toggle + Nama Tipe + Utama + Hapus */}
+                          {/* Row 1: Nama Tipe + Utama + Hapus */}
                           <div className="px-2.5 py-2 flex items-center gap-2">
-                            <ToggleSwitch
-                              checked={btn.enabled}
-                              onChange={(val) => handleToggleOrderButton(btn.id, val)}
-                              label={`Aktifkan ${btn.label}`}
-                            />
                             <input
                               type="text"
                               value={btn.label}
@@ -3286,8 +3450,8 @@ export function WaAndCheckoutPage({
                             </div>
                           </div>
 
-                          {/* Row 3 (Khusus Langsung ke WA saat aktif): Template Pesan WA */}
-                          {btn.enabled && !isLoop && (
+                          {/* Row 3 (Khusus Langsung ke WA): Template Pesan WA */}
+                          {!isLoop && (
                             <div className="px-2.5 py-2 bg-white border-t border-[#EEF3F8] space-y-1">
                               <div className="flex items-center justify-between gap-2 text-[10.5px]">
                                 <label className="font-semibold text-[#5B708B]">
@@ -3322,6 +3486,31 @@ export function WaAndCheckoutPage({
                     })}
                 </div>
               </section>
+            ) : activeTab === 'template_web' ? (
+              <TemplateWebHubLeft
+                templates={webTemplates}
+                loading={webTemplatesLoading}
+                selectedTemplateId={activeWebTemplate?.id ?? ''}
+                onSelectTemplate={(id) => setSelectedWebTemplateId(id)}
+                canEditCanvas={canEditCanvas}
+                canCreateProject={canCreateProject}
+                onApplyTemplate={(tpl) => {
+                  onApplyWebTemplate?.(tpl);
+                  showQuickSyncNotice(`Template Web "${tpl.name}" diterapkan ke usaha aktif.`);
+                }}
+                onCreateProjectFromTemplate={onCreateProjectFromWebTemplate}
+                onOpenSaveTemplate={onOpenSaveWebTemplate}
+                onRefreshTemplates={onRefreshWebTemplates}
+              />
+            ) : activeTab === 'produk' ? (
+              <CanvasProductsHubLeft
+                project={project}
+                selectedProductKey={selectedEditProductKey}
+                onSelectProductKey={(key) => setSelectedEditProductKey(key)}
+                onUpdateProject={onUpdateProject}
+                onJumpToBlock={onJumpToBlock}
+                onNotify={showQuickSyncNotice}
+              />
             ) : activeTab === 'item_tipe' ? (
               /* TAB 2: ATUR KATEGORI — Header dengan filter Semua & Tipe Pesanan di kanan + daftar grup Layer; Kanan tampilan real card */
               <section className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-1 min-h-0 overflow-hidden">
@@ -4541,254 +4730,375 @@ export function WaAndCheckoutPage({
                             </button>
                           </div>
 
-                          {/* Expanded Body: Group Quick Style + Product Cards */}
+                          {/* Expanded Body: Clean Collapsible Group Quick Style + Tidy Product Cards */}
                           {isExpanded && (
                             <div className="border-t border-[#EEF3F8]">
-                              {/* Quick Group Button Styler (Applies to all items in this group) */}
-                              {group.items.length > 1 && (
-                                <div
-                                  onClick={() =>
-                                    setTombolPreviewFocus({
-                                      type: 'group',
-                                      groupId: group.groupId,
-                                    })
-                                  }
-                                  className="px-3.5 py-2.5 bg-[#F8FBFE] border-b border-[#EEF3F8] space-y-2"
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[10.5px] font-bold text-[#17243D]">
-                                      Atur Serentak ({group.items.length} produk di grup ini)
-                                    </span>
-                                    {groupHasCustomStyle && (
+                              {/* Quick Group Button Styler (Collapsible & Tidy) */}
+                              {group.items.length > 1 && (() => {
+                                const isBulkOpen = Boolean(expandedTombolBulk[group.groupId]);
+                                const groupDisplayMode: 'icon_text' | 'icon_only' | 'text_only' =
+                                  firstItemStyle?.iconOnly
+                                    ? 'icon_only'
+                                    : firstItemStyle?.icon === 'none'
+                                    ? 'text_only'
+                                    : 'icon_text';
+                                const iconOptionsWithoutNone = ORDER_BUTTON_ICON_OPTIONS.filter(
+                                  (o) => o.id !== 'none'
+                                );
+
+                                return (
+                                  <div className="bg-[#F8FBFE] border-b border-[#EEF3F8]">
+                                    <div className="px-3.5 py-2 flex items-center justify-between gap-2">
                                       <button
                                         type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
+                                        onClick={() => {
                                           setTombolPreviewFocus({
                                             type: 'group',
                                             groupId: group.groupId,
                                           });
-                                          handleResetGroupButtonStyle(groupKeys);
+                                          setExpandedTombolBulk((prev) => ({
+                                            ...prev,
+                                            [group.groupId]: !prev[group.groupId],
+                                          }));
                                         }}
-                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#5B708B] hover:text-[#17243D] cursor-pointer"
+                                        className="flex items-center gap-1.5 text-[11px] font-bold text-[#17243D] hover:text-[#059669] transition-colors cursor-pointer"
                                       >
-                                        <RotateCcw className="w-2.5 h-2.5" />
-                                        <span>Reset Grup</span>
+                                        <span>Atur Serentak ({group.items.length} produk)</span>
+                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D]">
+                                          <span>{isBulkOpen ? 'Tutup' : 'Ubah Semua'}</span>
+                                          {isBulkOpen ? (
+                                            <ChevronUp className="w-3 h-3" />
+                                          ) : (
+                                            <ChevronDown className="w-3 h-3" />
+                                          )}
+                                        </span>
                                       </button>
+                                      {groupHasCustomStyle && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setTombolPreviewFocus({
+                                              type: 'group',
+                                              groupId: group.groupId,
+                                            });
+                                            handleResetGroupButtonStyle(groupKeys);
+                                          }}
+                                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#5B708B] hover:text-[#17243D] cursor-pointer"
+                                        >
+                                          <RotateCcw className="w-2.5 h-2.5" />
+                                          <span>Reset Grup</span>
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    {isBulkOpen && (
+                                      <div
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="px-3.5 pb-3 pt-1 space-y-2.5 border-t border-[#E6EEF6]"
+                                      >
+                                        {/* Step 1: Mode Tampilan Tombol */}
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="text-[10px] font-semibold text-[#5B708B]">
+                                            Tampilan Tombol
+                                          </span>
+                                          <div className="inline-flex items-center p-0.5 rounded-lg bg-white border border-[#DCE5EF] gap-0.5">
+                                            {(
+                                              [
+                                                { id: 'icon_text', label: 'Ikon + Teks' },
+                                                { id: 'icon_only', label: 'Hanya Tombol' },
+                                                { id: 'text_only', label: 'Teks Saja' },
+                                              ] as const
+                                            ).map((mode) => (
+                                              <button
+                                                key={mode.id}
+                                                type="button"
+                                                onClick={() => {
+                                                  setTombolPreviewFocus({
+                                                    type: 'group',
+                                                    groupId: group.groupId,
+                                                  });
+                                                  if (mode.id === 'icon_only') {
+                                                    handleUpdateGroupButtonStyle(groupKeys, {
+                                                      iconOnly: true,
+                                                      icon:
+                                                        firstItemStyle?.icon &&
+                                                        firstItemStyle.icon !== 'none'
+                                                          ? firstItemStyle.icon
+                                                          : 'shopping-bag',
+                                                    });
+                                                  } else if (mode.id === 'text_only') {
+                                                    handleUpdateGroupButtonStyle(groupKeys, {
+                                                      iconOnly: false,
+                                                      icon: 'none',
+                                                    });
+                                                  } else {
+                                                    handleUpdateGroupButtonStyle(groupKeys, {
+                                                      iconOnly: false,
+                                                      icon:
+                                                        firstItemStyle?.icon &&
+                                                        firstItemStyle.icon !== 'none'
+                                                          ? firstItemStyle.icon
+                                                          : 'shopping-bag',
+                                                    });
+                                                  }
+                                                }}
+                                                className={`px-2 py-1 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
+                                                  groupDisplayMode === mode.id
+                                                    ? 'bg-[#17243D] text-white'
+                                                    : 'text-[#51637D] hover:text-[#17243D]'
+                                                }`}
+                                              >
+                                                {mode.label}
+                                              </button>
+                                            ))}
+                                          </div>
+                                        </div>
+
+                                        {/* Posisi Tombol Grup (9 arah) */}
+                                        <CardButtonPositionPicker
+                                          compact
+                                          label="Posisi Tombol Grup"
+                                          value={firstItemStyle?.buttonPosition}
+                                          onChange={(pos) => {
+                                            setTombolPreviewFocus({
+                                              type: 'group',
+                                              groupId: group.groupId,
+                                            });
+                                            handleUpdateGroupButtonStyle(groupKeys, {
+                                              buttonPosition: pos,
+                                            });
+                                          }}
+                                          onReset={() => {
+                                            setTombolPreviewFocus({
+                                              type: 'group',
+                                              groupId: group.groupId,
+                                            });
+                                            handleUpdateGroupButtonStyle(groupKeys, {
+                                              buttonPosition: undefined,
+                                            });
+                                          }}
+                                        />
+
+                                        {/* Step 2: Ikon + Teks (kondisional sesuai mode) */}
+                                        <div className="grid grid-cols-1 gap-2">
+                                          {groupDisplayMode !== 'text_only' && (
+                                            <div className="flex flex-wrap items-center gap-1">
+                                              {iconOptionsWithoutNone.map((opt) => (
+                                                <button
+                                                  key={opt.id}
+                                                  type="button"
+                                                  title={`Terapkan ikon "${opt.label}" ke semua produk grup`}
+                                                  onClick={() => {
+                                                    setTombolPreviewFocus({
+                                                      type: 'group',
+                                                      groupId: group.groupId,
+                                                    });
+                                                    handleUpdateGroupButtonStyle(groupKeys, {
+                                                      icon: opt.id,
+                                                    });
+                                                  }}
+                                                  className={`w-7 h-7 rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                                                    firstItemStyle?.icon === opt.id
+                                                      ? 'border-[#00C98A] bg-[#ECFDF6] text-[#059669]'
+                                                      : 'border-[#DCE5EF] bg-white text-[#51637D] hover:border-[#8FA4BF] hover:text-[#17243D]'
+                                                  }`}
+                                                >
+                                                  <OrderButtonIcon icon={opt.id} className="w-3.5 h-3.5" />
+                                                </button>
+                                              ))}
+                                            </div>
+                                          )}
+
+                                          {groupDisplayMode !== 'icon_only' && (
+                                            <input
+                                              type="text"
+                                              defaultValue=""
+                                              placeholder="Ubah teks semua tombol grup lalu tekan Enter..."
+                                              onFocus={() =>
+                                                setTombolPreviewFocus({
+                                                  type: 'group',
+                                                  groupId: group.groupId,
+                                                })
+                                              }
+                                              onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                  e.preventDefault();
+                                                  const val = (e.currentTarget.value || '').trim();
+                                                  handleUpdateGroupButtonStyle(groupKeys, { label: val });
+                                                  e.currentTarget.value = '';
+                                                }
+                                              }}
+                                              onBlur={(e) => {
+                                                const val = e.currentTarget.value.trim();
+                                                if (val) {
+                                                  handleUpdateGroupButtonStyle(groupKeys, { label: val });
+                                                  e.currentTarget.value = '';
+                                                }
+                                              }}
+                                              className="w-full h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white text-[11px] text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:border-[#00C98A]"
+                                            />
+                                          )}
+                                        </div>
+
+                                        {/* Step 3: Warna dalam kartu rapi */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                          <div className="rounded-lg border border-[#DCE5EF] bg-white p-2 space-y-1.5">
+                                            <div className="text-[10px] font-semibold text-[#5B708B]">
+                                              Warna Tombol
+                                            </div>
+                                            <div className="flex items-center gap-1 flex-wrap">
+                                              <label
+                                                title="Pilih warna tombol kustom"
+                                                className="w-6 h-6 rounded border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
+                                              >
+                                                <input
+                                                  type="color"
+                                                  value={firstItemStyle?.bgColor || '#00C98A'}
+                                                  onChange={(e) => {
+                                                    setTombolPreviewFocus({
+                                                      type: 'group',
+                                                      groupId: group.groupId,
+                                                    });
+                                                    handleUpdateGroupButtonStyle(groupKeys, {
+                                                      bgColor: e.target.value,
+                                                    });
+                                                  }}
+                                                  className="w-full h-full border-0 bg-transparent cursor-pointer"
+                                                />
+                                              </label>
+                                              {ORDER_BUTTON_COLOR_PRESETS.map((preset) => (
+                                                <button
+                                                  key={preset.hex}
+                                                  type="button"
+                                                  title={`Warna tombol ${preset.label}`}
+                                                  onClick={() => {
+                                                    setTombolPreviewFocus({
+                                                      type: 'group',
+                                                      groupId: group.groupId,
+                                                    });
+                                                    handleUpdateGroupButtonStyle(groupKeys, {
+                                                      bgColor: preset.hex,
+                                                    });
+                                                  }}
+                                                  style={{ backgroundColor: preset.hex }}
+                                                  className="w-4 h-4 rounded-full border border-black/15 hover:scale-110 transition-transform cursor-pointer shrink-0"
+                                                />
+                                              ))}
+                                            </div>
+                                          </div>
+
+                                          {groupDisplayMode !== 'text_only' && (
+                                            <div className="rounded-lg border border-[#DCE5EF] bg-white p-2 space-y-1.5">
+                                              <div className="text-[10px] font-semibold text-[#5B708B]">
+                                                Warna Ikon
+                                              </div>
+                                              <div className="flex items-center gap-1 flex-wrap">
+                                                <label
+                                                  title="Pilih warna ikon kustom"
+                                                  className="w-6 h-6 rounded border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
+                                                >
+                                                  <input
+                                                    type="color"
+                                                    value={
+                                                      firstItemStyle?.iconColor ||
+                                                      firstItemStyle?.textColor ||
+                                                      '#FFFFFF'
+                                                    }
+                                                    onChange={(e) => {
+                                                      setTombolPreviewFocus({
+                                                        type: 'group',
+                                                        groupId: group.groupId,
+                                                      });
+                                                      handleUpdateGroupButtonStyle(groupKeys, {
+                                                        iconColor: e.target.value,
+                                                      });
+                                                    }}
+                                                    className="w-full h-full border-0 bg-transparent cursor-pointer"
+                                                  />
+                                                </label>
+                                                {ORDER_BUTTON_FG_COLOR_PRESETS.map((preset) => (
+                                                  <button
+                                                    key={preset.hex}
+                                                    type="button"
+                                                    title={`Warna ikon ${preset.label}`}
+                                                    onClick={() => {
+                                                      setTombolPreviewFocus({
+                                                        type: 'group',
+                                                        groupId: group.groupId,
+                                                      });
+                                                      handleUpdateGroupButtonStyle(groupKeys, {
+                                                        iconColor: preset.hex,
+                                                      });
+                                                    }}
+                                                    style={{ backgroundColor: preset.hex }}
+                                                    className="w-4 h-4 rounded-full border border-slate-300 hover:scale-110 transition-transform cursor-pointer shrink-0"
+                                                  />
+                                                ))}
+                                              </div>
+                                            </div>
+                                          )}
+
+                                          {groupDisplayMode !== 'icon_only' && (
+                                            <div className="rounded-lg border border-[#DCE5EF] bg-white p-2 space-y-1.5">
+                                              <div className="text-[10px] font-semibold text-[#5B708B]">
+                                                Warna Teks
+                                              </div>
+                                              <div className="flex items-center gap-1 flex-wrap">
+                                                <label
+                                                  title="Pilih warna teks kustom"
+                                                  className="w-6 h-6 rounded border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
+                                                >
+                                                  <input
+                                                    type="color"
+                                                    value={firstItemStyle?.textColor || '#FFFFFF'}
+                                                    onChange={(e) => {
+                                                      setTombolPreviewFocus({
+                                                        type: 'group',
+                                                        groupId: group.groupId,
+                                                      });
+                                                      handleUpdateGroupButtonStyle(groupKeys, {
+                                                        textColor: e.target.value,
+                                                      });
+                                                    }}
+                                                    className="w-full h-full border-0 bg-transparent cursor-pointer"
+                                                  />
+                                                </label>
+                                                {ORDER_BUTTON_FG_COLOR_PRESETS.map((preset) => (
+                                                  <button
+                                                    key={preset.hex}
+                                                    type="button"
+                                                    title={`Warna teks ${preset.label}`}
+                                                    onClick={() => {
+                                                      setTombolPreviewFocus({
+                                                        type: 'group',
+                                                        groupId: group.groupId,
+                                                      });
+                                                      handleUpdateGroupButtonStyle(groupKeys, {
+                                                        textColor: preset.hex,
+                                                      });
+                                                    }}
+                                                    style={{ backgroundColor: preset.hex }}
+                                                    className="w-4 h-4 rounded-full border border-slate-300 hover:scale-110 transition-transform cursor-pointer shrink-0"
+                                                  />
+                                                ))}
+                                              </div>
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
                                     )}
                                   </div>
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    {ORDER_BUTTON_ICON_OPTIONS.map((opt) => (
-                                      <button
-                                        key={opt.id}
-                                        type="button"
-                                        title={`Terapkan ikon "${opt.label}" ke semua produk grup`}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setTombolPreviewFocus({
-                                            type: 'group',
-                                            groupId: group.groupId,
-                                          });
-                                          handleUpdateGroupButtonStyle(groupKeys, { icon: opt.id });
-                                        }}
-                                        className={`h-7 px-2 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                                          firstItemStyle?.icon === opt.id
-                                            ? 'border-[#00C98A] bg-[#ECFDF6] text-[#059669]'
-                                            : 'border-[#DCE5EF] bg-white text-[#51637D] hover:border-[#8FA4BF] hover:text-[#17243D]'
-                                        }`}
-                                      >
-                                        {opt.id === 'none' ? (
-                                          <span>Teks Saja</span>
-                                        ) : (
-                                          <OrderButtonIcon icon={opt.id} className="w-3 h-3" />
-                                        )}
-                                      </button>
-                                    ))}
-                                  </div>
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    <div className="min-w-0">
-                                      <label className="block text-[9.5px] font-semibold text-[#5B708B] mb-1">
-                                        Teks Tombol Grup
-                                      </label>
-                                      <input
-                                        type="text"
-                                        defaultValue=""
-                                        placeholder="Ubah teks semua tombol grup (Enter)..."
-                                        onFocus={() =>
-                                          setTombolPreviewFocus({
-                                            type: 'group',
-                                            groupId: group.groupId,
-                                          })
-                                        }
-                                        onKeyDown={(e) => {
-                                          if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            const val = (e.currentTarget.value || '').trim();
-                                            handleUpdateGroupButtonStyle(groupKeys, { label: val });
-                                            e.currentTarget.value = '';
-                                          }
-                                        }}
-                                        onBlur={(e) => {
-                                          const val = e.currentTarget.value.trim();
-                                          if (val) {
-                                            handleUpdateGroupButtonStyle(groupKeys, { label: val });
-                                            e.currentTarget.value = '';
-                                          }
-                                        }}
-                                        className="w-full h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white text-[11px] text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:border-[#00C98A]"
-                                      />
-                                    </div>
-                                    <div className="min-w-0">
-                                      <label className="block text-[9.5px] font-semibold text-[#5B708B] mb-1">
-                                        Warna Tombol Grup
-                                      </label>
-                                      <div className="flex items-center gap-1.5 h-7">
-                                        <label
-                                          title="Pilih warna tombol untuk semua produk di grup"
-                                          className="w-7 h-7 rounded-md border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
-                                        >
-                                          <input
-                                            type="color"
-                                            value={firstItemStyle?.bgColor || '#00C98A'}
-                                            onChange={(e) => {
-                                              setTombolPreviewFocus({
-                                                type: 'group',
-                                                groupId: group.groupId,
-                                              });
-                                              handleUpdateGroupButtonStyle(groupKeys, {
-                                                bgColor: e.target.value,
-                                              });
-                                            }}
-                                            className="w-full h-full border-0 bg-transparent cursor-pointer"
-                                          />
-                                        </label>
-                                        {ORDER_BUTTON_COLOR_PRESETS.map((preset) => (
-                                          <button
-                                            key={preset.hex}
-                                            type="button"
-                                            title={`Warna tombol ${preset.label} untuk semua produk grup`}
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              setTombolPreviewFocus({
-                                                type: 'group',
-                                                groupId: group.groupId,
-                                              });
-                                              handleUpdateGroupButtonStyle(groupKeys, {
-                                                bgColor: preset.hex,
-                                              });
-                                            }}
-                                            style={{ backgroundColor: preset.hex }}
-                                            className="w-5 h-5 rounded-full border border-black/15 hover:scale-110 transition-transform cursor-pointer shrink-0"
-                                          />
-                                        ))}
-                                      </div>
-                                    </div>
-                                  </div>
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    <div className="min-w-0">
-                                      <label className="block text-[9.5px] font-semibold text-[#5B708B] mb-1">
-                                        Warna Ikon Grup
-                                      </label>
-                                      <div className="flex items-center gap-1.5 h-7">
-                                        <label
-                                          title="Pilih warna ikon untuk semua produk di grup"
-                                          className="w-7 h-7 rounded-md border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
-                                        >
-                                          <input
-                                            type="color"
-                                            value={
-                                              firstItemStyle?.iconColor ||
-                                              firstItemStyle?.textColor ||
-                                              '#FFFFFF'
-                                            }
-                                            onChange={(e) => {
-                                              setTombolPreviewFocus({
-                                                type: 'group',
-                                                groupId: group.groupId,
-                                              });
-                                              handleUpdateGroupButtonStyle(groupKeys, {
-                                                iconColor: e.target.value,
-                                              });
-                                            }}
-                                            className="w-full h-full border-0 bg-transparent cursor-pointer"
-                                          />
-                                        </label>
-                                        {ORDER_BUTTON_FG_COLOR_PRESETS.map((preset) => (
-                                          <button
-                                            key={preset.hex}
-                                            type="button"
-                                            title={`Warna ikon ${preset.label} untuk semua produk grup`}
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              setTombolPreviewFocus({
-                                                type: 'group',
-                                                groupId: group.groupId,
-                                              });
-                                              handleUpdateGroupButtonStyle(groupKeys, {
-                                                iconColor: preset.hex,
-                                              });
-                                            }}
-                                            style={{ backgroundColor: preset.hex }}
-                                            className="w-5 h-5 rounded-full border border-slate-300 hover:scale-110 transition-transform cursor-pointer shrink-0"
-                                          />
-                                        ))}
-                                      </div>
-                                    </div>
-                                    <div className="min-w-0">
-                                      <label className="block text-[9.5px] font-semibold text-[#5B708B] mb-1">
-                                        Warna Teks Grup
-                                      </label>
-                                      <div className="flex items-center gap-1.5 h-7">
-                                        <label
-                                          title="Pilih warna teks untuk semua produk di grup"
-                                          className="w-7 h-7 rounded-md border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
-                                        >
-                                          <input
-                                            type="color"
-                                            value={firstItemStyle?.textColor || '#FFFFFF'}
-                                            onChange={(e) => {
-                                              setTombolPreviewFocus({
-                                                type: 'group',
-                                                groupId: group.groupId,
-                                              });
-                                              handleUpdateGroupButtonStyle(groupKeys, {
-                                                textColor: e.target.value,
-                                              });
-                                            }}
-                                            className="w-full h-full border-0 bg-transparent cursor-pointer"
-                                          />
-                                        </label>
-                                        {ORDER_BUTTON_FG_COLOR_PRESETS.map((preset) => (
-                                          <button
-                                            key={preset.hex}
-                                            type="button"
-                                            title={`Warna teks ${preset.label} untuk semua produk grup`}
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              setTombolPreviewFocus({
-                                                type: 'group',
-                                                groupId: group.groupId,
-                                              });
-                                              handleUpdateGroupButtonStyle(groupKeys, {
-                                                textColor: preset.hex,
-                                              });
-                                            }}
-                                            style={{ backgroundColor: preset.hex }}
-                                            className="w-5 h-5 rounded-full border border-slate-300 hover:scale-110 transition-transform cursor-pointer shrink-0"
-                                          />
-                                        ))}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-                              )}
+                                );
+                              })()}
 
-                              {/* Product Rows inside Group */}
-                              <div className="divide-y divide-[#EEF3F8] bg-[#FAFBFD]/60">
+                              {/* Product Rows inside Group (Clean Scannable Summary + Collapsible Editor) */}
+                              <div className="divide-y divide-[#EEF3F8] bg-white">
                                 {group.items.map((item) => {
                                   const isItemFocused =
                                     tombolRealCardPreview.resolvedFocus.type === 'item' &&
                                     tombolRealCardPreview.resolvedFocus.itemKey === item.key;
+                                  const isItemEditorOpen = Boolean(expandedTombolItems[item.key]);
                                   const resolvedBtn = resolveItemOrderButton(
                                     checkout,
                                     item.key,
@@ -4809,9 +5119,16 @@ export function WaAndCheckoutPage({
                                     ? normalizeWhatsappNumber(resolvedWa.phone)
                                     : '';
                                   const customStyle = checkout.itemButtonStyleMap?.[item.key];
+                                  const isIconOnly = Boolean(customStyle?.iconOnly);
                                   const activeIcon: OrderButtonIconId =
                                     customStyle?.icon ??
                                     (isLoop ? 'shopping-bag' : 'message-circle');
+                                  const itemDisplayMode: 'icon_text' | 'icon_only' | 'text_only' =
+                                    isIconOnly
+                                      ? 'icon_only'
+                                      : activeIcon === 'none'
+                                      ? 'text_only'
+                                      : 'icon_text';
                                   const activeBg =
                                     customStyle?.bgColor ||
                                     (isLoop
@@ -4825,334 +5142,301 @@ export function WaAndCheckoutPage({
                                   const activeLabel =
                                     customStyle?.label?.trim() || defaultBtnLabel;
                                   const hasCustom = Boolean(customStyle);
+                                  const iconOptionsWithoutNone = ORDER_BUTTON_ICON_OPTIONS.filter(
+                                    (o) => o.id !== 'none'
+                                  );
 
                                   return (
                                     <div
                                       key={item.key}
-                                      onClick={() =>
-                                        setTombolPreviewFocus((prev) =>
-                                          prev.type === 'item' && prev.itemKey === item.key
-                                            ? { type: 'group', groupId: group.groupId }
-                                            : {
-                                                type: 'item',
-                                                groupId: group.groupId,
-                                                itemKey: item.key,
-                                              }
-                                        )
-                                      }
-                                      className={`p-3 pl-4 space-y-2.5 transition-colors cursor-pointer ${
+                                      className={`transition-colors border-l-[3px] ${
                                         isItemFocused
-                                          ? 'bg-[#ECFDF6]/80 border-l-[3px] border-l-[#00C98A]'
-                                          : 'hover:bg-white border-l-[3px] border-l-transparent'
+                                          ? 'bg-[#ECFDF6]/45 border-l-[#00C98A]'
+                                          : 'bg-white hover:bg-[#FAFBFD] border-l-transparent'
                                       }`}
                                     >
-                                      {/* Row 1: Product Thumb + Name/Price + Info Tipe & WA + Live Mini Button */}
-                                      <div className="flex items-center gap-2.5">
+                                      {/* Compact Scannable Header Row */}
+                                      <div
+                                        onClick={() => {
+                                          setTombolPreviewFocus({
+                                            type: 'item',
+                                            groupId: group.groupId,
+                                            itemKey: item.key,
+                                          });
+                                          setExpandedTombolItems((prev) => ({
+                                            ...prev,
+                                            [item.key]: !prev[item.key],
+                                          }));
+                                        }}
+                                        className="px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer"
+                                      >
                                         {item.image ? (
                                           <img
                                             src={item.image}
                                             alt={item.title}
-                                            className="w-9 h-9 rounded-md object-cover border border-[#EEF3F8] shrink-0 bg-[#F8FBFE]"
+                                            className="w-8 h-8 rounded-md object-cover border border-[#EEF3F8] shrink-0 bg-[#F8FBFE]"
                                           />
                                         ) : (
-                                          <div className="w-9 h-9 rounded-md bg-[#F0F5FA] border border-[#DCE5EF] flex items-center justify-center shrink-0">
+                                          <div className="w-8 h-8 rounded-md bg-[#F0F5FA] border border-[#DCE5EF] flex items-center justify-center shrink-0">
                                             <ShoppingBag className="w-3.5 h-3.5 text-[#8FA4BF]" />
                                           </div>
                                         )}
+
                                         <div className="flex-1 min-w-0">
-                                          <div className="flex items-center gap-1.5 flex-wrap">
+                                          <div className="flex items-center gap-1.5 min-w-0">
                                             <span className="text-[11.5px] font-bold text-[#17243D] truncate">
                                               {item.title}
                                             </span>
                                             {item.price && (
-                                              <span className="text-[11px] font-bold text-[#059669] tabular-nums shrink-0">
+                                              <span className="text-[10.5px] font-bold text-[#059669] tabular-nums shrink-0">
                                                 {item.price}
                                               </span>
                                             )}
-                                            {isItemFocused && (
-                                              <span className="text-[10px] font-semibold text-[#00A873]">
-                                                · Fokus Item
-                                              </span>
-                                            )}
                                           </div>
-                                          {/* Read-Only Info: Tipe Pesanan + No. WA Tujuan */}
-                                          <div className="text-[10.5px] text-[#5B708B] mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                            <span>
-                                              Tipe:{' '}
-                                              <strong className="font-semibold text-[#17243D]">
-                                                {defaultBtnLabel}
-                                              </strong>{' '}
-                                              ({isLoop ? 'Pop-Up' : 'WA'})
-                                            </span>
-                                            <span aria-hidden="true">·</span>
-                                            <span className="truncate">
-                                              WA:{' '}
-                                              <strong className="font-semibold text-[#17243D]">
-                                                {resolvedWa.label || 'WA Utama'}
-                                              </strong>
-                                              {resolvedPhoneClean ? (
-                                                <span className="font-mono text-[#059669] tabular-nums">
-                                                  {' '}
-                                                  (+{resolvedPhoneClean})
-                                                </span>
-                                              ) : (
-                                                <span className="text-[#D97706]">
-                                                  {' '}
-                                                  (Belum diisi)
-                                                </span>
-                                              )}
+                                          <div className="text-[10px] text-[#64748B] truncate mt-0.5">
+                                            {defaultBtnLabel} ({isLoop ? 'Pop-Up' : 'WA'}) ·{' '}
+                                            <span
+                                              className={
+                                                resolvedPhoneClean
+                                                  ? 'font-mono text-[#059669]'
+                                                  : 'text-[#D97706]'
+                                              }
+                                            >
+                                              {resolvedPhoneClean
+                                                ? `+${resolvedPhoneClean}`
+                                                : 'WA belum diisi'}
                                             </span>
                                           </div>
                                         </div>
+
                                         {/* Live Mini Button Preview */}
                                         <span
                                           style={{
                                             backgroundColor: activeBg,
                                             color: activeText,
                                           }}
-                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold shadow-2xs shrink-0 max-w-[140px]"
+                                          title={activeLabel}
+                                          className={`inline-flex items-center justify-center shadow-2xs shrink-0 ${
+                                            isIconOnly
+                                              ? 'w-7 h-7 rounded-full'
+                                              : 'gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold max-w-[130px]'
+                                          }`}
                                         >
-                                          <OrderButtonIcon
-                                            icon={activeIcon}
-                                            className="w-3 h-3 shrink-0"
-                                            style={{ color: activeIconColor }}
-                                          />
-                                          <span className="truncate">{activeLabel}</span>
+                                          {itemDisplayMode !== 'text_only' && (
+                                            <OrderButtonIcon
+                                              icon={
+                                                activeIcon === 'none'
+                                                  ? isLoop
+                                                    ? 'shopping-bag'
+                                                    : 'message-circle'
+                                                  : activeIcon
+                                              }
+                                              className="w-3 h-3 shrink-0"
+                                              style={{ color: activeIconColor }}
+                                            />
+                                          )}
+                                          {!isIconOnly && (
+                                            <span className="truncate">{activeLabel}</span>
+                                          )}
                                         </span>
+
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setTombolPreviewFocus({
+                                              type: 'item',
+                                              groupId: group.groupId,
+                                              itemKey: item.key,
+                                            });
+                                            setExpandedTombolItems((prev) => ({
+                                              ...prev,
+                                              [item.key]: !prev[item.key],
+                                            }));
+                                          }}
+                                          aria-label={
+                                            isItemEditorOpen
+                                              ? `Tutup pengaturan tombol ${item.title}`
+                                              : `Atur tombol ${item.title}`
+                                          }
+                                          className={`inline-flex items-center gap-0.5 h-7 px-2 rounded-md border text-[10px] font-semibold transition-colors cursor-pointer shrink-0 ${
+                                            isItemEditorOpen
+                                              ? 'border-[#17243D] bg-[#17243D] text-white'
+                                              : 'border-[#DCE5EF] bg-white text-[#51637D] hover:border-[#00C98A] hover:text-[#17243D]'
+                                          }`}
+                                        >
+                                          <span>{isItemEditorOpen ? 'Tutup' : 'Atur'}</span>
+                                          {isItemEditorOpen ? (
+                                            <ChevronUp className="w-3 h-3" />
+                                          ) : (
+                                            <ChevronDown className="w-3 h-3" />
+                                          )}
+                                        </button>
                                       </div>
 
-                                      {/* Row 2: Pilih Icon Tombol */}
-                                      <div
-                                        className="space-y-1"
-                                        onClick={(e) => e.stopPropagation()}
-                                      >
-                                        <div className="flex items-center justify-between gap-2">
-                                          <span className="text-[10px] font-semibold text-[#5B708B]">
-                                            Pilih Ikon Tombol
-                                          </span>
-                                          {hasCustom && (
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setTombolPreviewFocus({
-                                                  type: 'item',
-                                                  groupId: group.groupId,
-                                                  itemKey: item.key,
-                                                });
-                                                handleResetItemButtonStyle(item.key);
-                                              }}
-                                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#5B708B] hover:text-[#17243D] cursor-pointer"
-                                            >
-                                              <RotateCcw className="w-2.5 h-2.5" />
-                                              <span>Reset</span>
-                                            </button>
-                                          )}
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-1">
-                                          {ORDER_BUTTON_ICON_OPTIONS.map((opt) => {
-                                            const isSelectedIcon = activeIcon === opt.id;
-                                            return (
+                                      {/* Expanded Clean Product Button Editor */}
+                                      {isItemEditorOpen && (
+                                        <div
+                                          onClick={(e) => e.stopPropagation()}
+                                          className="mx-3.5 mb-3 p-2.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] space-y-2.5"
+                                        >
+                                          {/* Row 1: Mode Tampilan + Reset */}
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="inline-flex items-center p-0.5 rounded-lg bg-white border border-[#DCE5EF] gap-0.5">
+                                              {(
+                                                [
+                                                  { id: 'icon_text', label: 'Ikon + Teks' },
+                                                  { id: 'icon_only', label: 'Hanya Tombol' },
+                                                  { id: 'text_only', label: 'Teks Saja' },
+                                                ] as const
+                                              ).map((mode) => (
+                                                <button
+                                                  key={mode.id}
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setTombolPreviewFocus({
+                                                      type: 'item',
+                                                      groupId: group.groupId,
+                                                      itemKey: item.key,
+                                                    });
+                                                    const fallbackIc: OrderButtonIconId = isLoop
+                                                      ? 'shopping-bag'
+                                                      : 'message-circle';
+                                                    if (mode.id === 'icon_only') {
+                                                      handleUpdateItemButtonStyle(item.key, {
+                                                        iconOnly: true,
+                                                        icon:
+                                                          activeIcon === 'none'
+                                                            ? fallbackIc
+                                                            : activeIcon,
+                                                      });
+                                                    } else if (mode.id === 'text_only') {
+                                                      handleUpdateItemButtonStyle(item.key, {
+                                                        iconOnly: false,
+                                                        icon: 'none',
+                                                      });
+                                                    } else {
+                                                      handleUpdateItemButtonStyle(item.key, {
+                                                        iconOnly: false,
+                                                        icon:
+                                                          activeIcon === 'none'
+                                                            ? fallbackIc
+                                                            : activeIcon,
+                                                      });
+                                                    }
+                                                  }}
+                                                  className={`px-2 py-1 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
+                                                    itemDisplayMode === mode.id
+                                                      ? 'bg-[#17243D] text-white'
+                                                      : 'text-[#51637D] hover:text-[#17243D]'
+                                                  }`}
+                                                >
+                                                  {mode.label}
+                                                </button>
+                                              ))}
+                                            </div>
+                                            {hasCustom && (
                                               <button
-                                                key={opt.id}
                                                 type="button"
-                                                title={opt.label}
                                                 onClick={() => {
                                                   setTombolPreviewFocus({
                                                     type: 'item',
                                                     groupId: group.groupId,
                                                     itemKey: item.key,
                                                   });
-                                                  handleUpdateItemButtonStyle(item.key, {
-                                                    icon: opt.id,
-                                                  });
+                                                  handleResetItemButtonStyle(item.key);
                                                 }}
-                                                className={`h-7 px-2 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                                                  isSelectedIcon
-                                                    ? 'border-[#17243D] bg-[#17243D] text-white'
-                                                    : 'border-[#DCE5EF] bg-white text-[#51637D] hover:border-[#8FA4BF] hover:text-[#17243D]'
-                                                }`}
+                                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#5B708B] hover:text-[#17243D] cursor-pointer"
                                               >
-                                                {opt.id === 'none' ? (
-                                                  <span>Tanpa Ikon</span>
-                                                ) : (
-                                                  <OrderButtonIcon
-                                                    icon={opt.id}
-                                                    className="w-3 h-3 shrink-0"
-                                                  />
-                                                )}
+                                                <RotateCcw className="w-2.5 h-2.5" />
+                                                <span>Reset</span>
                                               </button>
-                                            );
-                                          })}
-                                        </div>
-                                      </div>
+                                            )}
+                                          </div>
 
-                                      {/* Row 3: Edit Teks Tombol + Warna Tombol */}
-                                      <div
-                                        className="grid grid-cols-1 sm:grid-cols-2 gap-2"
-                                        onClick={(e) => e.stopPropagation()}
-                                      >
-                                        <div className="min-w-0">
-                                          <label className="block text-[10px] font-semibold text-[#5B708B] mb-1">
-                                            Teks Tombol
-                                          </label>
-                                          <input
-                                            type="text"
-                                            value={customStyle?.label ?? ''}
-                                            onFocus={() =>
-                                              setTombolPreviewFocus({
-                                                type: 'item',
-                                                groupId: group.groupId,
-                                                itemKey: item.key,
-                                              })
-                                            }
-                                            onChange={(e) => {
+                                          {/* Posisi Tombol / Ikon di Kartu (9 arah) */}
+                                          <CardButtonPositionPicker
+                                            compact
+                                            label="Posisi Tombol / Ikon"
+                                            value={customStyle?.buttonPosition}
+                                            onChange={(pos) => {
                                               setTombolPreviewFocus({
                                                 type: 'item',
                                                 groupId: group.groupId,
                                                 itemKey: item.key,
                                               });
                                               handleUpdateItemButtonStyle(item.key, {
-                                                label: e.target.value,
+                                                buttonPosition: pos,
                                               });
                                             }}
-                                            placeholder={defaultBtnLabel}
-                                            className="w-full h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:border-[#00C98A]"
+                                            onReset={() => {
+                                              setTombolPreviewFocus({
+                                                type: 'item',
+                                                groupId: group.groupId,
+                                                itemKey: item.key,
+                                              });
+                                              handleUpdateItemButtonStyle(item.key, {
+                                                buttonPosition: undefined,
+                                              });
+                                            }}
                                           />
-                                        </div>
-                                        <div className="min-w-0">
-                                          <label className="block text-[10px] font-semibold text-[#5B708B] mb-1">
-                                            Warna Tombol
-                                          </label>
-                                          <div className="flex items-center gap-1.5 h-7">
-                                            <label
-                                              title="Pilih warna kustom"
-                                              className="w-7 h-7 rounded-md border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
-                                            >
-                                              <input
-                                                type="color"
-                                                value={activeBg}
-                                                onChange={(e) => {
-                                                  setTombolPreviewFocus({
-                                                    type: 'item',
-                                                    groupId: group.groupId,
-                                                    itemKey: item.key,
-                                                  });
-                                                  handleUpdateItemButtonStyle(item.key, {
-                                                    bgColor: e.target.value,
-                                                  });
-                                                }}
-                                                className="w-full h-full border-0 bg-transparent cursor-pointer"
-                                              />
-                                            </label>
-                                            <div className="flex items-center gap-1 flex-wrap">
-                                              {ORDER_BUTTON_COLOR_PRESETS.map((preset) => {
-                                                const isCurrColor =
-                                                  activeBg.toLowerCase() ===
-                                                  preset.hex.toLowerCase();
-                                                return (
-                                                  <button
-                                                    key={preset.hex}
-                                                    type="button"
-                                                    title={preset.label}
-                                                    onClick={() => {
-                                                      setTombolPreviewFocus({
-                                                        type: 'item',
-                                                        groupId: group.groupId,
-                                                        itemKey: item.key,
-                                                      });
-                                                      handleUpdateItemButtonStyle(item.key, {
-                                                        bgColor: preset.hex,
-                                                      });
-                                                    }}
-                                                    style={{ backgroundColor: preset.hex }}
-                                                    className={`w-5 h-5 rounded-full transition-transform cursor-pointer shrink-0 ${
-                                                      isCurrColor
-                                                        ? 'ring-2 ring-offset-1 ring-[#17243D] scale-110'
-                                                        : 'border border-black/10 hover:scale-110'
-                                                    }`}
-                                                  />
-                                                );
-                                              })}
-                                            </div>
-                                          </div>
-                                        </div>
-                                      </div>
 
-                                      {/* Row 4: Warna Ikon + Warna Teks */}
-                                      <div
-                                        className="grid grid-cols-1 sm:grid-cols-2 gap-2"
-                                        onClick={(e) => e.stopPropagation()}
-                                      >
-                                        <div className="min-w-0">
-                                          <label className="block text-[10px] font-semibold text-[#5B708B] mb-1">
-                                            Warna Ikon
-                                          </label>
-                                          <div className="flex items-center gap-1.5 h-7">
-                                            <label
-                                              title="Pilih warna ikon kustom"
-                                              className="w-7 h-7 rounded-md border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
-                                            >
-                                              <input
-                                                type="color"
-                                                value={activeIconColor}
-                                                onChange={(e) => {
-                                                  setTombolPreviewFocus({
-                                                    type: 'item',
-                                                    groupId: group.groupId,
-                                                    itemKey: item.key,
-                                                  });
-                                                  handleUpdateItemButtonStyle(item.key, {
-                                                    iconColor: e.target.value,
-                                                  });
-                                                }}
-                                                className="w-full h-full border-0 bg-transparent cursor-pointer"
-                                              />
-                                            </label>
-                                            <div className="flex items-center gap-1 flex-wrap">
-                                              {ORDER_BUTTON_FG_COLOR_PRESETS.map((preset) => {
-                                                const isCurrIconColor =
-                                                  activeIconColor.toLowerCase() ===
-                                                  preset.hex.toLowerCase();
-                                                return (
-                                                  <button
-                                                    key={preset.hex}
-                                                    type="button"
-                                                    title={`Warna ikon ${preset.label}`}
-                                                    onClick={() => {
-                                                      setTombolPreviewFocus({
-                                                        type: 'item',
-                                                        groupId: group.groupId,
-                                                        itemKey: item.key,
-                                                      });
-                                                      handleUpdateItemButtonStyle(item.key, {
-                                                        iconColor: preset.hex,
-                                                      });
-                                                    }}
-                                                    style={{ backgroundColor: preset.hex }}
-                                                    className={`w-5 h-5 rounded-full transition-transform cursor-pointer shrink-0 ${
-                                                      isCurrIconColor
-                                                        ? 'ring-2 ring-offset-1 ring-[#17243D] scale-110 border border-slate-300'
-                                                        : 'border border-slate-300 hover:scale-110'
-                                                    }`}
-                                                  />
-                                                );
-                                              })}
+                                          {/* Row 2: Ikon & Teks (hanya tampil sesuai mode) */}
+                                          {itemDisplayMode !== 'text_only' && (
+                                            <div className="space-y-1">
+                                              <div className="text-[10px] font-semibold text-[#5B708B]">
+                                                Ikon
+                                              </div>
+                                              <div className="flex flex-wrap items-center gap-1">
+                                                {iconOptionsWithoutNone.map((opt) => {
+                                                  const isSelectedIcon = activeIcon === opt.id;
+                                                  return (
+                                                    <button
+                                                      key={opt.id}
+                                                      type="button"
+                                                      title={opt.label}
+                                                      onClick={() => {
+                                                        setTombolPreviewFocus({
+                                                          type: 'item',
+                                                          groupId: group.groupId,
+                                                          itemKey: item.key,
+                                                        });
+                                                        handleUpdateItemButtonStyle(item.key, {
+                                                          icon: opt.id,
+                                                        });
+                                                      }}
+                                                      className={`w-7 h-7 rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                                                        isSelectedIcon
+                                                          ? 'border-[#17243D] bg-[#17243D] text-white'
+                                                          : 'border-[#DCE5EF] bg-white text-[#51637D] hover:border-[#8FA4BF] hover:text-[#17243D]'
+                                                      }`}
+                                                    >
+                                                      <OrderButtonIcon
+                                                        icon={opt.id}
+                                                        className="w-3.5 h-3.5 shrink-0"
+                                                      />
+                                                    </button>
+                                                  );
+                                                })}
+                                              </div>
                                             </div>
-                                          </div>
-                                        </div>
+                                          )}
 
-                                        <div className="min-w-0">
-                                          <label className="block text-[10px] font-semibold text-[#5B708B] mb-1">
-                                            Warna Teks
-                                          </label>
-                                          <div className="flex items-center gap-1.5 h-7">
-                                            <label
-                                              title="Pilih warna teks kustom"
-                                              className="w-7 h-7 rounded-md border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
-                                            >
+                                          {itemDisplayMode !== 'icon_only' && (
+                                            <div className="space-y-1">
+                                              <label className="block text-[10px] font-semibold text-[#5B708B]">
+                                                Teks Tombol
+                                              </label>
                                               <input
-                                                type="color"
-                                                value={activeText}
+                                                type="text"
+                                                value={customStyle?.label ?? ''}
+                                                onFocus={() =>
+                                                  setTombolPreviewFocus({
+                                                    type: 'item',
+                                                    groupId: group.groupId,
+                                                    itemKey: item.key,
+                                                  })
+                                                }
                                                 onChange={(e) => {
                                                   setTombolPreviewFocus({
                                                     type: 'item',
@@ -5160,45 +5444,191 @@ export function WaAndCheckoutPage({
                                                     itemKey: item.key,
                                                   });
                                                   handleUpdateItemButtonStyle(item.key, {
-                                                    textColor: e.target.value,
+                                                    label: e.target.value,
                                                   });
                                                 }}
-                                                className="w-full h-full border-0 bg-transparent cursor-pointer"
+                                                placeholder={defaultBtnLabel}
+                                                className="w-full h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:border-[#00C98A]"
                                               />
-                                            </label>
-                                            <div className="flex items-center gap-1 flex-wrap">
-                                              {ORDER_BUTTON_FG_COLOR_PRESETS.map((preset) => {
-                                                const isCurrTextColor =
-                                                  activeText.toLowerCase() ===
-                                                  preset.hex.toLowerCase();
-                                                return (
-                                                  <button
-                                                    key={preset.hex}
-                                                    type="button"
-                                                    title={`Warna teks ${preset.label}`}
-                                                    onClick={() => {
+                                            </div>
+                                          )}
+
+                                          {/* Row 3: Kartu Warna Terpisah & Rapi */}
+                                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                            <div className="rounded-lg border border-[#DCE5EF] bg-white p-2 space-y-1.5">
+                                              <div className="text-[10px] font-semibold text-[#5B708B]">
+                                                Warna Tombol
+                                              </div>
+                                              <div className="flex items-center gap-1 flex-wrap">
+                                                <label
+                                                  title="Pilih warna tombol kustom"
+                                                  className="w-6 h-6 rounded border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
+                                                >
+                                                  <input
+                                                    type="color"
+                                                    value={activeBg}
+                                                    onChange={(e) => {
                                                       setTombolPreviewFocus({
                                                         type: 'item',
                                                         groupId: group.groupId,
                                                         itemKey: item.key,
                                                       });
                                                       handleUpdateItemButtonStyle(item.key, {
-                                                        textColor: preset.hex,
+                                                        bgColor: e.target.value,
                                                       });
                                                     }}
-                                                    style={{ backgroundColor: preset.hex }}
-                                                    className={`w-5 h-5 rounded-full transition-transform cursor-pointer shrink-0 ${
-                                                      isCurrTextColor
-                                                        ? 'ring-2 ring-offset-1 ring-[#17243D] scale-110 border border-slate-300'
-                                                        : 'border border-slate-300 hover:scale-110'
-                                                    }`}
+                                                    className="w-full h-full border-0 bg-transparent cursor-pointer"
                                                   />
-                                                );
-                                              })}
+                                                </label>
+                                                {ORDER_BUTTON_COLOR_PRESETS.map((preset) => {
+                                                  const isCurrColor =
+                                                    activeBg.toLowerCase() ===
+                                                    preset.hex.toLowerCase();
+                                                  return (
+                                                    <button
+                                                      key={preset.hex}
+                                                      type="button"
+                                                      title={preset.label}
+                                                      onClick={() => {
+                                                        setTombolPreviewFocus({
+                                                          type: 'item',
+                                                          groupId: group.groupId,
+                                                          itemKey: item.key,
+                                                        });
+                                                        handleUpdateItemButtonStyle(item.key, {
+                                                          bgColor: preset.hex,
+                                                        });
+                                                      }}
+                                                      style={{ backgroundColor: preset.hex }}
+                                                      className={`w-4 h-4 rounded-full transition-transform cursor-pointer shrink-0 ${
+                                                        isCurrColor
+                                                          ? 'ring-2 ring-offset-1 ring-[#17243D] scale-110'
+                                                          : 'border border-black/15 hover:scale-110'
+                                                      }`}
+                                                    />
+                                                  );
+                                                })}
+                                              </div>
                                             </div>
+
+                                            {itemDisplayMode !== 'text_only' && (
+                                              <div className="rounded-lg border border-[#DCE5EF] bg-white p-2 space-y-1.5">
+                                                <div className="text-[10px] font-semibold text-[#5B708B]">
+                                                  Warna Ikon
+                                                </div>
+                                                <div className="flex items-center gap-1 flex-wrap">
+                                                  <label
+                                                    title="Pilih warna ikon kustom"
+                                                    className="w-6 h-6 rounded border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
+                                                  >
+                                                    <input
+                                                      type="color"
+                                                      value={activeIconColor}
+                                                      onChange={(e) => {
+                                                        setTombolPreviewFocus({
+                                                          type: 'item',
+                                                          groupId: group.groupId,
+                                                          itemKey: item.key,
+                                                        });
+                                                        handleUpdateItemButtonStyle(item.key, {
+                                                          iconColor: e.target.value,
+                                                        });
+                                                      }}
+                                                      className="w-full h-full border-0 bg-transparent cursor-pointer"
+                                                    />
+                                                  </label>
+                                                  {ORDER_BUTTON_FG_COLOR_PRESETS.map((preset) => {
+                                                    const isCurrIconColor =
+                                                      activeIconColor.toLowerCase() ===
+                                                      preset.hex.toLowerCase();
+                                                    return (
+                                                      <button
+                                                        key={preset.hex}
+                                                        type="button"
+                                                        title={`Warna ikon ${preset.label}`}
+                                                        onClick={() => {
+                                                          setTombolPreviewFocus({
+                                                            type: 'item',
+                                                            groupId: group.groupId,
+                                                            itemKey: item.key,
+                                                          });
+                                                          handleUpdateItemButtonStyle(item.key, {
+                                                            iconColor: preset.hex,
+                                                          });
+                                                        }}
+                                                        style={{ backgroundColor: preset.hex }}
+                                                        className={`w-4 h-4 rounded-full transition-transform cursor-pointer shrink-0 ${
+                                                          isCurrIconColor
+                                                            ? 'ring-2 ring-offset-1 ring-[#17243D] scale-110 border border-slate-300'
+                                                            : 'border border-slate-300 hover:scale-110'
+                                                        }`}
+                                                      />
+                                                    );
+                                                  })}
+                                                </div>
+                                              </div>
+                                            )}
+
+                                            {itemDisplayMode !== 'icon_only' && (
+                                              <div className="rounded-lg border border-[#DCE5EF] bg-white p-2 space-y-1.5">
+                                                <div className="text-[10px] font-semibold text-[#5B708B]">
+                                                  Warna Teks
+                                                </div>
+                                                <div className="flex items-center gap-1 flex-wrap">
+                                                  <label
+                                                    title="Pilih warna teks kustom"
+                                                    className="w-6 h-6 rounded border border-[#DCE5EF] bg-white p-0.5 flex items-center justify-center cursor-pointer shrink-0"
+                                                  >
+                                                    <input
+                                                      type="color"
+                                                      value={activeText}
+                                                      onChange={(e) => {
+                                                        setTombolPreviewFocus({
+                                                          type: 'item',
+                                                          groupId: group.groupId,
+                                                          itemKey: item.key,
+                                                        });
+                                                        handleUpdateItemButtonStyle(item.key, {
+                                                          textColor: e.target.value,
+                                                        });
+                                                      }}
+                                                      className="w-full h-full border-0 bg-transparent cursor-pointer"
+                                                    />
+                                                  </label>
+                                                  {ORDER_BUTTON_FG_COLOR_PRESETS.map((preset) => {
+                                                    const isCurrTextColor =
+                                                      activeText.toLowerCase() ===
+                                                      preset.hex.toLowerCase();
+                                                    return (
+                                                      <button
+                                                        key={preset.hex}
+                                                        type="button"
+                                                        title={`Warna teks ${preset.label}`}
+                                                        onClick={() => {
+                                                          setTombolPreviewFocus({
+                                                            type: 'item',
+                                                            groupId: group.groupId,
+                                                            itemKey: item.key,
+                                                          });
+                                                          handleUpdateItemButtonStyle(item.key, {
+                                                            textColor: preset.hex,
+                                                          });
+                                                        }}
+                                                        style={{ backgroundColor: preset.hex }}
+                                                        className={`w-4 h-4 rounded-full transition-transform cursor-pointer shrink-0 ${
+                                                          isCurrTextColor
+                                                            ? 'ring-2 ring-offset-1 ring-[#17243D] scale-110 border border-slate-300'
+                                                            : 'border border-slate-300 hover:scale-110'
+                                                        }`}
+                                                      />
+                                                    );
+                                                  })}
+                                                </div>
+                                              </div>
+                                            )}
                                           </div>
                                         </div>
-                                      </div>
+                                      )}
                                     </div>
                                   );
                                 })}
@@ -9310,7 +9740,11 @@ export function WaAndCheckoutPage({
             className={`lg:col-span-2 flex flex-col min-h-[500px] lg:min-h-0 lg:h-full overflow-hidden ${
               previewMode === 'catatan_stok'
                 ? 'gap-3'
-                : previewMode === 'bisnis' || previewMode === 'item_tipe' || previewMode === 'tombol'
+                : previewMode === 'bisnis' ||
+                  previewMode === 'template_web' ||
+                  previewMode === 'produk' ||
+                  previewMode === 'item_tipe' ||
+                  previewMode === 'tombol'
                 ? 'rounded-xl border border-[#DCE5EF] bg-white'
                 : 'rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] items-center justify-center p-4'
             }`}
@@ -9318,6 +9752,8 @@ export function WaAndCheckoutPage({
             <div
               className={
                 previewMode === 'bisnis' ||
+                previewMode === 'template_web' ||
+                previewMode === 'produk' ||
                 previewMode === 'item_tipe' ||
                 previewMode === 'catatan_stok' ||
                 previewMode === 'tombol'
@@ -9325,13 +9761,25 @@ export function WaAndCheckoutPage({
                   : 'w-full max-w-[356px] h-full max-h-[720px] min-h-[460px] rounded-[26px] border-[5px] border-[#17243D] bg-[#F8FAFC] shadow-md overflow-hidden flex flex-col'
               }
             >
-              {previewMode === 'bisnis' ? (
+              {previewMode === 'template_web' ? (
+                <TemplateWebHubPreview
+                  template={activeWebTemplate}
+                  canEditCanvas={canEditCanvas}
+                  onApplyTemplate={(tpl) => {
+                    onApplyWebTemplate?.(tpl);
+                    showQuickSyncNotice(`Template Web "${tpl.name}" diterapkan ke usaha aktif.`);
+                  }}
+                />
+              ) : previewMode === 'produk' ? (
+                <CanvasProductsHubPreview
+                  project={project}
+                  activeProjectId={activeProjectId}
+                  selectedProductKey={selectedEditProductKey}
+                />
+              ) : previewMode === 'bisnis' ? (
                 /* MODE 0: Nomor WhatsApp Tujuan — Daftar Nomor WA + Koneksi Ringkas per Tipe Pesanan */
                 (() => {
-                  const inactiveConnectionCount = orderButtons.filter((b) => !b.enabled).length;
-                  const displayedButtons = showInactiveWaConnections
-                    ? orderButtons
-                    : activeOrderButtons;
+                  const displayedButtons = orderButtons;
                   const hasCustomWaConnections = orderButtons.some((b) =>
                     Boolean(b.waContactTarget?.trim())
                   );
@@ -9426,32 +9874,17 @@ export function WaAndCheckoutPage({
                         )}
 
                         {/* Bar Ringkas Koneksi Tipe Pesanan */}
-                        {(hasCustomWaConnections || inactiveConnectionCount > 0) && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#EEF3F8]">
-                            {inactiveConnectionCount > 0 ? (
-                              <label className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-[#5B708B] cursor-pointer select-none">
-                                <input
-                                  type="checkbox"
-                                  checked={showInactiveWaConnections}
-                                  onChange={(e) => setShowInactiveWaConnections(e.target.checked)}
-                                  className="rounded accent-[#00C98A] cursor-pointer"
-                                />
-                                <span>Tampilkan nonaktif ({inactiveConnectionCount})</span>
-                              </label>
-                            ) : (
-                              <span />
-                            )}
-                            {hasCustomWaConnections && (
-                              <button
-                                type="button"
-                                onClick={handleResetAllWaConnections}
-                                title="Kembalikan semua tipe pesanan ke WA Utama"
-                                className="inline-flex items-center gap-1 h-6 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] transition-colors cursor-pointer shrink-0"
-                              >
-                                <RotateCcw className="w-2.5 h-2.5" />
-                                <span>Samakan WA Utama</span>
-                              </button>
-                            )}
+                        {hasCustomWaConnections && (
+                          <div className="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-[#EEF3F8]">
+                            <button
+                              type="button"
+                              onClick={handleResetAllWaConnections}
+                              title="Kembalikan semua tipe pesanan ke WA Utama"
+                              className="inline-flex items-center gap-1 h-6 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] transition-colors cursor-pointer shrink-0"
+                            >
+                              <RotateCcw className="w-2.5 h-2.5" />
+                              <span>Samakan WA Utama</span>
+                            </button>
                           </div>
                         )}
 
@@ -9459,7 +9892,7 @@ export function WaAndCheckoutPage({
                         {displayedButtons.length === 0 ? (
                           <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FBFE] p-5 text-center space-y-1">
                             <div className="text-[11.5px] font-bold text-[#17243D]">
-                              Belum ada Tipe Pesanan yang aktif
+                              Belum ada Tipe Pesanan
                             </div>
                             <p className="text-[10.5px] text-[#5B708B]">
                               Aktifkan minimal satu tipe pada Tipe dan Aksi Pesanan di kolom kiri.
@@ -9494,11 +9927,7 @@ export function WaAndCheckoutPage({
                               return (
                                 <div
                                   key={btn.id}
-                                  className={`px-3 py-2 flex items-center justify-between gap-2.5 transition-colors ${
-                                    btn.enabled
-                                      ? 'bg-white hover:bg-[#FAFBFD]'
-                                      : 'bg-[#F8FAFC] opacity-70'
-                                  }`}
+                                  className="px-3 py-2 flex items-center justify-between gap-2.5 transition-colors bg-white hover:bg-[#FAFBFD]"
                                 >
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-1 min-w-0">
@@ -9508,11 +9937,6 @@ export function WaAndCheckoutPage({
                                       {btn.isPrimary && (
                                         <span className="text-[9.5px] font-semibold text-[#059669] shrink-0">
                                           · Utama
-                                        </span>
-                                      )}
-                                      {!btn.enabled && (
-                                        <span className="text-[9.5px] font-semibold text-[#8FA4BF] shrink-0">
-                                          · Nonaktif
                                         </span>
                                       )}
                                     </div>

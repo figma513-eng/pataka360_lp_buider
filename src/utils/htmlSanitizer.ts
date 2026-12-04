@@ -1733,6 +1733,10 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
                               .slice(0, 60)
                           : undefined,
                       icon: c.cardActionButtons.primaryStyleOverride.icon,
+                      iconOnly:
+                        typeof c.cardActionButtons.primaryStyleOverride.iconOnly === 'boolean'
+                          ? c.cardActionButtons.primaryStyleOverride.iconOnly
+                          : undefined,
                       bgColor: c.cardActionButtons.primaryStyleOverride.bgColor
                         ? sanitizeCssColor(c.cardActionButtons.primaryStyleOverride.bgColor, '#059669')
                         : undefined,
@@ -1800,6 +1804,10 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
                             '#FFFFFF'
                           )
                         : undefined,
+                      iconOnly:
+                        typeof c.cardActionButtons.secondaryStyleOverride.iconOnly === 'boolean'
+                          ? c.cardActionButtons.secondaryStyleOverride.iconOnly
+                          : undefined,
                     }
                   : undefined,
               layout:
@@ -1808,6 +1816,21 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
                 c.cardActionButtons.layout === 'compact' ||
                 c.cardActionButtons.layout === 'card_click'
                   ? c.cardActionButtons.layout
+                  : undefined,
+              buttonPosition:
+                typeof c.cardActionButtons.buttonPosition === 'string' &&
+                [
+                  'top-left',
+                  'top-center',
+                  'top-right',
+                  'middle-left',
+                  'middle-center',
+                  'middle-right',
+                  'bottom-left',
+                  'bottom-center',
+                  'bottom-right',
+                ].includes(c.cardActionButtons.buttonPosition)
+                  ? c.cardActionButtons.buttonPosition
                   : undefined,
             }
           : undefined,
@@ -2145,6 +2168,10 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
     ? {
         ...rawCheckout,
         enabled: rawCheckout.enabled !== false,
+        productCategoriesEnabled:
+          typeof rawCheckout.productCategoriesEnabled === 'boolean'
+            ? rawCheckout.productCategoriesEnabled
+            : undefined,
         businessCategory:
           rawCheckout.businessCategory === 'fnb' ||
           rawCheckout.businessCategory === 'belanja_fisik' ||
@@ -2237,14 +2264,33 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                       typeof v.iconColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v.iconColor.trim())
                         ? v.iconColor.trim()
                         : undefined;
+                    const safeIconOnly =
+                      typeof v.iconOnly === 'boolean' ? v.iconOnly : undefined;
+                    const allowedPositions = new Set([
+                      'top-left',
+                      'top-center',
+                      'top-right',
+                      'middle-left',
+                      'middle-center',
+                      'middle-right',
+                      'bottom-left',
+                      'bottom-center',
+                      'bottom-right',
+                    ]);
+                    const safeButtonPos =
+                      typeof v.buttonPosition === 'string' && allowedPositions.has(v.buttonPosition)
+                        ? (v.buttonPosition as any)
+                        : undefined;
                     return [
                       k.replace(/[^\w:-]/g, '').slice(0, 120),
                       {
                         ...(safeLabel ? { label: safeLabel } : {}),
                         ...(safeIcon ? { icon: safeIcon } : {}),
+                        ...(safeIconOnly ? { iconOnly: true } : {}),
                         ...(safeBg ? { bgColor: safeBg } : {}),
                         ...(safeText ? { textColor: safeText } : {}),
                         ...(safeIconColor ? { iconColor: safeIconColor } : {}),
+                        ...(safeButtonPos ? { buttonPosition: safeButtonPos } : {}),
                       },
                     ];
                   })

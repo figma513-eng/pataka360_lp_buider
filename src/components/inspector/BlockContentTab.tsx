@@ -112,6 +112,7 @@ import { FONT_OPTIONS } from '../../utils/fontHelpers';
 import { cloneBlockDeep } from '../../utils/treeHelpers';
 import { removeSelectedItemByIdOrIndex } from '../../utils/itemListHelpers';
 import { IconPicker } from '../IconPicker';
+import { CardButtonPositionPicker } from '../CardButtonPositionPicker';
 import { RichTextEditor } from '../RichTextEditor';
 import { SocialGlyph } from '../SocialIcon';
 import { useUiLabel } from '../../contexts/UiLabelsContext';
@@ -5037,39 +5038,20 @@ export function BlockContentTab({
                   />
                 </div>
                 {c.cardEnableCart && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                        Posisi
-                      </label>
-                      <SegmentedControl<'bottom-left' | 'top-right'>
-                        columns={2}
-                        value={c.cardPopoutCartPosition ?? 'bottom-left'}
-                        onChange={(pos) => updateContent({ cardPopoutCartPosition: pos })}
-                        options={[
-                          {
-                            id: 'bottom-left',
-                            title: 'Kiri Bawah',
-                            label: (
-                              <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                                <rect x="3" y="3" width="14" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                                <rect x="5" y="11" width="5" height="4" rx="1" fill="currentColor" />
-                              </svg>
-                            ),
+                  <div className="space-y-2.5">
+                    <CardButtonPositionPicker
+                      label="Posisi Tombol / Ikon"
+                      value={c.cardActionButtons?.buttonPosition ?? c.cardPopoutCartPosition ?? 'bottom-left'}
+                      onChange={(pos) =>
+                        updateContent({
+                          cardPopoutCartPosition: pos,
+                          cardActionButtons: {
+                            ...(c.cardActionButtons ?? {}),
+                            buttonPosition: pos,
                           },
-                          {
-                            id: 'top-right',
-                            title: 'Kanan Atas',
-                            label: (
-                              <svg viewBox="0 0 20 20" className="w-4 h-4" aria-hidden="true">
-                                <rect x="3" y="3" width="14" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                                <rect x="10" y="5" width="5" height="4" rx="1" fill="currentColor" />
-                              </svg>
-                            ),
-                          },
-                        ]}
-                      />
-                    </div>
+                        })
+                      }
+                    />
                     <div>
                       <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                         Arah

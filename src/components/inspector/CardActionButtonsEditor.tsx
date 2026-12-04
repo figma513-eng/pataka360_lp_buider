@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Layers,
   MessageCircle,
@@ -33,6 +35,7 @@ import {
   resolveCenterDefaultButtonStyle,
 } from '../../utils/cardActionResolver';
 import { OrderButtonIcon } from '../OrderButtonIcon';
+import { CardButtonPositionPicker } from '../CardButtonPositionPicker';
 import { ToggleSwitch } from './InspectorPrimitives';
 
 interface CardActionButtonsEditorProps {
@@ -162,9 +165,16 @@ function ManualButtonStyleEditor({
   onChange: (next: ItemOrderButtonStyle) => void;
   onReset: () => void;
 }) {
-  const hasCustom = Boolean(override?.bgColor || override?.icon || override?.textColor);
+  const hasCustom = Boolean(
+    override?.bgColor || override?.icon || override?.textColor || override?.iconOnly
+  );
   const currentBg = override?.bgColor || defaultBg;
   const currentIcon: OrderButtonIconId = override?.icon ?? defaultIcon;
+  const displayMode: 'icon_text' | 'icon_only' | 'text_only' = override?.iconOnly
+    ? 'icon_only'
+    : currentIcon === 'none'
+    ? 'text_only'
+    : 'icon_text';
 
   return (
     <div className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-2">
@@ -183,6 +193,48 @@ function ManualButtonStyleEditor({
           </button>
         )}
       </div>
+      <div className="grid grid-cols-3 gap-1">
+        {(
+          [
+            { id: 'icon_text', label: 'Ikon + Teks' },
+            { id: 'icon_only', label: 'Hanya Ikon' },
+            { id: 'text_only', label: 'Teks Saja' },
+          ] as const
+        ).map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => {
+              if (m.id === 'icon_only') {
+                onChange({
+                  ...(override ?? {}),
+                  iconOnly: true,
+                  icon: currentIcon === 'none' ? defaultIcon : currentIcon,
+                });
+              } else if (m.id === 'text_only') {
+                onChange({
+                  ...(override ?? {}),
+                  iconOnly: false,
+                  icon: 'none',
+                });
+              } else {
+                onChange({
+                  ...(override ?? {}),
+                  iconOnly: false,
+                  icon: currentIcon === 'none' ? defaultIcon : currentIcon,
+                });
+              }
+            }}
+            className={`px-1.5 py-1 rounded-md border text-[10px] font-semibold cursor-pointer transition-colors ${
+              displayMode === m.id
+                ? 'bg-[#17243D] text-white border-[#17243D]'
+                : 'bg-[#F8FAFC] text-[#51637D] border-[#DCE5EF] hover:border-[#8FA4BF]'
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
       <div className="flex items-center gap-2">
         <label className="text-[10.5px] font-medium text-[#51637D] shrink-0">Warna</label>
         <input
@@ -193,36 +245,36 @@ function ManualButtonStyleEditor({
         />
         <span className="text-[10.5px] font-mono text-[#64748B]">{currentBg}</span>
       </div>
-      <div>
-        <div className="text-[10.5px] font-medium text-[#51637D] mb-1">Ikon</div>
-        <div className="flex flex-wrap gap-1">
-          {ICON_CHOICES.map((ic) => {
-            const active = currentIcon === ic.id;
-            return (
-              <button
-                key={ic.id}
-                type="button"
-                title={ic.label}
-                onClick={() => onChange({ ...(override ?? {}), icon: ic.id })}
-                className={`px-1.5 py-1 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
-                  active
-                    ? 'bg-[#17243D] text-white border-[#17243D]'
-                    : 'bg-[#F8FAFC] text-[#475569] border-[#DCE5EF] hover:border-[#8FA4BF]'
-                }`}
-              >
-                {ic.id !== 'none' && (
+      {displayMode !== 'text_only' && (
+        <div>
+          <div className="text-[10.5px] font-medium text-[#51637D] mb-1">Ikon</div>
+          <div className="flex flex-wrap gap-1">
+            {ICON_CHOICES.filter((ic) => ic.id !== 'none').map((ic) => {
+              const active = currentIcon === ic.id;
+              return (
+                <button
+                  key={ic.id}
+                  type="button"
+                  title={ic.label}
+                  onClick={() => onChange({ ...(override ?? {}), icon: ic.id })}
+                  className={`px-1.5 py-1 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                    active
+                      ? 'bg-[#17243D] text-white border-[#17243D]'
+                      : 'bg-[#F8FAFC] text-[#475569] border-[#DCE5EF] hover:border-[#8FA4BF]'
+                  }`}
+                >
                   <OrderButtonIcon
                     icon={ic.id}
                     color={active ? '#FFFFFF' : '#475569'}
                     size={11}
                   />
-                )}
-                <span>{ic.label}</span>
-              </button>
-            );
-          })}
+                  <span>{ic.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -235,6 +287,7 @@ export function CardActionButtonsEditor({
   onUpdateCartCheckout,
   onOpenWaCheckoutCenter,
 }: CardActionButtonsEditorProps) {
+  const [isExpanded, setIsExpanded] = useState(false);
   const [addingFor, setAddingFor] = useState<'primary' | 'secondary' | null>(null);
   const [showPrimaryStyle, setShowPrimaryStyle] = useState(false);
   const [showSecondaryStyle, setShowSecondaryStyle] = useState(false);
@@ -339,28 +392,61 @@ export function CardActionButtonsEditor({
   };
 
   return (
-    <div className="rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] p-3 space-y-3">
-      <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#DCE5EF]">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-[#17243D]">
-            <ShoppingBag className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
-            <span>Opsi Tombol Kartu</span>
+    <div className="rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] overflow-hidden">
+      <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+        <button
+          type="button"
+          onClick={() => setIsExpanded((prev) => !prev)}
+          aria-expanded={isExpanded}
+          className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer group"
+        >
+          <ShoppingBag className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-bold text-[#17243D] truncate group-hover:text-[#059669] transition-colors">
+              Opsi Tombol Kartu
+            </div>
+            {!isExpanded && (
+              <div className="text-[10.5px] text-[#64748B] truncate leading-tight mt-0.5">
+                {primaryEnabled
+                  ? cfg.primaryLabel?.trim() || defaultBtnLabel
+                  : 'Tombol utama nonaktif'}
+                {secondaryEnabled ? ' + Pendamping' : ''}
+              </div>
+            )}
           </div>
-          <p data-guide-desc="true" className="text-[11px] text-[#51637D] mt-0.5 leading-snug">
-            Terkoneksi ke <strong className="text-[#17243D]">Tipe &amp; Aksi Pesanan</strong> ({categoryMeta.label}).
-          </p>
-        </div>
-        {onOpenWaCheckoutCenter && (
+        </button>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onOpenWaCheckoutCenter && (
+            <button
+              type="button"
+              onClick={() => onOpenWaCheckoutCenter('jalur')}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#00C98A]/40 bg-[#ECFDF6] hover:bg-[#D1FAE5] text-[10.5px] font-semibold text-[#059669] shrink-0 cursor-pointer"
+            >
+              <span>Atur Order</span>
+              <ExternalLink className="w-2.5 h-2.5" />
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => onOpenWaCheckoutCenter('jalur')}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#00C98A]/40 bg-[#ECFDF6] hover:bg-[#D1FAE5] text-[11px] font-semibold text-[#059669] shrink-0 cursor-pointer"
+            onClick={() => setIsExpanded((prev) => !prev)}
+            aria-label={isExpanded ? 'Tutup Opsi Tombol Kartu' : 'Buka Opsi Tombol Kartu'}
+            className="inline-flex items-center justify-center w-6 h-6 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[#51637D] hover:text-[#17243D] transition-colors cursor-pointer"
           >
-            <span>Atur Order</span>
-            <ExternalLink className="w-2.5 h-2.5" />
+            {isExpanded ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
           </button>
-        )}
+        </div>
       </div>
+
+      {isExpanded && (
+        <div className="px-3 pb-3 pt-2.5 border-t border-[#DCE5EF] space-y-3">
+          <p data-guide-desc="true" className="text-[11px] text-[#51637D] leading-snug">
+            Terkoneksi ke <strong className="text-[#17243D]">Tipe &amp; Aksi Pesanan</strong> ({categoryMeta.label}).
+          </p>
 
       {/* Primary Button */}
       <div className="space-y-2">
@@ -730,7 +816,19 @@ export function CardActionButtonsEditor({
             );
           })}
         </div>
+        {layout !== 'card_click' && (
+          <div className="pt-2">
+            <CardButtonPositionPicker
+              label="Posisi Tombol / Ikon di Kartu"
+              value={cfg.buttonPosition}
+              onChange={(pos) => patchCfg({ buttonPosition: pos })}
+              onReset={() => patchCfg({ buttonPosition: undefined })}
+            />
+          </div>
+        )}
       </div>
+        </div>
+      )}
     </div>
   );
 }

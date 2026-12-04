@@ -65,6 +65,7 @@ export function ShowcaseCardView({
   onDecCart,
   onCardPrimaryAction,
   onCardSecondaryAction,
+  buttonStyle,
   bodySlot,
   footerSlot,
   unifiedOrder,
@@ -83,10 +84,14 @@ export function ShowcaseCardView({
     { id: blockId || 'showcase_card', type: 'showcase_card', content },
     theme,
     cartCheckout,
-    { fallbackWaPhone: fallbackWaNumber }
+    { fallbackWaPhone: fallbackWaNumber, itemStyleOverride: buttonStyle }
   );
   const showUnifiedButtons =
     !content.universalCartEnabled && unifiedButtons.hasVisibleButtons;
+  const isUnifiedIconOnly = Boolean(
+    unifiedButtons.primary.iconOnly &&
+      (!unifiedButtons.secondary.enabled || unifiedButtons.secondary.iconOnly)
+  );
   const cardPayload: CardActionItemPayload = {
     id: blockId || 'showcase_card',
     title: (content.cardTitle || 'Produk').trim(),
@@ -107,13 +112,13 @@ export function ShowcaseCardView({
       onCardSecondaryAction({ item: cardPayload, buttons: unifiedButtons });
     }
   };
-  const renderUnifiedCardBar = (darkSurface = false, extraClass = '') => {
+  const renderUnifiedCardBar = (darkSurface = false, extraClass = '', shrinkWrap = false) => {
     if (!showUnifiedButtons) return null;
     return (
       <div
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
-        className={`w-full ${extraClass}`}
+        className={`${shrinkWrap ? 'inline-flex' : 'w-full'} ${extraClass}`}
       >
         <UnifiedCardActionBar
           buttons={unifiedButtons}
@@ -984,10 +989,33 @@ export function ShowcaseCardView({
                 )}
               </div>
 
-              {renderUnifiedCardBar(true, 'pt-1')}
+              {(!unifiedButtons.buttonPosition ||
+                unifiedButtons.buttonPosition.startsWith('bottom-')) &&
+                renderUnifiedCardBar(true, 'pt-1')}
             </>
           )}
           {bodySlot && <div className="w-full">{bodySlot}</div>}
+          {showUnifiedButtons &&
+            unifiedButtons.buttonPosition &&
+            !unifiedButtons.buttonPosition.startsWith('bottom-') && (
+              <div
+                className={
+                  unifiedButtons.buttonPosition === 'top-left'
+                    ? 'absolute top-2 left-2 z-30'
+                    : unifiedButtons.buttonPosition === 'top-center'
+                    ? 'absolute top-2 left-1/2 -translate-x-1/2 z-30'
+                    : unifiedButtons.buttonPosition === 'top-right'
+                    ? 'absolute top-2 right-2 z-30'
+                    : unifiedButtons.buttonPosition === 'middle-left'
+                    ? 'absolute top-1/2 left-2 -translate-y-1/2 z-30'
+                    : unifiedButtons.buttonPosition === 'middle-right'
+                    ? 'absolute top-1/2 right-2 -translate-y-1/2 z-30'
+                    : 'absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30'
+                }
+              >
+                {renderUnifiedCardBar(true, '', true)}
+              </div>
+            )}
         </div>
         {renderOptionalFooterStrip()}
       </div>
@@ -995,10 +1023,38 @@ export function ShowcaseCardView({
   }
 
   if (variant === 'popout_product') {
-    const cartEnabled = Boolean(content.cardEnableCart) && !content.universalCartEnabled;
-    const cartPos = content.cardPopoutCartPosition ?? 'bottom-left';
-    const cartLayout = content.cardPopoutCartLayout ?? 'horizontal';
-    const isVerticalStepper = cartLayout === 'vertical';
+    const cartPos = unifiedButtons.buttonPosition ?? content.cardPopoutCartPosition ?? 'bottom-left';
+    const isTopLeftOrCenterOverlay =
+      showUnifiedButtons && (cartPos === 'top-left' || cartPos === 'top-center');
+    const isOverlayPosition =
+      cartPos !== 'bottom-left' && cartPos !== 'bottom-center';
+    const getPopoutPosClass = () => {
+      switch (cartPos) {
+        case 'top-left':
+          return 'absolute top-2.5 left-2.5 z-35';
+        case 'top-center':
+          return 'absolute top-2.5 left-1/2 -translate-x-1/2 z-35';
+        case 'top-right':
+          return 'absolute top-2.5 right-2.5 z-35';
+        case 'middle-left':
+          return 'absolute top-1/2 left-2.5 -translate-y-1/2 z-35';
+        case 'middle-center':
+          return 'absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-35';
+        case 'middle-right':
+          return 'absolute top-1/2 right-2.5 -translate-y-1/2 z-35';
+        case 'bottom-right':
+          return 'absolute bottom-2.5 right-2.5 z-35';
+        case 'bottom-center':
+          return isUnifiedIconOnly
+            ? 'relative mt-auto pt-2 z-35 self-center'
+            : 'relative mt-auto pt-3 z-35 self-center w-full max-w-[180px]';
+        case 'bottom-left':
+        default:
+          return isUnifiedIconOnly
+            ? 'relative mt-auto pt-2 z-35 self-start'
+            : 'relative mt-auto pt-3 z-35 self-start w-full max-w-[168px]';
+      }
+    };
     const showAccentLine = content.cardPopoutAccentLine !== false;
     const mediaW = Math.max(88, Math.min(240, content.cardMediaSize ?? 150));
     const titleSize = content.cardTitleSize ?? blockStyle?.fontSize ?? 15.5;
@@ -1057,7 +1113,11 @@ export function ShowcaseCardView({
         >
           {renderCardHeaderBar(true)}
 
-          <div className="relative px-3.5 pt-3.5 pb-3 flex flex-col justify-between flex-1">
+          <div
+            className={`relative px-3.5 pb-3 flex flex-col justify-between flex-1 ${
+              isTopLeftOrCenterOverlay ? 'pt-12' : 'pt-3.5'
+            }`}
+          >
             {!hideDefaultContent && (
               <div
                 {...subSelectProps('card_body')}
@@ -1118,14 +1178,8 @@ export function ShowcaseCardView({
             {bodySlot && <div className="w-full relative z-20 mt-2">{bodySlot}</div>}
 
             {showUnifiedButtons && (
-              <div
-                className={
-                  cartPos === 'top-right'
-                    ? 'absolute top-2.5 right-2.5 z-30 max-w-[160px]'
-                    : 'relative mt-auto pt-3 z-30 w-full max-w-[180px]'
-                }
-              >
-                {renderUnifiedCardBar(true)}
+              <div className={getPopoutPosClass()}>
+                {renderUnifiedCardBar(true, '', isOverlayPosition || isUnifiedIconOnly)}
               </div>
             )}
           </div>

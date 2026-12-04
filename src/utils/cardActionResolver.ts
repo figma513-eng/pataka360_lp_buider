@@ -5,6 +5,7 @@ import type {
   CardActionButtonsConfig,
   CardActionLayoutStyle,
   CardActionSecondaryKind,
+  CardButtonPosition,
   GlobalCartCheckoutConfig,
   ItemOrderButtonStyle,
   OrderButtonDestination,
@@ -27,6 +28,7 @@ export interface ResolvedCardActionButtonSpec {
   enabled: boolean;
   label: string;
   icon: OrderButtonIconId;
+  iconOnly?: boolean;
   bgColor: string;
   textColor: string;
   iconColor: string;
@@ -44,6 +46,8 @@ export interface ResolvedSecondaryCardActionSpec extends ResolvedCardActionButto
 
 export interface ResolvedUnifiedCardButtons {
   layout: CardActionLayoutStyle;
+  /** Resolved 9-direction button placement on the card (popout_product defaults to 'bottom-left') */
+  buttonPosition?: CardButtonPosition;
   primary: ResolvedCardActionButtonSpec;
   secondary: ResolvedSecondaryCardActionSpec;
   /** True when card click itself should trigger primary action (layout === 'card_click') */
@@ -335,10 +339,21 @@ export function resolveUnifiedCardButtons(
     primaryOverride?.textColor?.trim() ||
     primaryItemStyle?.textColor?.trim() ||
     resolveButtonContrastText(primaryBg, '#FFFFFF');
-  const primaryIcon: OrderButtonIconId =
+  const primaryIconOnly = Boolean(
+    primaryOverride?.iconOnly !== undefined
+      ? primaryOverride.iconOnly
+      : primaryItemStyle?.iconOnly
+  );
+  const rawPrimaryIcon: OrderButtonIconId =
     primaryOverride?.icon ??
     primaryItemStyle?.icon ??
     (primaryDest === 'direct_wa' ? 'message-circle' : centerDefault.icon);
+  const primaryIcon: OrderButtonIconId =
+    primaryIconOnly && rawPrimaryIcon === 'none'
+      ? primaryDest === 'direct_wa'
+        ? 'message-circle'
+        : 'shopping-bag'
+      : rawPrimaryIcon;
   const primaryIconColor =
     primaryOverride?.iconColor?.trim() || primaryItemStyle?.iconColor?.trim() || primaryText;
 
@@ -396,8 +411,13 @@ export function resolveUnifiedCardButtons(
   const secondaryText =
     secondaryOverride?.textColor?.trim() ||
     resolveButtonContrastText(secondaryBg, '#FFFFFF');
-  const secondaryIcon: OrderButtonIconId =
+  const secondaryIconOnly = Boolean(secondaryOverride?.iconOnly);
+  const rawSecondaryIcon: OrderButtonIconId =
     secondaryOverride?.icon ?? defaultIconForSecondaryKind(secondaryKind, secondaryDest);
+  const secondaryIcon: OrderButtonIconId =
+    secondaryIconOnly && rawSecondaryIcon === 'none'
+      ? defaultIconForSecondaryKind(secondaryKind, secondaryDest)
+      : rawSecondaryIcon;
   const secondaryIconColor = secondaryOverride?.iconColor?.trim() || secondaryText;
 
   const secondaryWaDest = secondaryOrderButton
@@ -410,14 +430,24 @@ export function resolveUnifiedCardButtons(
     c.adminCtaWhatsappMessage?.trim() ||
     '';
 
+  const resolvedButtonPosition: CardButtonPosition | undefined =
+    cfg.buttonPosition ||
+    primaryItemStyle?.buttonPosition ||
+    c.cardPopoutCartPosition ||
+    (block.type === 'showcase_card' && c.cardVariant === 'popout_product'
+      ? 'bottom-left'
+      : undefined);
+
   return {
     layout,
+    buttonPosition: resolvedButtonPosition,
     isCardClickMode,
     hasVisibleButtons: primaryEnabled || secondaryEnabled,
     primary: {
       enabled: primaryEnabled,
       label: primaryLabel,
       icon: primaryIcon,
+      iconOnly: primaryIconOnly,
       bgColor: primaryBg,
       textColor: primaryText,
       iconColor: primaryIconColor,
@@ -431,6 +461,7 @@ export function resolveUnifiedCardButtons(
       kind: secondaryKind,
       label: secondaryLabel,
       icon: secondaryIcon,
+      iconOnly: secondaryIconOnly,
       bgColor: secondaryBg,
       textColor: secondaryText,
       iconColor: secondaryIconColor,

@@ -3722,6 +3722,16 @@ export default function App() {
           initialTab={waCheckoutTab}
           onUpdateProject={commitProject}
           onBackToEditor={() => setActivePage('editor')}
+          webTemplates={webTemplates}
+          webTemplatesLoading={webTemplatesLoading}
+          canEditCanvas={effectivePermissions.editor}
+          canCreateProject={effectivePermissions.projects}
+          onApplyWebTemplate={handleApplyWebTemplate}
+          onCreateProjectFromWebTemplate={handleCreateProjectFromWebTemplate}
+          onOpenSaveWebTemplate={() => setWebTemplateModalState({ mode: 'create' })}
+          onRefreshWebTemplates={() => {
+            void loadWebTemplates();
+          }}
           onJumpToBlock={(blockId) => {
             if (findBlockById(project.blocks, blockId)) {
               setActiveSubPageId(null);
