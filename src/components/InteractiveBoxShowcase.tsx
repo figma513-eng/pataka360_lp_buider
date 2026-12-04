@@ -1,6 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Heart, MessageCircle, ShoppingBag, Star } from 'lucide-react';
-import { BlockContent, InteractiveBoxItem, PageTheme } from '../types/builder';
+import {
+  BlockContent,
+  GlobalCartCheckoutConfig,
+  InteractiveBoxItem,
+  PageTheme,
+} from '../types/builder';
+import {
+  type CardActionItemPayload,
+  type ResolvedUnifiedCardButtons,
+  resolveUnifiedCardButtons,
+} from '../utils/cardActionResolver';
+import { UnifiedCardActionBar } from './UnifiedCardActionBar';
 
 interface InteractiveBoxShowcaseProps {
   blockId: string;
@@ -8,10 +19,23 @@ interface InteractiveBoxShowcaseProps {
   theme: PageTheme;
   borderRadius?: number;
   isEditor?: boolean;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  fallbackWaNumber?: string;
   cartQtyMap?: Record<string, number>;
+  onActiveItemChange?: (itemId: string) => void;
   onAddCart?: (item: InteractiveBoxItem) => void;
+  onIncCart?: (item: InteractiveBoxItem) => void;
+  onDecCart?: (item: InteractiveBoxItem) => void;
   onOpenCart?: () => void;
   onAdminCtaClick?: (item: InteractiveBoxItem) => void;
+  onCardPrimaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
+  onCardSecondaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
 }
 
 function wrapIndex(index: number, length: number): number {
@@ -86,10 +110,17 @@ export function InteractiveBoxShowcase({
   theme,
   borderRadius = 24,
   isEditor = false,
+  cartCheckout,
+  fallbackWaNumber,
   cartQtyMap = {},
+  onActiveItemChange,
   onAddCart,
+  onIncCart,
+  onDecCart,
   onOpenCart,
   onAdminCtaClick,
+  onCardPrimaryAction,
+  onCardSecondaryAction,
 }: InteractiveBoxShowcaseProps) {
   const items = content.boxShowcaseItems ?? [];
   const total = items.length;
@@ -100,11 +131,6 @@ export function InteractiveBoxShowcase({
   const brandLabel = (content.boxShowcaseBrandLabel ?? '').trim();
   const showRating = content.boxShowcaseShowRating !== false;
   const showFavorite = content.boxShowcaseShowFavorite !== false;
-  const showCartButton = content.boxShowcaseShowCartButton !== false;
-  const adminCtaEnabled = Boolean(content.adminCtaEnabled);
-  const adminCtaLabel = (content.adminCtaLabel ?? '').trim() || 'Tanya Admin';
-  const adminCtaBg = content.adminCtaBgColor || '#16A34A';
-  const adminCtaText = content.adminCtaTextColor || '#FFFFFF';
 
   const [virtualPos, setVirtualPos] = useState<number>(0);
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -141,6 +167,14 @@ export function InteractiveBoxShowcase({
     intent: null,
     moved: false,
   });
+
+  const activeItemIdForEffect =
+    total > 0 ? items[wrapIndex(Math.round(virtualPos), total)]?.id : '';
+  useEffect(() => {
+    if (activeItemIdForEffect && onActiveItemChange) {
+      onActiveItemChange(activeItemIdForEffect);
+    }
+  }, [activeItemIdForEffect, onActiveItemChange]);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
@@ -349,15 +383,45 @@ export function InteractiveBoxShowcase({
     return [center - 2, center - 1, center, center + 1, center + 2];
   }, [total, Math.round(virtualPos)]);
 
-  const handleBagClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!activeItem) return;
-    if (onAddCart) {
+  const unifiedButtons = resolveUnifiedCardButtons(
+    { id: blockId, type: 'interactive_box_showcase', content },
+    theme,
+    cartCheckout,
+    {
+      itemId: activeItem?.id,
+      fallbackWaPhone: fallbackWaNumber,
+      defaultPrimaryBg: defaultBoxColor,
+    }
+  );
+
+  const activePayload: CardActionItemPayload | null = activeItem
+    ? {
+        id: activeItem.id,
+        title: activeItem.title,
+        price: activeItem.price,
+        image: activeItem.image,
+      }
+    : null;
+
+  const triggerPrimaryAction = () => {
+    if (!activeItem || !activePayload || isEditor) return;
+    if (onCardPrimaryAction) {
+      onCardPrimaryAction({ item: activePayload, buttons: unifiedButtons });
+    } else if (onAddCart) {
       onAddCart(activeItem);
-      setAddedPulse(true);
-      window.setTimeout(() => setAddedPulse(false), 380);
     } else if (onOpenCart) {
       onOpenCart();
+    }
+    setAddedPulse(true);
+    window.setTimeout(() => setAddedPulse(false), 380);
+  };
+
+  const triggerSecondaryAction = () => {
+    if (!activeItem || !activePayload || isEditor) return;
+    if (onCardSecondaryAction) {
+      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons });
+    } else {
+      onAdminCtaClick?.(activeItem);
     }
   };
 
@@ -387,6 +451,12 @@ export function InteractiveBoxShowcase({
       data-box-showcase={blockId}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      onClick={(e) => {
+        if (!isEditor && unifiedButtons.isCardClickMode) {
+          e.stopPropagation();
+          triggerPrimaryAction();
+        }
+      }}
       style={{
         backgroundImage: `linear-gradient(180deg, ${stageBgColor} 0%, #FFFFFF 100%)`,
         borderRadius: `${borderRadius}px`,
@@ -759,14 +829,13 @@ export function InteractiveBoxShowcase({
         )}
       </div>
 
-      {/* Bottom Minimalist Action Row (Rating Left · Circular Dark Bag Center · Heart Right) */}
-      {(showRating || showCartButton || showFavorite) && (
+      {/* Bottom Meta Row (Rating Left · Heart Right) */}
+      {(showRating || showFavorite) && (
         <div
           data-canvas-sublayer="ibs_actions"
           className="relative z-20 flex items-center justify-between px-6 pt-1"
         >
-          {/* Left: Rating Indicator */}
-          <div className="w-12 flex items-center justify-start">
+          <div className="flex items-center justify-start">
             {showRating && (activeItem?.rating || '').trim() && (
               <div
                 style={{
@@ -780,33 +849,7 @@ export function InteractiveBoxShowcase({
             )}
           </div>
 
-          {/* Center: Signature Dark Circular Shopping Bag Button */}
-          <div className="flex items-center justify-center">
-            {showCartButton && (
-              <button
-                type="button"
-                onClick={handleBagClick}
-                aria-label={`Tambah ${activeItem?.title || 'produk'} ke keranjang`}
-                style={{
-                  transform: addedPulse ? 'scale(0.9)' : 'scale(1)',
-                }}
-                className="relative w-12 h-12 rounded-full bg-[#25272D] hover:bg-[#16181D] text-white shadow-[0_8px_20px_rgba(20,22,28,0.28)] flex items-center justify-center transition-transform duration-150 cursor-pointer border-0"
-              >
-                <ShoppingBag className="w-[18px] h-[18px]" strokeWidth={2} />
-                {activeCartQty > 0 && (
-                  <span
-                    style={{ backgroundColor: defaultBoxColor }}
-                    className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-extrabold text-white flex items-center justify-center tabular-nums shadow-xs"
-                  >
-                    {activeCartQty}
-                  </span>
-                )}
-              </button>
-            )}
-          </div>
-
-          {/* Right: Clean Favorite Heart Button */}
-          <div className="w-12 flex items-center justify-end">
+          <div className="flex items-center justify-end">
             {showFavorite && activeItem && (
               <button
                 type="button"
@@ -826,25 +869,23 @@ export function InteractiveBoxShowcase({
         </div>
       )}
 
-      {/* Optional Customizable "Tanya Admin" Action Button */}
-      {adminCtaEnabled && activeItem && (
+      {/* Unified Card Action Buttons */}
+      {unifiedButtons.hasVisibleButtons && activeItem && (
         <div
-          onClick={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
-          className="relative z-20 flex items-center justify-center px-6 pt-3"
+          style={{
+            transform: addedPulse ? 'scale(0.97)' : 'scale(1)',
+            transition: 'transform 150ms ease',
+          }}
+          className="relative z-20 px-5 pt-2.5 max-w-[270px] mx-auto w-full"
         >
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (!isEditor) onAdminCtaClick?.(activeItem);
-            }}
-            style={{ backgroundColor: adminCtaBg, color: adminCtaText }}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold shadow-[0_6px_16px_rgba(15,23,42,0.14)] hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer border-0"
-          >
-            <MessageCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
-            <span>{adminCtaLabel}</span>
-          </button>
+          <UnifiedCardActionBar
+            buttons={unifiedButtons}
+            activeQty={activeCartQty}
+            onPrimaryClick={triggerPrimaryAction}
+            onIncQty={onIncCart ? () => onIncCart(activeItem) : undefined}
+            onDecQty={onDecCart ? () => onDecCart(activeItem) : undefined}
+            onSecondaryClick={triggerSecondaryAction}
+          />
         </div>
       )}
     </div>

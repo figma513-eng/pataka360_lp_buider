@@ -1,17 +1,30 @@
 import React from 'react';
 import { Eye, Minus, Play, Plus, ShoppingCart, Wallet } from 'lucide-react';
-import { BlockContent, BlockStyle, ItemOrderButtonStyle, PageTheme } from '../types/builder';
-import { OrderButtonIcon } from './OrderButtonIcon';
-import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
+import {
+  BlockContent,
+  BlockStyle,
+  GlobalCartCheckoutConfig,
+  ItemOrderButtonStyle,
+  PageTheme,
+} from '../types/builder';
 import { buildLineClampStyle } from '../utils/universalLayerHelpers';
 import { resolveImagePopoutMetrics } from '../utils/popoutHelpers';
+import {
+  type CardActionItemPayload,
+  type ResolvedUnifiedCardButtons,
+  resolveUnifiedCardButtons,
+} from '../utils/cardActionResolver';
+import { UnifiedCardActionBar } from './UnifiedCardActionBar';
 
 interface ShowcaseCardViewProps {
+  blockId?: string;
   content: BlockContent;
   theme: PageTheme;
   borderRadius: number;
   blockStyle?: BlockStyle;
   isEditor?: boolean;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  fallbackWaNumber?: string;
   enableSubLayerClick?: boolean;
   selectedSubLayerId?: string | null;
   onSelectSubLayer?: (subLayerId: string) => void;
@@ -19,6 +32,14 @@ interface ShowcaseCardViewProps {
   onAddCart?: () => void;
   onIncCart?: () => void;
   onDecCart?: () => void;
+  onCardPrimaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
+  onCardSecondaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
   buttonStyle?: ItemOrderButtonStyle;
   bodySlot?: React.ReactNode;
   footerSlot?: React.ReactNode;
@@ -27,11 +48,14 @@ interface ShowcaseCardViewProps {
 }
 
 export function ShowcaseCardView({
+  blockId,
   content,
   theme,
   borderRadius,
   blockStyle,
   isEditor = false,
+  cartCheckout,
+  fallbackWaNumber,
   enableSubLayerClick = true,
   selectedSubLayerId = null,
   onSelectSubLayer,
@@ -39,7 +63,8 @@ export function ShowcaseCardView({
   onAddCart,
   onIncCart,
   onDecCart,
-  buttonStyle,
+  onCardPrimaryAction,
+  onCardSecondaryAction,
   bodySlot,
   footerSlot,
   unifiedOrder,
@@ -53,6 +78,56 @@ export function ShowcaseCardView({
   const radius = Math.max(0, borderRadius ?? 14);
   const actionUrl = content.cardActionUrl?.trim() || '';
   const hasUniversalAction = Boolean(content.actionType && content.actionType !== 'none');
+
+  const unifiedButtons = resolveUnifiedCardButtons(
+    { id: blockId || 'showcase_card', type: 'showcase_card', content },
+    theme,
+    cartCheckout,
+    { fallbackWaPhone: fallbackWaNumber }
+  );
+  const showUnifiedButtons =
+    !content.universalCartEnabled && unifiedButtons.hasVisibleButtons;
+  const cardPayload: CardActionItemPayload = {
+    id: blockId || 'showcase_card',
+    title: (content.cardTitle || 'Produk').trim(),
+    price: (content.cardPrice || content.cardTotalValue || '').trim(),
+    image: content.cardImage,
+  };
+  const triggerPrimaryAction = () => {
+    if (isEditor) return;
+    if (onCardPrimaryAction) {
+      onCardPrimaryAction({ item: cardPayload, buttons: unifiedButtons });
+    } else {
+      onAddCart?.();
+    }
+  };
+  const triggerSecondaryAction = () => {
+    if (isEditor) return;
+    if (onCardSecondaryAction) {
+      onCardSecondaryAction({ item: cardPayload, buttons: unifiedButtons });
+    }
+  };
+  const renderUnifiedCardBar = (darkSurface = false, extraClass = '') => {
+    if (!showUnifiedButtons) return null;
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        className={`w-full ${extraClass}`}
+      >
+        <UnifiedCardActionBar
+          buttons={unifiedButtons}
+          dense
+          darkSurface={darkSurface}
+          activeQty={cartQty}
+          onPrimaryClick={triggerPrimaryAction}
+          onIncQty={onIncCart}
+          onDecQty={onDecCart}
+          onSecondaryClick={triggerSecondaryAction}
+        />
+      </div>
+    );
+  };
 
   const hiddenSet = new Set(content.hiddenSubLayers ?? []);
   const deletedSet = new Set(content.deletedSubLayers ?? []);
@@ -198,6 +273,21 @@ export function ShowcaseCardView({
       : undefined;
 
   const wrapLink = (node: React.ReactNode) => {
+    if (!isEditor && unifiedButtons.isCardClickMode) {
+      return (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={(e) => {
+            e.stopPropagation();
+            triggerPrimaryAction();
+          }}
+          className="block cursor-pointer"
+        >
+          {node}
+        </div>
+      );
+    }
     if (
       !isEditor &&
       !hasUniversalAction &&
@@ -894,84 +984,7 @@ export function ShowcaseCardView({
                 )}
               </div>
 
-              {cartEnabled && (
-                <div
-                  className="w-full pt-1 flex items-center justify-center"
-                  onClick={(e) => {
-                    if (isEditor) e.stopPropagation();
-                  }}
-                >
-                  {!isEditor && cartQty > 0 ? (
-                    <div className="inline-flex items-center gap-1.5 bg-white text-slate-900 rounded-full px-1.5 py-0.5 shadow-sm">
-                      <button
-                        type="button"
-                        onClick={onDecCart}
-                        className="w-5 h-5 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
-                        aria-label="Kurangi jumlah"
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <span className="text-[11px] font-bold min-w-[14px] text-center tabular-nums">
-                        {cartQty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={onIncCart}
-                        className="w-5 h-5 rounded-full bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center cursor-pointer"
-                        aria-label="Tambah jumlah"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={!isEditor ? onAddCart : undefined}
-                      style={
-                        buttonStyle?.bgColor || buttonStyle?.textColor
-                          ? {
-                              ...(buttonStyle?.bgColor
-                                ? { backgroundColor: buttonStyle.bgColor }
-                                : {}),
-                              color:
-                                buttonStyle?.textColor?.trim() ||
-                                (buttonStyle?.bgColor
-                                  ? resolveButtonContrastText(buttonStyle.bgColor)
-                                  : undefined),
-                            }
-                          : undefined
-                      }
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold shadow-sm cursor-pointer ${
-                        buttonStyle?.bgColor
-                          ? 'hover:opacity-95'
-                          : 'bg-white hover:bg-slate-50'
-                      } ${buttonStyle?.bgColor || buttonStyle?.textColor ? '' : 'text-slate-900'}`}
-                    >
-                      {buttonStyle?.icon ? (
-                        <OrderButtonIcon
-                          icon={buttonStyle.icon}
-                          className="w-3 h-3 shrink-0"
-                          style={
-                            buttonStyle?.iconColor?.trim()
-                              ? { color: buttonStyle.iconColor.trim() }
-                              : undefined
-                          }
-                        />
-                      ) : (
-                        <ShoppingCart
-                          className="w-3 h-3 shrink-0"
-                          style={
-                            buttonStyle?.iconColor?.trim()
-                              ? { color: buttonStyle.iconColor.trim() }
-                              : undefined
-                          }
-                        />
-                      )}
-                      <span>{buttonStyle?.label?.trim() || 'Tambah'}</span>
-                    </button>
-                  )}
-                </div>
-              )}
+              {renderUnifiedCardBar(true, 'pt-1')}
             </>
           )}
           {bodySlot && <div className="w-full">{bodySlot}</div>}
@@ -1104,113 +1117,15 @@ export function ShowcaseCardView({
 
             {bodySlot && <div className="w-full relative z-20 mt-2">{bodySlot}</div>}
 
-            {/* Compact corner Cart button (shopping cart icon + horizontal/vertical stepper) */}
-            {cartEnabled && (
+            {showUnifiedButtons && (
               <div
                 className={
                   cartPos === 'top-right'
-                    ? 'absolute top-2.5 right-2.5 z-30'
-                    : 'relative mt-auto pt-3 z-30 self-start'
+                    ? 'absolute top-2.5 right-2.5 z-30 max-w-[160px]'
+                    : 'relative mt-auto pt-3 z-30 w-full max-w-[180px]'
                 }
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                }}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                }}
               >
-                {cartQty > 0 ? (
-                  <div
-                    className={`inline-flex items-center bg-white/95 text-slate-900 rounded-full shadow-md backdrop-blur-xs ${
-                      isVerticalStepper ? 'flex-col gap-1 px-1 py-1.5' : 'flex-row gap-1 px-1.5 py-0.5'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onDecCart?.();
-                      }}
-                      className="w-5 h-5 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
-                      aria-label="Kurangi jumlah"
-                    >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <span
-                      className={`text-[11px] font-bold min-w-[14px] text-center tabular-nums ${
-                        isVerticalStepper ? 'leading-none py-0.5' : ''
-                      }`}
-                    >
-                      {cartQty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onIncCart?.();
-                      }}
-                      className="w-5 h-5 rounded-full bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center cursor-pointer"
-                      aria-label="Tambah jumlah"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onAddCart?.();
-                    }}
-                    title={buttonStyle?.label?.trim() || 'Tambah ke Keranjang'}
-                    aria-label={buttonStyle?.label?.trim() || 'Tambah ke Keranjang'}
-                    style={
-                      buttonStyle?.bgColor || buttonStyle?.textColor
-                        ? {
-                            ...(buttonStyle?.bgColor
-                              ? { backgroundColor: buttonStyle.bgColor }
-                              : {}),
-                            color:
-                              buttonStyle?.textColor?.trim() ||
-                              (buttonStyle?.bgColor
-                                ? resolveButtonContrastText(buttonStyle.bgColor)
-                                : undefined),
-                          }
-                        : undefined
-                    }
-                    className={`rounded-full shadow-md flex items-center justify-center gap-1 cursor-pointer transition-transform active:scale-95 ${
-                      buttonStyle?.label?.trim() ? 'h-7 px-2.5 text-[10px] font-bold' : 'w-7 h-7'
-                    } ${buttonStyle?.bgColor ? 'hover:opacity-95' : 'bg-white/95 hover:bg-white'} ${
-                      buttonStyle?.bgColor || buttonStyle?.textColor ? '' : 'text-slate-900'
-                    }`}
-                  >
-                    {buttonStyle?.icon ? (
-                      <OrderButtonIcon
-                        icon={buttonStyle.icon}
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={
-                          buttonStyle?.iconColor?.trim()
-                            ? { color: buttonStyle.iconColor.trim() }
-                            : undefined
-                        }
-                      />
-                    ) : (
-                      <ShoppingCart
-                        className="w-3.5 h-3.5 stroke-[2.2] shrink-0"
-                        style={
-                          buttonStyle?.iconColor?.trim()
-                            ? { color: buttonStyle.iconColor.trim() }
-                            : undefined
-                        }
-                      />
-                    )}
-                    {buttonStyle?.label?.trim() && <span>{buttonStyle.label.trim()}</span>}
-                  </button>
-                )}
+                {renderUnifiedCardBar(true)}
               </div>
             )}
           </div>

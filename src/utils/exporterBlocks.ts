@@ -6,6 +6,7 @@ import type {
   CatalogCustomerField,
   CatalogProductType,
   CatalogShippingOptionConfig,
+  GlobalCartCheckoutConfig,
   PageTheme,
   ShadowPreset,
   WhatsappCenterConfig,
@@ -57,11 +58,28 @@ import { blockHasPopoutVisual, resolveImagePopoutMetrics } from './popoutHelpers
 import { getBlockPrimaryItems, MULTI_ITEM_CONTENT_KEYS } from './treeHelpers.ts';
 import { buildWaMeUrl, resolveWhatsappDispatch } from './whatsappBuilder.ts';
 import {
+  resolveBlockOrderButton,
+  resolveButtonContrastText,
+  resolveItemWaContact,
+} from './cartCheckoutCenter.ts';
+import {
+  buildDirectWaOrderMessage,
+  resolveCenterDefaultButtonStyle,
+  resolveUnifiedCardButtons,
+} from './cardActionResolver.ts';
+import {
+  applyMergedHeaderContrastToRow,
   getStandardFooterTools,
   hasBlockSectionHeader,
   hasUnifiedBlockCardChrome,
+  isContainerMergingInnerCard,
+  isInnerCardBgMerged,
+  isSectionHeaderRowBlock,
+  isSelfCardedBlockType,
+  resolveCardSurfaceStyle,
   resolveUnifiedCardSurface,
   resolveUnifiedDividerColor,
+  resolveUnifiedHeaderLinkColor,
   resolveUnifiedHeaderTextColor,
 } from './unifiedBlockCard.ts';
 import {
@@ -244,9 +262,65 @@ function renderAdminCtaButtonHtml(
   indent: string,
   whatsappCenter?: WhatsappCenterConfig,
   blockFallbackWa?: string,
-  defaultLabel = 'Tanya Admin'
+  defaultLabel = 'Tanya Admin',
+  cartCheckout?: GlobalCartCheckoutConfig,
+  themeAccent?: string
 ): string {
   const c = block.content;
+  const cab = c.cardActionButtons;
+  if (cab) {
+    if (!cab.secondaryEnabled || cab.layout === 'card_click') return '';
+    const resolved = resolveUnifiedCardButtons({
+      blockType: block.type,
+      blockId: block.id,
+      content: c,
+      cartCheckout,
+      themeAccent: themeAccent || '#059669',
+      fallbackWaNumber: whatsappCenter?.mainPhone || blockFallbackWa,
+    });
+    const sec = resolved.secondary;
+    if (!sec.enabled) return '';
+    const labelText = escapeHtml(sec.label || defaultLabel);
+    const bg = sanitizeCssColor(sec.bgColor, '#F1F5F9');
+    const fg = sanitizeCssColor(sec.textColor, '#17243D');
+    const borderCol = sanitizeCssColor(sec.borderColor, 'rgba(15,23,42,0.14)');
+    const btnStyle = `display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:9px 18px; border-radius:9999px; border:1px solid ${borderCol}; background:${bg}; color:${fg}; font-size:12px; font-weight:700; text-decoration:none; cursor:pointer; font-family:inherit; box-shadow:0 4px 12px rgba(15,23,42,0.08);`;
+    let innerBtn = '';
+    if (sec.kind === 'url') {
+      const safeUrl = sanitizeExternalUrl(sec.url, '#');
+      innerBtn = `<a data-admin-cta-btn href="${escapeHtml(
+        safeUrl
+      )}" target="_blank" rel="noopener noreferrer" style="${btnStyle}"><span>${labelText}</span></a>`;
+    } else if (sec.kind === 'detail') {
+      return '';
+    } else if (sec.destination === 'loop_pesanan') {
+      innerBtn = `<button type="button" data-admin-cta-btn data-open-cart="1" style="${btnStyle}"><span>${labelText}</span></button>`;
+    } else {
+      const waNum =
+        sec.waPhone?.trim() ||
+        whatsappCenter?.mainPhone?.trim() ||
+        blockFallbackWa?.trim() ||
+        '6281234567890';
+      const waDigits = normalizeWhatsappNumber(waNum);
+      const waMsg = buildDirectWaOrderMessage({
+        template: sec.waMessage,
+        orderTypeLabel: sec.orderButton?.label || sec.label,
+        productTitle: firstTitle,
+        productPrice: firstPrice,
+        storeName: cartCheckout?.storeName,
+      });
+      const waHref = waDigits
+        ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`
+        : '#';
+      innerBtn = `<a data-admin-cta-btn data-admin-cta-wa data-wa-num="${escapeHtml(
+        waNum
+      )}" data-wa-msg="${escapeHtml(sec.waMessage || '')}" href="${escapeHtml(
+        waHref
+      )}" target="_blank" rel="noopener noreferrer" style="${btnStyle}"><span>${labelText}</span></a>`;
+    }
+    return `${indent}<div data-admin-cta-wrap style="position:relative; z-index:20; display:flex; align-items:center; justify-content:center; padding-top:10px;">${innerBtn}</div>\n`;
+  }
+
   if (!c.adminCtaEnabled) return '';
   const labelText = escapeHtml((c.adminCtaLabel ?? '').trim() || defaultLabel);
   const bg = sanitizeCssColor(c.adminCtaBgColor, '#16A34A');
@@ -285,7 +359,9 @@ export function renderBlockHtml(
   advance: AdvanceOptions,
   indent = '      ',
   inheritedTextColor?: string,
-  whatsappCenter?: WhatsappCenterConfig
+  whatsappCenter?: WhatsappCenterConfig,
+  inMergedContainerCard = false,
+  cartCheckout?: GlobalCartCheckoutConfig
 ): string {
   if (block.style?.visibility === 'hidden') {
     return '';
@@ -298,7 +374,9 @@ export function renderBlockHtml(
     indent,
     inheritedTextColor,
     whatsappCenter,
-    hasUnifiedChrome
+    hasUnifiedChrome,
+    inMergedContainerCard,
+    cartCheckout
   );
   if (!rawHtml) return rawHtml;
   const catSearchText = extractBlockSearchText(block);
@@ -334,10 +412,20 @@ export function renderBlockHtml(
         block.type === 'floating_product_studio')
   );
 
+  const isMergedStandalone = hasUnifiedChrome && isInnerCardBgMerged(block);
+  const standaloneMergedSurface = isMergedStandalone
+    ? resolveCardSurfaceStyle(block, theme, {
+        fallbackTextColor: inheritedTextColor || theme.textColor || '#0F172A',
+      })
+    : null;
   const unifiedSurfaceBg = hasUnifiedChrome
-    ? sanitizeCssColor(resolveUnifiedCardSurface(block, theme), theme.cardBg || '#FFFFFF')
+    ? sanitizeCssColor(
+        standaloneMergedSurface?.cardBg ?? resolveUnifiedCardSurface(block, theme),
+        theme.cardBg || '#FFFFFF'
+      )
     : sanitizeCssColor(theme.cardBg, '#FFFFFF');
-  const unifiedDividerCss = resolveUnifiedDividerColor(unifiedSurfaceBg);
+  const unifiedDividerCss =
+    standaloneMergedSurface?.dividerColor ?? resolveUnifiedDividerColor(unifiedSurfaceBg);
 
   const sectionHeaderHtml = (() => {
     if (!hasBlockSectionHeader(block)) return '';
@@ -347,29 +435,43 @@ export function renderBlockHtml(
     if (!title && !linkLabel) return '';
     const align = block.content.sectionHeaderAlign ?? 'left';
     const color = sanitizeCssColor(
-      resolveUnifiedHeaderTextColor(
-        block,
-        theme,
-        inheritedTextColor || theme.textColor || '#0F172A',
-        unifiedSurfaceBg
-      ),
+      standaloneMergedSurface?.headerTextColor ??
+        resolveUnifiedHeaderTextColor(
+          block,
+          theme,
+          inheritedTextColor || theme.textColor || '#0F172A',
+          unifiedSurfaceBg
+        ),
       '#0F172A'
+    );
+    const linkColor = sanitizeCssColor(
+      standaloneMergedSurface?.headerLinkColor ??
+        resolveUnifiedHeaderLinkColor(block, theme, unifiedSurfaceBg),
+      '#0284C7'
     );
     const size = Math.max(11, Math.min(26, block.content.sectionHeaderSize ?? 15));
     const justify = align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'space-between';
+    const headerBgCss = standaloneMergedSurface?.headerBgImage
+      ? ` background-color:${sanitizeCssColor(standaloneMergedSurface.headerBg, unifiedSurfaceBg)}; background-image:${standaloneMergedSurface.headerBgImage};`
+      : standaloneMergedSurface?.headerBg
+      ? ` background-color:${sanitizeCssColor(standaloneMergedSurface.headerBg, unifiedSurfaceBg)};`
+      : '';
+    const headerPad = standaloneMergedSurface?.seamlessTopArch
+      ? '14px 16px 6px 16px'
+      : '14px 16px 10px 16px';
     const linkHtml = linkLabel
       ? linkUrl
-        ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; font-weight:700; color:${sanitizeCssColor(theme.accentColor, '#0284C7')}; text-decoration:none; flex-shrink:0;">${escapeHtml(linkLabel)}</a>`
-        : `<span style="font-size:12px; font-weight:700; color:${sanitizeCssColor(theme.accentColor, '#0284C7')}; flex-shrink:0;">${escapeHtml(linkLabel)}</span>`
+        ? `<a href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; font-weight:700; color:${linkColor}; text-decoration:none; flex-shrink:0;">${escapeHtml(linkLabel)}</a>`
+        : `<span style="font-size:12px; font-weight:700; color:${linkColor}; flex-shrink:0;">${escapeHtml(linkLabel)}</span>`
       : '';
     if (align === 'center') {
-      return `${indent}  <div data-section-header="1" style="padding:14px 16px 10px 16px; display:flex; align-items:center; justify-content:center; gap:8px; position:relative; text-align:center;">
+      return `${indent}  <div data-section-header="1" style="position:relative; z-index:35; padding:${headerPad}; display:flex; align-items:center; justify-content:center; gap:8px; text-align:center;${headerBgCss}">
 ${indent}    <div style="font-size:${size}px; font-weight:800; color:${color}; line-height:1.25;">${escapeHtml(title)}</div>${
         linkHtml ? `\n${indent}    <div style="position:absolute; right:16px;">${linkHtml}</div>` : ''
       }
 ${indent}  </div>\n`;
     }
-    return `${indent}  <div data-section-header="1" style="padding:14px 16px 10px 16px; display:flex; align-items:center; justify-content:${justify}; gap:8px; text-align:${align};">
+    return `${indent}  <div data-section-header="1" style="position:relative; z-index:35; padding:${headerPad}; display:flex; align-items:center; justify-content:${justify}; gap:8px; text-align:${align};${headerBgCss}">
 ${indent}    <div style="font-size:${size}px; font-weight:800; color:${color}; line-height:1.25; min-width:0;">${escapeHtml(title)}</div>${
       linkHtml ? `\n${indent}    ${linkHtml}` : ''
     }
@@ -459,7 +561,16 @@ ${indent}  </div>`;
     const cardShadow = shadowToCss(block.style.shadow, block.style.shadowColor, block.style.shadowSize);
     const shadowCss = cardShadow !== 'none' ? cardShadow : '0 6px 22px rgba(15,23,42,0.06)';
     const posCss = freeFooterBlocksHtml ? ' position:relative; overflow:visible;' : ' overflow:hidden;';
-    return `${indent}<div data-standard-block-wrap="${escapeHtml(block.id)}" style="width:${block.style.widthPercent}%; margin:${mt}px auto ${mb}px auto; background:${unifiedSurfaceBg}; border-radius:${cardRadius}px; border:${cardBorder}; box-shadow:${shadowCss};${posCss} box-sizing:border-box;">\n${sectionHeaderHtml}${topSlotHtml}${coreHtml}${footerBlocksHtml}${freeFooterBlocksHtml}\n${indent}</div>`;
+    const cssVarsStr = standaloneMergedSurface?.cssVars
+      ? Object.entries(standaloneMergedSurface.cssVars)
+          .map(([k, v]) => ` ${k}:${v};`)
+          .join('')
+      : '';
+    const bgImgCss = standaloneMergedSurface?.cardBgImage
+      ? ` background-image:${standaloneMergedSurface.cardBgImage};`
+      : '';
+    const mergedAttr = standaloneMergedSurface ? ' data-merged-card-root="1"' : '';
+    return `${indent}<div data-standard-block-wrap="${escapeHtml(block.id)}"${mergedAttr} style="width:${block.style.widthPercent}%; margin:${mt}px auto ${mb}px auto; background-color:${unifiedSurfaceBg};${bgImgCss}${cssVarsStr} border-radius:${cardRadius}px; border:${cardBorder}; box-shadow:${shadowCss};${posCss} box-sizing:border-box;">\n${sectionHeaderHtml}${topSlotHtml}${coreHtml}${footerBlocksHtml}${freeFooterBlocksHtml}\n${indent}</div>`;
   };
 
   if (!action && !uc && !needsAdminSheet) return wrapWithStandardChrome(html);
@@ -526,6 +637,37 @@ ${indent}</div>`;
         actionAttr = ` data-open-page="${escapeHtml(action.targetPageId)}" style="cursor: pointer;"`;
       } else if (action.type === 'card') {
         actionAttr = ` data-jump-block="${escapeHtml(action.targetBlockId)}" style="cursor: pointer;"`;
+      } else if (action.type === 'order_type') {
+        const linkedBtn = resolveBlockOrderButton(cartCheckout, action.orderButtonId);
+        if (linkedBtn?.destination === 'direct_wa') {
+          const waContact = resolveItemWaContact(
+            cartCheckout,
+            block.id,
+            whatsappCenter?.mainPhone,
+            block.id,
+            linkedBtn.id
+          );
+          const waDigits = normalizeWhatsappNumber(
+            waContact.phone || whatsappCenter?.mainPhone || '6281234567890'
+          );
+          if (waDigits) {
+            const waMsg = buildDirectWaOrderMessage({
+              template: action.orderMessage || linkedBtn.waMessageTemplate,
+              orderTypeLabel: linkedBtn.label,
+              productTitle: action.orderProductName || undefined,
+              productPrice: action.orderProductPrice || undefined,
+              storeName: cartCheckout?.storeName,
+            });
+            const waHref = `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`;
+            actionAttr = ` data-action-url="${escapeHtml(waHref)}" style="cursor: pointer;"`;
+          }
+        } else if (action.orderProductName?.trim()) {
+          actionAttr = ` data-fnb-add="${escapeHtml(block.id)}::ord_${escapeHtml(
+            block.id
+          )}" data-open-cart-after="1" style="cursor: pointer;"`;
+        } else {
+          actionAttr = ` data-open-cart="1" style="cursor: pointer;"`;
+        }
       } else if (action.type === 'back') {
         actionAttr = ` data-page-back="1" data-back-target="${escapeHtml(
           action.targetPageId || ''
@@ -624,7 +766,9 @@ function renderBlockHtmlInner(
   indent = '      ',
   inheritedTextColor?: string,
   whatsappCenter?: WhatsappCenterConfig,
-  inUnifiedCard = false
+  inUnifiedCard = false,
+  inMergedContainerCard = false,
+  cartCheckout?: GlobalCartCheckoutConfig
 ): string {
   const resolvedTextColor = resolveBlockTextColor(block.style, theme, inheritedTextColor);
   const nextInheritedTextColor =
@@ -637,10 +781,13 @@ function renderBlockHtmlInner(
       : inheritedTextColor;
   const isHeroBanner =
     block.type === 'hero_profile' && block.content.heroVariant === 'banner';
+  const isMergedSelfCarded =
+    inMergedContainerCard ||
+    (inUnifiedCard && isInnerCardBgMerged(block) && isSelfCardedBlockType(block.type));
   const css = styleObjectToCss(block.style, resolvedTextColor, {
     isHeroBanner,
     themeFontFamily: theme.fontFamily,
-    inUnifiedCard,
+    inUnifiedCard: inUnifiedCard || inMergedContainerCard,
   });
   const hoverCls = block.style.hoverLift ? ' class="lynk-hover-lift"' : '';
 
@@ -758,6 +905,72 @@ ${indent}  <div class="${trackClass}" style="${trackStyle}">
 ${slideItemsHtml}
 ${indent}  </div>${arrowsHtml}${dotsHtml}
 ${indent}</div>`;
+      }
+
+      const containerMergeInfo = isContainerMergingInnerCard(block);
+      if (containerMergeInfo.merged && containerMergeInfo.primaryChild) {
+        const mergedSurface = resolveCardSurfaceStyle(containerMergeInfo.primaryChild, theme, {
+          fallbackTextColor: resolvedTextColor,
+        });
+        const cssVarsStr = mergedSurface.cssVars
+          ? Object.entries(mergedSurface.cssVars)
+              .map(([k, v]) => ` ${k}:${v};`)
+              .join('')
+          : '';
+        const bgImgCss = mergedSurface.cardBgImage
+          ? ` background-image:${mergedSurface.cardBgImage};`
+          : '';
+        const mergedInner = children
+          .map((child) => {
+            if (isSectionHeaderRowBlock(child)) {
+              const adaptedRow = applyMergedHeaderContrastToRow(child, mergedSurface);
+              const headerBgCss = mergedSurface.headerBgImage
+                ? ` background-color:${sanitizeCssColor(mergedSurface.headerBg, mergedSurface.cardBg)}; background-image:${mergedSurface.headerBgImage};`
+                : mergedSurface.headerBg
+                ? ` background-color:${sanitizeCssColor(mergedSurface.headerBg, mergedSurface.cardBg)};`
+                : '';
+              const headerPad = mergedSurface.seamlessTopArch
+                ? '14px 16px 4px 16px'
+                : '14px 16px 6px 16px';
+              const rowHtml = renderBlockHtml(
+                adaptedRow,
+                theme,
+                advance,
+                indent + '    ',
+                mergedSurface.headerTextColor,
+                whatsappCenter
+              );
+              return `${indent}  <div style="position:relative; z-index:35; padding:${headerPad};${headerBgCss}">\n${rowHtml}\n${indent}  </div>`;
+            }
+            if (child.id === containerMergeInfo.primaryChild?.id) {
+              return renderBlockHtml(
+                child,
+                theme,
+                advance,
+                indent + '  ',
+                nextInheritedTextColor,
+                whatsappCenter,
+                true
+              );
+            }
+            const extraHtml = renderBlockHtml(
+              child,
+              theme,
+              advance,
+              indent + '    ',
+              nextInheritedTextColor,
+              whatsappCenter
+            );
+            return extraHtml
+              ? `${indent}  <div style="padding:8px 14px;">\n${extraHtml}\n${indent}  </div>`
+              : '';
+          })
+          .filter(Boolean)
+          .join('\n');
+        return `${indent}<div${hoverCls}${jumpAttr} data-merged-card-root="1" style="${css}; background-color:${sanitizeCssColor(
+          mergedSurface.cardBg,
+          '#FFFFFF'
+        )};${bgImgCss}${cssVarsStr} padding:0; overflow:hidden;">\n${mergedInner}\n${indent}</div>`;
       }
 
       const inner = children
@@ -1238,7 +1451,39 @@ ${indent}</div>`;
       const directWaDigits = normalizeWhatsappNumber(
         action.whatsappNumber || block.content.buttonWhatsappNumber || whatsappCenter?.mainPhone || ''
       );
-      if (action.type === 'whatsapp' && directWaDigits) {
+      let orderTypeLoopAttr = '';
+      if (action.type === 'order_type') {
+        const linkedBtn = resolveBlockOrderButton(cartCheckout, action.orderButtonId);
+        if (linkedBtn?.destination === 'direct_wa') {
+          const waContact = resolveItemWaContact(
+            cartCheckout,
+            block.id,
+            whatsappCenter?.mainPhone,
+            block.id,
+            linkedBtn.id
+          );
+          const waDigits = normalizeWhatsappNumber(
+            waContact.phone || whatsappCenter?.mainPhone || '6281234567890'
+          );
+          if (waDigits) {
+            const waMsg = buildDirectWaOrderMessage({
+              template: action.orderMessage || linkedBtn.waMessageTemplate,
+              orderTypeLabel: linkedBtn.label,
+              productTitle: action.orderProductName || undefined,
+              productPrice: action.orderProductPrice || undefined,
+              storeName: cartCheckout?.storeName,
+            });
+            resolvedHref = `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`;
+            hasWaOverride = true;
+          }
+        } else if (action.orderProductName?.trim()) {
+          orderTypeLoopAttr = ` data-fnb-add="${escapeHtml(block.id)}::ord_${escapeHtml(
+            block.id
+          )}" data-open-cart-after="1"`;
+        } else {
+          orderTypeLoopAttr = ' data-open-cart="1"';
+        }
+      } else if (action.type === 'whatsapp' && directWaDigits) {
         resolvedHref = buildWaMeUrl(
           directWaDigits,
           action.whatsappMessage || block.content.buttonWhatsappMessage || ''
@@ -1352,15 +1597,17 @@ ${indent}</div>`;
       }
 
       const safeId = block.id.replace(/[^a-zA-Z0-9_-]/g, '');
-      let directActionAttr = '';
-      if (action.type === 'sheet') {
-        directActionAttr = ` data-sheet-open="sheet_act_${safeId}"`;
-      } else if (action.type === 'page') {
-        directActionAttr = ` data-open-page="${escapeHtml(action.targetPageId)}"`;
-      } else if (action.type === 'card') {
-        directActionAttr = ` data-jump-block="${escapeHtml(action.targetBlockId)}"`;
-      } else if (action.type === 'back') {
-        directActionAttr = ` data-page-back="1" data-back-target="${escapeHtml(action.targetPageId || '')}"`;
+      let directActionAttr = orderTypeLoopAttr;
+      if (!directActionAttr) {
+        if (action.type === 'sheet') {
+          directActionAttr = ` data-sheet-open="sheet_act_${safeId}"`;
+        } else if (action.type === 'page') {
+          directActionAttr = ` data-open-page="${escapeHtml(action.targetPageId)}"`;
+        } else if (action.type === 'card') {
+          directActionAttr = ` data-jump-block="${escapeHtml(action.targetBlockId)}"`;
+        } else if (action.type === 'back') {
+          directActionAttr = ` data-page-back="1" data-back-target="${escapeHtml(action.targetPageId || '')}"`;
+        }
       }
       const cursorCss = action.type === 'none' ? 'cursor: default;' : 'cursor: pointer;';
       return `${indent}<button type="button"${tooltipAttr}${hoverCls}${waTrackAttrs}${directActionAttr} style="${commonStyle} ${cursorCss} font-family: inherit;">${leftIconHtml}${textHtml}</button>`;
@@ -3680,7 +3927,7 @@ ${indent}</div>`;
       const items = c.fnbSliderItems ?? [];
       if (items.length === 0) return '';
       const first = items[0];
-      const radius = inUnifiedCard ? 0 : Math.max(0, block.style.borderRadius ?? 24);
+      const radius = isMergedSelfCarded ? 0 : Math.max(0, block.style.borderRadius ?? 24);
       const archHeight = Math.max(140, Math.min(320, c.fnbSliderArchHeight ?? 205));
       const archCurve = Math.max(30, Math.min(140, c.fnbSliderArchCurve ?? 100));
       const productSize = Math.max(120, Math.min(300, c.fnbSliderProductSize ?? 215));
@@ -3720,7 +3967,7 @@ ${indent}</div>`;
       );
 
       const headerHtml = showHeader
-        ? `${indent}  <div style="position:relative; z-index:20; display:flex; align-items:center; justify-content:space-between; padding:14px 16px 4px; color:#FFFFFF;">
+        ? `${indent}  <div style="position:relative; z-index:20; display:flex; align-items:center; justify-content:space-between; padding:${isMergedSelfCarded ? '4px 16px 4px' : '14px 16px 4px'}; color:#FFFFFF;">
 ${indent}    <button type="button" data-fhs-menu aria-label="Menu atau Kembali" style="width:32px; height:32px; border-radius:9999px; border:0; background:transparent; color:#FFFFFF; display:flex; align-items:center; justify-content:center; cursor:pointer;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="16" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></button>
 ${indent}    <div data-fhs-detail-dots style="display:none; align-items:center; gap:6px;"></div>
 ${indent}    <div style="display:flex; align-items:center; gap:6px;">
@@ -3767,8 +4014,23 @@ ${indent}  </div>`
           .join('');
       })();
 
-      return `${indent}<div data-fnb-hero-slider="${escapeHtml(block.id)}" data-fhs-items="${safeItemsJson}" data-fhs-arch-h="${archHeight}" data-fhs-arch-curve="${archCurve}" data-fhs-size="${productSize}" data-fhs-zoom="${imageZoom}" data-fhs-peek="${peekScale}" data-fhs-shadow="${hasShadow ? '1' : '0'}" data-fhs-detail="${enableDetail ? '1' : '0'}" data-fhs-cart="${enableCart ? '1' : '0'}" data-fhs-autoplay="${autoplay ? '1' : '0'}" data-fhs-dots="${showDots ? dotsPos : 'none'}" style="${css}; position:relative; overflow:hidden; background:${lowerBg}; border-radius:${radius}px; min-height:${cardMinH}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
-${indent}  <div data-fhs-arch-base aria-hidden="true" style="position:absolute; top:0; left:-22%; width:144%; height:${archHeight}px; border-bottom-left-radius:50% ${archCurve}%; border-bottom-right-radius:50% ${archCurve}%; background:linear-gradient(155deg, ${sanitizeCssColor(first.gradientFrom, '#FF9A7B')}, ${sanitizeCssColor(first.gradientTo, '#FFB778')}); transition:left 440ms cubic-bezier(0.22, 1, 0.36, 1), width 440ms cubic-bezier(0.22, 1, 0.36, 1), height 440ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 440ms cubic-bezier(0.22, 1, 0.36, 1); will-change:height, border-radius; z-index:1;"></div>
+      const fhsUnified = resolveUnifiedCardButtons({
+        blockType: 'fnb_hero_slider',
+        blockId: block.id,
+        content: c,
+        cartCheckout,
+        themeAccent: theme.accentColor || '#EA580C',
+        fallbackWaNumber: whatsappCenter?.mainPhone || c.fnbSliderWhatsappNumber,
+      });
+      const fhsPrimaryOn = fhsUnified.primary.enabled && !fhsUnified.isCardClickMode;
+      const fhsPrimaryAttrs = ` data-primary-label="${escapeHtml(
+        fhsUnified.primary.label
+      )}" data-primary-bg="${escapeHtml(
+        fhsUnified.primary.bgColor
+      )}" data-primary-fg="${escapeHtml(fhsUnified.primary.textColor)}"`;
+
+      return `${indent}<div data-fnb-hero-slider="${escapeHtml(block.id)}" data-fhs-items="${safeItemsJson}" data-fhs-arch-h="${archHeight}" data-fhs-arch-curve="${archCurve}" data-fhs-size="${productSize}" data-fhs-zoom="${imageZoom}" data-fhs-peek="${peekScale}" data-fhs-shadow="${hasShadow ? '1' : '0'}" data-fhs-detail="${enableDetail ? '1' : '0'}" data-fhs-cart="${fhsPrimaryOn ? '1' : '0'}" data-fhs-autoplay="${autoplay ? '1' : '0'}" data-fhs-dots="${showDots ? dotsPos : 'none'}"${fhsPrimaryAttrs} style="${css}; position:relative; overflow:hidden; background:${lowerBg}; border-radius:${radius}px; min-height:${cardMinH}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
+${indent}  <div data-fhs-arch-base aria-hidden="true" style="position:absolute; top:0; left:-22%; width:144%; height:${archHeight}px; border-bottom-left-radius:50% ${archCurve}%; border-bottom-right-radius:50% ${archCurve}%; background:${isMergedSelfCarded ? `linear-gradient(180deg, ${sanitizeCssColor(first.gradientFrom, '#FF9A7B')} 0%, ${sanitizeCssColor(first.gradientTo, '#FFB778')} 100%)` : `linear-gradient(155deg, ${sanitizeCssColor(first.gradientFrom, '#FF9A7B')}, ${sanitizeCssColor(first.gradientTo, '#FFB778')})`}; transition:left 440ms cubic-bezier(0.22, 1, 0.36, 1), width 440ms cubic-bezier(0.22, 1, 0.36, 1), height 440ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 440ms cubic-bezier(0.22, 1, 0.36, 1); will-change:height, border-radius; z-index:1;"></div>
 ${headerHtml}
 ${searchDrawerHtml}
 ${indent}  <div data-fhs-stage-wrap style="position:relative; z-index:10; width:100%; height:${productSize + 24}px; display:flex; align-items:center; justify-content:center; margin-top:4px;">
@@ -3789,8 +4051,8 @@ ${indent}    </div>
 ${indent}    <div data-fhs-detail-panel style="display:none; margin-top:12px;">
 ${indent}      <p data-fhs-desc style="margin:0 0 10px; font-size:12px; line-height:1.5; color:rgba(255,255,255,0.92);"></p>
 ${indent}      <div data-fhs-variants style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin-bottom:12px;"></div>
-${enableCart ? `${indent}      <div data-fhs-cart-actions style="display:flex; align-items:center; justify-content:center;"></div>\n` : ''}${indent}    </div>
-${renderAdminCtaButtonHtml(block, first.title || 'Produk F&B', first.price || '', `${indent}    `, whatsappCenter, c.fnbSliderWhatsappNumber)}${showDots && dotsPos === 'below' ? `${indent}    <div data-fhs-dots-below style="display:flex; align-items:center; justify-content:center; gap:6px; padding-top:12px;"></div>\n` : ''}${indent}  </div>
+${fhsPrimaryOn ? `${indent}      <div data-fhs-cart-actions style="display:flex; align-items:center; justify-content:center;"></div>\n` : ''}${indent}    </div>
+${renderAdminCtaButtonHtml(block, first.title || 'Produk F&B', first.price || '', `${indent}    `, whatsappCenter, c.fnbSliderWhatsappNumber, 'Tanya Admin', cartCheckout, theme.accentColor)}${showDots && dotsPos === 'below' ? `${indent}    <div data-fhs-dots-below style="display:flex; align-items:center; justify-content:center; gap:6px; padding-top:12px;"></div>\n` : ''}${indent}  </div>
 ${indent}</div>`;
     }
 
@@ -3799,7 +4061,7 @@ ${indent}</div>`;
       const items = c.culinarySpinItems ?? [];
       if (items.length === 0) return '';
       const first = items[0];
-      const radius = inUnifiedCard ? 0 : Math.max(0, block.style.borderRadius ?? 24);
+      const radius = isMergedSelfCarded ? 0 : Math.max(0, block.style.borderRadius ?? 24);
       const plateSize = Math.max(140, Math.min(290, c.culinaryPlateSize ?? 220));
       const imageZoom = Math.max(60, Math.min(180, c.culinaryImageZoom ?? 100));
       const spinAngle = Math.max(0, Math.min(120, c.culinarySpinAngle ?? 58));
@@ -3809,7 +4071,10 @@ ${indent}</div>`;
       const cardBg = sanitizeCssColor(c.culinaryCardBg, '#FFFFFF');
       const accentColor = sanitizeCssColor(c.culinaryAccentColor, '#DC2626');
       const showHeader = c.culinaryShowHeader !== false;
-      const showCartBadge = c.culinaryShowCartBadge !== false && c.culinaryShowCartButton !== false;
+      const showBackButton = showHeader && c.culinaryShowBackButton !== false;
+      const showCartBadge =
+        showHeader && c.culinaryShowCartBadge !== false && c.culinaryShowCartButton !== false;
+      const hasTopActionRow = showBackButton || showCartBadge;
       const showAmbientBlur = c.culinaryShowAmbientBlur !== false;
       const showInfo = c.culinaryShowInfo !== false;
       const showPrice = c.culinaryShowPrice !== false;
@@ -3839,17 +4104,21 @@ ${indent}</div>`;
       const safeItemsJson = escapeHtml(JSON.stringify(safeItems));
       const firstSafeImg = safeItems[0]?.image ? escapeHtml(safeItems[0].image) : '';
 
-      const headerHtml = showHeader
+      const headerHtml = hasTopActionRow
         ? `${indent}  <div style="position:relative; z-index:25; display:flex; align-items:center; justify-content:space-between; padding:14px 16px 4px;">
-${indent}    <button type="button" data-css-back aria-label="Menu atau Kembali" style="width:36px; height:36px; border-radius:9999px; border:0; background:rgba(255,255,255,0.78); backdrop-filter:blur(6px); color:${accentColor}; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 4px 12px rgba(15,23,42,0.08);"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button>
+${showBackButton ? `${indent}    <button type="button" data-css-back aria-label="Menu atau Kembali" style="width:36px; height:36px; border-radius:9999px; border:0; background:rgba(255,255,255,0.78); backdrop-filter:blur(6px); color:${accentColor}; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 4px 12px rgba(15,23,42,0.08);"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button>` : `${indent}    <span aria-hidden="true"></span>`}
 ${showCartBadge ? `${indent}    <button type="button" data-css-open-cart aria-label="Keranjang" style="position:relative; width:38px; height:38px; border-radius:9999px; border:0; background:${accentColor}; color:#FFFFFF; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 8px 18px rgba(15,23,42,0.18);"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span data-css-cart-badge style="display:none; position:absolute; top:-4px; right:-4px; min-width:17px; height:17px; padding:0 4px; border-radius:9999px; background:#0F172A; color:#FFFFFF; font-size:9.5px; font-weight:800; align-items:center; justify-content:center; border:2px solid #FFFFFF;">0</span></button>\n` : `${indent}    <span aria-hidden="true"></span>\n`}${indent}  </div>`
         : '';
 
       const ambientHtml = showAmbientBlur
-        ? `${indent}  <div aria-hidden="true" style="position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:1;">
-${indent}    <img data-css-blur-a src="${firstSafeImg}" alt="" referrerpolicy="no-referrer" style="position:absolute; left:50%; top:26%; width:${Math.round(plateSize * 2.1)}px; height:${Math.round(plateSize * 2.1)}px; object-fit:contain; transform:translate3d(-50%,-50%,0) scale(1.02); filter:blur(${blurAmount}px) saturate(1.15); opacity:${(blurOpacity / 100).toFixed(3)}; will-change:opacity, transform;" />
-${indent}    <img data-css-blur-b src="${firstSafeImg}" alt="" referrerpolicy="no-referrer" style="position:absolute; left:50%; top:26%; width:${Math.round(plateSize * 2.1)}px; height:${Math.round(plateSize * 2.1)}px; object-fit:contain; transform:translate3d(-50%,-50%,0) scale(1.02); filter:blur(${blurAmount}px) saturate(1.15); opacity:0; will-change:opacity, transform;" />
-${indent}    <div style="position:absolute; inset:0; background:linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.3) 58%, ${cardBg} 100%);"></div>
+        ? `${indent}  <div aria-hidden="true" style="position:absolute; ${
+            isMergedSelfCarded ? 'top:-120px; left:0; right:0; bottom:0;' : 'inset:0; overflow:hidden;'
+          } pointer-events:none; z-index:1;">
+${indent}    <div style="position:absolute; top:${isMergedSelfCarded ? '120px' : '0px'}; left:0; right:0; bottom:0;">
+${indent}      <img data-css-blur-a src="${firstSafeImg}" alt="" referrerpolicy="no-referrer" style="position:absolute; left:50%; top:26%; width:${Math.round(plateSize * 2.1)}px; height:${Math.round(plateSize * 2.1)}px; object-fit:contain; transform:translate3d(-50%,-50%,0) scale(1.02); filter:blur(${blurAmount}px) saturate(1.15); opacity:${(blurOpacity / 100).toFixed(3)}; will-change:opacity, transform;" />
+${indent}      <img data-css-blur-b src="${firstSafeImg}" alt="" referrerpolicy="no-referrer" style="position:absolute; left:50%; top:26%; width:${Math.round(plateSize * 2.1)}px; height:${Math.round(plateSize * 2.1)}px; object-fit:contain; transform:translate3d(-50%,-50%,0) scale(1.02); filter:blur(${blurAmount}px) saturate(1.15); opacity:0; will-change:opacity, transform;" />
+${indent}    </div>
+${indent}    <div style="position:absolute; inset:0; background:linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.28) 62%, ${cardBg} 100%);"></div>
 ${indent}  </div>`
         : '';
 
@@ -3881,12 +4150,32 @@ ${indent}  </div>`
           .join('');
       })();
 
+      const cssUnified = resolveUnifiedCardButtons({
+        blockType: 'culinary_spin_slider',
+        blockId: block.id,
+        content: c,
+        cartCheckout,
+        themeAccent: accentColor,
+        fallbackWaNumber: whatsappCenter?.mainPhone || c.culinaryWhatsappNumber,
+      });
+      const cssPrimaryOn = cssUnified.primary.enabled && !cssUnified.isCardClickMode;
+      const cssSecondaryHtml = renderAdminCtaButtonHtml(
+        block,
+        first.title || 'Hidangan Spesial',
+        first.price || '',
+        `${indent}    `,
+        whatsappCenter,
+        c.culinaryWhatsappNumber,
+        'Tanya Admin',
+        cartCheckout,
+        accentColor
+      );
       const hasBottomSection =
         showInfo ||
         showPrice ||
         showDescription ||
-        showCartButton ||
-        Boolean(c.adminCtaEnabled) ||
+        cssPrimaryOn ||
+        Boolean(cssSecondaryHtml) ||
         (showDots && dotsPos === 'below');
 
       const navArrowsHtml =
@@ -3894,8 +4183,15 @@ ${indent}  </div>`
           ? `${indent}    <button type="button" data-css-prev aria-label="Menu sebelumnya" style="position:absolute; left:8px; top:50%; transform:translateY(-50%); z-index:25; width:32px; height:32px; border-radius:9999px; border:1px solid rgba(226,232,240,0.8); background:rgba(255,255,255,0.82); backdrop-filter:blur(4px); color:#334155; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 4px 12px rgba(15,23,42,0.08);"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
 ${indent}    <button type="button" data-css-next aria-label="Menu berikutnya" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); z-index:25; width:32px; height:32px; border-radius:9999px; border:1px solid rgba(226,232,240,0.8); background:rgba(255,255,255,0.82); backdrop-filter:blur(4px); color:#334155; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 4px 12px rgba(15,23,42,0.08);"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>\n`
           : '';
+      const cssPrimaryAttrs = ` data-primary-label="${escapeHtml(
+        cssUnified.primary.label
+      )}" data-primary-bg="${escapeHtml(
+        cssUnified.primary.bgColor
+      )}" data-primary-fg="${escapeHtml(cssUnified.primary.textColor)}"`;
 
-      return `${indent}<div data-culinary-spin-slider="${escapeHtml(block.id)}" data-css-items="${safeItemsJson}" data-css-size="${plateSize}" data-css-zoom="${imageZoom}" data-css-spin="${spinAngle}" data-css-blur-op="${blurOpacity}" data-css-shadow="${hasShadow ? '1' : '0'}" data-css-accent="${accentColor}" data-css-show-info="${showInfo ? '1' : '0'}" data-css-show-price="${showPrice ? '1' : '0'}" data-css-show-desc="${showDescription ? '1' : '0'}" data-css-show-cart="${showCartButton ? '1' : '0'}" data-css-detail="${enableDetail ? '1' : '0'}" data-css-autoplay="${autoplay ? '1' : '0'}" data-css-dots="${showDots ? dotsPos : 'none'}" style="${css}; position:relative; overflow:hidden; background:${cardBg}; border-radius:${radius}px; min-height:${cardMinH}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
+      return `${indent}<div data-culinary-spin-slider="${escapeHtml(block.id)}" data-css-items="${safeItemsJson}" data-css-size="${plateSize}" data-css-zoom="${imageZoom}" data-css-spin="${spinAngle}" data-css-blur-op="${blurOpacity}" data-css-shadow="${hasShadow ? '1' : '0'}" data-css-accent="${accentColor}" data-css-show-info="${showInfo ? '1' : '0'}" data-css-show-price="${showPrice ? '1' : '0'}" data-css-show-desc="${showDescription ? '1' : '0'}" data-css-show-cart="${cssPrimaryOn ? '1' : '0'}" data-css-detail="${enableDetail ? '1' : '0'}" data-css-autoplay="${autoplay ? '1' : '0'}" data-css-dots="${showDots ? dotsPos : 'none'}"${cssPrimaryAttrs} style="${css}; position:relative; ${
+        isMergedSelfCarded ? 'overflow-x:clip; overflow-y:visible; background:transparent;' : `overflow:hidden; background:${cardBg};`
+      } border-radius:${radius}px; min-height:${cardMinH}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
 ${ambientHtml}
 ${headerHtml}
 ${indent}  <div style="position:relative; z-index:15; width:100%; height:${stageHeight}px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
@@ -3912,7 +4208,7 @@ ${indent}    </div>\n` : ''}${indent}    <div data-css-detail-panel style="displ
 ${indent}      <p data-css-desc style="margin:0 0 8px; font-size:12px; line-height:1.5; color:#475569;">${escapeHtml(first.description || first.subtitle || '')}</p>
 ${indent}      <div data-css-variants style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin-bottom:10px;"></div>
 ${indent}    </div>
-${showCartButton ? `${indent}    <div data-css-cart-actions style="display:flex; align-items:center; justify-content:center; margin-top:10px;"></div>\n` : ''}${renderAdminCtaButtonHtml(block, first.title || 'Hidangan Spesial', first.price || '', `${indent}    `, whatsappCenter, c.culinaryWhatsappNumber)}${showDots && dotsPos === 'below' ? `${indent}    <div data-css-dots-below style="display:flex; align-items:center; justify-content:center; gap:6px; padding-top:12px;"></div>\n` : ''}${indent}  </div>\n` : ''}${indent}</div>`;
+${cssPrimaryOn ? `${indent}    <div data-css-cart-actions style="display:flex; align-items:center; justify-content:center; margin-top:10px;"></div>\n` : ''}${cssSecondaryHtml}${showDots && dotsPos === 'below' ? `${indent}    <div data-css-dots-below style="display:flex; align-items:center; justify-content:center; gap:6px; padding-top:12px;"></div>\n` : ''}${indent}  </div>\n` : ''}${indent}</div>`;
     }
 
     case 'floating_product_studio': {
@@ -3921,7 +4217,7 @@ ${showCartButton ? `${indent}    <div data-css-cart-actions style="display:flex;
       if (items.length === 0) return '';
       const first = items[0];
       const nextPreviewItem = items.length > 1 ? items[1] : null;
-      const radius = inUnifiedCard ? 0 : Math.max(0, block.style.borderRadius ?? 24);
+      const radius = isMergedSelfCarded ? 0 : Math.max(0, block.style.borderRadius ?? 24);
       const productSize = Math.max(140, Math.min(290, c.studioProductSize ?? 224));
       const imageZoom = Math.max(60, Math.min(180, c.studioImageZoom ?? 100));
       const cornerSize = Math.max(56, Math.min(124, c.studioCornerSize ?? 86));
@@ -3978,6 +4274,15 @@ ${groundShadow ? `${indent}      <span aria-hidden="true" style="width:${Math.ro
       const ssrHeroHtml = `<div style="position:absolute; left:50%; top:46%; width:${productSize}px; height:${productSize + 24}px; transform:translate3d(-50%,-50%,0) scale(${(imageZoom / 100).toFixed(4)}); z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center;"><img src="${firstImg}" alt="${escapeHtml(first.title)}" draggable="false" referrerpolicy="no-referrer" style="width:${productSize}px; height:${productSize}px; object-fit:contain; filter:drop-shadow(0 18px 22px rgba(0,0,0,0.22)); pointer-events:none;${levitate ? ' animation:fpsLevitate 3.4s ease-in-out infinite;' : ''}" />${groundShadow ? `<span aria-hidden="true" style="width:${Math.round(productSize * 0.58)}px; height:${Math.max(10, Math.round(productSize * 0.08))}px; border-radius:9999px; margin-top:12px; background:radial-gradient(ellipse at center, rgba(0,0,0,0.48) 0%, rgba(0,0,0,0.18) 54%, rgba(0,0,0,0) 76%); filter:blur(3px);${levitate ? ' animation:fpsShadowPulse 3.4s ease-in-out infinite;' : ''}"></span>` : ''}</div>`;
 
       const hiddenSubLayers = new Set(c.hiddenSubLayers ?? []);
+      const fpsUnified = resolveUnifiedCardButtons({
+        blockType: 'floating_product_studio',
+        blockId: block.id,
+        content: c,
+        cartCheckout,
+        themeAccent: theme.accentColor || '#0F172A',
+        fallbackWaNumber: whatsappCenter?.mainPhone || c.studioWhatsappNumber,
+      });
+      const fpsPrimaryOn = fpsUnified.primary.enabled && !fpsUnified.isCardClickMode;
       const adminCtaHtml = !hiddenSubLayers.has('fps_admin_cta')
         ? renderAdminCtaButtonHtml(
             block,
@@ -3986,7 +4291,9 @@ ${groundShadow ? `${indent}      <span aria-hidden="true" style="width:${Math.ro
             `${indent}    `,
             whatsappCenter,
             c.studioWhatsappNumber,
-            'Konsultasi'
+            'Konsultasi',
+            cartCheckout,
+            theme.accentColor
           )
         : '';
 
@@ -3998,7 +4305,7 @@ ${groundShadow ? `${indent}      <span aria-hidden="true" style="width:${Math.ro
           ? (() => {
               const inner = studioTopSlotFlow
                 .map((ch) =>
-                  renderBlockHtml(ch, theme, advance, indent + '    ', textColor, whatsappCenter)
+                  renderBlockHtml(ch, theme, advance, indent + '    ', textColor, whatsappCenter, false, cartCheckout)
                 )
                 .filter(Boolean)
                 .join('\n');
@@ -4015,7 +4322,7 @@ ${groundShadow ? `${indent}      <span aria-hidden="true" style="width:${Math.ro
           if (itemFlow.length === 0) return '';
           const inner = itemFlow
             .map((ch) =>
-              renderBlockHtml(ch, theme, advance, indent + '      ', textColor, whatsappCenter)
+              renderBlockHtml(ch, theme, advance, indent + '      ', textColor, whatsappCenter, false, cartCheckout)
             )
             .filter(Boolean)
             .join('\n');
@@ -4031,11 +4338,16 @@ ${groundShadow ? `${indent}      <span aria-hidden="true" style="width:${Math.ro
         showPrice ||
         showSwatches ||
         showDescription ||
-        showCartButton ||
+        fpsPrimaryOn ||
         Boolean(adminCtaHtml) ||
         (showDots && dotsPos === 'below');
+      const fpsPrimaryAttrs = ` data-primary-label="${escapeHtml(
+        fpsUnified.primary.label
+      )}" data-primary-bg="${escapeHtml(
+        fpsUnified.primary.bgColor
+      )}" data-primary-fg="${escapeHtml(fpsUnified.primary.textColor)}"`;
 
-      return `${indent}<div data-floating-product-studio="${escapeHtml(block.id)}" data-fps-items="${safeItemsJson}" data-fps-size="${productSize}" data-fps-zoom="${imageZoom}" data-fps-corner-size="${cornerSize}" data-fps-text="${textColor}" data-fps-levitate="${levitate ? '1' : '0'}" data-fps-shadow="${groundShadow ? '1' : '0'}" data-fps-show-info="${showInfo ? '1' : '0'}" data-fps-show-price="${showPrice ? '1' : '0'}" data-fps-show-swatches="${showSwatches ? '1' : '0'}" data-fps-show-desc="${showDescription ? '1' : '0'}" data-fps-show-cart="${showCartButton ? '1' : '0'}" data-fps-autoplay="${autoplay ? '1' : '0'}" data-fps-dots="${showDots ? dotsPos : 'none'}" style="${css}; position:relative; overflow:hidden; background:radial-gradient(circle at 50% 42%, ${firstFrom} 0%, ${firstTo} 78%); border-radius:${radius}px; min-height:${minHeight}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
+      return `${indent}<div data-floating-product-studio="${escapeHtml(block.id)}" data-fps-items="${safeItemsJson}" data-fps-size="${productSize}" data-fps-zoom="${imageZoom}" data-fps-corner-size="${cornerSize}" data-fps-text="${textColor}" data-fps-levitate="${levitate ? '1' : '0'}" data-fps-shadow="${groundShadow ? '1' : '0'}" data-fps-show-info="${showInfo ? '1' : '0'}" data-fps-show-price="${showPrice ? '1' : '0'}" data-fps-show-swatches="${showSwatches ? '1' : '0'}" data-fps-show-desc="${showDescription ? '1' : '0'}" data-fps-show-cart="${fpsPrimaryOn ? '1' : '0'}" data-fps-autoplay="${autoplay ? '1' : '0'}" data-fps-dots="${showDots ? dotsPos : 'none'}"${fpsPrimaryAttrs} style="${css}; position:relative; overflow:hidden; background:${isMergedSelfCarded ? 'transparent' : `radial-gradient(circle at 50% 42%, ${firstFrom} 0%, ${firstTo} 78%)`}; border-radius:${radius}px; min-height:${minHeight}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
 ${indent}  <div aria-hidden="true" style="position:absolute; inset:0; pointer-events:none; background:radial-gradient(circle at 50% 34%, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 58%); z-index:1;"></div>
 ${headerHtml}
 ${studioTopSlotHtml}${indent}  <div style="position:relative; z-index:15; width:100%; height:${stageHeight}px; flex:1 1 auto; min-height:${stageHeight}px; display:flex; align-items:center; justify-content:center;">
@@ -4050,7 +4362,7 @@ ${showInfo ? `${indent}        <div data-fps-title-a style="font-size:18px; font
 ${indent}      <div data-fps-label-b aria-hidden="true" style="position:absolute; inset:0; opacity:0; pointer-events:none; will-change:transform, opacity;">
 ${showInfo ? `${indent}        <div data-fps-title-b style="font-size:18px; font-weight:700; line-height:1.25;"></div>\n` : ''}${showPrice ? `${indent}        <div data-fps-price-b style="font-size:15px; font-weight:800; margin-top:2px; opacity:0.94; font-variant-numeric:tabular-nums;"></div>\n` : ''}${indent}      </div>
 ${indent}    </div>\n` : ''}${showDescription ? `${indent}    <p data-fps-desc style="margin:6px auto 8px; max-width:290px; font-size:12px; line-height:1.45; opacity:0.88;">${escapeHtml(first.description || first.subtitle || '')}</p>
-${indent}    <div data-fps-variants style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin-bottom:10px;"></div>\n` : ''}${showCartButton ? `${indent}    <div data-fps-cart-actions style="display:flex; align-items:center; justify-content:center; margin-top:10px;"></div>\n` : ''}${adminCtaHtml}${showDots && dotsPos === 'below' ? `${indent}    <div data-fps-dots-below style="display:flex; align-items:center; justify-content:center; gap:6px; padding-top:12px;"></div>\n` : ''}${indent}  </div>\n` : ''}${indent}</div>`;
+${indent}    <div data-fps-variants style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin-bottom:10px;"></div>\n` : ''}${fpsPrimaryOn ? `${indent}    <div data-fps-cart-actions style="display:flex; align-items:center; justify-content:center; margin-top:10px;"></div>\n` : ''}${adminCtaHtml}${showDots && dotsPos === 'below' ? `${indent}    <div data-fps-dots-below style="display:flex; align-items:center; justify-content:center; gap:6px; padding-top:12px;"></div>\n` : ''}${indent}  </div>\n` : ''}${indent}</div>`;
     }
 
     case 'interactive_box_showcase': {
@@ -4058,7 +4370,7 @@ ${indent}    <div data-fps-variants style="display:flex; flex-wrap:wrap; align-i
       const items = c.boxShowcaseItems ?? [];
       if (items.length === 0) return '';
       const first = items[0];
-      const radius = inUnifiedCard ? 0 : Math.max(0, block.style.borderRadius ?? 24);
+      const radius = isMergedSelfCarded ? 0 : Math.max(0, block.style.borderRadius ?? 24);
       const slideMode = c.boxShowcaseSlideMode === 'auto' ? 'auto' : 'manual';
       const intervalMs = Math.round(
         Math.max(1.4, Math.min(8, c.boxShowcaseAutoIntervalSec ?? 2.5)) * 1000
@@ -4106,7 +4418,10 @@ ${indent}  </div>\n`
         first.price || '',
         `${indent}  `,
         whatsappCenter,
-        c.boxShowcaseWhatsappNumber
+        c.boxShowcaseWhatsappNumber,
+        'Tanya Admin',
+        cartCheckout,
+        boxColor
       );
 
       const boxWAttr =
@@ -4135,7 +4450,7 @@ ${actionsRowHtml}${adminCtaHtml}${indent}</div>`;
       if (items.length === 0) return '';
       const defaultBoxColor = sanitizeCssColor(c.boxRevealColor, '#5C3626');
       const stageBg = sanitizeCssColor(c.boxRevealBgColor, '#EFEFEF');
-      const radius = inUnifiedCard ? 0 : Math.max(12, block.style.borderRadius || 24);
+      const radius = isMergedSelfCarded ? 0 : Math.max(12, block.style.borderRadius || 24);
       const showCart =
         c.boxRevealShowCartButton !== false && c.boxRevealFloatingCartEnabled !== false;
       const cartButtonBg = sanitizeCssColor(c.boxRevealFloatingCartBg, '#8E6D5B');
@@ -4470,7 +4785,11 @@ ${cartBtnHtml ? `${indent}      ${cartBtnHtml}\n` : ''}${adminCtaInline}${indent
       )}" data-pbr-global-lid-size="${globalLidSize}" data-pbr-global-lid-pad="${globalLidPad}" data-pbr-global-lid-fit="${globalLidFit}" data-pbr-state="closed" style="${css}; position:relative; overflow:hidden; background:${stageBg}; border-radius:${radius}px; color:#2A2421; user-select:none; touch-action:${
         verticalSwipe && items.length > 1 ? 'pan-x' : 'auto'
       };">
-${indent}  <div aria-hidden="true" style="pointer-events:none; position:absolute; inset:0; background:radial-gradient(circle at 50% 34%, rgba(255,255,255,0.68) 0%, rgba(235,233,230,0.22) 58%, rgba(210,206,202,0.24) 100%);"></div>
+${indent}  <div aria-hidden="true" style="pointer-events:none; position:absolute; inset:0; background:${
+        isMergedSelfCarded
+          ? 'radial-gradient(circle at 50% 44%, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0) 70%)'
+          : 'radial-gradient(circle at 50% 34%, rgba(255,255,255,0.68) 0%, rgba(235,233,230,0.22) 58%, rgba(210,206,202,0.24) 100%)'
+      };"></div>
 ${indent}  <button type="button" data-pbr-replay title="Putar ulang animasi buka kotak" aria-label="Putar ulang animasi buka kotak" style="position:absolute; top:14px; right:14px; z-index:20; width:32px; height:32px; border-radius:9999px; border:0; background:rgba(255,255,255,0.8); color:#5C4B42; box-shadow:0 2px 8px rgba(0,0,0,0.08); display:flex; align-items:center; justify-content:center; cursor:pointer;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
 ${isVertDots ? buildDotsStripHtml(dotsPos) : ''}${indent}  <div style="position:relative; z-index:10; display:flex; flex-direction:column; align-items:center; padding:${stagePadCss};">
 ${dotsPos === 'top' ? buildDotsStripHtml('top') : ''}${indent}    <div style="position:relative; width:min(${boxSize}px, 74vw); aspect-ratio:1/1; perspective:960px; display:flex; align-items:center; justify-content:center;">
@@ -5286,12 +5605,21 @@ ${indent}</div>`;
     case 'cart_button': {
       const c = block.content;
       const itemKey = `${escapeHtml(block.id)}::cb_${escapeHtml(block.id)}`;
-      const accent = sanitizeCssColor(c.cartAccentColor, theme.accentColor || '#059669');
+      const centerDef = resolveCenterDefaultButtonStyle(cartCheckout, theme);
+      const linkedOrderBtn = resolveBlockOrderButton(cartCheckout, c.actionOrderButtonId);
+      const accent = sanitizeCssColor(c.cartAccentColor, centerDef.bgColor || theme.accentColor || '#059669');
+      const btnTextCol = c.cartAccentColor
+        ? resolveButtonContrastText(accent, '#FFFFFF')
+        : centerDef.textColor;
       const showInfo = c.cartShowProductInfo !== false;
-      const prodName = escapeHtml((c.cartProductName || 'Produk Pilihan').trim());
+      const prodNameRaw = (c.cartProductName || 'Produk Pilihan').trim();
+      const prodName = escapeHtml(prodNameRaw);
       const prodDesc = escapeHtml((c.cartProductDesc || '').trim());
-      const prodPrice = escapeHtml((c.cartProductPrice || 'Rp 0').trim());
-      const btnLabel = escapeHtml((c.cartButtonLabel || 'Tambah').trim());
+      const prodPriceRaw = (c.cartProductPrice || 'Rp 0').trim();
+      const prodPrice = escapeHtml(prodPriceRaw);
+      const btnLabel = escapeHtml(
+        (c.cartButtonLabel || linkedOrderBtn?.label || 'Tambah').trim()
+      );
       const imgHtml = c.cartProductImage
         ? `<img src="${escapeHtml(
             c.cartProductImage
@@ -5305,6 +5633,41 @@ ${indent}</div>`;
           }<div style="font-size:12.5px; font-weight:800; color:${accent}; margin-top:3px; font-variant-numeric:tabular-nums;">${prodPrice}</div></div></div>`
         : '';
       const cartSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>`;
+      if (linkedOrderBtn?.destination === 'direct_wa') {
+        const waContact = resolveItemWaContact(
+          cartCheckout,
+          block.id,
+          whatsappCenter?.mainPhone,
+          block.id,
+          linkedOrderBtn.id
+        );
+        const waDigits = normalizeWhatsappNumber(
+          waContact.phone || whatsappCenter?.mainPhone || '6281234567890'
+        );
+        const waMsg = buildDirectWaOrderMessage({
+          template: c.actionOrderMessage || linkedOrderBtn.waMessageTemplate,
+          orderTypeLabel: linkedOrderBtn.label,
+          productTitle: prodNameRaw,
+          productPrice: prodPriceRaw,
+          storeName: cartCheckout?.storeName,
+        });
+        const waHref = waDigits
+          ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`
+          : '#';
+        return `${indent}<div data-cart-button="${escapeHtml(
+          block.id
+        )}" style="${css}; display:flex; align-items:center; justify-content:${
+          showInfo ? 'space-between' : 'center'
+        }; gap:10px; text-align:left;">
+${infoHtml ? `${indent}  ${infoHtml}\n` : ''}${indent}  <div style="flex-shrink:0;${
+          showInfo ? '' : ' width:100%; display:flex; justify-content:center;'
+        }">
+${indent}    <a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" style="${
+          showInfo ? '' : 'width:100%; '
+        }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:12px; font-weight:700; text-decoration:none; cursor:pointer; font-family:inherit;">${cartSvg}<span>${btnLabel}</span></a>
+${indent}  </div>
+${indent}</div>`;
+      }
       return `${indent}<div data-cart-button="${escapeHtml(
         block.id
       )}" style="${css}; display:flex; align-items:center; justify-content:${
@@ -5315,11 +5678,11 @@ ${infoHtml ? `${indent}  ${infoHtml}\n` : ''}${indent}  <div style="flex-shrink:
       }">
 ${indent}    <button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" style="${
         showInfo ? '' : 'width:100%; '
-      }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;">${cartSvg}<span>${btnLabel}</span></button>
+      }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;">${cartSvg}<span>${btnLabel}</span></button>
 ${indent}    <div data-fnb-stepper="${itemKey}" style="display:none; align-items:center; gap:8px; padding:4px 6px; border-radius:9999px; border:1px solid ${accent}; background:#FFFFFF;">
 ${indent}      <button type="button" data-fnb-dec="${itemKey}" aria-label="Kurangi" style="width:24px; height:24px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">-</button>
 ${indent}      <span data-fnb-qty="${itemKey}" style="min-width:18px; text-align:center; font-size:12px; font-weight:800; color:#0F172A; font-variant-numeric:tabular-nums;">0</span>
-${indent}      <button type="button" data-fnb-inc="${itemKey}" aria-label="Tambah" style="width:24px; height:24px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">+</button>
+${indent}      <button type="button" data-fnb-inc="${itemKey}" aria-label="Tambah" style="width:24px; height:24px; border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">+</button>
 ${indent}    </div>
 ${indent}  </div>
 ${indent}</div>`;
@@ -5327,11 +5690,16 @@ ${indent}</div>`;
 
     case 'consult_button': {
       const c = block.content;
+      const linkedOrderBtn = c.actionOrderButtonId
+        ? resolveBlockOrderButton(cartCheckout, c.actionOrderButtonId)
+        : undefined;
       const accent = sanitizeCssColor(c.consultAccentColor, theme.accentColor || '#059669');
       const showInfo = c.consultShowInfo !== false;
       const title = escapeHtml(c.consultTitle?.trim() || 'Konsultasi Admin');
       const desc = escapeHtml(c.consultSubtitle?.trim() || '');
-      const btnLabel = escapeHtml(c.consultButtonLabel?.trim() || 'Tanya Admin');
+      const btnLabel = escapeHtml(
+        c.consultButtonLabel?.trim() || linkedOrderBtn?.label || 'Tanya Admin'
+      );
       const imgUrl = sanitizeExternalUrl(c.consultImage, '');
       const chatSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>`;
       const imgHtml = imgUrl
@@ -5345,15 +5713,45 @@ ${indent}</div>`;
           }</div></div>`
         : '';
 
+      let actionBtnHtml = `<button type="button" data-consult-open="consult" style="${
+        showInfo ? '' : 'width:100%; '
+      }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;">${chatSvg}<span>${btnLabel}</span></button>`;
+
+      if (linkedOrderBtn?.destination === 'direct_wa') {
+        const waContact = resolveItemWaContact(
+          cartCheckout,
+          block.id,
+          whatsappCenter?.mainPhone,
+          block.id,
+          linkedOrderBtn.id
+        );
+        const waDigits = normalizeWhatsappNumber(
+          waContact.phone || whatsappCenter?.mainPhone || '6281234567890'
+        );
+        const waMsg = buildDirectWaOrderMessage({
+          template: c.actionOrderMessage || linkedOrderBtn.waMessageTemplate,
+          orderTypeLabel: linkedOrderBtn.label,
+          storeName: cartCheckout?.storeName,
+        });
+        const waHref = waDigits
+          ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`
+          : '#';
+        actionBtnHtml = `<a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" style="${
+          showInfo ? '' : 'width:100%; '
+        }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:12px; font-weight:700; text-decoration:none; cursor:pointer; font-family:inherit;">${chatSvg}<span>${btnLabel}</span></a>`;
+      } else if (linkedOrderBtn?.destination === 'loop_pesanan') {
+        actionBtnHtml = `<button type="button" data-open-cart="1" style="${
+          showInfo ? '' : 'width:100%; '
+        }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;">${chatSvg}<span>${btnLabel}</span></button>`;
+      }
+
       return `${indent}<div data-consult-button="${escapeHtml(block.id)}" style="${css}; display:flex; align-items:center; justify-content:${
         showInfo ? 'space-between' : 'center'
       }; gap:10px; text-align:left;">
 ${infoHtml ? `${indent}  ${infoHtml}\n` : ''}${indent}  <div style="flex-shrink:0;${
         showInfo ? '' : ' width:100%; display:flex; justify-content:center;'
       }">
-${indent}    <button type="button" data-consult-open="consult" style="${
-        showInfo ? '' : 'width:100%; '
-      }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;">${chatSvg}<span>${btnLabel}</span></button>
+${indent}    ${actionBtnHtml}
 ${indent}  </div>
 ${indent}</div>`;
     }
@@ -6341,6 +6739,41 @@ export function collectCatalogData(
             url: '#',
             ctaLabel: blk.content.universalCartButtonLabel?.trim() || 'Tambah',
             description: blk.content.cardSubtitle?.trim() || '',
+            productType: 'physical' as CatalogProductType,
+          },
+        ],
+      };
+    }
+
+    if (
+      blk.content.actionType === 'order_type' &&
+      blk.content.actionOrderProductName?.trim() &&
+      !out[blk.id]
+    ) {
+      out[blk.id] = {
+        productType: 'physical',
+        detailEnabled: false,
+        cartEnabled: true,
+        whatsappNumber: '6281234567890',
+        storeName: '',
+        whatsappIntro: 'Halo, saya ingin memesan produk berikut:',
+        askCustomerInfo: true,
+        customerFields: resolveCatalogCustomerFields({ catalogProductType: 'physical' }),
+        shippingEnabled: true,
+        shippingOptions: resolveCatalogShippingOptions(blk.content),
+        pickupNote: '',
+        shippingNote: 'Biaya makanan / pesanan tidak termasuk biaya kirim (kurir).',
+        items: [
+          {
+            id: `ord_${blk.id}`,
+            title: blk.content.actionOrderProductName.trim(),
+            subtitle: '',
+            price: blk.content.actionOrderProductPrice?.trim() || 'Rp 0',
+            unitSold: 0,
+            image: blk.content.cardImage || blk.content.src || '',
+            url: '#',
+            ctaLabel: blk.content.label?.trim() || 'Pesan',
+            description: '',
             productType: 'physical' as CatalogProductType,
           },
         ],

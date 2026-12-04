@@ -8,24 +8,46 @@ import {
   Plus,
   ShoppingBag,
 } from 'lucide-react';
-import { BlockContent, FnbHeroSlideItem, ItemOrderButtonStyle, PageTheme } from '../types/builder';
-import { OrderButtonIcon } from './OrderButtonIcon';
-import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
+import {
+  BlockContent,
+  FnbHeroSlideItem,
+  GlobalCartCheckoutConfig,
+  ItemOrderButtonStyle,
+  PageTheme,
+} from '../types/builder';
+import {
+  type CardActionItemPayload,
+  type ResolvedUnifiedCardButtons,
+  resolveUnifiedCardButtons,
+} from '../utils/cardActionResolver';
+import { UnifiedCardActionBar } from './UnifiedCardActionBar';
 
 interface CulinarySpinSliderProps {
   blockId: string;
   content: BlockContent;
   theme: PageTheme;
   borderRadius?: number;
+  seamlessSurface?: boolean;
   isEditor?: boolean;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  fallbackWaNumber?: string;
   getItemButtonStyle?: (itemId: string) => ItemOrderButtonStyle | undefined;
   cartQtyMap?: Record<string, number>;
   totalCartCount?: number;
+  onActiveItemChange?: (itemId: string) => void;
   onAddCart?: (item: FnbHeroSlideItem, variant: string) => void;
   onIncCart?: (item: FnbHeroSlideItem, variant: string) => void;
   onDecCart?: (item: FnbHeroSlideItem, variant: string) => void;
   onOpenCart?: () => void;
   onAdminCtaClick?: (item: FnbHeroSlideItem) => void;
+  onCardPrimaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
+  onCardSecondaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
 }
 
 function wrapIndex(index: number, length: number): number {
@@ -55,22 +77,23 @@ export function CulinarySpinSlider({
   content,
   theme,
   borderRadius = 24,
+  seamlessSurface = false,
   isEditor = false,
-  getItemButtonStyle,
+  cartCheckout,
+  fallbackWaNumber,
   cartQtyMap = {},
   totalCartCount,
+  onActiveItemChange,
   onAddCart,
   onIncCart,
   onDecCart,
   onOpenCart,
   onAdminCtaClick,
+  onCardPrimaryAction,
+  onCardSecondaryAction,
 }: CulinarySpinSliderProps) {
   const items = content.culinarySpinItems ?? [];
   const total = items.length;
-  const adminCtaEnabled = Boolean(content.adminCtaEnabled);
-  const adminCtaLabel = (content.adminCtaLabel ?? '').trim() || 'Tanya Admin';
-  const adminCtaBg = content.adminCtaBgColor || '#16A34A';
-  const adminCtaText = content.adminCtaTextColor || '#FFFFFF';
 
   const [virtualPos, setVirtualPos] = useState<number>(0);
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -119,6 +142,14 @@ export function CulinarySpinSlider({
       rafRef.current = null;
     }
   }, []);
+
+  const activeItemIdForEffect =
+    total > 0 ? items[wrapIndex(Math.round(virtualPos), total)]?.id : '';
+  useEffect(() => {
+    if (activeItemIdForEffect && onActiveItemChange) {
+      onActiveItemChange(activeItemIdForEffect);
+    }
+  }, [activeItemIdForEffect, onActiveItemChange]);
 
   const setPositionImmediate = useCallback((nextPos: number) => {
     posRef.current = nextPos;
@@ -337,7 +368,9 @@ export function CulinarySpinSlider({
   const itemB = items[wrapIndex(floorSlot + 1, total)];
 
   const showHeader = content.culinaryShowHeader !== false;
-  const showCartBadge = content.culinaryShowCartBadge !== false;
+  const showBackButton = showHeader && content.culinaryShowBackButton !== false;
+  const showCartBadge = showHeader && content.culinaryShowCartBadge !== false;
+  const hasTopActionRow = showBackButton || showCartBadge;
   const showAmbientBlur = content.culinaryShowAmbientBlur !== false;
   const showInfo = content.culinaryShowInfo !== false;
   const showPrice = content.culinaryShowPrice !== false;
@@ -369,6 +402,44 @@ export function CulinarySpinSlider({
     typeof totalCartCount === 'number'
       ? totalCartCount
       : Object.values(cartQtyMap).reduce((sum, n) => sum + (Number(n) || 0), 0);
+
+  const unifiedButtons = resolveUnifiedCardButtons(
+    { id: blockId, type: 'culinary_spin_slider', content },
+    theme,
+    cartCheckout,
+    {
+      itemId: activeItem.id,
+      fallbackWaPhone: fallbackWaNumber,
+      defaultPrimaryBg: accentColor,
+    }
+  );
+  const activePayload: CardActionItemPayload = {
+    id: activeItem.id,
+    title: activeItem.title,
+    price: activeItem.price,
+    image: activeItem.image,
+    variant: currentVariant,
+  };
+  const triggerPrimaryAction = () => {
+    if (isEditor) return;
+    if (onCardPrimaryAction) {
+      onCardPrimaryAction({ item: activePayload, buttons: unifiedButtons });
+    } else {
+      onAddCart?.(activeItem, currentVariant);
+    }
+  };
+  const triggerSecondaryAction = () => {
+    if (isEditor) return;
+    if (unifiedButtons.secondary.kind === 'detail') {
+      setDetailOpen((v) => !v);
+      return;
+    }
+    if (onCardSecondaryAction) {
+      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons });
+    } else {
+      onAdminCtaClick?.(activeItem);
+    }
+  };
 
   const finalizePointerDrag = (endEvent?: PointerEvent | React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
@@ -494,6 +565,8 @@ export function CulinarySpinSlider({
     e.stopPropagation();
     if (slotIdx !== nearestSlot) {
       animateToPos(slotIdx, 480);
+    } else if (unifiedButtons.isCardClickMode && !isEditor) {
+      triggerPrimaryAction();
     } else if (enableDetail) {
       setDetailOpen((v) => !v);
     }
@@ -527,92 +600,116 @@ export function CulinarySpinSlider({
         e.stopPropagation();
       }}
       style={{
-        backgroundColor: cardBg,
+        backgroundColor: seamlessSurface ? 'transparent' : cardBg,
         borderRadius: `${Math.max(0, borderRadius)}px`,
-        minHeight: `${Math.max(330, plateSize + (showInfo || showCartButton ? 160 : 110))}px`,
+        minHeight: `${Math.max(330, plateSize + (showInfo || unifiedButtons.hasVisibleButtons ? 160 : 110))}px`,
         touchAction: 'pan-y',
         userSelect: 'none',
         cursor: total <= 1 ? 'default' : isDragging ? 'grabbing' : 'grab',
+        ...(seamlessSurface
+          ? { overflowX: 'clip' as const, overflowY: 'visible' as const }
+          : {}),
       }}
-      className="relative w-full overflow-hidden flex flex-col justify-between select-none"
+      className={`relative w-full ${
+        seamlessSurface ? '' : 'overflow-hidden'
+      } flex flex-col justify-between select-none`}
     >
       {/* Ambient Blurred Mirror Backdrop (Video 1 signature) */}
       {showAmbientBlur && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden"
-          style={{ zIndex: 1 }}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 ${
+            seamlessSurface ? '' : 'top-0 overflow-hidden'
+          }`}
+          style={{
+            ...(seamlessSurface ? { top: '-120px' } : {}),
+            zIndex: 1,
+          }}
         >
-          {itemA.image && (
-            <img
-              src={itemA.image}
-              alt=""
-              draggable={false}
-              referrerPolicy="no-referrer"
-              style={{
-                position: 'absolute',
-                left: '50%',
-                top: '26%',
-                width: `${Math.round(plateSize * 2.1)}px`,
-                height: `${Math.round(plateSize * 2.1)}px`,
-                objectFit: 'contain',
-                transform: `translate3d(-50%, -50%, 0) scale(${(1.02 + frac * 0.08).toFixed(3)}) rotate(${(-frac * 18).toFixed(1)}deg)`,
-                filter: `blur(${blurPx}px) saturate(1.15)`,
-                opacity: ambientOpacityA,
-                willChange: 'transform, opacity',
-              }}
-            />
-          )}
-          {total > 1 && itemB.image && frac > 0.01 && (
-            <img
-              src={itemB.image}
-              alt=""
-              draggable={false}
-              referrerPolicy="no-referrer"
-              style={{
-                position: 'absolute',
-                left: '50%',
-                top: '26%',
-                width: `${Math.round(plateSize * 2.1)}px`,
-                height: `${Math.round(plateSize * 2.1)}px`,
-                objectFit: 'contain',
-                transform: `translate3d(-50%, -50%, 0) scale(${(1.1 - frac * 0.08).toFixed(3)}) rotate(${((1 - frac) * 18).toFixed(1)}deg)`,
-                filter: `blur(${blurPx}px) saturate(1.15)`,
-                opacity: ambientOpacityB,
-                willChange: 'transform, opacity',
-              }}
-            />
-          )}
+          <div
+            style={{
+              position: 'absolute',
+              top: seamlessSurface ? '120px' : '0px',
+              left: 0,
+              right: 0,
+              bottom: 0,
+            }}
+          >
+            {itemA.image && (
+              <img
+                src={itemA.image}
+                alt=""
+                draggable={false}
+                referrerPolicy="no-referrer"
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '26%',
+                  width: `${Math.round(plateSize * 2.1)}px`,
+                  height: `${Math.round(plateSize * 2.1)}px`,
+                  objectFit: 'contain',
+                  transform: `translate3d(-50%, -50%, 0) scale(${(1.02 + frac * 0.08).toFixed(3)}) rotate(${(-frac * 18).toFixed(1)}deg)`,
+                  filter: `blur(${blurPx}px) saturate(1.15)`,
+                  opacity: ambientOpacityA,
+                  willChange: 'transform, opacity',
+                }}
+              />
+            )}
+            {total > 1 && itemB.image && frac > 0.01 && (
+              <img
+                src={itemB.image}
+                alt=""
+                draggable={false}
+                referrerPolicy="no-referrer"
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '26%',
+                  width: `${Math.round(plateSize * 2.1)}px`,
+                  height: `${Math.round(plateSize * 2.1)}px`,
+                  objectFit: 'contain',
+                  transform: `translate3d(-50%, -50%, 0) scale(${(1.1 - frac * 0.08).toFixed(3)}) rotate(${((1 - frac) * 18).toFixed(1)}deg)`,
+                  filter: `blur(${blurPx}px) saturate(1.15)`,
+                  opacity: ambientOpacityB,
+                  willChange: 'transform, opacity',
+                }}
+              />
+            )}
+          </div>
           {/* Soft white radial vignette fade towards bottom */}
           <div
             style={{
               position: 'absolute',
               inset: 0,
-              backgroundImage: `linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.3) 58%, ${cardBg} 100%)`,
+              backgroundImage: `linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.28) 62%, ${cardBg} 100%)`,
             }}
           />
         </div>
       )}
 
       {/* Floating Minimal Header (Video 1: left accent arrow, right round accent cart button + badge) */}
-      {showHeader && (
+      {hasTopActionRow && (
         <div className="relative z-20 flex items-center justify-between px-4 pt-3.5 pb-1">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (detailOpen) {
-                setDetailOpen(false);
-              } else if (total > 1) {
-                animateToPos(Math.round(posRef.current) - 1, 480);
-              }
-            }}
-            aria-label={detailOpen ? 'Tutup detail' : 'Menu sebelumnya'}
-            style={{ color: accentColor }}
-            className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
-          >
-            <ArrowLeft className="w-5 h-5 stroke-[2.1]" />
-          </button>
+          {showBackButton ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (detailOpen) {
+                  setDetailOpen(false);
+                } else if (total > 1) {
+                  animateToPos(Math.round(posRef.current) - 1, 480);
+                }
+              }}
+              aria-label={detailOpen ? 'Tutup detail' : 'Menu sebelumnya'}
+              style={{ color: accentColor }}
+              className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5 stroke-[2.1]" />
+            </button>
+          ) : (
+            <span aria-hidden="true" />
+          )}
 
           {showCartBadge && (
             <button
@@ -771,8 +868,8 @@ export function CulinarySpinSlider({
         )}
       </div>
 
-      {/* Optional Info, Variants, Cart & Admin CTA Footer (All Toggleable Tampil/Sembunyi) */}
-      {(showInfo || showDescription || showCartButton || adminCtaEnabled || detailOpen || (showDots && dotsPos === 'below')) && (
+      {/* Optional Info, Variants & Unified Action Buttons Footer */}
+      {(showInfo || showDescription || unifiedButtons.hasVisibleButtons || detailOpen || (showDots && dotsPos === 'below')) && (
         <div className="relative z-20 px-5 pb-5 pt-1 text-center space-y-2">
           {showInfo && (
             <div className="relative min-h-[44px]">
@@ -898,88 +995,20 @@ export function CulinarySpinSlider({
             </div>
           )}
 
-          {showCartButton && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-              className="flex items-center justify-center pt-1"
-            >
-              {activeQty > 0 ? (
-                <div className="inline-flex items-center gap-3 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-900 shadow-sm">
-                  <button
-                    type="button"
-                    onClick={() => onDecCart?.(activeItem, currentVariant)}
-                    aria-label="Kurangi jumlah"
-                    className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="text-sm font-extrabold min-w-[20px] text-center tabular-nums">
-                    {activeQty}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onIncCart?.(activeItem, currentVariant)}
-                    aria-label="Tambah jumlah"
-                    style={{ backgroundColor: accentColor }}
-                    className="w-7 h-7 rounded-full text-white flex items-center justify-center cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ) : (
-                (() => {
-                  const customBtn = getItemButtonStyle?.(activeItem.id);
-                  const effLabel = customBtn?.label?.trim() || 'Pesan Sekarang';
-                  const effBg = customBtn?.bgColor?.trim() || accentColor;
-                  const effColor =
-                    customBtn?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
-                  const effIconColor = customBtn?.iconColor?.trim() || effColor;
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => onAddCart?.(activeItem, currentVariant)}
-                      style={{ backgroundColor: effBg, color: effColor }}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full font-bold text-xs shadow-sm hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer"
-                    >
-                      {customBtn?.icon ? (
-                        <OrderButtonIcon
-                          icon={customBtn.icon}
-                          className="w-3.5 h-3.5 shrink-0"
-                          style={{ color: effIconColor }}
-                        />
-                      ) : (
-                        <ShoppingBag
-                          className="w-3.5 h-3.5 shrink-0"
-                          style={{ color: effIconColor }}
-                        />
-                      )}
-                      <span>{effLabel}</span>
-                    </button>
-                  );
-                })()
-              )}
-            </div>
-          )}
-
-          {adminCtaEnabled && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-              className="flex items-center justify-center pt-1"
-            >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!isEditor) onAdminCtaClick?.(activeItem);
-                }}
-                style={{ backgroundColor: adminCtaBg, color: adminCtaText }}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full font-bold text-xs shadow-sm hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer border-0"
-              >
-                <MessageCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
-                <span>{adminCtaLabel}</span>
-              </button>
+          {unifiedButtons.hasVisibleButtons && (
+            <div className="pt-1 max-w-[260px] mx-auto w-full">
+              <UnifiedCardActionBar
+                buttons={unifiedButtons}
+                activeQty={activeQty}
+                onPrimaryClick={triggerPrimaryAction}
+                onIncQty={
+                  onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined
+                }
+                onDecQty={
+                  onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined
+                }
+                onSecondaryClick={triggerSecondaryAction}
+              />
             </div>
           )}
 

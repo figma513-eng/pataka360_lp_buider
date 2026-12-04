@@ -18,6 +18,7 @@ import {
   getDefaultBlockBgForTheme,
   resetBlockThemeToGlobal,
 } from './utils/blockThemeHelpers';
+import { resolveGlobalCartCheckout } from './utils/cartCheckoutCenter';
 import {
   AccessRole,
   AccessSettingsConfig,
@@ -3942,6 +3943,18 @@ export default function App() {
           theme={project.theme}
           whatsappCenter={project.whatsappCenter}
           cartCheckout={project.cartCheckout}
+          onUpdateCartCheckout={(updater) =>
+            commitProject((prev) => {
+              const current = resolveGlobalCartCheckout(prev);
+              return {
+                ...prev,
+                cartCheckout: {
+                  ...updater(current),
+                  updatedAt: Date.now(),
+                },
+              };
+            })
+          }
           advanceOptions={project.advanceOptions}
           selectedParentNavId={selectedParentNavId}
           selectedParentNavLabel={selectedParentNavLabel}

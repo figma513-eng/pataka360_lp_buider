@@ -10,12 +10,17 @@ import {
 } from 'lucide-react';
 import type {
   BlockContent,
+  GlobalCartCheckoutConfig,
   ItemOrderButtonStyle,
   PageTheme,
   ProductBoxRevealItem,
 } from '../types/builder';
-import { OrderButtonIcon } from './OrderButtonIcon';
-import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
+import {
+  type CardActionItemPayload,
+  type ResolvedUnifiedCardButtons,
+  resolveUnifiedCardButtons,
+} from '../utils/cardActionResolver';
+import { UnifiedCardActionBar } from './UnifiedCardActionBar';
 
 interface ProductBoxRevealProps {
   blockId: string;
@@ -23,13 +28,24 @@ interface ProductBoxRevealProps {
   theme: PageTheme;
   borderRadius?: number;
   isEditor?: boolean;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  fallbackWaNumber?: string;
   getItemButtonStyle?: (itemId: string) => ItemOrderButtonStyle | undefined;
   cartQtyMap?: Record<string, number>;
+  onActiveItemChange?: (itemId: string) => void;
   onAddCart?: (item: ProductBoxRevealItem, selectedVariant?: string) => void;
   onIncCart?: (item: ProductBoxRevealItem, selectedVariant?: string) => void;
   onDecCart?: (item: ProductBoxRevealItem, selectedVariant?: string) => void;
   onOpenCart?: () => void;
   onAdminCtaClick?: (item: ProductBoxRevealItem, selectedVariant?: string) => void;
+  onCardPrimaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
+  onCardSecondaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
 }
 
 export const WOOD_BOX_COLOR_PRESETS = [
@@ -106,13 +122,16 @@ export function ProductBoxReveal({
   theme,
   borderRadius = 24,
   isEditor = false,
-  getItemButtonStyle,
+  cartCheckout,
+  fallbackWaNumber,
   cartQtyMap = {},
+  onActiveItemChange,
   onAddCart,
   onIncCart,
   onDecCart,
-  onOpenCart,
   onAdminCtaClick,
+  onCardPrimaryAction,
+  onCardSecondaryAction,
 }: ProductBoxRevealProps) {
   const items = content.boxRevealItems ?? [];
   const hiddenSet = useMemo(() => new Set(content.hiddenSubLayers ?? []), [content.hiddenSubLayers]);
@@ -120,6 +139,12 @@ export function ProductBoxReveal({
   const [activeIndex, setActiveIndex] = useState(0);
   const safeIndex = items.length > 0 ? Math.min(activeIndex, items.length - 1) : 0;
   const currentItem: ProductBoxRevealItem | undefined = items[safeIndex];
+
+  useEffect(() => {
+    if (currentItem?.id && onActiveItemChange) {
+      onActiveItemChange(currentItem.id);
+    }
+  }, [currentItem?.id, onActiveItemChange]);
 
   const [isOpen, setIsOpen] = useState(false);
   const [suppressLidAnim, setSuppressLidAnim] = useState(false);
@@ -251,17 +276,7 @@ export function ProductBoxReveal({
   const showDots = content.boxRevealShowDots !== false && !hiddenSet.has('pbr_dots');
   const dotsPosition = content.boxRevealDotsPosition || 'right';
 
-  // Unified Cart & Floating Cart toggle + Tanya Admin action
-  const showCart =
-    content.boxRevealShowCartButton !== false &&
-    content.boxRevealFloatingCartEnabled !== false &&
-    !hiddenSet.has('pbr_cart_action');
   const cartButtonBg = content.boxRevealFloatingCartBg || '#8E6D5B';
-  const adminCtaEnabled = Boolean(content.adminCtaEnabled) && !hiddenSet.has('pbr_admin_cta');
-  const adminCtaLabel = (content.adminCtaLabel ?? '').trim() || 'Tanya Admin';
-  const adminCtaBg = content.adminCtaBgColor || '#8E6D5B';
-  const adminCtaText = content.adminCtaTextColor || '#FFFFFF';
-
   const variantList = useMemo(
     () => parseVariantsList(currentItem?.variants),
     [currentItem?.variants]
@@ -277,6 +292,45 @@ export function ProductBoxReveal({
       ? cartQtyMap[`${currentItem.id}::${activeVariant}`] ?? 0
       : cartQtyMap[`${currentItem.id}::`] ?? cartQtyMap[currentItem.id] ?? 0
     : 0;
+
+  const unifiedButtons = resolveUnifiedCardButtons(
+    { id: blockId, type: 'product_box_reveal', content },
+    theme,
+    cartCheckout,
+    {
+      itemId: currentItem?.id,
+      fallbackWaPhone: fallbackWaNumber,
+      defaultPrimaryBg: cartButtonBg,
+    }
+  );
+
+  const activePayload: CardActionItemPayload | null = currentItem
+    ? {
+        id: currentItem.id,
+        title: currentItem.title,
+        price: currentItem.price,
+        image: currentItem.image,
+        variant: activeVariant || undefined,
+      }
+    : null;
+
+  const triggerPrimaryAction = () => {
+    if (!currentItem || !activePayload || isEditor) return;
+    if (onCardPrimaryAction) {
+      onCardPrimaryAction({ item: activePayload, buttons: unifiedButtons });
+    } else {
+      onAddCart?.(currentItem, activeVariant || undefined);
+    }
+  };
+
+  const triggerSecondaryAction = () => {
+    if (!currentItem || !activePayload || isEditor) return;
+    if (onCardSecondaryAction) {
+      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons });
+    } else {
+      onAdminCtaClick?.(currentItem, activeVariant || undefined);
+    }
+  };
 
   const clearScheduled = () => {
     if (openTimerRef.current !== null) {
@@ -646,6 +700,12 @@ export function ProductBoxReveal({
       onMouseLeave={() => {
         isHoveredRef.current = false;
       }}
+      onClick={(e) => {
+        if (!isEditor && unifiedButtons.isCardClickMode) {
+          e.stopPropagation();
+          triggerPrimaryAction();
+        }
+      }}
       className="relative w-full overflow-hidden select-none"
       style={{
         backgroundColor: stageBg,
@@ -661,7 +721,9 @@ export function ProductBoxReveal({
         className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 50% 34%, rgba(255,255,255,0.68) 0%, rgba(235,233,230,0.22) 58%, rgba(210,206,202,0.24) 100%)',
+            borderRadius === 0
+              ? 'radial-gradient(circle at 50% 36%, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.08) 54%, rgba(0,0,0,0) 84%)'
+              : 'radial-gradient(circle at 50% 34%, rgba(255,255,255,0.68) 0%, rgba(235,233,230,0.22) 58%, rgba(210,206,202,0.24) 100%)',
         }}
       />
 
@@ -984,117 +1046,26 @@ export function ProductBoxReveal({
         {/* Bottom horizontal (...) dots when configured */}
         {dotsPosition === 'bottom' && renderDotsStrip('bottom')}
 
-        {/* Action Bar (Cart & Optional Tanya Admin) */}
-        {(showCart || adminCtaEnabled) && (
-          <div className="mt-5 w-full max-w-[280px] flex flex-wrap items-center justify-center gap-2.5">
-            {showCart && (
-              <div data-canvas-sublayer="pbr_cart_action" className="flex items-center justify-center">
-                {currentQty > 0 ? (
-                  <div
-                    className="inline-flex items-center gap-1.5 rounded-full px-2 py-1"
-                    style={{
-                      backgroundColor: '#FFFFFF',
-                      boxShadow: '0 4px 14px rgba(35, 29, 26, 0.1)',
-                      border: '1px solid rgba(92, 54, 38, 0.14)',
-                    }}
-                  >
-                    <button
-                      type="button"
-                      aria-label="Kurangi jumlah"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDecCart?.(currentItem, activeVariant || undefined);
-                      }}
-                      className="w-7 h-7 rounded-full flex items-center justify-center bg-[#EFEAE6] text-[#3B2B23] hover:bg-[#E4DCD5] transition-colors cursor-pointer"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenCart?.();
-                      }}
-                      className="min-w-[26px] text-center text-xs font-bold text-[#231D1A] tabular-nums cursor-pointer"
-                    >
-                      {currentQty}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Tambah jumlah"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        (onIncCart || onAddCart)?.(currentItem, activeVariant || undefined);
-                      }}
-                      className="w-7 h-7 rounded-full flex items-center justify-center text-white transition-opacity hover:opacity-90 cursor-pointer"
-                      style={{ backgroundColor: activeBoxColor }}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  (() => {
-                    const customBtn = getItemButtonStyle?.(currentItem.id);
-                    const effLabel = customBtn?.label?.trim() || 'Keranjang';
-                    const effBg = customBtn?.bgColor?.trim() || cartButtonBg;
-                    const effColor =
-                      customBtn?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
-                    const effIconColor = customBtn?.iconColor?.trim() || effColor;
-                    return (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onAddCart?.(currentItem, activeVariant || undefined);
-                        }}
-                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold transition-transform active:scale-[0.98] cursor-pointer whitespace-nowrap"
-                        style={{
-                          backgroundColor: effBg,
-                          color: effColor,
-                          boxShadow: '0 6px 16px rgba(92, 54, 38, 0.24)',
-                        }}
-                      >
-                        {customBtn?.icon ? (
-                          <OrderButtonIcon
-                            icon={customBtn.icon}
-                            className="w-3.5 h-3.5 shrink-0"
-                            style={{ color: effIconColor }}
-                          />
-                        ) : (
-                          <ShoppingBag
-                            className="w-3.5 h-3.5 shrink-0"
-                            style={{ color: effIconColor }}
-                          />
-                        )}
-                        <span>{effLabel}</span>
-                      </button>
-                    );
-                  })()
-                )}
-              </div>
-            )}
-
-            {adminCtaEnabled && (
-              <button
-                data-canvas-sublayer="pbr_admin_cta"
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!isEditor) {
-                    onAdminCtaClick?.(currentItem, activeVariant || undefined);
-                  }
-                }}
-                className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-bold transition-transform active:scale-[0.98] cursor-pointer whitespace-nowrap"
-                style={{
-                  backgroundColor: adminCtaBg,
-                  color: adminCtaText,
-                  boxShadow: '0 6px 16px rgba(15, 23, 42, 0.14)',
-                }}
-              >
-                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>{adminCtaLabel}</span>
-              </button>
-            )}
+        {/* Unified Action Bar */}
+        {unifiedButtons.hasVisibleButtons && (
+          <div
+            data-canvas-sublayer="pbr_cart_action"
+            className="mt-5 w-full max-w-[280px]"
+          >
+            <UnifiedCardActionBar
+              buttons={unifiedButtons}
+              activeQty={currentQty}
+              onPrimaryClick={triggerPrimaryAction}
+              onIncQty={
+                onIncCart || onAddCart
+                  ? () => (onIncCart || onAddCart)?.(currentItem, activeVariant || undefined)
+                  : undefined
+              }
+              onDecQty={
+                onDecCart ? () => onDecCart(currentItem, activeVariant || undefined) : undefined
+              }
+              onSecondaryClick={triggerSecondaryAction}
+            />
           </div>
         )}
       </div>

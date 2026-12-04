@@ -140,6 +140,7 @@ import {
 } from './InspectorPrimitives';
 import { ColorLibraryPicker } from './ColorLibraryPicker';
 import { CardActionButtonsEditor } from './CardActionButtonsEditor';
+import { resolveOrderCanvasButtons } from '../../utils/cartCheckoutCenter';
 import {
   DEFAULT_CONSULT_FORM_FIELDS,
   DEFAULT_CONSULT_QUESTIONS,
@@ -156,6 +157,9 @@ interface BlockContentTabProps {
   activeSubPageId?: string | null;
   whatsappCenter?: WhatsappCenterConfig;
   cartCheckout?: GlobalCartCheckoutConfig;
+  onUpdateCartCheckout?: (
+    updater: (prev: GlobalCartCheckoutConfig) => GlobalCartCheckoutConfig
+  ) => void;
   theme: PageTheme;
   advanceOptions: AdvanceOptions;
   onUpdateAdvanceOptions: (patch: Partial<AdvanceOptions>) => void;
@@ -234,6 +238,7 @@ export function BlockContentTab({
   activeSubPageId = null,
   whatsappCenter,
   cartCheckout,
+  onUpdateCartCheckout,
   theme,
   advanceOptions,
   onUpdateAdvanceOptions,
@@ -1618,23 +1623,33 @@ export function BlockContentTab({
                 Tampil / Sembunyi Elemen Slide
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#17243D]">Header Atas (Panah & Keranjang)</span>
+                <span className="text-xs font-medium text-[#17243D]">Tombol Panah Kiri (←)</span>
                 <ToggleSwitch
-                  checked={c.culinaryShowHeader !== false}
-                  onChange={(val) => updateContent({ culinaryShowHeader: val })}
-                  label="Header Atas"
+                  checked={c.culinaryShowHeader !== false && c.culinaryShowBackButton !== false}
+                  onChange={(val) =>
+                    updateContent(
+                      val
+                        ? { culinaryShowHeader: true, culinaryShowBackButton: true }
+                        : { culinaryShowBackButton: false }
+                    )
+                  }
+                  label="Tombol Panah Kiri"
                 />
               </div>
-              {c.culinaryShowHeader !== false && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#17243D]">Tombol Keranjang Header</span>
-                  <ToggleSwitch
-                    checked={c.culinaryShowCartBadge !== false}
-                    onChange={(val) => updateContent({ culinaryShowCartBadge: val })}
-                    label="Tombol Keranjang Header"
-                  />
-                </div>
-              )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#17243D]">Tombol Keranjang Kanan</span>
+                <ToggleSwitch
+                  checked={c.culinaryShowHeader !== false && c.culinaryShowCartBadge !== false}
+                  onChange={(val) =>
+                    updateContent(
+                      val
+                        ? { culinaryShowHeader: true, culinaryShowCartBadge: true }
+                        : { culinaryShowCartBadge: false }
+                    )
+                  }
+                  label="Tombol Keranjang Kanan"
+                />
+              </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#17243D]">Latar Ambient Blur Cermin</span>
                 <ToggleSwitch
@@ -3631,8 +3646,10 @@ export function BlockContentTab({
               allBlocks={allBlocks}
               pages={pages}
               activeSubPageId={activeSubPageId}
-              defaultActiveAction="url"
+              cartCheckout={cartCheckout}
+              defaultActiveAction="order_type"
               onUpdateContent={updateContent}
+              onUpdateCartCheckout={onUpdateCartCheckout}
               onSelectBlock={onSelectBlock}
               onSelectSubPage={onSelectSubPage}
               onAddSubPage={onAddSubPage}
@@ -3875,6 +3892,28 @@ export function BlockContentTab({
               <div className="space-y-2">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Hubungkan ke Tipe &amp; Aksi Pesanan
+                  </label>
+                  <select
+                    value={c.actionOrderButtonId ?? ''}
+                    onChange={(e) =>
+                      updateContent({ actionOrderButtonId: e.target.value || undefined })
+                    }
+                    className="w-full px-2 py-1.5 text-xs font-semibold rounded-lg border border-[#DCE5EF] bg-white text-[#17243D]"
+                  >
+                    <option value="">Ikuti Tipe Utama Pusat</option>
+                    {resolveOrderCanvasButtons(cartCheckout)
+                      .filter((b) => b.enabled)
+                      .map((btn) => (
+                        <option key={btn.id} value={btn.id}>
+                          {btn.label} →{' '}
+                          {btn.destination === 'loop_pesanan' ? 'Pop-Up Pesanan' : 'Langsung WA'}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Label Tombol Tambah
                   </label>
                   <input
@@ -3944,6 +3983,28 @@ export function BlockContentTab({
                     className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                  Hubungkan ke Tipe &amp; Aksi Pesanan
+                </label>
+                <select
+                  value={c.actionOrderButtonId ?? ''}
+                  onChange={(e) =>
+                    updateContent({ actionOrderButtonId: e.target.value || undefined })
+                  }
+                  className="w-full px-2 py-1.5 text-xs font-semibold rounded-lg border border-[#DCE5EF] bg-white text-[#17243D]"
+                >
+                  <option value="">Ikuti WA Utama / Pusat Atur Pesanan</option>
+                  {resolveOrderCanvasButtons(cartCheckout)
+                    .filter((b) => b.enabled)
+                    .map((btn) => (
+                      <option key={btn.id} value={btn.id}>
+                        {btn.label} →{' '}
+                        {btn.destination === 'loop_pesanan' ? 'Pop-Up Pesanan' : 'Langsung WA'}
+                      </option>
+                    ))}
+                </select>
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
@@ -5308,8 +5369,10 @@ export function BlockContentTab({
               allBlocks={allBlocks}
               pages={pages}
               activeSubPageId={activeSubPageId}
+              cartCheckout={cartCheckout}
               defaultActiveAction="back"
               onUpdateContent={updateContent}
+              onUpdateCartCheckout={onUpdateCartCheckout}
               onSelectBlock={onSelectBlock}
               onSelectSubPage={onSelectSubPage}
               onAddSubPage={onAddSubPage}
@@ -11489,8 +11552,10 @@ export function BlockContentTab({
             allBlocks={allBlocks}
             pages={pages}
             activeSubPageId={activeSubPageId}
+            cartCheckout={cartCheckout}
             defaultActiveAction="sheet"
             onUpdateContent={updateContent}
+            onUpdateCartCheckout={onUpdateCartCheckout}
             onSelectBlock={onSelectBlock}
             onSelectSubPage={onSelectSubPage}
             onAddSubPage={onAddSubPage}
@@ -12383,8 +12448,10 @@ export function BlockContentTab({
             allBlocks={allBlocks}
             pages={pages}
             activeSubPageId={activeSubPageId}
-            defaultActiveAction="url"
+            cartCheckout={cartCheckout}
+            defaultActiveAction="order_type"
             onUpdateContent={updateContent}
+            onUpdateCartCheckout={onUpdateCartCheckout}
             onSelectBlock={onSelectBlock}
             onSelectSubPage={onSelectSubPage}
             onAddSubPage={onAddSubPage}
@@ -12512,8 +12579,10 @@ export function BlockContentTab({
       {supportsUniformCardButtons && (
         <CardActionButtonsEditor
           content={c}
+          theme={theme}
           cartCheckout={cartCheckout}
           onChange={updateContent}
+          onUpdateCartCheckout={onUpdateCartCheckout}
           onOpenWaCheckoutCenter={onOpenWaCheckoutCenter}
         />
       )}

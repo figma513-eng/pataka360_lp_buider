@@ -93,11 +93,18 @@ import {
 } from '../../utils/formValidation';
 import { hydrateDefaultFormFields } from '../inspector/DynamicFormBuilderEditor';
 import {
+  applyMergedHeaderContrastToRow,
   getStandardFooterTools,
   hasBlockSectionHeader,
   hasUnifiedBlockCardChrome,
+  isContainerMergingInnerCard,
+  isInnerCardBgMerged,
+  isSectionHeaderRowBlock,
+  isSelfCardedBlockType,
+  resolveCardSurfaceStyle,
   resolveUnifiedCardSurface,
   resolveUnifiedDividerColor,
+  resolveUnifiedHeaderLinkColor,
   resolveUnifiedHeaderTextColor,
 } from '../../utils/unifiedBlockCard';
 import { ButtonGlyph } from '../ButtonIcon';
@@ -143,6 +150,14 @@ import {
 } from '../../utils/universalLayerHelpers';
 import { resolveWhatsappCenter } from '../../utils/whatsappBuilder';
 import { OrderButtonIcon } from '../OrderButtonIcon';
+import { UnifiedCardActionBar } from '../UnifiedCardActionBar';
+import {
+  buildDirectWaOrderMessage,
+  resolveCenterDefaultButtonStyle,
+  resolveUnifiedCardButtons,
+  type CardActionItemPayload,
+  type ResolvedUnifiedCardButtons,
+} from '../../utils/cardActionResolver';
 import {
   CUSTOMER_INFO_CARD_KEY,
   extractOrderableCanvasItems,
@@ -446,6 +461,7 @@ export function PageRuntimeRenderer({
   const [subPage, setSubPage] = useState<PreviewSubPage>({ type: 'home' });
   const [pageHistory, setPageHistory] = useState<string[]>(['home']);
   const cartStorageKey = `idea_cart_v1_${projectId || 'default'}`;
+  const [activeItemIdByBlockId, setActiveItemIdByBlockId] = useState<Record<string, string>>({});
   const [cart, setCart] = useState<CartEntry[]>(() => {
     if (!isLive || typeof window === 'undefined') return [];
     try {
@@ -878,7 +894,13 @@ export function PageRuntimeRenderer({
     scrollToTop();
   };
 
-  const addToCart = (blockId: string, item: CatalogItem, variant: string, qty: number) => {
+  const addToCart = (
+    blockId: string,
+    item: CatalogItem,
+    variant: string,
+    qty: number,
+    orderButtonIdOverride?: string
+  ) => {
     const resolvedGlobal = resolveGlobalCartCheckout(project);
     const activeTrack = resolveCheckoutTrack(resolvedGlobal);
     const btnDefaults = resolveTrackPrimaryButtonDefaults(resolvedGlobal);
@@ -891,16 +913,17 @@ export function PageRuntimeRenderer({
       resolvedGlobal.itemOrderButtonMap?.[itemLookupKey] ||
         resolvedGlobal.itemOrderButtonMap?.[blockId]
     );
-    const boundOrderBtn =
-      hasConfiguredOrderButtons ||
-      hasItemOverride ||
-      blk?.content?.cardActionButtons?.orderButtonId
-        ? resolveItemOrderButton(
-            resolvedGlobal,
-            resolvedGlobal.itemOrderButtonMap?.[itemLookupKey] ? itemLookupKey : blockId,
-            blk?.content?.cardActionButtons?.orderButtonId
-          )
-        : null;
+    const explicitOrderBtnId =
+      orderButtonIdOverride || blk?.content?.cardActionButtons?.orderButtonId;
+    const boundOrderBtn = orderButtonIdOverride
+      ? resolveBlockOrderButton(resolvedGlobal, orderButtonIdOverride)
+      : hasConfiguredOrderButtons || hasItemOverride || explicitOrderBtnId
+      ? resolveItemOrderButton(
+          resolvedGlobal,
+          resolvedGlobal.itemOrderButtonMap?.[itemLookupKey] ? itemLookupKey : blockId,
+          explicitOrderBtnId
+        )
+      : null;
 
     if (boundOrderBtn && boundOrderBtn.destination === 'direct_wa') {
       const resolvedWaDest = resolveItemWaContact(
@@ -1170,6 +1193,55 @@ export function PageRuntimeRenderer({
         unitSold: 0,
       };
       addToCart(block.id, cartItem, '', 1);
+    } else if (action.type === 'order_type') {
+      const linkedBtn = resolveBlockOrderButton(globalCartCheckout, action.orderButtonId);
+      const waContact = resolveItemWaContact(
+        globalCartCheckout,
+        block.id,
+        resolveWhatsappCenter(project).mainPhone,
+        block.id,
+        linkedBtn?.id
+      );
+      if (linkedBtn?.destination === 'direct_wa') {
+        const rawPhone =
+          waContact.phone?.trim() ||
+          resolveWhatsappCenter(project).mainPhone ||
+          '6281234567890';
+        const digits = normalizeWhatsappNumber(rawPhone);
+        if (!digits) {
+          showToast('Nomor WhatsApp belum diisi');
+          return;
+        }
+        const msg = buildDirectWaOrderMessage({
+          template: action.orderMessage || linkedBtn.waMessageTemplate,
+          orderTypeLabel: linkedBtn.label,
+          productTitle: action.orderProductName || undefined,
+          productPrice: action.orderProductPrice || undefined,
+          storeName: globalCartCheckout.storeName?.trim() || project.title,
+        });
+        const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+        recordPreviewWaClick(
+          `${linkedBtn.label}${action.orderProductName ? ` · ${action.orderProductName}` : ''}`,
+          waHref
+        );
+        openExternalLinkSafe(waHref, 'Nomor WhatsApp belum diisi', true);
+      } else {
+        if (action.orderProductName?.trim()) {
+          const quickItem: CatalogItem = {
+            id: `ord_${block.id}`,
+            title: action.orderProductName.trim(),
+            subtitle: '',
+            description: '',
+            price: action.orderProductPrice?.trim() || 'Rp 0',
+            ctaLabel: linkedBtn?.label || 'Pesan',
+            url: '',
+            image: action.cartImage || '',
+            unitSold: 0,
+          };
+          addToCart(block.id, quickItem, '', 1, linkedBtn?.id);
+        }
+        openCartPage(block.id);
+      }
     } else if (action.type === 'back') {
       goBackPage(action.targetPageId);
     }
@@ -1211,10 +1283,111 @@ export function PageRuntimeRenderer({
     openExternalLinkSafe(waUrl, 'Nomor WhatsApp admin belum diisi');
   };
 
+  const handleUnifiedCardPrimaryAction = (
+    block: BuilderBlock,
+    payload: { item: CardActionItemPayload; buttons: ResolvedUnifiedCardButtons }
+  ) => {
+    const { item, buttons } = payload;
+    const spec = buttons.primary;
+    if (spec.destination === 'direct_wa') {
+      const rawPhone =
+        spec.waPhone?.trim() ||
+        resolveWhatsappCenter(project).mainPhone ||
+        '6281234567890';
+      const digits = normalizeWhatsappNumber(rawPhone);
+      if (!digits) {
+        showToast('Nomor WhatsApp belum diisi');
+        return;
+      }
+      const msg = buildDirectWaOrderMessage({
+        template: spec.waMessage,
+        orderTypeLabel: spec.orderButton?.label || spec.label,
+        productTitle: item.title,
+        productPrice: item.price,
+        variant: item.variant,
+        storeName: globalCartCheckout.storeName?.trim() || project.title,
+      });
+      const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+      recordPreviewWaClick(`${spec.label} · ${item.title}`, waHref);
+      openExternalLinkSafe(waHref, 'Nomor WhatsApp belum diisi', true);
+      showToast(`Membuka WhatsApp (${spec.label})...`);
+      return;
+    }
+
+    const catItem: CatalogItem = {
+      id: item.id,
+      title: item.title,
+      subtitle: item.variant || '',
+      description: item.description || '',
+      price: item.price || 'Rp 0',
+      ctaLabel: spec.label,
+      url: item.url || '',
+      image: item.image || '',
+      unitSold: 0,
+      variants: item.variant || '',
+    };
+    addToCart(block.id, catItem, item.variant || '', 1, spec.orderButton?.id);
+  };
+
+  const handleUnifiedCardSecondaryAction = (
+    block: BuilderBlock,
+    payload: { item: CardActionItemPayload; buttons: ResolvedUnifiedCardButtons }
+  ) => {
+    const { item, buttons } = payload;
+    const spec = buttons.secondary;
+    if (spec.kind === 'url') {
+      openExternalLinkSafe(spec.url || item.url, 'Tautan tombol belum diisi', true);
+      return;
+    }
+    if (spec.kind === 'detail') {
+      setSubPage({ type: 'detail', blockId: block.id, itemId: item.id });
+      scrollToTop();
+      return;
+    }
+    if (spec.destination === 'loop_pesanan') {
+      const catItem: CatalogItem = {
+        id: item.id,
+        title: item.title,
+        subtitle: item.variant || '',
+        description: item.description || '',
+        price: item.price || 'Rp 0',
+        ctaLabel: spec.label,
+        url: item.url || '',
+        image: item.image || '',
+        unitSold: 0,
+        variants: item.variant || '',
+      };
+      addToCart(block.id, catItem, item.variant || '', 1, spec.orderButton?.id);
+      return;
+    }
+    const rawPhone =
+      spec.waPhone?.trim() ||
+      resolveWhatsappCenter(project).mainPhone ||
+      '6281234567890';
+    const digits = normalizeWhatsappNumber(rawPhone);
+    if (!digits) {
+      showToast('Nomor WhatsApp belum diisi');
+      return;
+    }
+    const msg = buildDirectWaOrderMessage({
+      template: spec.waMessage,
+      orderTypeLabel: spec.orderButton?.label || spec.label,
+      productTitle: item.title,
+      productPrice: item.price,
+      variant: item.variant,
+      storeName: globalCartCheckout.storeName?.trim() || project.title,
+    });
+    const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+    recordPreviewWaClick(`${spec.label} · ${item.title}`, waHref);
+    openExternalLinkSafe(waHref, 'Nomor WhatsApp belum diisi', true);
+    showToast(`Membuka WhatsApp (${spec.label})...`);
+  };
+
   const renderPreviewBlock = (
     block: BuilderBlock,
     depth = 0,
-    inheritedTextColor?: string
+    inheritedTextColor?: string,
+    inMergedContainerCard = false
   ): React.ReactNode => {
     if (block.style?.visibility === 'hidden') return null;
     const hasSectionHeader = hasBlockSectionHeader(block);
@@ -1246,7 +1419,8 @@ export function PageRuntimeRenderer({
       block,
       depth,
       inheritedTextColor,
-      shouldFrameUnifiedCard
+      shouldFrameUnifiedCard,
+      inMergedContainerCard
     );
     const rawAction =
       block.type === 'menu_icon' || block.type === 'back_button' || block.type === 'button'
@@ -1293,18 +1467,44 @@ export function PageRuntimeRenderer({
       : null;
 
     const effStyle = resolveEffectiveBlockStyle(block.style, activePreviewBreakpoint);
-    const unifiedCardBg = resolveUnifiedCardSurface(block, project.theme);
-    const unifiedDividerColor = resolveUnifiedDividerColor(unifiedCardBg);
+    const isMergedStandalone = shouldFrameUnifiedCard && isInnerCardBgMerged(block);
+    const standaloneMergedSurface = isMergedStandalone
+      ? resolveCardSurfaceStyle(block, project.theme, {
+          activeItemId: activeItemIdByBlockId[block.id],
+          fallbackTextColor: inheritedTextColor || project.theme.textColor || '#0F172A',
+        })
+      : null;
+    const unifiedCardBg =
+      standaloneMergedSurface?.cardBg ??
+      resolveUnifiedCardSurface(
+        block,
+        project.theme,
+        undefined,
+        activeItemIdByBlockId[block.id]
+      );
+    const unifiedDividerColor =
+      standaloneMergedSurface?.dividerColor ?? resolveUnifiedDividerColor(unifiedCardBg);
     const unifiedCardRadius = Math.max(16, effStyle.borderRadius || 20);
     const unifiedShadow =
       shadowToCss(effStyle.shadow, effStyle.shadowColor, effStyle.shadowSize);
     const headerAlign = block.content.sectionHeaderAlign ?? 'left';
-    const headerColor = resolveUnifiedHeaderTextColor(
-      block,
-      project.theme,
-      inheritedTextColor || project.theme.textColor || '#0F172A',
-      unifiedCardBg
-    );
+    const headerColor =
+      standaloneMergedSurface?.headerTextColor ??
+      resolveUnifiedHeaderTextColor(
+        block,
+        project.theme,
+        inheritedTextColor || project.theme.textColor || '#0F172A',
+        unifiedCardBg,
+        activeItemIdByBlockId[block.id]
+      );
+    const headerLinkColor =
+      standaloneMergedSurface?.headerLinkColor ??
+      resolveUnifiedHeaderLinkColor(
+        block,
+        project.theme,
+        unifiedCardBg,
+        activeItemIdByBlockId[block.id]
+      );
     const headerSize = Math.max(12, Math.min(26, block.content.sectionHeaderSize ?? 15));
     const headerLinkLabel = block.content.sectionHeaderLinkLabel?.trim() || '';
     const headerLinkHref = sanitizeExternalUrl(block.content.sectionHeaderLinkUrl, '');
@@ -1319,6 +1519,7 @@ export function PageRuntimeRenderer({
       <div
         key={block.id}
         data-block-id={block.id}
+        data-merged-card-root={standaloneMergedSurface ? '1' : undefined}
         data-jump-title={jumpSearchText}
         onClick={action ? (e) => triggerUniversalBlockAction(block, e) : undefined}
         style={
@@ -1330,6 +1531,12 @@ export function PageRuntimeRenderer({
                 marginTop: `${effStyle.marginTop ?? 0}px`,
                 marginBottom: `${effStyle.marginBottom ?? 12}px`,
                 backgroundColor: unifiedCardBg,
+                ...(standaloneMergedSurface?.cardBgImage
+                  ? { backgroundImage: standaloneMergedSurface.cardBgImage }
+                  : {}),
+                ...(standaloneMergedSurface?.cssVars
+                  ? (standaloneMergedSurface.cssVars as React.CSSProperties)
+                  : {}),
                 borderRadius: `${unifiedCardRadius}px`,
                 border:
                   effStyle.borderWidth > 0
@@ -1341,6 +1548,7 @@ export function PageRuntimeRenderer({
                     : '0 6px 22px rgba(15, 23, 42, 0.06)',
                 overflow: freeFooterTools.length > 0 ? 'visible' : 'hidden',
                 position: freeFooterTools.length > 0 ? 'relative' : undefined,
+                transition: 'background-color 280ms ease',
               }
             : freeFooterTools.length > 0
             ? { position: 'relative' }
@@ -1350,8 +1558,19 @@ export function PageRuntimeRenderer({
       >
         {hasSectionHeader && (
           <div
-            style={{ borderBottomColor: unifiedDividerColor }}
-            className={`px-4 pt-3.5 pb-2.5 flex items-center gap-2 ${
+            style={{
+              position: 'relative',
+              zIndex: 35,
+              borderBottomColor: unifiedDividerColor,
+              backgroundColor: standaloneMergedSurface?.headerBg,
+              backgroundImage: standaloneMergedSurface?.headerBgImage,
+              transition: 'background-color 280ms ease',
+            }}
+            className={`${
+              standaloneMergedSurface?.seamlessTopArch
+                ? 'px-4 pt-3.5 pb-1.5'
+                : 'px-4 pt-3.5 pb-2.5'
+            } flex items-center gap-2 ${
               headerAlign === 'center'
                 ? 'flex-col text-center'
                 : headerAlign === 'right'
@@ -1374,14 +1593,14 @@ export function PageRuntimeRenderer({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={(e) => e.stopPropagation()}
-                  style={{ color: project.theme.accentColor || '#0284C7' }}
+                  style={{ color: headerLinkColor }}
                   className="text-xs font-semibold shrink-0 hover:underline"
                 >
                   {headerLinkLabel}
                 </a>
               ) : (
                 <span
-                  style={{ color: project.theme.accentColor || '#0284C7' }}
+                  style={{ color: headerLinkColor }}
                   className="text-xs font-semibold shrink-0"
                 >
                   {headerLinkLabel}
@@ -1544,10 +1763,24 @@ export function PageRuntimeRenderer({
     block: BuilderBlock,
     depth = 0,
     inheritedTextColor?: string,
-    inUnifiedCard = false
+    inUnifiedCard = false,
+    inMergedContainerCard = false
   ): React.ReactNode => {
     const s = resolveEffectiveBlockStyle(block.style, activePreviewBreakpoint);
-    const innerCardRadius = inUnifiedCard ? 0 : s.borderRadius;
+    const isMergedInUnified = inUnifiedCard && isInnerCardBgMerged(block);
+    const isMergedSelfCarded =
+      inMergedContainerCard || (isMergedInUnified && isSelfCardedBlockType(block.type));
+    const innerCardRadius = isMergedSelfCarded
+      ? 0
+      : inUnifiedCard && !isMergedInUnified
+      ? Math.max(12, s.borderRadius || 16)
+      : s.borderRadius;
+    const useSeamlessInnerSurface =
+      inMergedContainerCard ||
+      (isMergedInUnified && block.type === 'floating_product_studio');
+    const useSeamlessTopArch =
+      inMergedContainerCard ||
+      (isMergedInUnified && block.type === 'fnb_hero_slider');
     const padX = s.paddingX ?? s.padding;
     const padTop = s.paddingTop ?? s.padding;
     const padBottom = s.paddingBottom ?? s.padding;
@@ -1572,40 +1805,69 @@ export function PageRuntimeRenderer({
       isCircleImage || isHeroBanner
         ? { backgroundColor: 'transparent' }
         : resolveBackgroundInlineProps(s);
-    const resolvedRadius = inUnifiedCard
-      ? '0px'
-      : isHeroCompact
-      ? `${block.content.heroCardRadius ?? s.borderRadius}px`
-      : isHeroBanner
-      ? '0px'
-      : s.shapePreset === 'circle' || s.shapePreset === 'pill'
-      ? '9999px'
-      : s.shapePreset === 'square'
-      ? '0px'
-      : `${s.borderRadius}px`;
+    const resolvedRadius =
+      inUnifiedCard || inMergedContainerCard
+        ? '0px'
+        : isHeroCompact
+        ? `${block.content.heroCardRadius ?? s.borderRadius}px`
+        : isHeroBanner
+        ? '0px'
+        : s.shapePreset === 'circle' || s.shapePreset === 'pill'
+        ? '9999px'
+        : s.shapePreset === 'square'
+        ? '0px'
+        : `${s.borderRadius}px`;
+    const isUnmergedFramedUnified =
+      inUnifiedCard &&
+      !isMergedInUnified &&
+      isSelfCardedBlockType(block.type) &&
+      padTop === 0 &&
+      padBottom === 0 &&
+      padLeft === 0 &&
+      padRight === 0;
     const style: React.CSSProperties = {
-      width: inUnifiedCard ? '100%' : `${s.widthPercent}%`,
+      width: inUnifiedCard || inMergedContainerCard ? '100%' : `${s.widthPercent}%`,
       minHeight: isCircleImage ? '0px' : `${s.minHeight}px`,
       maxHeight: !isCircleImage && s.maxHeight && s.maxHeight > 0 ? `${s.maxHeight}px` : undefined,
-      overflow: !isCircleImage && s.maxHeight && s.maxHeight > 0 ? 'hidden' : undefined,
+      overflow: inMergedContainerCard
+        ? 'visible'
+        : !isCircleImage && s.maxHeight && s.maxHeight > 0
+        ? 'hidden'
+        : undefined,
       borderRadius: resolvedRadius,
-      padding: isHeroBanner ? '0px' : `${padTop}px ${padRight}px ${padBottom}px ${padLeft}px`,
-      marginTop: inUnifiedCard ? '0px' : `${marginTop}px`,
-      marginBottom: inUnifiedCard ? '0px' : `${s.marginBottom}px`,
+      padding:
+        isHeroBanner || isMergedSelfCarded
+          ? '0px'
+          : isUnmergedFramedUnified
+          ? '12px'
+          : `${padTop}px ${padRight}px ${padBottom}px ${padLeft}px`,
+      marginTop: inUnifiedCard || inMergedContainerCard ? '0px' : `${marginTop}px`,
+      marginBottom: inUnifiedCard || inMergedContainerCard ? '0px' : `${s.marginBottom}px`,
       textAlign: s.align,
-      ...(inUnifiedCard && !buildLinearGradientCss(s) ? { backgroundColor: 'transparent' } : bgProps),
+      ...(inMergedContainerCard || (inUnifiedCard && !buildLinearGradientCss(s))
+        ? { backgroundColor: 'transparent', backgroundImage: undefined }
+        : bgProps),
       color: resolvedTextColor,
       fontFamily: resolvedFontFamily,
       fontSize: s.fontSize ? `${s.fontSize}px` : undefined,
       fontWeight: s.fontWeightCss ? Number(s.fontWeightCss) : undefined,
       lineHeight: s.lineHeight ? String(s.lineHeight) : undefined,
       letterSpacing: s.letterSpacing ? `${s.letterSpacing}px` : undefined,
-      borderWidth: inUnifiedCard || isCircleImage || isHeroBanner ? '0px' : `${s.borderWidth}px`,
+      borderWidth:
+        inUnifiedCard || inMergedContainerCard || isCircleImage || isHeroBanner
+          ? '0px'
+          : `${s.borderWidth}px`,
       borderStyle:
-        !inUnifiedCard && !isCircleImage && !isHeroBanner && s.borderWidth > 0 ? 'solid' : 'none',
+        !inUnifiedCard &&
+        !inMergedContainerCard &&
+        !isCircleImage &&
+        !isHeroBanner &&
+        s.borderWidth > 0
+          ? 'solid'
+          : 'none',
       borderColor: s.borderColor,
       boxShadow:
-        inUnifiedCard || isCircleImage || isHeroBanner
+        inUnifiedCard || inMergedContainerCard || isCircleImage || isHeroBanner
           ? 'none'
           : shadowToCss(s.shadow, s.shadowColor, s.shadowSize),
       backdropFilter: !isCircleImage && s.blur > 0 ? `blur(${s.blur}px)` : undefined,
@@ -1626,12 +1888,37 @@ export function PageRuntimeRenderer({
       const sliderDotsPosition = block.content.sliderDotsPosition ?? 'below';
       const showScrollbar = Boolean(block.content.sliderShowScrollbar);
       const dotCount = Math.min(children.length, 6);
+      const containerMergeInfo = isContainerMergingInnerCard(block);
+      const isContainerMerged =
+        !isSlider && containerMergeInfo.merged && Boolean(containerMergeInfo.primaryChild);
+      const containerMergedSurface =
+        isContainerMerged && containerMergeInfo.primaryChild
+          ? resolveCardSurfaceStyle(containerMergeInfo.primaryChild, project.theme, {
+              activeItemId: activeItemIdByBlockId[containerMergeInfo.primaryChild.id],
+              fallbackTextColor: resolvedTextColor,
+            })
+          : null;
+      const containerStyle: React.CSSProperties =
+        isContainerMerged && containerMergedSurface
+          ? {
+              ...style,
+              backgroundColor: containerMergedSurface.cardBg,
+              backgroundImage: containerMergedSurface.cardBgImage,
+              ...(containerMergedSurface.cssVars
+                ? (containerMergedSurface.cssVars as React.CSSProperties)
+                : {}),
+              padding: '0px',
+              overflow: 'hidden',
+              transition: 'background-color 280ms ease',
+            }
+          : style;
 
       return (
         <div
           key={block.id}
+          data-merged-card-root={isContainerMerged ? '1' : undefined}
           data-jump-title={block.label?.trim().toLowerCase() || undefined}
-          style={style}
+          style={containerStyle}
           className={`relative ${
             s.hoverLift ? 'transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg' : ''
           }`}
@@ -1685,6 +1972,41 @@ export function PageRuntimeRenderer({
             <div className="rounded-xl border-2 border-dashed border-slate-300/80 bg-slate-50/70 px-4 py-6 text-center text-xs font-medium text-slate-500">
               Kotak Isi · Tarik teks, gambar, atau tombol ke sini
             </div>
+          ) : isContainerMerged && containerMergedSurface && containerMergeInfo.primaryChild ? (
+            children.map((child) => {
+              if (isSectionHeaderRowBlock(child)) {
+                const adaptedRow = applyMergedHeaderContrastToRow(child, containerMergedSurface);
+                return (
+                  <div
+                    key={child.id}
+                    style={{
+                      position: 'relative',
+                      zIndex: 35,
+                      padding: containerMergedSurface.seamlessTopArch
+                        ? '14px 16px 4px 16px'
+                        : '14px 16px 6px 16px',
+                      backgroundColor: containerMergedSurface.headerBg,
+                      backgroundImage: containerMergedSurface.headerBgImage,
+                      transition: 'background-color 280ms ease',
+                    }}
+                  >
+                    {renderPreviewBlock(
+                      adaptedRow,
+                      depth + 1,
+                      containerMergedSurface.headerTextColor
+                    )}
+                  </div>
+                );
+              }
+              if (child.id === containerMergeInfo.primaryChild?.id) {
+                return renderPreviewBlock(child, depth + 1, nextInheritedTextColor, true);
+              }
+              return (
+                <div key={child.id} className="px-3.5 py-2">
+                  {renderPreviewBlock(child, depth + 1, nextInheritedTextColor)}
+                </div>
+              );
+            })
           ) : (
             children.map((child) =>
               renderPreviewBlock(child, depth + 1, nextInheritedTextColor)
@@ -2886,6 +3208,57 @@ export function PageRuntimeRenderer({
               transformOrigin: 'center center',
               transition: 'transform 160ms ease',
             };
+            const itemBtnStyle = resolveItemButtonStyle(
+              globalCartCheckout,
+              `${block.id}::${item.id}`,
+              block.id
+            );
+            const itemButtons = resolveUnifiedCardButtons({
+              blockType: 'catalog',
+              blockId: block.id,
+              itemId: item.id,
+              content: block.content,
+              cartCheckout: globalCartCheckout,
+              themeAccent: project.theme.accentColor,
+              fallbackWaNumber: resolveWhatsappCenter(project).mainPhone,
+              legacyPrimaryLabel: itemBtnStyle?.label?.trim() || item.ctaLabel || '+ Keranjang',
+              itemStyleOverride: itemBtnStyle,
+            });
+            const defaultVar = parseVariants(item.variants)[0] ?? '';
+            const itemQty = cart.reduce(
+              (sum, entry) =>
+                entry.blockId === block.id && entry.itemId === item.id ? sum + entry.qty : sum,
+              0
+            );
+            const itemPayload: CardActionItemPayload = {
+              id: item.id,
+              title: item.title,
+              price: item.price || 'Rp 0',
+              image: item.image,
+              description: item.description || item.subtitle,
+              variant: defaultVar,
+              url: item.url,
+            };
+            const triggerPrimary = () =>
+              handleUnifiedCardPrimaryAction(block, { item: itemPayload, buttons: itemButtons });
+            const triggerSecondary = () =>
+              handleUnifiedCardSecondaryAction(block, { item: itemPayload, buttons: itemButtons });
+            const triggerInc = () => addToCart(block.id, item, defaultVar, 1, itemButtons.primary.orderButton?.id);
+            const triggerDec = () => {
+              const match = cart.find((e) => e.blockId === block.id && e.itemId === item.id);
+              if (match) updateCartQty(match.key, -1);
+            };
+            const showCatalogBar =
+              !itemButtons.isCardClickMode &&
+              (itemButtons.primary.enabled || itemButtons.secondary.enabled);
+            const handleCardSurfaceClick = () => {
+              if (itemButtons.isCardClickMode) {
+                triggerPrimary();
+              } else if (detailEnabled) {
+                openProductDetail(block, item);
+              }
+            };
+            const isCardClickable = itemButtons.isCardClickMode || detailEnabled;
 
             if (layout === 'grid') {
               const cardContent = (
@@ -2916,69 +3289,33 @@ export function PageRuntimeRenderer({
                         <span className="opacity-70 font-normal">{soldText}</span>
                       </div>
                     </div>
-                    {cartEnabled &&
-                      (() => {
-                        const itemBtnStyle = resolveItemButtonStyle(
-                          globalCartCheckout,
-                          `${block.id}::${item.id}`,
-                          block.id
-                        );
-                        const effBg = itemBtnStyle?.bgColor?.trim() || project.theme.accentColor;
-                        const effColor =
-                          itemBtnStyle?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
-                        const effIconColor = itemBtnStyle?.iconColor?.trim() || effColor;
-                        const effLabel = itemBtnStyle?.label?.trim() || '+ Keranjang';
-                        return (
-                          <button
-                            type="button"
-                            onClick={(e) => handleQuickAdd(e, item)}
-                            style={{
-                              backgroundColor: effBg,
-                              color: effColor,
-                              padding: cartBtn.gridPadding,
-                              fontSize: `${cartBtn.gridFontSize}px`,
-                              borderRadius: `${cartBtn.gridRadius}px`,
-                              gap: `${cartBtn.gridGap}px`,
-                            }}
-                            className="w-full font-semibold flex items-center justify-center cursor-pointer hover:opacity-90"
-                          >
-                            {itemBtnStyle?.icon ? (
-                              <OrderButtonIcon
-                                icon={itemBtnStyle.icon}
-                                style={{
-                                  width: `${cartBtn.gridIconSize}px`,
-                                  height: `${cartBtn.gridIconSize}px`,
-                                  color: effIconColor,
-                                }}
-                              />
-                            ) : (
-                              <ShoppingCart
-                                style={{
-                                  width: `${cartBtn.gridIconSize}px`,
-                                  height: `${cartBtn.gridIconSize}px`,
-                                  color: effIconColor,
-                                }}
-                              />
-                            )}
-                            <span>{effLabel}</span>
-                          </button>
-                        );
-                      })()}
+                    {showCatalogBar && (
+                      <UnifiedCardActionBar
+                        buttons={itemButtons}
+                        qty={itemQty}
+                        dense
+                        className="w-full"
+                        onPrimaryClick={triggerPrimary}
+                        onIncrement={triggerInc}
+                        onDecrement={triggerDec}
+                        onSecondaryClick={triggerSecondary}
+                      />
+                    )}
                   </div>
                 </>
               );
 
-              if (detailEnabled) {
+              if (isCardClickable) {
                 return (
                   <div
                     key={item.id}
                     role="button"
                     tabIndex={0}
-                    onClick={() => openProductDetail(block, item)}
+                    onClick={handleCardSurfaceClick}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        openProductDetail(block, item);
+                        handleCardSurfaceClick();
                       }
                     }}
                     style={{
@@ -3027,7 +3364,7 @@ export function PageRuntimeRenderer({
                       className="w-full h-full block"
                     />
                   </div>
-                  <div className="p-3 flex items-center justify-between gap-2">
+                  <div className="p-3 space-y-2">
                     <div className="min-w-0">
                       <div className="text-xs font-bold truncate">{item.title}</div>
                       <div className="text-[11px] opacity-75 tabular-nums">
@@ -3035,76 +3372,33 @@ export function PageRuntimeRenderer({
                         {soldText}
                       </div>
                     </div>
-                    {(() => {
-                      const itemBtnStyle = resolveItemButtonStyle(
-                        globalCartCheckout,
-                        `${block.id}::${item.id}`,
-                        block.id
-                      );
-                      const effBg = itemBtnStyle?.bgColor?.trim() || project.theme.accentColor;
-                      const effColor =
-                        itemBtnStyle?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
-                      const effIconColor = itemBtnStyle?.iconColor?.trim() || effColor;
-                      return (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span
-                            className="text-xs font-semibold"
-                            style={{ color: itemBtnStyle?.textColor?.trim() || effBg }}
-                          >
-                            {itemBtnStyle?.label?.trim() || item.ctaLabel}
-                          </span>
-                          {cartEnabled && (
-                            <button
-                              type="button"
-                              onClick={(e) => handleQuickAdd(e, item)}
-                              title={itemBtnStyle?.label?.trim() || 'Tambah ke keranjang'}
-                              style={{
-                                backgroundColor: effBg,
-                                color: effColor,
-                                width: `${cartBtn.iconBoxSize}px`,
-                                height: `${cartBtn.iconBoxSize}px`,
-                                borderRadius: `${cartBtn.iconBoxRadius}px`,
-                              }}
-                              className="inline-flex items-center justify-center cursor-pointer hover:opacity-90"
-                            >
-                              {itemBtnStyle?.icon ? (
-                                <OrderButtonIcon
-                                  icon={itemBtnStyle.icon}
-                                  style={{
-                                    width: `${cartBtn.iconOnlySize}px`,
-                                    height: `${cartBtn.iconOnlySize}px`,
-                                    color: effIconColor,
-                                  }}
-                                />
-                              ) : (
-                                <ShoppingCart
-                                  style={{
-                                    width: `${cartBtn.iconOnlySize}px`,
-                                    height: `${cartBtn.iconOnlySize}px`,
-                                    color: effIconColor,
-                                  }}
-                                />
-                              )}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })()}
+                    {showCatalogBar && (
+                      <UnifiedCardActionBar
+                        buttons={itemButtons}
+                        qty={itemQty}
+                        dense
+                        className="w-full"
+                        onPrimaryClick={triggerPrimary}
+                        onIncrement={triggerInc}
+                        onDecrement={triggerDec}
+                        onSecondaryClick={triggerSecondary}
+                      />
+                    )}
                   </div>
                 </>
               );
 
-              if (detailEnabled) {
+              if (isCardClickable) {
                 return (
                   <div
                     key={item.id}
                     role="button"
                     tabIndex={0}
-                    onClick={() => openProductDetail(block, item)}
+                    onClick={handleCardSurfaceClick}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        openProductDetail(block, item);
+                        handleCardSurfaceClick();
                       }
                     }}
                     style={{
@@ -3139,15 +3433,22 @@ export function PageRuntimeRenderer({
               return (
                 <div
                   key={item.id}
+                  onClick={itemButtons.isCardClickMode ? triggerPrimary : undefined}
                   style={{
                     backgroundColor: project.theme.cardBg,
                     borderColor: project.theme.borderColor,
                   }}
-                  className="rounded-xl border p-3 space-y-2.5"
+                  className={`rounded-xl border p-3 space-y-2.5${
+                    itemButtons.isCardClickMode ? ' cursor-pointer' : ''
+                  }`}
                 >
                   <div
                     className={`flex items-center gap-2.5 ${detailEnabled ? 'cursor-pointer' : ''}`}
-                    onClick={detailEnabled ? () => openProductDetail(block, item) : undefined}
+                    onClick={
+                      !itemButtons.isCardClickMode && detailEnabled
+                        ? () => openProductDetail(block, item)
+                        : undefined
+                    }
                   >
                     <div
                       style={frameRatioStyle()}
@@ -3174,199 +3475,103 @@ export function PageRuntimeRenderer({
                       </div>
                     </div>
                   </div>
-                  {(() => {
-                    const itemBtnStyle = resolveItemButtonStyle(
-                      globalCartCheckout,
-                      `${block.id}::${item.id}`,
-                      block.id
-                    );
-                    const effBg = itemBtnStyle?.bgColor?.trim() || project.theme.accentColor;
-                    const effColor =
-                      itemBtnStyle?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
-                    const effIconColor = itemBtnStyle?.iconColor?.trim() || effColor;
-                    const effLabel = itemBtnStyle?.label?.trim() || item.ctaLabel;
-                    return (
-                      <div className="flex items-center gap-1.5">
-                        {detailEnabled ? (
-                          <button
-                            type="button"
-                            onClick={() => openProductDetail(block, item)}
-                            style={{ backgroundColor: effBg, color: effColor }}
-                            className="flex-1 py-2 px-3 rounded-lg text-center text-xs font-semibold cursor-pointer hover:opacity-95 inline-flex items-center justify-center gap-1.5"
-                          >
-                            {itemBtnStyle?.icon && (
-                              <OrderButtonIcon
-                                icon={itemBtnStyle.icon}
-                                className="w-3.5 h-3.5 shrink-0"
-                                style={{ color: effIconColor }}
-                              />
-                            )}
-                            <span>{effLabel}</span>
-                          </button>
-                        ) : (
-                          <a
-                            href={sanitizeExternalUrl(item.url, '#')}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{ backgroundColor: effBg, color: effColor }}
-                            className="flex-1 py-2 px-3 rounded-lg text-center text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                          >
-                            {itemBtnStyle?.icon && (
-                              <OrderButtonIcon
-                                icon={itemBtnStyle.icon}
-                                className="w-3.5 h-3.5 shrink-0"
-                                style={{ color: effIconColor }}
-                              />
-                            )}
-                            <span>{effLabel}</span>
-                          </a>
-                        )}
-                        {cartEnabled && (
-                          <button
-                            type="button"
-                            onClick={(e) => handleQuickAdd(e, item)}
-                            title={effLabel}
-                            style={{
-                              borderColor: effBg,
-                              color: itemBtnStyle?.iconColor?.trim() || effBg,
-                              padding: cartBtn.compactPadding,
-                              borderRadius: `${cartBtn.compactRadius}px`,
-                            }}
-                            className="border text-xs font-semibold flex items-center justify-center cursor-pointer hover:opacity-80 shrink-0"
-                          >
-                            {itemBtnStyle?.icon ? (
-                              <OrderButtonIcon
-                                icon={itemBtnStyle.icon}
-                                style={{
-                                  width: `${cartBtn.compactIconSize}px`,
-                                  height: `${cartBtn.compactIconSize}px`,
-                                  color: itemBtnStyle?.iconColor?.trim() || effBg,
-                                }}
-                              />
-                            ) : (
-                              <ShoppingCart
-                                style={{
-                                  width: `${cartBtn.compactIconSize}px`,
-                                  height: `${cartBtn.compactIconSize}px`,
-                                  color: itemBtnStyle?.iconColor?.trim() || effBg,
-                                }}
-                              />
-                            )}
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })()}
+                  {showCatalogBar && (
+                    <UnifiedCardActionBar
+                      buttons={itemButtons}
+                      qty={itemQty}
+                      dense
+                      className="w-full"
+                      onPrimaryClick={triggerPrimary}
+                      onIncrement={triggerInc}
+                      onDecrement={triggerDec}
+                      onSecondaryClick={triggerSecondary}
+                    />
+                  )}
                 </div>
               );
             }
 
             // default layout
             const defaultBody = (
-              <>
-                <div
-                  style={frameRatioStyle()}
-                  className={
-                    ratio && ratio !== 'auto'
-                      ? 'w-16 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
-                      : 'w-14 h-14 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
-                  }
-                >
-                  <img
-                    src={item.image}
-                    alt={item.title}
-                    referrerPolicy="no-referrer"
-                    style={thumbImgStyle}
-                    className="w-full h-full block"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  {renderBadge(item) && <div className="mb-0.5">{renderBadge(item)}</div>}
-                  <div className="text-xs font-bold truncate">{item.title}</div>
-                  <div className="text-[11px] opacity-70 truncate">{item.subtitle}</div>
+              <div className="w-full space-y-2">
+                <div className="flex items-center gap-3">
                   <div
-                    className="text-[11px] font-semibold mt-1 tabular-nums"
-                    style={{ color: project.theme.accentColor }}
+                    style={frameRatioStyle()}
+                    className={
+                      ratio && ratio !== 'auto'
+                        ? 'w-16 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
+                        : 'w-14 h-14 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
+                    }
                   >
-                    {item.price}
-                    <span className="opacity-70 font-normal">{soldText}</span>
+                    <img
+                      src={item.image}
+                      alt={item.title}
+                      referrerPolicy="no-referrer"
+                      style={thumbImgStyle}
+                      className="w-full h-full block"
+                    />
                   </div>
+                  <div className="min-w-0 flex-1">
+                    {renderBadge(item) && <div className="mb-0.5">{renderBadge(item)}</div>}
+                    <div className="text-xs font-bold truncate">{item.title}</div>
+                    <div className="text-[11px] opacity-70 truncate">{item.subtitle}</div>
+                    <div
+                      className="text-[11px] font-semibold mt-1 tabular-nums"
+                      style={{ color: project.theme.accentColor }}
+                    >
+                      {item.price}
+                      <span className="opacity-70 font-normal">{soldText}</span>
+                    </div>
+                  </div>
+                  {showCatalogBar &&
+                    !itemButtons.secondary.enabled &&
+                    itemButtons.layout === 'compact' && (
+                      <UnifiedCardActionBar
+                        buttons={itemButtons}
+                        qty={itemQty}
+                        dense
+                        className="shrink-0"
+                        onPrimaryClick={triggerPrimary}
+                        onIncrement={triggerInc}
+                        onDecrement={triggerDec}
+                        onSecondaryClick={triggerSecondary}
+                      />
+                    )}
                 </div>
-                {cartEnabled &&
-                  (() => {
-                    const itemBtnStyle = resolveItemButtonStyle(
-                      globalCartCheckout,
-                      `${block.id}::${item.id}`,
-                      block.id
-                    );
-                    const effBg = itemBtnStyle?.bgColor?.trim() || project.theme.accentColor;
-                    const effColor =
-                      itemBtnStyle?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
-                    const effIconColor = itemBtnStyle?.iconColor?.trim() || effColor;
-                    return (
-                      <button
-                        type="button"
-                        onClick={(e) => handleQuickAdd(e, item)}
-                        title={itemBtnStyle?.label?.trim() || 'Tambah ke keranjang'}
-                        style={{
-                          backgroundColor: effBg,
-                          color: effColor,
-                          ...(itemBtnStyle?.label?.trim()
-                            ? {
-                                padding: '6px 10px',
-                                borderRadius: `${cartBtn.iconBoxRadius}px`,
-                              }
-                            : {
-                                width: `${cartBtn.iconBoxSize}px`,
-                                height: `${cartBtn.iconBoxSize}px`,
-                                borderRadius: `${cartBtn.iconBoxRadius}px`,
-                              }),
-                        }}
-                        className="flex items-center justify-center gap-1 shrink-0 cursor-pointer hover:opacity-90 text-[11px] font-bold"
-                      >
-                        {itemBtnStyle?.icon ? (
-                          <OrderButtonIcon
-                            icon={itemBtnStyle.icon}
-                            style={{
-                              width: `${cartBtn.iconOnlySize}px`,
-                              height: `${cartBtn.iconOnlySize}px`,
-                              color: effIconColor,
-                            }}
-                          />
-                        ) : (
-                          <ShoppingCart
-                            style={{
-                              width: `${cartBtn.iconOnlySize}px`,
-                              height: `${cartBtn.iconOnlySize}px`,
-                              color: effIconColor,
-                            }}
-                          />
-                        )}
-                        {itemBtnStyle?.label?.trim() && <span>{itemBtnStyle.label.trim()}</span>}
-                      </button>
-                    );
-                  })()}
-              </>
+                {showCatalogBar &&
+                  (itemButtons.secondary.enabled || itemButtons.layout !== 'compact') && (
+                    <UnifiedCardActionBar
+                      buttons={itemButtons}
+                      qty={itemQty}
+                      dense
+                      className="w-full"
+                      onPrimaryClick={triggerPrimary}
+                      onIncrement={triggerInc}
+                      onDecrement={triggerDec}
+                      onSecondaryClick={triggerSecondary}
+                    />
+                  )}
+              </div>
             );
 
-            if (detailEnabled) {
+            if (isCardClickable) {
               return (
                 <div
                   key={item.id}
                   role="button"
                   tabIndex={0}
-                  onClick={() => openProductDetail(block, item)}
+                  onClick={handleCardSurfaceClick}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      openProductDetail(block, item);
+                      handleCardSurfaceClick();
                     }
                   }}
                   style={{
                     backgroundColor: project.theme.cardBg,
                     borderColor: project.theme.borderColor,
                   }}
-                  className="rounded-xl border p-2.5 flex items-center gap-3 hover:opacity-95 cursor-pointer text-left"
+                  className="rounded-xl border p-2.5 hover:opacity-95 cursor-pointer text-left"
                 >
                   {defaultBody}
                 </div>
@@ -3383,7 +3588,7 @@ export function PageRuntimeRenderer({
                   backgroundColor: project.theme.cardBg,
                   borderColor: project.theme.borderColor,
                 }}
-                className="rounded-xl border p-2.5 flex items-center gap-3 hover:opacity-95"
+                className="rounded-xl border p-2.5 block hover:opacity-95"
               >
                 {defaultBody}
               </a>
@@ -3649,11 +3854,14 @@ export function PageRuntimeRenderer({
           fnbBlockQtyMap[entry.itemId] = (fnbBlockQtyMap[entry.itemId] ?? 0) + entry.qty;
         }
       }
+      const fallbackWa = resolveWhatsappCenter(project).mainPhone;
       return (
         <div key={block.id} style={style}>
           <FnbCatalogCard
             block={block}
             theme={project.theme}
+            cartCheckout={globalCartCheckout}
+            fallbackWaNumber={fallbackWa}
             cartQtyLookup={fnbBlockQtyMap}
             getItemButtonStyle={(itemId) =>
               resolveItemButtonStyle(globalCartCheckout, `${block.id}::${itemId}`, block.id)
@@ -3669,6 +3877,8 @@ export function PageRuntimeRenderer({
               const targetKey = `${block.id}::${item.id}::`;
               updateCartQty(targetKey, -1);
             }}
+            onCardPrimaryAction={(p) => handleUnifiedCardPrimaryAction(block, p)}
+            onCardSecondaryAction={(p) => handleUnifiedCardSecondaryAction(block, p)}
           />
         </div>
       );
@@ -3701,12 +3911,20 @@ export function PageRuntimeRenderer({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
+            cartCheckout={globalCartCheckout}
+            fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
             borderRadius={innerCardRadius}
+            seamlessTopArch={useSeamlessTopArch}
             getItemButtonStyle={(itemId) =>
               resolveItemButtonStyle(globalCartCheckout, `${block.id}::${itemId}`, block.id)
             }
             cartQtyMap={sliderQtyMap}
             totalCartCount={totalCartBadge}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
             onAddCart={(item, variant) => {
               addToCart(block.id, toSliderCatalogItem(item), variant, 1);
             }}
@@ -3719,6 +3937,8 @@ export function PageRuntimeRenderer({
             }}
             onOpenCart={() => setSubPage({ type: 'cart', blockId: block.id })}
             onAdminCtaClick={(item) => handleAdminCtaClick(block, item.title, item.price)}
+            onCardPrimaryAction={(p) => handleUnifiedCardPrimaryAction(block, p)}
+            onCardSecondaryAction={(p) => handleUnifiedCardSecondaryAction(block, p)}
           />
         </div>
       );
@@ -3751,12 +3971,20 @@ export function PageRuntimeRenderer({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
+            cartCheckout={globalCartCheckout}
+            fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
             borderRadius={innerCardRadius}
+            seamlessSurface={useSeamlessInnerSurface}
             getItemButtonStyle={(itemId) =>
               resolveItemButtonStyle(globalCartCheckout, `${block.id}::${itemId}`, block.id)
             }
             cartQtyMap={sliderQtyMap}
             totalCartCount={totalCartBadge}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
             onAddCart={(item, variant) => {
               addToCart(block.id, toCulinaryCatalogItem(item), variant, 1);
             }}
@@ -3769,6 +3997,8 @@ export function PageRuntimeRenderer({
             }}
             onOpenCart={() => setSubPage({ type: 'cart', blockId: block.id })}
             onAdminCtaClick={(item) => handleAdminCtaClick(block, item.title, item.price)}
+            onCardPrimaryAction={(p) => handleUnifiedCardPrimaryAction(block, p)}
+            onCardSecondaryAction={(p) => handleUnifiedCardSecondaryAction(block, p)}
           />
         </div>
       );
@@ -3801,7 +4031,10 @@ export function PageRuntimeRenderer({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
+            cartCheckout={globalCartCheckout}
+            fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
             borderRadius={innerCardRadius}
+            seamlessSurface={useSeamlessInnerSurface}
             defaultPrimaryLabel={
               resolveBlockOrderButton(
                 globalCartCheckout,
@@ -3813,6 +4046,11 @@ export function PageRuntimeRenderer({
             }
             cartQtyMap={sliderQtyMap}
             totalCartCount={totalCartBadge}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
             renderExtraBlock={(ch) =>
               renderPreviewBlock(ch, depth + 1, block.content.studioTextColor || '#FFFFFF')
             }
@@ -3828,45 +4066,8 @@ export function PageRuntimeRenderer({
             }}
             onOpenCart={() => setSubPage({ type: 'cart', blockId: block.id })}
             onAdminCtaClick={(item) => handleAdminCtaClick(block, item.title, item.price)}
-            onSecondaryActionClick={(kind, item, customUrl, customMessage) => {
-              if (kind === 'url') {
-                const href = sanitizeExternalUrl(customUrl || item.url, '');
-                if (href) {
-                  const a = document.createElement('a');
-                  a.href = href;
-                  a.target = '_blank';
-                  a.rel = 'noopener noreferrer';
-                  document.body.appendChild(a);
-                  a.click();
-                  a.remove();
-                }
-                return;
-              }
-              if (kind === 'detail') {
-                setSubPage({ type: 'detail', blockId: block.id, itemId: item.id });
-                scrollToTop();
-                return;
-              }
-              const rawPhone =
-                globalCartCheckout.whatsappNumber?.trim() ||
-                resolveWhatsappCenter(project).mainPhone ||
-                '6281234567890';
-              const num = normalizeWhatsappNumber(rawPhone);
-              const defaultMsg =
-                kind === 'direct_wa'
-                  ? `Halo Admin, saya ingin memesan *${item.title}* (${item.price || '-'}).`
-                  : `Halo Admin, saya ingin bertanya tentang *${item.title}* (${item.price || '-'}).`;
-              const msg = customMessage?.trim() || defaultMsg;
-              const href = `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
-              recordPreviewWaClick(`Kartu · ${item.title}`, href);
-              const a = document.createElement('a');
-              a.href = href;
-              a.target = '_blank';
-              a.rel = 'noopener noreferrer';
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-            }}
+            onCardPrimaryAction={(p) => handleUnifiedCardPrimaryAction(block, p)}
+            onCardSecondaryAction={(p) => handleUnifiedCardSecondaryAction(block, p)}
           />
         </div>
       );
@@ -3896,13 +4097,29 @@ export function PageRuntimeRenderer({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
+            cartCheckout={globalCartCheckout}
+            fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
             borderRadius={innerCardRadius}
             cartQtyMap={boxQtyMap}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
             onAddCart={(item) => {
               addToCart(block.id, toBoxCatalogItem(item), '', 1);
             }}
+            onIncCart={(item) => {
+              addToCart(block.id, toBoxCatalogItem(item), '', 1);
+            }}
+            onDecCart={(item) => {
+              const match = cart.find((e) => e.blockId === block.id && e.itemId === item.id);
+              if (match) updateCartQty(match.key, -1);
+            }}
             onOpenCart={() => setSubPage({ type: 'cart', blockId: block.id })}
             onAdminCtaClick={(item) => handleAdminCtaClick(block, item.title, item.price)}
+            onCardPrimaryAction={(p) => handleUnifiedCardPrimaryAction(block, p)}
+            onCardSecondaryAction={(p) => handleUnifiedCardSecondaryAction(block, p)}
           />
         </div>
       );
@@ -3937,11 +4154,18 @@ export function PageRuntimeRenderer({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
+            cartCheckout={globalCartCheckout}
+            fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
             borderRadius={innerCardRadius}
             getItemButtonStyle={(itemId) =>
               resolveItemButtonStyle(globalCartCheckout, `${block.id}::${itemId}`, block.id)
             }
             cartQtyMap={revealQtyMap}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
             onAddCart={(item, selectedVariant) => {
               addToCart(block.id, toRevealCatalogItem(item), selectedVariant || '', 1);
             }}
@@ -3968,6 +4192,8 @@ export function PageRuntimeRenderer({
               const labelTitle = selectedVariant ? `${item.title} (${selectedVariant})` : item.title;
               handleAdminCtaClick(block, labelTitle, item.price);
             }}
+            onCardPrimaryAction={(p) => handleUnifiedCardPrimaryAction(block, p)}
+            onCardSecondaryAction={(p) => handleUnifiedCardSecondaryAction(block, p)}
           />
         </div>
       );
@@ -3980,6 +4206,8 @@ export function PageRuntimeRenderer({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
+            cartCheckout={globalCartCheckout}
+            fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
             borderRadius={innerCardRadius}
             onAddMixToCart={(payload: MixRasaCartPayload) => {
               const catalogLikeItem: CatalogItem = {
@@ -3996,6 +4224,8 @@ export function PageRuntimeRenderer({
               };
               addToCart(block.id, catalogLikeItem, payload.variant, 1);
             }}
+            onCardPrimaryAction={(p) => handleUnifiedCardPrimaryAction(block, p)}
+            onCardSecondaryAction={(p) => handleUnifiedCardSecondaryAction(block, p)}
             onBackClick={() => {
               const backType = block.content.mixRasaBackActionType || 'back';
               if (backType === 'page' && block.content.mixRasaBackTargetPageId) {
@@ -4025,6 +4255,8 @@ export function PageRuntimeRenderer({
             blockId={block.id}
             content={block.content}
             theme={project.theme}
+            cartCheckout={globalCartCheckout}
+            fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
             borderRadius={innerCardRadius}
             onAddMixToCart={(payload: MixRasaCartPayload) => {
               const catalogLikeItem: CatalogItem = {
@@ -4041,6 +4273,8 @@ export function PageRuntimeRenderer({
               };
               addToCart(block.id, catalogLikeItem, payload.variant, 1);
             }}
+            onCardPrimaryAction={(p) => handleUnifiedCardPrimaryAction(block, p)}
+            onCardSecondaryAction={(p) => handleUnifiedCardSecondaryAction(block, p)}
             onBackClick={() => {
               const backType = block.content.slideMixBackActionType || 'back';
               if (backType === 'page' && block.content.slideMixBackTargetPageId) {
@@ -4073,12 +4307,18 @@ export function PageRuntimeRenderer({
           entry.blockId === block.id && entry.itemId === itemId ? sum + entry.qty : sum,
         0
       );
-      const accent = block.content.cartAccentColor || project.theme.accentColor;
+      const centerDef = resolveCenterDefaultButtonStyle(globalCartCheckout, project.theme);
+      const linkedOrderBtn = resolveBlockOrderButton(
+        globalCartCheckout,
+        block.content.actionOrderButtonId
+      );
+      const accent = block.content.cartAccentColor || centerDef.bgColor || project.theme.accentColor;
       const showInfo = block.content.cartShowProductInfo !== false;
       const prodName = block.content.cartProductName?.trim() || 'Produk Pilihan';
       const prodDesc = block.content.cartProductDesc?.trim() || '';
       const prodPrice = block.content.cartProductPrice?.trim() || 'Rp 0';
-      const btnLabel = block.content.cartButtonLabel?.trim() || 'Tambah';
+      const btnLabel =
+        block.content.cartButtonLabel?.trim() || linkedOrderBtn?.label || 'Tambah';
       const cartItemObj: CatalogItem = {
         id: itemId,
         title: prodName,
@@ -4089,6 +4329,34 @@ export function PageRuntimeRenderer({
         url: '',
         image: block.content.cartProductImage || '',
         unitSold: 0,
+      };
+      const triggerCartButtonAction = () => {
+        if (linkedOrderBtn?.destination === 'direct_wa') {
+          const waContact = resolveItemWaContact(
+            globalCartCheckout,
+            block.id,
+            resolveWhatsappCenter(project).mainPhone,
+            block.id,
+            linkedOrderBtn.id
+          );
+          const rawPhone =
+            waContact.phone?.trim() ||
+            resolveWhatsappCenter(project).mainPhone ||
+            '6281234567890';
+          const digits = normalizeWhatsappNumber(rawPhone);
+          const msg = buildDirectWaOrderMessage({
+            template: block.content.actionOrderMessage || linkedOrderBtn.waMessageTemplate,
+            orderTypeLabel: linkedOrderBtn.label,
+            productTitle: prodName,
+            productPrice: prodPrice,
+            storeName: globalCartCheckout.storeName?.trim() || project.title,
+          });
+          const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+          recordPreviewWaClick(`${linkedOrderBtn.label} · ${prodName}`, waHref);
+          openExternalLinkSafe(waHref, 'Nomor WhatsApp belum diisi', true);
+          return;
+        }
+        addToCart(block.id, cartItemObj, '', 1, linkedOrderBtn?.id);
       };
       return (
         <div key={block.id} style={style}>
@@ -4120,7 +4388,7 @@ export function PageRuntimeRenderer({
               </div>
             )}
             <div className={`shrink-0 flex items-center ${!showInfo ? 'w-full justify-center' : ''}`}>
-              {qty > 0 ? (
+              {qty > 0 && linkedOrderBtn?.destination !== 'direct_wa' ? (
                 <div
                   style={{ borderColor: accent }}
                   className="inline-flex items-center gap-1.5 rounded-full border bg-white px-1.5 py-1 shadow-xs"
@@ -4138,7 +4406,7 @@ export function PageRuntimeRenderer({
                   </span>
                   <button
                     type="button"
-                    onClick={() => addToCart(block.id, cartItemObj, '', 1)}
+                    onClick={triggerCartButtonAction}
                     style={{ backgroundColor: accent }}
                     className="w-6 h-6 rounded-full text-white flex items-center justify-center cursor-pointer"
                     aria-label="Tambah"
@@ -4153,23 +4421,19 @@ export function PageRuntimeRenderer({
                   const effColor =
                     cbStyle?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
                   const effIconColor = cbStyle?.iconColor?.trim() || effColor;
+                  const effIcon = cbStyle?.icon || centerDef.icon;
                   return (
                     <button
                       type="button"
-                      onClick={() => addToCart(block.id, cartItemObj, '', 1)}
+                      onClick={triggerCartButtonAction}
                       style={{ backgroundColor: effBg, color: effColor }}
                       className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
                         !showInfo ? 'w-full' : ''
                       }`}
                     >
-                      {cbStyle?.icon ? (
+                      {effIcon && effIcon !== 'none' && (
                         <OrderButtonIcon
-                          icon={cbStyle.icon}
-                          className="w-3.5 h-3.5 shrink-0"
-                          style={{ color: effIconColor }}
-                        />
-                      ) : (
-                        <ShoppingCart
+                          icon={effIcon}
                           className="w-3.5 h-3.5 shrink-0"
                           style={{ color: effIconColor }}
                         />
@@ -4192,6 +4456,39 @@ export function PageRuntimeRenderer({
             block={block}
             accentFallback={project.theme.accentColor || '#059669'}
             onOpenConsult={(blk) => {
+              if (blk.content.actionOrderButtonId) {
+                const linkedBtn = resolveBlockOrderButton(
+                  globalCartCheckout,
+                  blk.content.actionOrderButtonId
+                );
+                if (linkedBtn?.destination === 'direct_wa') {
+                  const waContact = resolveItemWaContact(
+                    globalCartCheckout,
+                    blk.id,
+                    resolveWhatsappCenter(project).mainPhone,
+                    blk.id,
+                    linkedBtn.id
+                  );
+                  const rawPhone =
+                    waContact.phone?.trim() ||
+                    resolveWhatsappCenter(project).mainPhone ||
+                    '6281234567890';
+                  const digits = normalizeWhatsappNumber(rawPhone);
+                  const msg = buildDirectWaOrderMessage({
+                    template: blk.content.actionOrderMessage || linkedBtn.waMessageTemplate,
+                    orderTypeLabel: linkedBtn.label,
+                    storeName: globalCartCheckout.storeName?.trim() || project.title,
+                  });
+                  const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+                  recordPreviewWaClick(`${linkedBtn.label} · Konsultasi`, waHref);
+                  openExternalLinkSafe(waHref, 'Nomor WhatsApp belum diisi', true);
+                  return;
+                }
+                if (linkedBtn?.destination === 'loop_pesanan') {
+                  openCartPage(blk.id);
+                  return;
+                }
+              }
               setSubPage({ type: 'consult', block: blk });
               scrollToTop();
             }}
@@ -4252,14 +4549,19 @@ export function PageRuntimeRenderer({
       return (
         <div key={block.id} style={style}>
           <ShowcaseCardView
+            blockId={block.id}
             content={block.content}
             theme={project.theme}
+            cartCheckout={globalCartCheckout}
+            fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
             borderRadius={innerCardRadius}
             blockStyle={s}
             cartQty={cardQty}
             onAddCart={() => addToCart(block.id, cardItemObj, '', 1)}
             onIncCart={() => addToCart(block.id, cardItemObj, '', 1)}
             onDecCart={() => updateCartQty(`${block.id}::${cardItemId}::`, -1)}
+            onCardPrimaryAction={(p) => handleUnifiedCardPrimaryAction(block, p)}
+            onCardSecondaryAction={(p) => handleUnifiedCardSecondaryAction(block, p)}
             buttonStyle={resolveItemButtonStyle(globalCartCheckout, block.id)}
             bodySlot={bodySlotNode}
             footerSlot={footerSlotNode}

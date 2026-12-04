@@ -68,6 +68,12 @@ import {
 } from './InspectorPrimitives';
 import { ColorLibraryPicker, GradientLibraryBar } from './ColorLibraryPicker';
 import { ContainerSliderControls } from './ContainerSliderControls';
+import {
+  findPrimaryMergedCardChild,
+  isContainerMergingInnerCard,
+  isInnerCardBgMerged,
+  supportsMergeInnerCardToggle,
+} from '../../utils/unifiedBlockCard';
 
 interface BlockDesignTabProps {
   selectedBlock: BuilderBlock;
@@ -5915,8 +5921,160 @@ export function BlockDesignTab({
       : Math.max(0, Math.min(48, s.borderRadius));
   const isTransparentBg = s.backgroundColor === 'transparent';
 
+  const showMergeCardBgToggle = !selectedSubLayer && supportsMergeInnerCardToggle(selectedBlock);
+  const findParentContainerBlock = (
+    list: BuilderBlock[],
+    targetId: string
+  ): BuilderBlock | null => {
+    for (const blk of list) {
+      if (blk.children?.some((ch) => ch.id === targetId)) {
+        return blk.type === 'container' ? blk : null;
+      }
+      if (blk.children?.length) {
+        const found = findParentContainerBlock(blk.children, targetId);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  const parentCardContainer =
+    showMergeCardBgToggle && selectedBlock.type !== 'container'
+      ? findParentContainerBlock(allBlocks, selectedBlock.id)
+      : null;
+  const isChildOfCardContainer = Boolean(
+    parentCardContainer &&
+      findPrimaryMergedCardChild(parentCardContainer)?.id === selectedBlock.id
+  );
+  const isMergeCardBgEnabled =
+    selectedBlock.type === 'container'
+      ? isContainerMergingInnerCard(selectedBlock).merged
+      : isChildOfCardContainer && parentCardContainer
+        ? isContainerMergingInnerCard(parentCardContainer).merged
+        : isInnerCardBgMerged(selectedBlock);
+
+  const handleToggleMergeCardBg = (next: boolean) => {
+    if (selectedBlock.type === 'container') {
+      onUpdateBlock(selectedBlock.id, (blk) => {
+        const primary = findPrimaryMergedCardChild(blk);
+        return {
+          ...blk,
+          content: { ...blk.content, mergeInnerCardBg: next },
+          children: primary
+            ? (blk.children ?? []).map((ch) =>
+                ch.id === primary.id
+                  ? { ...ch, content: { ...ch.content, mergeInnerCardBg: next } }
+                  : ch
+              )
+            : blk.children,
+        };
+      });
+      return;
+    }
+    updateContent({ mergeInnerCardBg: next });
+    if (isChildOfCardContainer && parentCardContainer) {
+      onUpdateBlock(parentCardContainer.id, (blk) => ({
+        ...blk,
+        content: { ...blk.content, mergeInnerCardBg: next },
+      }));
+    }
+  };
+
+  const culinaryTargetBlock =
+    selectedBlock.type === 'culinary_spin_slider'
+      ? selectedBlock
+      : selectedBlock.type === 'container'
+        ? (() => {
+            const primary = findPrimaryMergedCardChild(selectedBlock);
+            return primary?.type === 'culinary_spin_slider' ? primary : null;
+          })()
+        : null;
+
+  const updateCulinaryHeaderFlag = (
+    patch: Partial<Pick<BuilderBlock['content'], 'culinaryShowHeader' | 'culinaryShowBackButton' | 'culinaryShowCartBadge'>>
+  ) => {
+    if (!culinaryTargetBlock) return;
+    if (selectedBlock.id === culinaryTargetBlock.id) {
+      updateContent(patch);
+      return;
+    }
+    onUpdateBlock(selectedBlock.id, (blk) => ({
+      ...blk,
+      children: (blk.children ?? []).map((ch) =>
+        ch.id === culinaryTargetBlock.id
+          ? { ...ch, content: { ...ch.content, ...patch } }
+          : ch
+      ),
+    }));
+  };
+
   return (
     <div className="px-2.5 pt-1 pb-4 space-y-2 bg-[#F4F7FB]">
+      {/* Toggle Satukan Warna Card (Opsi 4 — Default Aktif untuk semua blok card & mendatang) */}
+      {showMergeCardBgToggle && (
+        <div className="px-3 py-2 rounded-xl border border-[#DCE5EF] bg-white shadow-2xs flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-[#17243D] leading-tight">
+              Satukan Warna Card
+            </div>
+            <div className="text-[10px] text-[#64748B] leading-snug mt-0.5">
+              Warna latar isi dalam langsung menyatu menjadi warna card tanpa bingkai ganda.
+            </div>
+          </div>
+          <ToggleSwitch
+            checked={isMergeCardBgEnabled}
+            onChange={handleToggleMergeCardBg}
+            label="Satukan Warna Card"
+          />
+        </div>
+      )}
+
+      {/* Tampil / Sembunyi Ikon Header Atas Slide Kuliner (Panah Kiri ← & Keranjang Kanan) */}
+      {!selectedSubLayer && culinaryTargetBlock && (
+        <div className="px-3 py-2 rounded-xl border border-[#DCE5EF] bg-white shadow-2xs space-y-2">
+          <div className="text-[11px] font-semibold text-[#17243D] leading-tight">
+            Ikon Atas Slide Menu
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-[#334155]">
+              Tombol Panah Kiri (←)
+            </span>
+            <ToggleSwitch
+              checked={
+                culinaryTargetBlock.content.culinaryShowHeader !== false &&
+                culinaryTargetBlock.content.culinaryShowBackButton !== false
+              }
+              onChange={(val) =>
+                updateCulinaryHeaderFlag(
+                  val
+                    ? { culinaryShowHeader: true, culinaryShowBackButton: true }
+                    : { culinaryShowBackButton: false }
+                )
+              }
+              label="Tombol Panah Kiri"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-[#334155]">
+              Tombol Keranjang Kanan
+            </span>
+            <ToggleSwitch
+              checked={
+                culinaryTargetBlock.content.culinaryShowHeader !== false &&
+                culinaryTargetBlock.content.culinaryShowCartBadge !== false
+              }
+              onChange={(val) =>
+                updateCulinaryHeaderFlag(
+                  val
+                    ? { culinaryShowHeader: true, culinaryShowCartBadge: true }
+                    : { culinaryShowCartBadge: false }
+                )
+              }
+              label="Tombol Keranjang Kanan"
+            />
+          </div>
+        </div>
+      )}
+
       {/* 1. PENGATURAN KHUSUS KOMPONEN — Paling atas pada tab Desain */}
       {hasSpecificVisualControls && isVisible('desain.sec.specific') && isDesignSectionAllowed('specific') && (
         <AccordionSection

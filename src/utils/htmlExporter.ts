@@ -266,7 +266,18 @@ export function generateProjectHtml(
           const sheetTitle = it.sheetTitle?.trim() || it.label || 'Info';
           const sheetPos = it.sheetPosition ?? 'bottom';
           const inner = (it.children ?? [])
-            .map((child) => renderBlockHtml(child, project.theme, adv, '        ', project.theme.textColor))
+            .map((child) =>
+              renderBlockHtml(
+                child,
+                project.theme,
+                adv,
+                '        ',
+                project.theme.textColor,
+                resolvedWaCenter,
+                false,
+                globalCartCheckout
+              )
+            )
             .filter(Boolean)
             .join('\n');
           return `  <div id="${sheetId}" data-bottom-sheet data-sheet-pos="${sheetPos}" class="lynk-sheet-backdrop lynk-sheet-pos-${sheetPos}" role="dialog" aria-modal="true" aria-label="${escapeHtml(
@@ -749,7 +760,16 @@ ${enabledNavItems
 
   const bodyBlocks = project.blocks
     .map((block) => {
-      const rendered = renderBlockHtml(block, project.theme, adv, '      ', undefined, resolvedWaCenter);
+      const rendered = renderBlockHtml(
+        block,
+        project.theme,
+        adv,
+        '      ',
+        undefined,
+        resolvedWaCenter,
+        false,
+        globalCartCheckout
+      );
       if (!rendered) return '';
       return renderTopLevelBlockWrap(block, rendered, 0);
     })
@@ -768,7 +788,16 @@ ${enabledNavItems
       const subDefaultStickyTop = pg.showBackButton !== false ? 48 : 0;
       const pgBlocksHtml = (pg.blocks ?? [])
         .map((block) => {
-          const rendered = renderBlockHtml(block, project.theme, adv, '      ', undefined, resolvedWaCenter);
+          const rendered = renderBlockHtml(
+            block,
+            project.theme,
+            adv,
+            '      ',
+            undefined,
+            resolvedWaCenter,
+            false,
+            globalCartCheckout
+          );
           if (!rendered) return '';
           return renderTopLevelBlockWrap(block, rendered, subDefaultStickyTop);
         })
@@ -2297,6 +2326,22 @@ ${bodyBlocks}
           document.body.appendChild(a);
           a.click();
           if (a.parentNode) a.parentNode.removeChild(a);
+        });
+      });
+      document.querySelectorAll('[data-open-cart]').forEach(function (el) {
+        el.addEventListener('click', function (e) {
+          if (isInnerInteractiveClick(el, e.target)) return;
+          e.stopPropagation();
+          closeAllBottomSheets();
+          if (typeof window.__lynkOpenCart === 'function') window.__lynkOpenCart();
+        });
+      });
+      document.querySelectorAll('[data-open-cart-after]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          setTimeout(function () {
+            closeAllBottomSheets();
+            if (typeof window.__lynkOpenCart === 'function') window.__lynkOpenCart();
+          }, 40);
         });
       });
       document.querySelectorAll('[data-open-page]').forEach(function (el) {
@@ -5419,12 +5464,19 @@ ${bodyBlocks}
             var morphedTo = detailOpen ? (cur.gradientTo || '#FFB778') : lerpRgb(itemA.gradientTo, itemB.gradientTo, frac, [255, 183, 120]);
 
             if (archBase) {
+              var mergedCardRoot = root.closest ? root.closest('[data-merged-card-root]') : null;
+              if (mergedCardRoot) {
+                mergedCardRoot.style.setProperty('--merged-arch-from', morphedFrom);
+                mergedCardRoot.style.setProperty('--merged-arch-to', morphedTo);
+              }
               archBase.style.left = detailOpen ? '0%' : '-22%';
               archBase.style.width = detailOpen ? '100%' : '144%';
               archBase.style.height = detailOpen ? '100%' : archH + 'px';
               archBase.style.borderBottomLeftRadius = detailOpen ? '0px' : '50% ' + archCurve + '%';
               archBase.style.borderBottomRightRadius = detailOpen ? '0px' : '50% ' + archCurve + '%';
-              archBase.style.background = 'linear-gradient(155deg, ' + morphedFrom + ', ' + morphedTo + ')';
+              archBase.style.background = mergedCardRoot
+                ? 'linear-gradient(180deg, ' + morphedFrom + ' 0%, ' + morphedTo + ' 100%)'
+                : 'linear-gradient(155deg, ' + morphedFrom + ', ' + morphedTo + ')';
             }
             if (cartBadgeEl) {
               cartBadgeEl.style.color = morphedFrom;
@@ -5597,12 +5649,15 @@ ${bodyBlocks}
                   var curVar = selectedVariants[cur.id] || '';
                   var escVar = curVar.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                   var varAttr = vars.length ? ' data-fnb-variant="' + escVar + '"' : '';
+                  var fhsLbl = root.getAttribute('data-primary-label') || '+ Tambah ke Keranjang';
+                  var fhsBg = root.getAttribute('data-primary-bg') || '#FFFFFF';
+                  var fhsFg = root.getAttribute('data-primary-fg') || cur.gradientFrom;
                   cartActionsEl.innerHTML =
-                    '<button type="button" data-fnb-add="' + pairKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; border-radius:9999px; border:0; background:#FFFFFF; color:' + cur.gradientFrom + '; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 6px 16px rgba(15,23,42,0.18);">+ Tambah ke Keranjang</button>' +
+                    '<button type="button" data-fnb-add="' + pairKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; border-radius:9999px; border:0; background:' + fhsBg + '; color:' + fhsFg + '; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 6px 16px rgba(15,23,42,0.18);">' + fhsLbl + '</button>' +
                     '<div data-fnb-stepper="' + pairKey + '"' + varAttr + ' style="display:none; align-items:center; gap:12px; padding:6px 12px; border-radius:9999px; background:#FFFFFF; color:#0F172A; box-shadow:0 6px 16px rgba(15,23,42,0.18);">' +
                       '<button type="button" data-fnb-dec="' + pairKey + '"' + varAttr + ' style="width:28px; height:28px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:800; cursor:pointer;">-</button>' +
                       '<span data-fnb-qty="' + pairKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800;">0</span>' +
-                      '<button type="button" data-fnb-inc="' + pairKey + '"' + varAttr + ' style="width:28px; height:28px; border-radius:9999px; border:0; background:' + cur.gradientFrom + '; color:#FFFFFF; font-weight:800; cursor:pointer;">+</button>' +
+                      '<button type="button" data-fnb-inc="' + pairKey + '"' + varAttr + ' style="width:28px; height:28px; border-radius:9999px; border:0; background:' + fhsBg + '; color:' + fhsFg + '; font-weight:800; cursor:pointer;">+</button>' +
                     '</div>';
                   if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
                 }
@@ -5972,12 +6027,15 @@ ${bodyBlocks}
               var fnbKey = blockId + '::' + active.id;
               var escVar = String(activeVar || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
               var varAttr = activeVar ? ' data-fnb-variant="' + escVar + '"' : '';
+              var cssLbl = root.getAttribute('data-primary-label') || '+ Tambah ke Keranjang';
+              var cssBg = root.getAttribute('data-primary-bg') || accentColor;
+              var cssFg = root.getAttribute('data-primary-fg') || '#FFFFFF';
               cartActionsEl.innerHTML =
-                '<button type="button" data-fnb-add="' + fnbKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 20px; border-radius:9999px; border:0; background:' + accentColor + '; color:#FFFFFF; font-size:12.5px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 8px 18px rgba(15,23,42,0.16);">+ Tambah ke Keranjang</button>' +
-                '<div data-fnb-stepper="' + fnbKey + '"' + varAttr + ' style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; border:1px solid ' + accentColor + '33; box-shadow:0 4px 12px rgba(15,23,42,0.08);">' +
+                '<button type="button" data-fnb-add="' + fnbKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 20px; border-radius:9999px; border:0; background:' + cssBg + '; color:' + cssFg + '; font-size:12.5px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 8px 18px rgba(15,23,42,0.16);">' + cssLbl + '</button>' +
+                '<div data-fnb-stepper="' + fnbKey + '"' + varAttr + ' style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; border:1px solid ' + cssBg + '33; box-shadow:0 4px 12px rgba(15,23,42,0.08);">' +
                 '  <button type="button" data-fnb-dec="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
                 '  <span data-fnb-qty="' + fnbKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
-                '  <button type="button" data-fnb-inc="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:' + accentColor + '; color:#FFFFFF; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
+                '  <button type="button" data-fnb-inc="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:' + cssBg + '; color:' + cssFg + '; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
                 '</div>';
               if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
             }
@@ -6571,12 +6629,15 @@ ${bodyBlocks}
               var fnbKey = blockId + '::' + active.id;
               var escVar = String(activeVar || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
               var varAttr = activeVar ? ' data-fnb-variant="' + escVar + '"' : '';
+              var fpsLbl = root.getAttribute('data-primary-label') || '+ Tambah ke Keranjang';
+              var fpsBg = root.getAttribute('data-primary-bg') || '#FFFFFF';
+              var fpsFg = root.getAttribute('data-primary-fg') || '#0F172A';
               cartActionsEl.innerHTML =
-                '<button type="button" data-fnb-add="' + fnbKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 20px; border-radius:9999px; border:0; background:#FFFFFF; color:#0F172A; font-size:12.5px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 10px 22px rgba(0,0,0,0.22);">+ Tambah ke Keranjang</button>' +
+                '<button type="button" data-fnb-add="' + fnbKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 20px; border-radius:9999px; border:0; background:' + fpsBg + '; color:' + fpsFg + '; font-size:12.5px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 10px 22px rgba(0,0,0,0.22);">' + fpsLbl + '</button>' +
                 '<div data-fnb-stepper="' + fnbKey + '"' + varAttr + ' style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; box-shadow:0 8px 20px rgba(0,0,0,0.22);">' +
                 '  <button type="button" data-fnb-dec="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
                 '  <span data-fnb-qty="' + fnbKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
-                '  <button type="button" data-fnb-inc="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#0F172A; color:#FFFFFF; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
+                '  <button type="button" data-fnb-inc="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:' + fpsBg + '; color:' + fpsFg + '; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
                 '</div>';
               if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
             }
@@ -6610,7 +6671,14 @@ ${bodyBlocks}
 
             var morphedFrom = fpsLerpColor(fromItem.gradientFrom, toItem.gradientFrom, easedFrac, [163, 168, 178]);
             var morphedTo = fpsLerpColor(fromItem.gradientTo, toItem.gradientTo, easedFrac, [130, 136, 148]);
-            root.style.background = 'radial-gradient(circle at 50% 42%, ' + morphedFrom + ' 0%, ' + morphedTo + ' 78%)';
+            var mergedCardRoot = root.closest ? root.closest('[data-merged-card-root]') : null;
+            if (mergedCardRoot) {
+              mergedCardRoot.style.setProperty('--merged-bg-from', morphedFrom);
+              mergedCardRoot.style.setProperty('--merged-bg-to', morphedTo);
+              root.style.background = 'transparent';
+            } else {
+              root.style.background = 'radial-gradient(circle at 50% 42%, ' + morphedFrom + ' 0%, ' + morphedTo + ' 78%)';
+            }
 
             if (labelA && labelB) {
               var showDual = frac > 0.002 && frac < 0.998 && fromIdx !== toIdx;

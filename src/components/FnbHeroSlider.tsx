@@ -9,24 +9,46 @@ import {
   ShoppingBag,
   X,
 } from 'lucide-react';
-import { BlockContent, FnbHeroSlideItem, ItemOrderButtonStyle, PageTheme } from '../types/builder';
-import { OrderButtonIcon } from './OrderButtonIcon';
-import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
+import {
+  BlockContent,
+  FnbHeroSlideItem,
+  GlobalCartCheckoutConfig,
+  ItemOrderButtonStyle,
+  PageTheme,
+} from '../types/builder';
+import {
+  type CardActionItemPayload,
+  type ResolvedUnifiedCardButtons,
+  resolveUnifiedCardButtons,
+} from '../utils/cardActionResolver';
+import { UnifiedCardActionBar } from './UnifiedCardActionBar';
 
 interface FnbHeroSliderProps {
   blockId: string;
   content: BlockContent;
   theme: PageTheme;
   borderRadius?: number;
+  seamlessTopArch?: boolean;
   isEditor?: boolean;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  fallbackWaNumber?: string;
   getItemButtonStyle?: (itemId: string) => ItemOrderButtonStyle | undefined;
   cartQtyMap?: Record<string, number>;
   totalCartCount?: number;
+  onActiveItemChange?: (itemId: string) => void;
   onAddCart?: (item: FnbHeroSlideItem, variant: string) => void;
   onIncCart?: (item: FnbHeroSlideItem, variant: string) => void;
   onDecCart?: (item: FnbHeroSlideItem, variant: string) => void;
   onOpenCart?: () => void;
   onAdminCtaClick?: (item: FnbHeroSlideItem) => void;
+  onCardPrimaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
+  onCardSecondaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
 }
 
 function wrapIndex(index: number, length: number): number {
@@ -99,22 +121,23 @@ export function FnbHeroSlider({
   content,
   theme,
   borderRadius = 24,
+  seamlessTopArch = false,
   isEditor = false,
-  getItemButtonStyle,
+  cartCheckout,
+  fallbackWaNumber,
   cartQtyMap = {},
   totalCartCount,
+  onActiveItemChange,
   onAddCart,
   onIncCart,
   onDecCart,
   onOpenCart,
   onAdminCtaClick,
+  onCardPrimaryAction,
+  onCardSecondaryAction,
 }: FnbHeroSliderProps) {
   const items = content.fnbSliderItems ?? [];
   const total = items.length;
-  const adminCtaEnabled = Boolean(content.adminCtaEnabled);
-  const adminCtaLabel = (content.adminCtaLabel ?? '').trim() || 'Tanya Admin';
-  const adminCtaBg = content.adminCtaBgColor || '#16A34A';
-  const adminCtaText = content.adminCtaTextColor || '#FFFFFF';
 
   // Continuous virtual slide position (unbounded float for seamless infinite circular glide)
   const [virtualPos, setVirtualPos] = useState<number>(0);
@@ -266,6 +289,38 @@ export function FnbHeroSlider({
     return () => window.clearInterval(timer);
   }, [content.fnbSliderAutoplay, detailOpen, isDragging, total, animateToPos]);
 
+  const activeItemIdForEffect =
+    total > 0 ? items[wrapIndex(Math.round(virtualPos), total)]?.id : '';
+  useEffect(() => {
+    if (activeItemIdForEffect && onActiveItemChange) {
+      onActiveItemChange(activeItemIdForEffect);
+    }
+  }, [activeItemIdForEffect, onActiveItemChange]);
+
+  const liveFloorSlot = Math.floor(virtualPos);
+  const liveFrac = virtualPos - liveFloorSlot;
+  const liveItemA = total > 0 ? items[wrapIndex(liveFloorSlot, total)] : undefined;
+  const liveItemB = total > 0 ? items[wrapIndex(liveFloorSlot + 1, total)] : undefined;
+  const liveActive = total > 0 ? items[wrapIndex(Math.round(virtualPos), total)] : undefined;
+  const liveGradFrom = liveActive
+    ? detailOpen
+      ? liveActive.gradientFrom || '#FF9A7B'
+      : lerpColor(liveItemA?.gradientFrom, liveItemB?.gradientFrom, liveFrac, [255, 154, 123])
+    : '';
+  const liveGradTo = liveActive
+    ? detailOpen
+      ? liveActive.gradientTo || '#FFB778'
+      : lerpColor(liveItemA?.gradientTo, liveItemB?.gradientTo, liveFrac, [255, 183, 120])
+    : '';
+
+  useEffect(() => {
+    if (!seamlessTopArch || !liveGradFrom || !liveGradTo) return;
+    const mergedRoot = rootRef.current?.closest<HTMLElement>('[data-merged-card-root]');
+    if (!mergedRoot) return;
+    mergedRoot.style.setProperty('--merged-arch-from', liveGradFrom);
+    mergedRoot.style.setProperty('--merged-arch-to', liveGradTo);
+  }, [seamlessTopArch, liveGradFrom, liveGradTo]);
+
   if (total === 0) {
     return (
       <div className="p-6 text-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-400">
@@ -319,6 +374,44 @@ export function FnbHeroSlider({
     typeof totalCartCount === 'number'
       ? totalCartCount
       : Object.values(cartQtyMap).reduce((sum, n) => sum + (Number(n) || 0), 0);
+
+  const unifiedButtons = resolveUnifiedCardButtons(
+    { id: blockId, type: 'fnb_hero_slider', content },
+    theme,
+    cartCheckout,
+    {
+      itemId: activeItem.id,
+      fallbackWaPhone: fallbackWaNumber,
+      defaultPrimaryBg: activeItem.gradientFrom || theme.accentColor,
+    }
+  );
+  const activePayload: CardActionItemPayload = {
+    id: activeItem.id,
+    title: activeItem.title,
+    price: activeItem.price,
+    image: activeItem.image,
+    variant: currentVariant,
+  };
+  const triggerPrimaryAction = () => {
+    if (isEditor) return;
+    if (onCardPrimaryAction) {
+      onCardPrimaryAction({ item: activePayload, buttons: unifiedButtons });
+    } else {
+      onAddCart?.(activeItem, currentVariant);
+    }
+  };
+  const triggerSecondaryAction = () => {
+    if (isEditor) return;
+    if (unifiedButtons.secondary.kind === 'detail') {
+      toggleDetailState((prev) => !prev);
+      return;
+    }
+    if (onCardSecondaryAction) {
+      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons });
+    } else {
+      onAdminCtaClick?.(activeItem);
+    }
+  };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (detailOpen || total <= 1) return;
@@ -433,7 +526,9 @@ export function FnbHeroSlider({
     if (!isEditor) e.stopPropagation();
     const relOffset = slotIdx - nearestSlot;
     if (relOffset === 0) {
-      if (enableDetail) {
+      if (unifiedButtons.isCardClickMode && !isEditor) {
+        triggerPrimaryAction();
+      } else if (enableDetail) {
         if (Math.abs(posRef.current - nearestSlot) > 0.005) {
           setPositionImmediate(nearestSlot);
         }
@@ -505,7 +600,9 @@ export function FnbHeroSlider({
           height: detailOpen ? '100%' : `${archHeight}px`,
           borderBottomLeftRadius: detailOpen ? '0px' : `50% ${archRadiusBottomY}`,
           borderBottomRightRadius: detailOpen ? '0px' : `50% ${archRadiusBottomY}`,
-          backgroundImage: `linear-gradient(155deg, ${morphedGradFrom}, ${morphedGradTo})`,
+          backgroundImage: seamlessTopArch
+            ? `linear-gradient(180deg, ${morphedGradFrom} 0%, ${morphedGradTo} 100%)`
+            : `linear-gradient(155deg, ${morphedGradFrom}, ${morphedGradTo})`,
           transition:
             'left 440ms cubic-bezier(0.22, 1, 0.36, 1), width 440ms cubic-bezier(0.22, 1, 0.36, 1), height 440ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 440ms cubic-bezier(0.22, 1, 0.36, 1)',
           willChange: 'height, border-radius',
@@ -515,7 +612,11 @@ export function FnbHeroSlider({
 
       {/* Floating Minimalist Top Bar (Menu / Back, Detail Dots, Search, Cart Bag) */}
       {showHeader && (
-        <div className="relative z-20 flex items-center justify-between px-4 pt-3.5 pb-1 text-white">
+        <div
+          className={`relative z-20 flex items-center justify-between px-4 ${
+            seamlessTopArch ? 'pt-1 pb-1' : 'pt-3.5 pb-1'
+          } text-white`}
+        >
           <button
             type="button"
             onClick={(e) => {
@@ -907,97 +1008,33 @@ export function FnbHeroSlider({
               </div>
             )}
 
-            {enableCart && (
-              <div className="flex items-center justify-center gap-2 pt-1">
-                {activeQty > 0 ? (
-                  <div className="inline-flex items-center gap-3 px-3 py-1.5 rounded-full bg-white text-slate-900 shadow-md">
-                    <button
-                      type="button"
-                      onClick={() => onDecCart?.(activeItem, currentVariant)}
-                      aria-label="Kurangi jumlah"
-                      className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="text-sm font-extrabold min-w-[20px] text-center tabular-nums">
-                      {activeQty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onIncCart?.(activeItem, currentVariant)}
-                      aria-label="Tambah jumlah"
-                      className="w-7 h-7 rounded-full text-white flex items-center justify-center cursor-pointer"
-                      style={{ backgroundColor: activeItem.gradientFrom || theme.accentColor }}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  (() => {
-                    const customBtn = getItemButtonStyle?.(activeItem.id);
-                    const effLabel = customBtn?.label?.trim() || 'Tambah ke Keranjang';
-                    const customBg = customBtn?.bgColor?.trim();
-                    const effColor = customBtn?.textColor?.trim()
-                      ? customBtn.textColor.trim()
-                      : customBg
-                      ? resolveButtonContrastText(customBg)
-                      : activeItem.gradientFrom || '#0F172A';
-                    const effIconColor = customBtn?.iconColor?.trim() || effColor;
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => onAddCart?.(activeItem, currentVariant)}
-                        style={{
-                          backgroundColor: customBg || '#FFFFFF',
-                          color: effColor,
-                        }}
-                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full font-bold text-xs shadow-md hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer"
-                      >
-                        {customBtn?.icon ? (
-                          <OrderButtonIcon
-                            icon={customBtn.icon}
-                            className="w-3.5 h-3.5 shrink-0"
-                            style={{ color: effIconColor }}
-                          />
-                        ) : (
-                          <ShoppingBag
-                            className="w-3.5 h-3.5 shrink-0"
-                            style={{ color: effIconColor }}
-                          />
-                        )}
-                        <span>{effLabel}</span>
-                      </button>
-                    );
-                  })()
-                )}
+            {unifiedButtons.hasVisibleButtons && (
+              <div className="pt-1 max-w-[260px] mx-auto w-full">
+                <UnifiedCardActionBar
+                  buttons={unifiedButtons}
+                  darkSurface
+                  activeQty={activeQty}
+                  onPrimaryClick={triggerPrimaryAction}
+                  onIncQty={onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined}
+                  onDecQty={onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined}
+                  onSecondaryClick={triggerSecondaryAction}
+                />
               </div>
             )}
           </div>
         )}
 
-        {/* Optional Customizable "Tanya Admin" Action Button */}
-        {adminCtaEnabled && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            className="flex items-center justify-center pt-3"
-          >
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (!isEditor) onAdminCtaClick?.(activeItem);
-              }}
-              style={{
-                backgroundColor: detailOpen ? 'rgba(255,255,255,0.22)' : adminCtaBg,
-                color: detailOpen ? '#FFFFFF' : adminCtaText,
-                border: detailOpen ? '1px solid rgba(255,255,255,0.45)' : '0',
-              }}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full text-xs font-bold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer"
-            >
-              <MessageCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
-              <span>{adminCtaLabel}</span>
-            </button>
+        {/* Unified Action Buttons when not expanded */}
+        {!detailOpen && unifiedButtons.hasVisibleButtons && (
+          <div className="pt-3 max-w-[260px] mx-auto w-full">
+            <UnifiedCardActionBar
+              buttons={unifiedButtons}
+              activeQty={activeQty}
+              onPrimaryClick={triggerPrimaryAction}
+              onIncQty={onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined}
+              onDecQty={onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined}
+              onSecondaryClick={triggerSecondaryAction}
+            />
           </div>
         )}
 

@@ -1,0 +1,260 @@
+import React from 'react';
+import { Minus, Plus } from 'lucide-react';
+import type { ResolvedUnifiedCardButtons } from '../utils/cardActionResolver';
+import { OrderButtonIcon } from './OrderButtonIcon';
+
+interface UnifiedCardActionBarProps {
+  buttons: ResolvedUnifiedCardButtons;
+  activeQty?: number;
+  qty?: number;
+  isOutOfStock?: boolean;
+  outOfStockLabel?: string;
+  /** Optional dark-surface tuning (e.g. FloatingProductStudio dark backdrop) */
+  darkSurface?: boolean;
+  /** Compact padding variant for dense grids (catalog / fnb_catalog) */
+  dense?: boolean;
+  /** True when rendered inside the non-interactive builder canvas */
+  isEditor?: boolean;
+  className?: string;
+  onPrimaryClick?: () => void;
+  onIncQty?: () => void;
+  onDecQty?: () => void;
+  onIncrement?: () => void;
+  onDecrement?: () => void;
+  onSecondaryClick?: () => void;
+}
+
+/**
+ * Shared uniform action bar for all 10 card blocks supporting:
+ * - All 4 layouts: 'full' | 'side_by_side' | 'compact' | 'card_click'
+ * - Live quantity stepper (- 1 +) when destination === 'loop_pesanan' and activeQty > 0
+ * - Out-of-stock disablement synced with Catatan & Stok
+ * - Default uniform color/icon from Pusat Atur Pesanan + optional per-card manual override
+ */
+export function UnifiedCardActionBar({
+  buttons,
+  activeQty,
+  qty,
+  isOutOfStock = false,
+  outOfStockLabel = 'Stok Habis',
+  darkSurface = false,
+  dense = false,
+  isEditor = false,
+  className = '',
+  onPrimaryClick,
+  onIncQty,
+  onDecQty,
+  onIncrement,
+  onDecrement,
+  onSecondaryClick,
+}: UnifiedCardActionBarProps) {
+  const { layout, primary, secondary } = buttons;
+  const resolvedQty = activeQty ?? qty ?? 0;
+  const handleInc = onIncQty ?? onIncrement;
+  const handleDec = onDecQty ?? onDecrement;
+
+  if (layout === 'card_click' || (!primary.enabled && !secondary.enabled)) {
+    return null;
+  }
+
+  const showStepper =
+    !isEditor &&
+    primary.enabled &&
+    primary.destination === 'loop_pesanan' &&
+    resolvedQty > 0 &&
+    !isOutOfStock &&
+    Boolean(handleInc && handleDec);
+
+  const stopProp = (e: React.SyntheticEvent) => {
+    if (!isEditor) e.stopPropagation();
+  };
+
+  const renderPrimaryControl = (extraClass = '') => {
+    if (!primary.enabled) return null;
+
+    if (showStepper) {
+      return (
+        <div
+          onClick={stopProp}
+          onPointerDown={stopProp}
+          className={`inline-flex items-center justify-between gap-2 rounded-full border shadow-sm ${
+            darkSurface
+              ? 'bg-white/95 border-white/40 text-slate-900'
+              : 'bg-white border-slate-200 text-slate-900'
+          } ${dense ? 'px-2 py-1' : 'px-3 py-1.5'} ${extraClass}`}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDec?.();
+            }}
+            aria-label="Kurangi jumlah"
+            className={`${
+              dense ? 'w-6 h-6' : 'w-7 h-7'
+            } rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer transition-colors`}
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+          <span className="text-xs font-extrabold min-w-[20px] text-center tabular-nums">
+            {resolvedQty}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleInc?.();
+            }}
+            aria-label="Tambah jumlah"
+            style={{ backgroundColor: primary.bgColor, color: primary.textColor }}
+            className={`${
+              dense ? 'w-6 h-6' : 'w-7 h-7'
+            } rounded-full flex items-center justify-center cursor-pointer hover:opacity-90 transition-opacity`}
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      );
+    }
+
+    if (layout === 'compact') {
+      return (
+        <button
+          type="button"
+          disabled={isOutOfStock}
+          onClick={(e) => {
+            if (isEditor) return;
+            e.stopPropagation();
+            if (!isOutOfStock) onPrimaryClick?.();
+          }}
+          onPointerDown={stopProp}
+          title={isOutOfStock ? outOfStockLabel : primary.label}
+          style={{
+            backgroundColor: isOutOfStock ? '#94A3B8' : primary.bgColor,
+            color: primary.textColor,
+          }}
+          className={`inline-flex items-center justify-center gap-1.5 rounded-full font-bold shadow-sm transition-transform active:scale-95 ${
+            isOutOfStock ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer hover:opacity-95'
+          } ${dense ? 'px-2.5 py-1 text-[11px]' : 'px-3.5 py-1.5 text-xs'} ${extraClass}`}
+        >
+          <OrderButtonIcon
+            icon={primary.icon === 'none' ? 'plus' : primary.icon}
+            color={primary.iconColor}
+            size={dense ? 12 : 13}
+          />
+          <span className="truncate max-w-[140px]">
+            {isOutOfStock ? outOfStockLabel : primary.label}
+          </span>
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        disabled={isOutOfStock}
+        onClick={(e) => {
+          if (isEditor) return;
+          e.stopPropagation();
+          if (!isOutOfStock) onPrimaryClick?.();
+        }}
+        onPointerDown={stopProp}
+        style={{
+          backgroundColor: isOutOfStock ? '#94A3B8' : primary.bgColor,
+          color: primary.textColor,
+        }}
+        className={`inline-flex items-center justify-center gap-1.5 rounded-full font-bold shadow-sm transition-all active:scale-[0.98] ${
+          isOutOfStock ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer hover:opacity-95'
+        } ${dense ? 'px-3 py-1.5 text-[11px]' : 'px-4 py-2 text-xs'} ${extraClass}`}
+      >
+        {primary.icon !== 'none' && (
+          <OrderButtonIcon
+            icon={primary.icon}
+            color={primary.iconColor}
+            size={dense ? 13 : 14}
+          />
+        )}
+        <span className="truncate">{isOutOfStock ? outOfStockLabel : primary.label}</span>
+      </button>
+    );
+  };
+
+  const renderSecondaryControl = (extraClass = '') => {
+    if (!secondary.enabled) return null;
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          if (isEditor) return;
+          e.stopPropagation();
+          onSecondaryClick?.();
+        }}
+        onPointerDown={stopProp}
+        style={{
+          backgroundColor: secondary.bgColor,
+          color: secondary.textColor,
+        }}
+        className={`inline-flex items-center justify-center gap-1.5 rounded-full font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer hover:opacity-95 ${
+          layout === 'compact'
+            ? dense
+              ? 'px-2.5 py-1 text-[11px]'
+              : 'px-3 py-1.5 text-xs'
+            : dense
+              ? 'px-3 py-1.5 text-[11px]'
+              : 'px-4 py-2 text-xs'
+        } ${extraClass}`}
+      >
+        {secondary.icon !== 'none' && (
+          <OrderButtonIcon
+            icon={secondary.icon}
+            color={secondary.iconColor}
+            size={dense ? 12 : 13}
+          />
+        )}
+        <span className="truncate">{secondary.label}</span>
+      </button>
+    );
+  };
+
+  if (layout === 'side_by_side') {
+    return (
+      <div
+        onClick={stopProp}
+        onPointerDown={stopProp}
+        className={`w-full grid gap-1.5 ${
+          primary.enabled && secondary.enabled ? 'grid-cols-2' : 'grid-cols-1'
+        } ${dense ? 'pt-1' : 'pt-1.5'} ${className}`}
+      >
+        {renderPrimaryControl('w-full')}
+        {renderSecondaryControl('w-full')}
+      </div>
+    );
+  }
+
+  if (layout === 'compact') {
+    return (
+      <div
+        onClick={stopProp}
+        onPointerDown={stopProp}
+        className={`flex flex-wrap items-center justify-center gap-1.5 ${
+          dense ? 'pt-1' : 'pt-1.5'
+        } ${className || 'w-full'}`}
+      >
+        {renderPrimaryControl()}
+        {renderSecondaryControl()}
+      </div>
+    );
+  }
+
+  // Default: 'full' (1 Penuh — full-width primary button, optional full-width secondary stacked below)
+  return (
+    <div
+      onClick={stopProp}
+      onPointerDown={stopProp}
+      className={`w-full flex flex-col items-center gap-1.5 ${dense ? 'pt-1' : 'pt-1.5'} ${className}`}
+    >
+      {renderPrimaryControl('w-full')}
+      {renderSecondaryControl('w-full')}
+    </div>
+  );
+}

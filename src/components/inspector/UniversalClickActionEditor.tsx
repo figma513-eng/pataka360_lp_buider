@@ -1,13 +1,22 @@
-import { ArrowUpRight, MousePointerClick, RotateCcw, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowUpRight, MessageCircle, MousePointerClick, Plus, Repeat, RotateCcw, Trash2 } from 'lucide-react';
 import {
   BlockContent,
   BlockType,
   BuilderBlock,
   BuilderSubPage,
+  GlobalCartCheckoutConfig,
   MenuIconSheetPosition,
+  OrderButtonDestination,
   UniversalActionType,
 } from '../../types/builder';
 import { BLOCK_TYPE_NAMES } from '../../data/presets';
+import {
+  resolveBlockOrderButton,
+  resolveOrderCanvasButtons,
+  resolvePrimaryOrderButton,
+} from '../../utils/cartCheckoutCenter';
+import { appendOrderCanvasButton } from '../../utils/cardActionResolver';
 import { resolveBlockAction } from '../../utils/universalLayerHelpers';
 import { ToggleSwitch } from './InspectorPrimitives';
 
@@ -16,26 +25,31 @@ interface UniversalClickActionEditorProps {
   allBlocks: BuilderBlock[];
   pages: BuilderSubPage[];
   activeSubPageId?: string | null;
+  cartCheckout?: GlobalCartCheckoutConfig;
   defaultActiveAction?: Exclude<UniversalActionType, 'none'>;
   onUpdateContent: (patch: Partial<BlockContent>) => void;
+  onUpdateCartCheckout?: (
+    updater: (prev: GlobalCartCheckoutConfig) => GlobalCartCheckoutConfig
+  ) => void;
   onSelectBlock?: (id: string) => void;
   onSelectSubPage?: (pageId: string | null) => void;
   onAddSubPage?: () => string | null;
   onAddChildToActionSheet?: (ownerId: string, type: BlockType) => void;
   onAddChildToContainer?: (ownerId: string, type: BlockType) => void;
-  onOpenWaCheckoutCenter?: (tab: 'wa' | 'checkout') => void;
+  onOpenWaCheckoutCenter?: (tab?: 'wa' | 'checkout' | 'jalur' | 'kapsul' | 'terhubung') => void;
 }
 
 const CLICK_ACTION_OPTIONS: Array<{
   id: Exclude<UniversalActionType, 'none'>;
   label: string;
 }> = [
+  { id: 'order_type', label: 'Tipe & Aksi Pesanan (Pusat)' },
   { id: 'url', label: 'Buka Tautan (URL)' },
-  { id: 'whatsapp', label: 'Chat WhatsApp' },
   { id: 'page', label: 'Pindah Halaman' },
   { id: 'sheet', label: 'Buka Panel / Sheet' },
   { id: 'card', label: 'Gulir ke Bagian / Kartu' },
-  { id: 'cart', label: 'Tambah ke Keranjang' },
+  { id: 'whatsapp', label: 'Chat WhatsApp Manual' },
+  { id: 'cart', label: 'Tambah ke Keranjang Manual' },
   { id: 'back', label: 'Kembali ke Halaman Sebelumnya' },
 ];
 
@@ -73,8 +87,10 @@ export function UniversalClickActionEditor({
   allBlocks,
   pages,
   activeSubPageId,
-  defaultActiveAction = 'url',
+  cartCheckout,
+  defaultActiveAction = 'order_type',
   onUpdateContent,
+  onUpdateCartCheckout,
   onSelectBlock,
   onSelectSubPage,
   onAddSubPage,
@@ -82,11 +98,19 @@ export function UniversalClickActionEditor({
   onAddChildToContainer,
   onOpenWaCheckoutCenter,
 }: UniversalClickActionEditorProps) {
+  const [showNewTypeForm, setShowNewTypeForm] = useState(false);
+  const [newTypeLabel, setNewTypeLabel] = useState('');
+  const [newTypeDest, setNewTypeDest] = useState<OrderButtonDestination>('loop_pesanan');
+
   const c = block.content;
   const resolved = resolveBlockAction(block);
   const isEnabled = resolved.type !== 'none';
   const activeType: Exclude<UniversalActionType, 'none'> =
     resolved.type === 'none' ? defaultActiveAction : resolved.type;
+
+  const activeOrderButtons = resolveOrderCanvasButtons(cartCheckout).filter((b) => b.enabled);
+  const primaryOrderBtn = resolvePrimaryOrderButton(cartCheckout);
+  const selectedOrderBtn = resolveBlockOrderButton(cartCheckout, c.actionOrderButtonId);
 
   const isMenuIconSheet = block.type === 'menu_icon';
   const sheetBlocks =
@@ -214,6 +238,183 @@ export function UniversalClickActionEditor({
               ))}
             </select>
           </div>
+
+          {activeType === 'order_type' && (
+            <div className="space-y-2">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-[11px] font-semibold text-[#17243D]">
+                    Hubungkan ke Tipe Pesanan
+                  </label>
+                  {onUpdateCartCheckout && (
+                    <button
+                      type="button"
+                      onClick={() => setShowNewTypeForm((v) => !v)}
+                      className="inline-flex items-center gap-0.5 text-[10.5px] font-bold text-[#059669] hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Tipe Baru</span>
+                    </button>
+                  )}
+                </div>
+                <select
+                  value={c.actionOrderButtonId ?? ''}
+                  onChange={(e) =>
+                    onUpdateContent({ actionOrderButtonId: e.target.value || undefined })
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                >
+                  <option value="">
+                    Ikuti Tipe Utama ({primaryOrderBtn?.label || 'Order Sekarang'})
+                  </option>
+                  {activeOrderButtons.map((btn) => (
+                    <option key={btn.id} value={btn.id}>
+                      {btn.label} →{' '}
+                      {btn.destination === 'loop_pesanan' ? 'Pop-Up Pesanan' : 'Langsung ke WA'}
+                    </option>
+                  ))}
+                </select>
+                {selectedOrderBtn && (
+                  <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold">
+                    {selectedOrderBtn.destination === 'loop_pesanan' ? (
+                      <span className="inline-flex items-center gap-1 text-[#059669]">
+                        <Repeat className="w-3 h-3" />
+                        Pop-Up Pesanan → Checkout
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[#17243D]">
+                        <MessageCircle className="w-3 h-3" />
+                        Langsung ke WA (Nomor tujuan tipe ini)
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {showNewTypeForm && onUpdateCartCheckout && (
+                <div className="p-2.5 rounded-lg border border-[#00C98A]/50 bg-[#ECFDF6] space-y-2">
+                  <div className="text-[11px] font-bold text-[#065F46]">
+                    + Tambah ke Tipe dan Aksi Pesanan
+                  </div>
+                  <input
+                    type="text"
+                    value={newTypeLabel}
+                    onChange={(e) => setNewTypeLabel(e.target.value)}
+                    placeholder="Contoh: Booking, Pre-Order, Tanya Admin"
+                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#A7F3D0] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                  />
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setNewTypeDest('loop_pesanan')}
+                      className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border cursor-pointer ${
+                        newTypeDest === 'loop_pesanan'
+                          ? 'bg-[#059669] text-white border-[#059669]'
+                          : 'bg-white text-[#334155] border-[#DCE5EF]'
+                      }`}
+                    >
+                      Pop-Up Pesanan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewTypeDest('direct_wa')}
+                      className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border cursor-pointer ${
+                        newTypeDest === 'direct_wa'
+                          ? 'bg-[#17243D] text-white border-[#17243D]'
+                          : 'bg-white text-[#334155] border-[#DCE5EF]'
+                      }`}
+                    >
+                      Langsung ke WA
+                    </button>
+                  </div>
+                  <div className="flex justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowNewTypeForm(false)}
+                      className="px-2 py-1 text-[11px] font-semibold text-[#64748B] cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!newTypeLabel.trim()}
+                      onClick={() => {
+                        if (!newTypeLabel.trim()) return;
+                        let createdId = '';
+                        onUpdateCartCheckout((prev) => {
+                          const { nextCheckout, created } = appendOrderCanvasButton(prev, {
+                            label: newTypeLabel.trim(),
+                            destination: newTypeDest,
+                          });
+                          createdId = created.id;
+                          return nextCheckout;
+                        });
+                        if (createdId) {
+                          onUpdateContent({ actionOrderButtonId: createdId });
+                        }
+                        setNewTypeLabel('');
+                        setShowNewTypeForm(false);
+                      }}
+                      className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-[#059669] text-white disabled:opacity-45 cursor-pointer"
+                    >
+                      Simpan &amp; Hubungkan
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5">
+                <div className="text-[10.5px] font-bold text-[#17243D]">
+                  Produk Cepat (Opsional)
+                </div>
+                <p className="text-[10px] text-[#64748B] leading-snug">
+                  Kosongkan untuk langsung buka Pop-Up Pesanan / Chat WA umum. Isi jika tombol ini khusus memesan 1 item.
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="text"
+                    value={c.actionOrderProductName ?? ''}
+                    onChange={(e) => onUpdateContent({ actionOrderProductName: e.target.value })}
+                    placeholder="Nama produk..."
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                  />
+                  <input
+                    type="text"
+                    value={c.actionOrderProductPrice ?? ''}
+                    onChange={(e) => onUpdateContent({ actionOrderProductPrice: e.target.value })}
+                    placeholder="Rp 50.000"
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                  />
+                </div>
+              </div>
+
+              {selectedOrderBtn?.destination === 'direct_wa' && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Pesan WA Khusus (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={c.actionOrderMessage ?? ''}
+                    onChange={(e) => onUpdateContent({ actionOrderMessage: e.target.value })}
+                    placeholder="Kosongkan agar ikut template Tipe Pesanan"
+                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                  />
+                </div>
+              )}
+
+              {onOpenWaCheckoutCenter && (
+                <button
+                  type="button"
+                  onClick={() => onOpenWaCheckoutCenter('jalur')}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#00A873] hover:underline cursor-pointer"
+                >
+                  <span>Kelola di Pusat Atur Pesanan</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          )}
 
           {activeType === 'url' && (
             <div className="space-y-2">

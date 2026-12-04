@@ -17,10 +17,17 @@ import type {
   FloatingCartDisplayConfig,
   FloatingCartPosition,
   FnbMenuItem,
+  GlobalCartCheckoutConfig,
   ItemOrderButtonStyle,
   PageTheme,
 } from '../types/builder';
 import { OrderButtonIcon } from './OrderButtonIcon';
+import { UnifiedCardActionBar } from './UnifiedCardActionBar';
+import {
+  resolveUnifiedCardButtons,
+  type CardActionItemPayload,
+  type ResolvedUnifiedCardButtons,
+} from '../utils/cardActionResolver';
 import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
 import { formatRupiah, parsePriceToNumber } from '../utils/cartHelpers';
 import { resolveCssFontFamily } from '../utils/fontHelpers';
@@ -825,24 +832,38 @@ export function CategoryJumpTabs({
 export function FnbCatalogCard({
   block,
   theme,
+  cartCheckout,
+  fallbackWaNumber,
   cartQtyLookup,
   externalCategoryFilter,
   onClearExternalFilter,
   onAddItem,
   onIncrementItem,
   onDecrementItem,
+  onCardPrimaryAction,
+  onCardSecondaryAction,
   getItemButtonStyle,
   renderChildNode,
   childrenSlot,
 }: {
   block: BuilderBlock;
   theme: PageTheme;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  fallbackWaNumber?: string;
   cartQtyLookup: Record<string, number>;
   externalCategoryFilter?: string | null;
   onClearExternalFilter?: () => void;
   onAddItem: (item: FnbMenuItem) => void;
   onIncrementItem: (item: FnbMenuItem) => void;
   onDecrementItem: (item: FnbMenuItem) => void;
+  onCardPrimaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
+  onCardSecondaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
   getItemButtonStyle?: (itemId: string) => ItemOrderButtonStyle | undefined;
   renderChildNode?: (child: BuilderBlock) => React.ReactNode;
   childrenSlot?: React.ReactNode;
@@ -1092,17 +1113,52 @@ export function FnbCatalogCard({
                   const showInfoLayer = !isSubLayerHidden(block, `fnb_info_${itemKey}`);
                   const showActionLayer = !isSubLayerHidden(block, `fnb_action_${itemKey}`);
 
+                  const customBtn = getItemButtonStyle?.(item.id);
+                  const unifiedButtons = resolveUnifiedCardButtons({
+                    blockType: 'fnb_catalog',
+                    blockId: block.id,
+                    itemId: item.id,
+                    content: c,
+                    cartCheckout,
+                    themeAccent: itemAccent,
+                    fallbackWaNumber,
+                    legacyPrimaryLabel: customBtn?.label?.trim() || buttonLabel,
+                    itemStyleOverride: customBtn,
+                  });
+                  const itemPayload: CardActionItemPayload = {
+                    id: item.id,
+                    title: item.title,
+                    price: item.price || 'Rp 0',
+                    image: item.image,
+                    description: item.description,
+                  };
+                  const triggerPrimary = () => {
+                    if (onCardPrimaryAction) {
+                      onCardPrimaryAction({ item: itemPayload, buttons: unifiedButtons });
+                    } else {
+                      onAddItem(item);
+                    }
+                  };
+                  const triggerSecondary = () => {
+                    if (onCardSecondaryAction) {
+                      onCardSecondaryAction({ item: itemPayload, buttons: unifiedButtons });
+                    }
+                  };
+
                   return (
                     <div
                       key={item.id || itemKey}
                       data-canvas-sublayer={`fnb_${itemKey}`}
+                      onClick={unifiedButtons.isCardClickMode ? triggerPrimary : undefined}
                       style={{
                         backgroundColor: itemCardBg,
                         borderColor: cardBorderColor,
                         borderRadius: `${cardRadius}px`,
                         color: theme.textColor,
                       }}
-                      className="p-3 border shadow-2xs flex items-stretch gap-3 transition-transform hover:-translate-y-0.5"
+                      className={`p-3 border shadow-2xs flex items-stretch gap-3 transition-transform hover:-translate-y-0.5${
+                        unifiedButtons.isCardClickMode ? ' cursor-pointer' : ''
+                      }`}
                     >
                       {showImgLayer && (
                         <div
@@ -1207,7 +1263,11 @@ export function FnbCatalogCard({
                         {showActionLayer && (
                           <div
                             data-canvas-sublayer={`fnb_action_${itemKey}`}
-                            className="flex items-center justify-between gap-2 pt-0.5"
+                            className={`pt-0.5 ${
+                              unifiedButtons.secondary.enabled || unifiedButtons.layout === 'full'
+                                ? 'space-y-1.5'
+                                : 'flex items-center justify-between gap-2'
+                            }`}
                           >
                             <div
                               style={{ color: itemAccent }}
@@ -1216,87 +1276,24 @@ export function FnbCatalogCard({
                               {item.price || 'Rp 0'}
                             </div>
 
-                            {qty <= 0 ? (
-                              (() => {
-                                const customBtn = getItemButtonStyle?.(item.id);
-                                const effectiveLabel = customBtn?.label?.trim() || buttonLabel;
-                                const customBg = customBtn?.bgColor?.trim();
-                                const customText = customBtn?.textColor?.trim()
-                                  ? customBtn.textColor.trim()
-                                  : customBg
-                                  ? resolveButtonContrastText(customBg)
-                                  : itemAccent;
-                                const customIconColor = customBtn?.iconColor?.trim() || customText;
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onAddItem(item);
-                                    }}
-                                    style={
-                                      customBg
-                                        ? {
-                                            backgroundColor: customBg,
-                                            color: customText,
-                                            borderColor: customBg,
-                                          }
-                                        : {
-                                            backgroundColor: `${itemAccent}14`,
-                                            color: customText,
-                                            borderColor: `${itemAccent}38`,
-                                          }
-                                    }
-                                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full border text-xs font-bold cursor-pointer hover:opacity-90 active:scale-95 transition-all shrink-0"
-                                  >
-                                    {customBtn?.icon && customBtn.icon !== 'none' && (
-                                      <OrderButtonIcon
-                                        icon={customBtn.icon}
-                                        className="w-3 h-3 shrink-0"
-                                        style={{ color: customIconColor }}
-                                      />
-                                    )}
-                                    <span>{effectiveLabel}</span>
-                                  </button>
-                                );
-                              })()
-                            ) : (
-                              <div
-                                style={{ backgroundColor: `${itemAccent}16` }}
-                                className="inline-flex items-center gap-2 p-1 rounded-full shrink-0"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onDecrementItem(item);
-                                  }}
-                                  aria-label="Kurangi"
-                                  style={{ color: itemAccent }}
-                                  className="w-6 h-6 rounded-full bg-white shadow-2xs flex items-center justify-center cursor-pointer hover:opacity-90 border-0"
-                                >
-                                  <Minus className="w-3 h-3" />
-                                </button>
-                                <span
-                                  style={{ color: theme.textColor }}
-                                  className="min-w-[16px] text-center text-xs font-extrabold tabular-nums"
-                                >
-                                  {qty}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onIncrementItem(item);
-                                  }}
-                                  aria-label="Tambah"
-                                  style={{ backgroundColor: itemAccent, color: '#FFFFFF' }}
-                                  className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer hover:opacity-95 border-0"
-                                >
-                                  <Plus className="w-3 h-3" />
-                                </button>
-                              </div>
-                            )}
+                            {!unifiedButtons.isCardClickMode &&
+                              (unifiedButtons.primary.enabled || unifiedButtons.secondary.enabled) && (
+                                <UnifiedCardActionBar
+                                  buttons={unifiedButtons}
+                                  qty={qty}
+                                  dense
+                                  className={
+                                    unifiedButtons.secondary.enabled ||
+                                    unifiedButtons.layout === 'full'
+                                      ? 'w-full'
+                                      : 'shrink-0'
+                                  }
+                                  onPrimaryClick={triggerPrimary}
+                                  onIncrement={() => onIncrementItem(item)}
+                                  onDecrement={() => onDecrementItem(item)}
+                                  onSecondaryClick={triggerSecondary}
+                                />
+                              )}
                           </div>
                         )}
                       </div>

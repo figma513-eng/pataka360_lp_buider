@@ -30,6 +30,10 @@ export interface ResolvedUniversalCartMeta {
 
 export interface ResolvedBlockAction {
   type: UniversalActionType;
+  orderButtonId?: string;
+  orderProductName?: string;
+  orderProductPrice?: string;
+  orderMessage?: string;
   url: string;
   openInNewTab: boolean;
   whatsappNumber: string;
@@ -217,6 +221,10 @@ export function resolveBlockAction(block: BuilderBlock): ResolvedBlockAction {
 
   return {
     type,
+    orderButtonId: (c.actionOrderButtonId || '').trim() || undefined,
+    orderProductName: (c.actionOrderProductName || '').trim() || undefined,
+    orderProductPrice: (c.actionOrderProductPrice || '').trim() || undefined,
+    orderMessage: (c.actionOrderMessage || '').trim() || undefined,
     url: resolvedUrl,
     openInNewTab: c.buttonOpenInNewTab !== false,
     whatsappNumber,

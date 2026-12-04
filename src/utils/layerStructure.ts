@@ -124,22 +124,52 @@ export function isSubLayerHidden(block: BuilderBlock | null | undefined, subId: 
   if (subId === 'catalog_customer_form' && c.catalogAskCustomerInfo === false) return true;
   if (subId === 'catalog_shipping' && c.catalogShippingEnabled === false) return true;
   if (subId === 'pbr_dots' && c.boxRevealShowDots === false) return true;
+  const cab = c.cardActionButtons;
+  const isCardClickLayout = cab?.layout === 'card_click';
+  if (subId === 'pbr_cart_action') {
+    if (cab) {
+      if (cab.primaryEnabled === false || isCardClickLayout) return true;
+    } else if (c.boxRevealShowCartButton === false || c.boxRevealFloatingCartEnabled === false) {
+      return true;
+    }
+  }
   if (
-    subId === 'pbr_cart_action' &&
-    (c.boxRevealShowCartButton === false || c.boxRevealFloatingCartEnabled === false)
-  )
-    return true;
-  if (subId === 'pbr_admin_cta' && !c.adminCtaEnabled) return true;
-  if (subId === 'ibs_admin_cta' && !c.adminCtaEnabled) return true;
+    subId === 'pbr_admin_cta' ||
+    subId === 'ibs_admin_cta' ||
+    subId === 'fhs_admin_cta' ||
+    subId === 'css_admin_cta' ||
+    subId === 'fps_admin_cta'
+  ) {
+    if (cab) {
+      if (!cab.secondaryEnabled || isCardClickLayout) return true;
+    } else if (!c.adminCtaEnabled) {
+      return true;
+    }
+  }
   if (subId === 'fhs_dots' && c.fnbSliderShowDots === false) return true;
-  if (subId === 'fhs_cart' && c.fnbSliderShowCart === false) return true;
-  if (subId === 'fhs_admin_cta' && !c.adminCtaEnabled) return true;
+  if (subId === 'fhs_cart') {
+    if (cab) {
+      if (cab.primaryEnabled === false || isCardClickLayout) return true;
+    } else if (c.fnbSliderShowCart === false || c.fnbSliderEnableCart === false) {
+      return true;
+    }
+  }
   if (subId === 'css_dots' && c.culinaryShowDots === false) return true;
-  if (subId === 'css_cart' && c.culinaryShowCartButton === false) return true;
-  if (subId === 'css_admin_cta' && !c.adminCtaEnabled) return true;
+  if (subId === 'css_cart') {
+    if (cab) {
+      if (cab.primaryEnabled === false || isCardClickLayout) return true;
+    } else if (c.culinaryShowCartButton === false) {
+      return true;
+    }
+  }
   if (subId === 'fps_dots' && c.studioShowDots === false) return true;
-  if (subId === 'fps_cart' && c.studioShowCartButton === false) return true;
-  if (subId === 'fps_admin_cta' && !c.adminCtaEnabled) return true;
+  if (subId === 'fps_cart') {
+    if (cab) {
+      if (cab.primaryEnabled === false || isCardClickLayout) return true;
+    } else if (c.studioShowCartButton === false) {
+      return true;
+    }
+  }
   if (subId === 'carousel_controls' && c.carouselShowDots === false) return true;
   const parsedFnb = parseFnbItemSubLayerId(subId);
   if (parsedFnb?.kind === 'card' && Array.isArray(c.fnbItems)) {
@@ -201,6 +231,10 @@ export function toggleSubLayerVisibility(block: BuilderBlock, subId: string): Bu
   if (subId === 'pbr_cart_action') {
     nextContent.boxRevealShowCartButton = !nextHidden;
     nextContent.boxRevealFloatingCartEnabled = !nextHidden;
+    nextContent.cardActionButtons = {
+      ...(c.cardActionButtons ?? {}),
+      primaryEnabled: !nextHidden,
+    };
   }
   if (
     subId === 'pbr_admin_cta' ||
@@ -210,13 +244,36 @@ export function toggleSubLayerVisibility(block: BuilderBlock, subId: string): Bu
     subId === 'fps_admin_cta'
   ) {
     nextContent.adminCtaEnabled = !nextHidden;
+    nextContent.cardActionButtons = {
+      ...(c.cardActionButtons ?? {}),
+      secondaryEnabled: !nextHidden,
+    };
   }
   if (subId === 'fhs_dots') nextContent.fnbSliderShowDots = !nextHidden;
-  if (subId === 'fhs_cart') nextContent.fnbSliderShowCart = !nextHidden;
+  if (subId === 'fhs_cart') {
+    nextContent.fnbSliderShowCart = !nextHidden;
+    nextContent.fnbSliderEnableCart = !nextHidden;
+    nextContent.cardActionButtons = {
+      ...(c.cardActionButtons ?? {}),
+      primaryEnabled: !nextHidden,
+    };
+  }
   if (subId === 'css_dots') nextContent.culinaryShowDots = !nextHidden;
-  if (subId === 'css_cart') nextContent.culinaryShowCartButton = !nextHidden;
+  if (subId === 'css_cart') {
+    nextContent.culinaryShowCartButton = !nextHidden;
+    nextContent.cardActionButtons = {
+      ...(c.cardActionButtons ?? {}),
+      primaryEnabled: !nextHidden,
+    };
+  }
   if (subId === 'fps_dots') nextContent.studioShowDots = !nextHidden;
-  if (subId === 'fps_cart') nextContent.studioShowCartButton = !nextHidden;
+  if (subId === 'fps_cart') {
+    nextContent.studioShowCartButton = !nextHidden;
+    nextContent.cardActionButtons = {
+      ...(c.cardActionButtons ?? {}),
+      primaryEnabled: !nextHidden,
+    };
+  }
   if (subId === 'carousel_controls') nextContent.carouselShowDots = !nextHidden;
 
   const parsedFnb = parseFnbItemSubLayerId(subId);
@@ -305,6 +362,7 @@ export function restoreSubLayer(block: BuilderBlock, subId: string): BuilderBloc
   if (subId === 'pbr_cart_action') {
     nextContent.boxRevealShowCartButton = true;
     nextContent.boxRevealFloatingCartEnabled = true;
+    nextContent.cardActionButtons = { ...(c.cardActionButtons ?? {}), primaryEnabled: true };
   }
   if (
     subId === 'pbr_admin_cta' ||
@@ -314,13 +372,24 @@ export function restoreSubLayer(block: BuilderBlock, subId: string): BuilderBloc
     subId === 'fps_admin_cta'
   ) {
     nextContent.adminCtaEnabled = true;
+    nextContent.cardActionButtons = { ...(c.cardActionButtons ?? {}), secondaryEnabled: true };
   }
   if (subId === 'fhs_dots') nextContent.fnbSliderShowDots = true;
-  if (subId === 'fhs_cart') nextContent.fnbSliderShowCart = true;
+  if (subId === 'fhs_cart') {
+    nextContent.fnbSliderShowCart = true;
+    nextContent.fnbSliderEnableCart = true;
+    nextContent.cardActionButtons = { ...(c.cardActionButtons ?? {}), primaryEnabled: true };
+  }
   if (subId === 'css_dots') nextContent.culinaryShowDots = true;
-  if (subId === 'css_cart') nextContent.culinaryShowCartButton = true;
+  if (subId === 'css_cart') {
+    nextContent.culinaryShowCartButton = true;
+    nextContent.cardActionButtons = { ...(c.cardActionButtons ?? {}), primaryEnabled: true };
+  }
   if (subId === 'fps_dots') nextContent.studioShowDots = true;
-  if (subId === 'fps_cart') nextContent.studioShowCartButton = true;
+  if (subId === 'fps_cart') {
+    nextContent.studioShowCartButton = true;
+    nextContent.cardActionButtons = { ...(c.cardActionButtons ?? {}), primaryEnabled: true };
+  }
   if (subId === 'carousel_controls') nextContent.carouselShowDots = true;
 
   return { ...block, content: nextContent };
@@ -1452,10 +1521,16 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
         contentSections: ['main'],
         designSections: ['specific'],
       });
+      const fhsPrimaryOn = c.cardActionButtons
+        ? c.cardActionButtons.primaryEnabled !== false && c.cardActionButtons.layout !== 'card_click'
+        : c.fnbSliderShowCart !== false && c.fnbSliderEnableCart !== false;
+      const fhsSecondaryOn = c.cardActionButtons
+        ? Boolean(c.cardActionButtons.secondaryEnabled) && c.cardActionButtons.layout !== 'card_click'
+        : Boolean(c.adminCtaEnabled);
       pushIfNotDeleted({
         id: 'fhs_cart',
-        label: 'Keranjang & Checkout WA',
-        typeLabel: c.fnbSliderShowCart !== false ? 'Keranjang Aktif' : 'Nonaktif',
+        label: c.cardActionButtons?.primaryLabel?.trim() || 'Tombol Utama (Pusat Order)',
+        typeLabel: fhsPrimaryOn ? 'Aktif · Terhubung Pusat' : 'Nonaktif',
         kind: 'part',
         icon: 'cart',
         canDelete: false,
@@ -1464,8 +1539,11 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
       });
       pushIfNotDeleted({
         id: 'fhs_admin_cta',
-        label: c.adminCtaLabel?.trim() || 'Tombol Tanya Admin',
-        typeLabel: c.adminCtaEnabled ? 'Aktif · CTA Admin' : 'Nonaktif',
+        label:
+          c.cardActionButtons?.secondaryLabel?.trim() ||
+          c.adminCtaLabel?.trim() ||
+          'Tombol Pendamping',
+        typeLabel: fhsSecondaryOn ? 'Aktif · Tombol Pendamping' : 'Nonaktif',
         kind: 'part',
         icon: 'link',
         canDelete: false,
@@ -1545,10 +1623,16 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
         contentSections: ['main'],
         designSections: ['specific'],
       });
+      const cssPrimaryOn = c.cardActionButtons
+        ? c.cardActionButtons.primaryEnabled !== false && c.cardActionButtons.layout !== 'card_click'
+        : c.culinaryShowCartButton !== false;
+      const cssSecondaryOn = c.cardActionButtons
+        ? Boolean(c.cardActionButtons.secondaryEnabled) && c.cardActionButtons.layout !== 'card_click'
+        : Boolean(c.adminCtaEnabled);
       pushIfNotDeleted({
         id: 'css_cart',
-        label: 'Keranjang & Checkout WA',
-        typeLabel: c.culinaryShowCartButton !== false ? 'Keranjang Aktif' : 'Nonaktif',
+        label: c.cardActionButtons?.primaryLabel?.trim() || 'Tombol Utama (Pusat Order)',
+        typeLabel: cssPrimaryOn ? 'Aktif · Terhubung Pusat' : 'Nonaktif',
         kind: 'part',
         icon: 'cart',
         canDelete: false,
@@ -1557,8 +1641,11 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
       });
       pushIfNotDeleted({
         id: 'css_admin_cta',
-        label: c.adminCtaLabel?.trim() || 'Tombol Tanya Admin',
-        typeLabel: c.adminCtaEnabled ? 'Aktif · CTA Admin' : 'Nonaktif',
+        label:
+          c.cardActionButtons?.secondaryLabel?.trim() ||
+          c.adminCtaLabel?.trim() ||
+          'Tombol Pendamping',
+        typeLabel: cssSecondaryOn ? 'Aktif · Tombol Pendamping' : 'Nonaktif',
         kind: 'part',
         icon: 'link',
         canDelete: false,
@@ -1638,10 +1725,16 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
         contentSections: ['main'],
         designSections: ['specific'],
       });
+      const fpsPrimaryOn = c.cardActionButtons
+        ? c.cardActionButtons.primaryEnabled !== false && c.cardActionButtons.layout !== 'card_click'
+        : c.studioShowCartButton !== false;
+      const fpsSecondaryOn = c.cardActionButtons
+        ? Boolean(c.cardActionButtons.secondaryEnabled) && c.cardActionButtons.layout !== 'card_click'
+        : Boolean(c.adminCtaEnabled);
       pushIfNotDeleted({
         id: 'fps_cart',
-        label: 'Keranjang & Checkout WA',
-        typeLabel: c.studioShowCartButton !== false ? 'Keranjang Aktif' : 'Nonaktif',
+        label: c.cardActionButtons?.primaryLabel?.trim() || 'Tombol Utama (Pusat Order)',
+        typeLabel: fpsPrimaryOn ? 'Aktif · Terhubung Pusat' : 'Nonaktif',
         kind: 'part',
         icon: 'cart',
         canDelete: false,
@@ -1650,14 +1743,11 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
       });
       pushIfNotDeleted({
         id: 'fps_admin_cta',
-        label: c.adminCtaLabel?.trim() || 'Tombol Konsultasi WA',
-        typeLabel: c.adminCtaEnabled
-          ? c.adminCtaActionType === 'sheet'
-            ? 'Aktif · Bottom Sheet'
-            : c.adminCtaActionType === 'page'
-              ? 'Aktif · Page Lain'
-              : 'Aktif · Link WA'
-          : 'Nonaktif',
+        label:
+          c.cardActionButtons?.secondaryLabel?.trim() ||
+          c.adminCtaLabel?.trim() ||
+          'Tombol Pendamping',
+        typeLabel: fpsSecondaryOn ? 'Aktif · Tombol Pendamping' : 'Nonaktif',
         kind: 'part',
         icon: 'link',
         canDelete: false,
@@ -1751,10 +1841,16 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
         contentSections: ['items'],
         designSections: ['specific', 'typo'],
       });
+      const ibsPrimaryOn = c.cardActionButtons
+        ? c.cardActionButtons.primaryEnabled !== false && c.cardActionButtons.layout !== 'card_click'
+        : c.boxShowcaseShowCartButton !== false;
+      const ibsSecondaryOn = c.cardActionButtons
+        ? Boolean(c.cardActionButtons.secondaryEnabled) && c.cardActionButtons.layout !== 'card_click'
+        : Boolean(c.adminCtaEnabled);
       pushIfNotDeleted({
         id: 'ibs_actions',
-        label: 'Aksi Rating, Keranjang & Favorit',
-        typeLabel: c.boxShowcaseShowCartButton !== false ? 'Keranjang Aktif' : 'Bar Aksi Bawah',
+        label: c.cardActionButtons?.primaryLabel?.trim() || 'Aksi Rating & Tombol Utama',
+        typeLabel: ibsPrimaryOn ? 'Aktif · Terhubung Pusat' : 'Bar Aksi Bawah',
         kind: 'part',
         icon: 'cart',
         canDelete: false,
@@ -1763,8 +1859,11 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
       });
       pushIfNotDeleted({
         id: 'ibs_admin_cta',
-        label: c.adminCtaLabel?.trim() || 'Tombol Tanya Admin',
-        typeLabel: c.adminCtaEnabled ? 'Aktif · CTA Admin' : 'Nonaktif',
+        label:
+          c.cardActionButtons?.secondaryLabel?.trim() ||
+          c.adminCtaLabel?.trim() ||
+          'Tombol Pendamping',
+        typeLabel: ibsSecondaryOn ? 'Aktif · Tombol Pendamping' : 'Nonaktif',
         kind: 'part',
         icon: 'link',
         canDelete: false,
@@ -1879,10 +1978,16 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
         contentSections: ['main'],
         designSections: ['specific'],
       });
+      const pbrPrimaryOn = c.cardActionButtons
+        ? c.cardActionButtons.primaryEnabled !== false && c.cardActionButtons.layout !== 'card_click'
+        : c.boxRevealShowCartButton !== false && c.boxRevealFloatingCartEnabled !== false;
+      const pbrSecondaryOn = c.cardActionButtons
+        ? Boolean(c.cardActionButtons.secondaryEnabled) && c.cardActionButtons.layout !== 'card_click'
+        : Boolean(c.adminCtaEnabled);
       pushIfNotDeleted({
         id: 'pbr_cart_action',
-        label: 'Keranjang & Checkout WA',
-        typeLabel: c.boxRevealShowCartButton !== false ? 'Keranjang Aktif' : 'Nonaktif',
+        label: c.cardActionButtons?.primaryLabel?.trim() || 'Tombol Utama (Pusat Order)',
+        typeLabel: pbrPrimaryOn ? 'Aktif · Terhubung Pusat' : 'Nonaktif',
         kind: 'part',
         icon: 'cart',
         canDelete: false,
@@ -1891,8 +1996,11 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
       });
       pushIfNotDeleted({
         id: 'pbr_admin_cta',
-        label: c.adminCtaLabel?.trim() || 'Tombol Tanya Admin',
-        typeLabel: c.adminCtaEnabled ? 'Aktif · CTA Admin' : 'Nonaktif',
+        label:
+          c.cardActionButtons?.secondaryLabel?.trim() ||
+          c.adminCtaLabel?.trim() ||
+          'Tombol Pendamping',
+        typeLabel: pbrSecondaryOn ? 'Aktif · Tombol Pendamping' : 'Nonaktif',
         kind: 'part',
         icon: 'link',
         canDelete: false,

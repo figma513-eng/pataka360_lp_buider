@@ -15,12 +15,17 @@ import {
   BlockContent,
   BuilderBlock,
   FnbHeroSlideItem,
+  GlobalCartCheckoutConfig,
   ItemOrderButtonStyle,
   PageTheme,
   SubLayerPosition,
 } from '../types/builder';
 import { OrderButtonIcon } from './OrderButtonIcon';
-import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
+import {
+  type CardActionItemPayload,
+  type ResolvedUnifiedCardButtons,
+  resolveUnifiedCardButtons,
+} from '../utils/cardActionResolver';
 import {
   LONG_PRESS_DRAG_MS,
   LONG_PRESS_MOVE_TOLERANCE_PX,
@@ -33,8 +38,11 @@ interface FloatingProductStudioProps {
   content: BlockContent;
   theme: PageTheme;
   borderRadius?: number;
+  seamlessSurface?: boolean;
   isEditor?: boolean;
   isSelected?: boolean;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  fallbackWaNumber?: string;
   defaultPrimaryLabel?: string;
   getItemButtonStyle?: (itemId: string) => ItemOrderButtonStyle | undefined;
   cartQtyMap?: Record<string, number>;
@@ -47,11 +55,19 @@ interface FloatingProductStudioProps {
   onOpenCart?: () => void;
   onAdminCtaClick?: (item: FnbHeroSlideItem) => void;
   onSecondaryActionClick?: (
-    kind: 'whatsapp' | 'detail' | 'url' | 'direct_wa',
+    kind: 'whatsapp' | 'detail' | 'url' | 'direct_wa' | 'order_type',
     item: FnbHeroSlideItem,
     url?: string,
     customMessage?: string
   ) => void;
+  onCardPrimaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
+  onCardSecondaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
   onUpdateSubLayerLayout?: (patch: {
     subLayerLayoutMode?: 'flow' | 'free';
     subLayerOrder?: string[];
@@ -167,10 +183,11 @@ export function FloatingProductStudio({
   content,
   theme,
   borderRadius = 24,
+  seamlessSurface = false,
   isEditor = false,
   isSelected = false,
-  defaultPrimaryLabel,
-  getItemButtonStyle,
+  cartCheckout,
+  fallbackWaNumber,
   cartQtyMap = {},
   totalCartCount,
   renderExtraBlock,
@@ -181,6 +198,8 @@ export function FloatingProductStudio({
   onOpenCart,
   onAdminCtaClick,
   onSecondaryActionClick,
+  onCardPrimaryAction,
+  onCardSecondaryAction,
   onUpdateSubLayerLayout,
 }: FloatingProductStudioProps) {
   const items = content.floatingStudioItems ?? [];
@@ -339,6 +358,25 @@ export function FloatingProductStudio({
       onActiveItemChange(activeItemIdForEffect);
     }
   }, [activeItemIdForEffect, onActiveItemChange]);
+
+  const liveFloorSlot = Math.floor(virtualPos);
+  const liveFrac = virtualPos - liveFloorSlot;
+  const liveItemA = items.length > 0 ? items[wrapIndex(liveFloorSlot, items.length)] : undefined;
+  const liveItemB = items.length > 0 ? items[wrapIndex(liveFloorSlot + 1, items.length)] : undefined;
+  const liveSpotlight = liveItemA
+    ? lerpColor(liveItemA.gradientFrom, liveItemB?.gradientFrom, liveFrac, [176, 182, 190])
+    : '';
+  const liveBackdrop = liveItemA
+    ? lerpColor(liveItemA.gradientTo, liveItemB?.gradientTo, liveFrac, [122, 130, 142])
+    : '';
+
+  useEffect(() => {
+    if (!seamlessSurface || !liveSpotlight || !liveBackdrop) return;
+    const mergedRoot = rootRef.current?.closest<HTMLElement>('[data-merged-card-root]');
+    if (!mergedRoot) return;
+    mergedRoot.style.setProperty('--merged-bg-from', liveSpotlight);
+    mergedRoot.style.setProperty('--merged-bg-to', liveBackdrop);
+  }, [seamlessSurface, liveSpotlight, liveBackdrop]);
 
   /**
    * 350ms Long-Press Drag untuk sub-elemen internal:
@@ -514,40 +552,29 @@ export function FloatingProductStudio({
 
   const hiddenSet = new Set(content.hiddenSubLayers ?? []);
   const cardBtnCfg = content.cardActionButtons;
-  const btnLayout = cardBtnCfg?.layout ?? 'full';
+  const unifiedButtons = resolveUnifiedCardButtons(
+    { id: blockId, type: 'floating_product_studio', content },
+    theme,
+    cartCheckout,
+    {
+      itemId: activeItem.id,
+      fallbackWaPhone: fallbackWaNumber,
+    }
+  );
+  const btnLayout = unifiedButtons.layout;
   const showHeader = Boolean(content.studioShowHeader);
   const showCornerPreview = content.studioShowCornerPreview !== false && total > 1;
   const showInfo = content.studioShowInfo !== false;
   const showPrice = content.studioShowPrice !== false;
   const showSwatches = content.studioShowSwatches !== false && total > 1;
   const showDescription = Boolean(content.studioShowDescription);
-  const showCartButton =
-    btnLayout !== 'card_click' &&
-    (cardBtnCfg?.primaryEnabled !== undefined
-      ? cardBtnCfg.primaryEnabled
-      : content.studioShowCartButton !== false) &&
-    !hiddenSet.has('fps_cart');
-  const primaryBtnLabel =
-    (cardBtnCfg?.primaryLabel ?? '').trim() || defaultPrimaryLabel || 'Tambah ke Keranjang';
-
-  const secondaryFromCardCfg = Boolean(cardBtnCfg?.secondaryEnabled) && btnLayout !== 'card_click';
-  const secondaryKind = cardBtnCfg?.secondaryKind ?? 'whatsapp';
-  const adminCtaEnabled =
-    (secondaryFromCardCfg || Boolean(content.adminCtaEnabled)) &&
-    btnLayout !== 'card_click' &&
-    !hiddenSet.has('fps_admin_cta');
-  const adminCtaLabel =
-    (cardBtnCfg?.secondaryLabel ?? '').trim() ||
-    (content.adminCtaLabel ?? '').trim() ||
-    (secondaryKind === 'detail'
-      ? 'Lihat Detail'
-      : secondaryKind === 'url'
-      ? 'Buka Tautan'
-      : secondaryKind === 'direct_wa'
-      ? 'Pesan Langsung WA'
-      : 'Tanya WA');
-  const adminCtaBg = content.adminCtaBgColor || '#16A34A';
-  const adminCtaText = content.adminCtaTextColor || '#FFFFFF';
+  const showCartButton = unifiedButtons.primary.enabled;
+  const primaryBtnLabel = unifiedButtons.primary.label;
+  const secondaryKind = unifiedButtons.secondary.kind;
+  const adminCtaEnabled = unifiedButtons.secondary.enabled;
+  const adminCtaLabel = unifiedButtons.secondary.label;
+  const adminCtaBg = unifiedButtons.secondary.bgColor;
+  const adminCtaText = unifiedButtons.secondary.textColor;
   const showDots = Boolean(content.studioShowDots) && !hiddenSet.has('fps_dots');
   const dotsPos = content.studioDotsPosition ?? 'below';
   const levitate = content.studioLevitateEnabled !== false;
@@ -778,10 +805,32 @@ export function FloatingProductStudio({
     );
   };
 
+  const activePayload: CardActionItemPayload = {
+    id: activeItem.id,
+    title: activeItem.title,
+    price: activeItem.price,
+    image: activeItem.image,
+    variant: currentVariant,
+  };
+
+  const handleTriggerPrimary = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (isEditor) return;
+    if (onCardPrimaryAction) {
+      onCardPrimaryAction({ item: activePayload, buttons: unifiedButtons });
+      return;
+    }
+    onAddCart?.(activeItem, currentVariant);
+  };
+
   const handleTriggerSecondary = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (isEditor) return;
-    if (secondaryFromCardCfg && onSecondaryActionClick) {
+    if (onCardSecondaryAction) {
+      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons });
+      return;
+    }
+    if (onSecondaryActionClick) {
       onSecondaryActionClick(
         secondaryKind,
         activeItem,
@@ -917,7 +966,7 @@ export function FloatingProductStudio({
       const isCompact = btnLayout === 'compact';
 
       const primaryControl =
-        activeQty > 0 ? (
+        unifiedButtons.primary.destination === 'loop_pesanan' && activeQty > 0 ? (
           <div className="inline-flex items-center gap-2.5 px-2.5 py-1.5 rounded-full bg-white text-slate-900 shadow-md">
             <button
               type="button"
@@ -940,8 +989,11 @@ export function FloatingProductStudio({
                 onIncCart?.(activeItem, currentVariant);
               }}
               aria-label="Tambah jumlah"
-              style={{ backgroundColor: activeItem.gradientTo || theme.accentColor }}
-              className="w-6 h-6 rounded-full text-white flex items-center justify-center cursor-pointer"
+              style={{
+                backgroundColor: unifiedButtons.primary.bgColor,
+                color: unifiedButtons.primary.textColor,
+              }}
+              className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
             >
               <Plus className="w-3 h-3" />
             </button>
@@ -949,64 +1001,60 @@ export function FloatingProductStudio({
         ) : isCompact ? (
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddCart?.(activeItem, currentVariant);
-            }}
+            onClick={handleTriggerPrimary}
             aria-label={primaryBtnLabel}
-            className="w-9 h-9 rounded-full bg-white text-slate-900 shadow-md flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+            style={{
+              backgroundColor: unifiedButtons.primary.bgColor,
+              color: unifiedButtons.primary.textColor,
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full font-bold text-xs shadow-md hover:scale-105 active:scale-95 transition-transform cursor-pointer"
           >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <OrderButtonIcon
+              icon={unifiedButtons.primary.icon === 'none' ? 'plus' : unifiedButtons.primary.icon}
+              color={unifiedButtons.primary.iconColor}
+              size={13}
+            />
+            <span className="truncate max-w-[120px]">{primaryBtnLabel}</span>
           </button>
         ) : (
-          (() => {
-            const customBtn = getItemButtonStyle?.(activeItem.id);
-            const effLabel = customBtn?.label?.trim() || primaryBtnLabel;
-            const customBg = customBtn?.bgColor?.trim();
-            const customColor = customBtn?.textColor?.trim()
-              ? customBtn.textColor.trim()
-              : customBg
-              ? resolveButtonContrastText(customBg)
-              : undefined;
-            const customIconColor = customBtn?.iconColor?.trim() || customColor;
-            return (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAddCart?.(activeItem, currentVariant);
-                }}
-                style={
-                  customBg || customColor
-                    ? {
-                        ...(customBg ? { backgroundColor: customBg } : {}),
-                        ...(customColor ? { color: customColor } : {}),
-                      }
-                    : undefined
-                }
-                className={`inline-flex items-center justify-center gap-1.5 rounded-full font-bold text-xs shadow-md hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer ${
-                  customBg ? '' : 'bg-white'
-                } ${customColor ? '' : 'text-slate-900'} ${
-                  isSideBySide ? 'px-3.5 py-2 flex-1 min-w-0' : 'px-5 py-2'
-                }`}
-              >
-                {customBtn?.icon ? (
-                  <OrderButtonIcon
-                    icon={customBtn.icon}
-                    className="w-3.5 h-3.5 shrink-0"
-                    style={customIconColor ? { color: customIconColor } : undefined}
-                  />
-                ) : (
-                  <ShoppingBag
-                    className="w-3.5 h-3.5 shrink-0"
-                    style={customIconColor ? { color: customIconColor } : undefined}
-                  />
-                )}
-                <span className="truncate">{effLabel}</span>
-              </button>
-            );
-          })()
+          <button
+            type="button"
+            onClick={handleTriggerPrimary}
+            style={{
+              backgroundColor: unifiedButtons.primary.bgColor,
+              color: unifiedButtons.primary.textColor,
+            }}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-full font-bold text-xs shadow-md hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer ${
+              isSideBySide ? 'px-3.5 py-2 flex-1 min-w-0' : 'px-5 py-2'
+            }`}
+          >
+            {unifiedButtons.primary.icon !== 'none' && (
+              <OrderButtonIcon
+                icon={unifiedButtons.primary.icon}
+                color={unifiedButtons.primary.iconColor}
+                size={14}
+              />
+            )}
+            <span className="truncate">{primaryBtnLabel}</span>
+          </button>
         );
+
+      const renderSecIcon = () => {
+        if (unifiedButtons.secondary.icon === 'none') return null;
+        if (secondaryKind === 'detail' && !cardBtnCfg?.secondaryStyleOverride?.icon) {
+          return <Eye className="w-3.5 h-3.5 shrink-0" />;
+        }
+        if (secondaryKind === 'url' && !cardBtnCfg?.secondaryStyleOverride?.icon) {
+          return <ExternalLink className="w-3.5 h-3.5 shrink-0" />;
+        }
+        return (
+          <OrderButtonIcon
+            icon={unifiedButtons.secondary.icon}
+            color={unifiedButtons.secondary.iconColor}
+            size={13}
+          />
+        );
+      };
 
       if (isSideBySide) {
         return (
@@ -1018,13 +1066,7 @@ export function FloatingProductStudio({
               style={{ backgroundColor: adminCtaBg, color: adminCtaText }}
               className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full font-bold text-xs shadow-md hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer shrink-0"
             >
-              {secondaryKind === 'detail' ? (
-                <Eye className="w-3.5 h-3.5 shrink-0" />
-              ) : secondaryKind === 'url' ? (
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              ) : (
-                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-              )}
+              {renderSecIcon()}
               <span className="truncate">{adminCtaLabel}</span>
             </button>
           </div>
@@ -1047,12 +1089,12 @@ export function FloatingProductStudio({
             style={{ backgroundColor: adminCtaBg, color: adminCtaText }}
             className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full font-bold text-xs shadow-md hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer"
           >
-            {secondaryKind === 'detail' ? (
-              <Eye className="w-3.5 h-3.5 shrink-0" />
-            ) : secondaryKind === 'url' ? (
-              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+            {unifiedButtons.secondary.icon !== 'none' && (
+              <OrderButtonIcon
+                icon={unifiedButtons.secondary.icon}
+                color={unifiedButtons.secondary.iconColor}
+                size={13}
+              />
             )}
             <span>{adminCtaLabel}</span>
           </button>
@@ -1107,7 +1149,7 @@ export function FloatingProductStudio({
       onClick={(e) => {
         if (!isEditor && btnLayout === 'card_click') {
           e.stopPropagation();
-          onAddCart?.(activeItem, currentVariant);
+          handleTriggerPrimary(e);
         }
       }}
       onDragStart={(e) => {
@@ -1117,7 +1159,10 @@ export function FloatingProductStudio({
         }
       }}
       style={{
-        backgroundImage: `radial-gradient(circle at 50% 42%, ${morphedSpotlight} 0%, ${morphedBackdrop} 78%)`,
+        backgroundImage: seamlessSurface
+          ? undefined
+          : `radial-gradient(circle at 50% 42%, ${morphedSpotlight} 0%, ${morphedBackdrop} 78%)`,
+        backgroundColor: seamlessSurface ? 'transparent' : undefined,
         borderRadius: `${Math.max(0, borderRadius)}px`,
         minHeight: `${minHeight}px`,
         color: textColor,

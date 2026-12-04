@@ -7,7 +7,18 @@ import {
   ShoppingCart,
   X,
 } from 'lucide-react';
-import type { BlockContent, MixRasaFlavorItem, PageTheme } from '../types/builder';
+import type {
+  BlockContent,
+  GlobalCartCheckoutConfig,
+  MixRasaFlavorItem,
+  PageTheme,
+} from '../types/builder';
+import {
+  type CardActionItemPayload,
+  type ResolvedUnifiedCardButtons,
+  resolveUnifiedCardButtons,
+} from '../utils/cardActionResolver';
+import { UnifiedCardActionBar } from './UnifiedCardActionBar';
 
 export interface MixRasaCartPayload {
   itemId: string;
@@ -160,8 +171,18 @@ interface MixRasaConfiguratorProps {
   theme: PageTheme;
   borderRadius?: number;
   isEditor?: boolean;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  fallbackWaNumber?: string;
   onAddMixToCart?: (payload: MixRasaCartPayload) => void;
   onBackClick?: () => void;
+  onCardPrimaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
+  onCardSecondaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
 }
 
 function CircularSplitPreview({
@@ -294,8 +315,12 @@ export function MixRasaConfigurator({
   theme,
   borderRadius = 24,
   isEditor = false,
+  cartCheckout,
+  fallbackWaNumber,
   onAddMixToCart,
   onBackClick,
+  onCardPrimaryAction,
+  onCardSecondaryAction,
 }: MixRasaConfiguratorProps) {
   const flavors = useMemo(
     () => (Array.isArray(content.mixRasaFlavors) ? content.mixRasaFlavors : []),
@@ -422,9 +447,46 @@ export function MixRasaConfigurator({
     setPickerSlotIdx(null);
   };
 
-  const handleAddToCart = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (selectedFlavors.length === 0) return;
+  const unifiedButtons = resolveUnifiedCardButtons(
+    { id: blockId, type: 'mix_rasa', content },
+    theme,
+    cartCheckout,
+    {
+      fallbackWaPhone: fallbackWaNumber || waNumber,
+      defaultPrimaryBg: cartButtonBg,
+    }
+  );
+
+  const buildCurrentActionItem = (): CardActionItemPayload => {
+    const payload = buildMixRasaCartPayload({
+      title,
+      productSize: effectiveProductSize,
+      sliceCount,
+      selectedFlavors,
+      totalAmount,
+    });
+    return {
+      id: payload.itemId,
+      title: payload.title,
+      price: payload.price,
+      image: payload.image,
+      variant: payload.variant,
+    };
+  };
+
+  const handlePrimaryUnified = () => {
+    if (selectedFlavors.length === 0 || isEditor) return;
+    if (onCardPrimaryAction) {
+      onCardPrimaryAction({
+        item: buildCurrentActionItem(),
+        buttons: unifiedButtons,
+      });
+      if (unifiedButtons.primary.destination === 'loop_pesanan') {
+        setJustAdded(true);
+        window.setTimeout(() => setJustAdded(false), 1400);
+      }
+      return;
+    }
     const payload = buildMixRasaCartPayload({
       title,
       productSize: effectiveProductSize,
@@ -435,6 +497,24 @@ export function MixRasaConfigurator({
     onAddMixToCart?.(payload);
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 1400);
+  };
+
+  const handleSecondaryUnified = () => {
+    if (selectedFlavors.length === 0 || isEditor) return;
+    if (onCardSecondaryAction) {
+      onCardSecondaryAction({
+        item: buildCurrentActionItem(),
+        buttons: unifiedButtons,
+      });
+      return;
+    }
+    if (waUrl && typeof window !== 'undefined') {
+      const a = document.createElement('a');
+      a.href = waUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.click();
+    }
   };
 
   if (flavors.length === 0) {
@@ -718,54 +798,25 @@ export function MixRasaConfigurator({
           </div>
         </div>
 
-        {/* Aksi Pemesanan: Keranjang Melayang & Link WhatsApp (render ONLY enabled actions) */}
-        {(floatingCartEnabled || waEnabled) && (
-          <div data-canvas-sublayer="mr_actions" className="flex flex-col gap-2.5 pt-1">
-            {floatingCartEnabled && (
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                className="w-full py-3 px-4 rounded-xl text-white text-[13.5px] font-extrabold flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all cursor-pointer"
-                style={{
-                  backgroundColor: justAdded ? '#059669' : cartButtonBg,
-                  boxShadow: `0 8px 18px -6px ${justAdded ? '#059669' : cartButtonBg}88`,
-                }}
-              >
-                {justAdded ? (
-                  <>
-                    <Check className="w-4 h-4" strokeWidth={2.6} />
-                    <span>Masuk Keranjang!</span>
-                  </>
-                ) : (
-                  <>
-                    <ShoppingCart className="w-4 h-4" strokeWidth={2.2} />
-                    <span>{cartButtonLabel}</span>
-                  </>
-                )}
-              </button>
-            )}
-
-            {waEnabled && (
-              <a
-                href={waUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (isEditor) {
-                    e.preventDefault();
-                  }
-                }}
-                className="w-full py-2.5 px-4 rounded-xl text-white text-[13px] font-bold flex items-center justify-center gap-2 transition-all cursor-pointer no-underline"
-                style={{
-                  backgroundColor: '#16A34A',
-                  boxShadow: '0 6px 16px -6px rgba(22, 163, 74, 0.55)',
-                }}
-              >
-                <MessageCircle className="w-4 h-4" strokeWidth={2.2} />
-                <span>{waLabel}</span>
-              </a>
-            )}
+        {/* Unified Card Action Buttons */}
+        {unifiedButtons.hasVisibleButtons && (
+          <div data-canvas-sublayer="mr_actions" className="pt-1">
+            <UnifiedCardActionBar
+              buttons={
+                justAdded
+                  ? {
+                      ...unifiedButtons,
+                      primary: {
+                        ...unifiedButtons.primary,
+                        label: 'Masuk Keranjang!',
+                        bgColor: '#059669',
+                      },
+                    }
+                  : unifiedButtons
+              }
+              onPrimaryClick={handlePrimaryUnified}
+              onSecondaryClick={handleSecondaryUnified}
+            />
           </div>
         )}
       </div>

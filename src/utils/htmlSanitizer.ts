@@ -1722,16 +1722,43 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
                 typeof c.cardActionButtons.orderButtonId === 'string'
                   ? c.cardActionButtons.orderButtonId.replace(/[^\w-]/g, '').slice(0, 80)
                   : undefined,
+              primaryStyleOverride:
+                c.cardActionButtons.primaryStyleOverride &&
+                typeof c.cardActionButtons.primaryStyleOverride === 'object'
+                  ? {
+                      label:
+                        typeof c.cardActionButtons.primaryStyleOverride.label === 'string'
+                          ? c.cardActionButtons.primaryStyleOverride.label
+                              .replace(/<[^>]+>/g, '')
+                              .slice(0, 60)
+                          : undefined,
+                      icon: c.cardActionButtons.primaryStyleOverride.icon,
+                      bgColor: c.cardActionButtons.primaryStyleOverride.bgColor
+                        ? sanitizeCssColor(c.cardActionButtons.primaryStyleOverride.bgColor, '#059669')
+                        : undefined,
+                      textColor: c.cardActionButtons.primaryStyleOverride.textColor
+                        ? sanitizeCssColor(c.cardActionButtons.primaryStyleOverride.textColor, '#FFFFFF')
+                        : undefined,
+                      iconColor: c.cardActionButtons.primaryStyleOverride.iconColor
+                        ? sanitizeCssColor(c.cardActionButtons.primaryStyleOverride.iconColor, '#FFFFFF')
+                        : undefined,
+                    }
+                  : undefined,
               secondaryEnabled:
                 typeof c.cardActionButtons.secondaryEnabled === 'boolean'
                   ? c.cardActionButtons.secondaryEnabled
                   : undefined,
               secondaryKind:
+                c.cardActionButtons.secondaryKind === 'order_type' ||
                 c.cardActionButtons.secondaryKind === 'whatsapp' ||
                 c.cardActionButtons.secondaryKind === 'detail' ||
                 c.cardActionButtons.secondaryKind === 'url' ||
                 c.cardActionButtons.secondaryKind === 'direct_wa'
                   ? c.cardActionButtons.secondaryKind
+                  : undefined,
+              secondaryOrderButtonId:
+                typeof c.cardActionButtons.secondaryOrderButtonId === 'string'
+                  ? c.cardActionButtons.secondaryOrderButtonId.replace(/[^\w-]/g, '').slice(0, 80)
                   : undefined,
               secondaryLabel:
                 typeof c.cardActionButtons.secondaryLabel === 'string'
@@ -1744,6 +1771,37 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
                 typeof c.cardActionButtons.secondaryWhatsappMessage === 'string'
                   ? c.cardActionButtons.secondaryWhatsappMessage.replace(/<[^>]+>/g, '').slice(0, 300)
                   : undefined,
+              secondaryStyleOverride:
+                c.cardActionButtons.secondaryStyleOverride &&
+                typeof c.cardActionButtons.secondaryStyleOverride === 'object'
+                  ? {
+                      label:
+                        typeof c.cardActionButtons.secondaryStyleOverride.label === 'string'
+                          ? c.cardActionButtons.secondaryStyleOverride.label
+                              .replace(/<[^>]+>/g, '')
+                              .slice(0, 60)
+                          : undefined,
+                      icon: c.cardActionButtons.secondaryStyleOverride.icon,
+                      bgColor: c.cardActionButtons.secondaryStyleOverride.bgColor
+                        ? sanitizeCssColor(
+                            c.cardActionButtons.secondaryStyleOverride.bgColor,
+                            '#17243D'
+                          )
+                        : undefined,
+                      textColor: c.cardActionButtons.secondaryStyleOverride.textColor
+                        ? sanitizeCssColor(
+                            c.cardActionButtons.secondaryStyleOverride.textColor,
+                            '#FFFFFF'
+                          )
+                        : undefined,
+                      iconColor: c.cardActionButtons.secondaryStyleOverride.iconColor
+                        ? sanitizeCssColor(
+                            c.cardActionButtons.secondaryStyleOverride.iconColor,
+                            '#FFFFFF'
+                          )
+                        : undefined,
+                    }
+                  : undefined,
               layout:
                 c.cardActionButtons.layout === 'full' ||
                 c.cardActionButtons.layout === 'side_by_side' ||
@@ -1753,6 +1811,22 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
                   : undefined,
             }
           : undefined,
+      actionOrderButtonId:
+        typeof c.actionOrderButtonId === 'string'
+          ? c.actionOrderButtonId.replace(/[^\w-]/g, '').slice(0, 80)
+          : c.actionOrderButtonId,
+      actionOrderProductName:
+        typeof c.actionOrderProductName === 'string'
+          ? c.actionOrderProductName.replace(/<[^>]+>/g, '').slice(0, 120)
+          : c.actionOrderProductName,
+      actionOrderProductPrice:
+        typeof c.actionOrderProductPrice === 'string'
+          ? c.actionOrderProductPrice.replace(/<[^>]+>/g, '').slice(0, 40)
+          : c.actionOrderProductPrice,
+      actionOrderMessage:
+        typeof c.actionOrderMessage === 'string'
+          ? c.actionOrderMessage.replace(/<[^>]+>/g, '').slice(0, 300)
+          : c.actionOrderMessage,
       actionTargetPageId:
         typeof c.actionTargetPageId === 'string'
           ? c.actionTargetPageId.replace(/[^\w-]/g, '').slice(0, 80)
@@ -1788,6 +1862,8 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
       sectionHeaderLinkUrl: c.sectionHeaderLinkUrl
         ? sanitizeExternalUrl(c.sectionHeaderLinkUrl, '')
         : c.sectionHeaderLinkUrl,
+      mergeInnerCardBg:
+        typeof c.mergeInnerCardBg === 'boolean' ? c.mergeInnerCardBg : c.mergeInnerCardBg,
       universalCartFloatingPosition:
         c.universalCartFloatingPosition === 'bottom-floating' ||
         c.universalCartFloatingPosition === 'bottom-docked' ||

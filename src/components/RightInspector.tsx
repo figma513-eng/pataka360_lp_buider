@@ -37,6 +37,9 @@ interface RightInspectorProps {
   activeSubPageId?: string | null;
   whatsappCenter?: WhatsappCenterConfig;
   cartCheckout?: GlobalCartCheckoutConfig;
+  onUpdateCartCheckout?: (
+    updater: (prev: GlobalCartCheckoutConfig) => GlobalCartCheckoutConfig
+  ) => void;
   canPaste?: boolean;
   onCopyBlock?: (id: string) => void;
   onPasteBlock?: () => void;
@@ -76,6 +79,7 @@ export function RightInspector({
   activeSubPageId = null,
   whatsappCenter,
   cartCheckout,
+  onUpdateCartCheckout,
   canPaste = false,
   onCopyBlock,
   onPasteBlock,
@@ -552,6 +556,7 @@ export function RightInspector({
             activeSubPageId={activeSubPageId}
             whatsappCenter={whatsappCenter}
             cartCheckout={cartCheckout}
+            onUpdateCartCheckout={onUpdateCartCheckout}
             onSelectSubPage={onSelectSubPage}
             onAddSubPage={onAddSubPage}
             onAddChildToActionSheet={onAddChildToActionSheet}

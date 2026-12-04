@@ -1,10 +1,24 @@
-import { ExternalLink, Layers, MessageCircle, Repeat, ShoppingBag } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ExternalLink,
+  Layers,
+  MessageCircle,
+  Palette,
+  Plus,
+  Repeat,
+  RotateCcw,
+  ShoppingBag,
+} from 'lucide-react';
 import type {
   BlockContent,
   CardActionButtonsConfig,
   CardActionLayoutStyle,
   CardActionSecondaryKind,
   GlobalCartCheckoutConfig,
+  ItemOrderButtonStyle,
+  OrderButtonDestination,
+  OrderButtonIconId,
+  PageTheme,
 } from '../../types/builder';
 import {
   getBusinessCategoryMeta,
@@ -14,24 +28,32 @@ import {
   resolvePrimaryOrderButton,
   resolveTrackPrimaryButtonDefaults,
 } from '../../utils/cartCheckoutCenter';
+import {
+  appendOrderCanvasButton,
+  resolveCenterDefaultButtonStyle,
+} from '../../utils/cardActionResolver';
+import { OrderButtonIcon } from '../OrderButtonIcon';
 import { ToggleSwitch } from './InspectorPrimitives';
 
 interface CardActionButtonsEditorProps {
   content: BlockContent;
+  theme?: PageTheme;
   cartCheckout?: GlobalCartCheckoutConfig;
   onChange: (patch: Partial<BlockContent>) => void;
+  onUpdateCartCheckout?: (
+    updater: (prev: GlobalCartCheckoutConfig) => GlobalCartCheckoutConfig
+  ) => void;
   onOpenWaCheckoutCenter?: (tab?: 'wa' | 'checkout' | 'jalur' | 'kapsul' | 'terhubung') => void;
 }
 
-const SECONDARY_KIND_OPTIONS: {
-  id: CardActionSecondaryKind;
+const SECONDARY_MODE_OPTIONS: {
+  id: 'order_type' | 'detail' | 'url';
   label: string;
   defaultLabel: string;
 }[] = [
-  { id: 'whatsapp', label: 'Tanya Admin WA', defaultLabel: 'Tanya Admin' },
+  { id: 'order_type', label: 'Tipe Pesanan', defaultLabel: 'Tanya Admin' },
   { id: 'detail', label: 'Lihat Detail', defaultLabel: 'Lihat Detail' },
   { id: 'url', label: 'Buka Tautan', defaultLabel: 'Selengkapnya' },
-  { id: 'direct_wa', label: 'Pesan Langsung WA', defaultLabel: 'Pesan via WA' },
 ];
 
 const LAYOUT_OPTIONS: {
@@ -45,36 +67,276 @@ const LAYOUT_OPTIONS: {
   { id: 'card_click', label: 'Klik Kartu', hint: 'Seluruh kartu bisa diklik tanpa tombol besar' },
 ];
 
+const ICON_CHOICES: { id: OrderButtonIconId; label: string }[] = [
+  { id: 'shopping-bag', label: 'Tas' },
+  { id: 'shopping-cart', label: 'Keranjang' },
+  { id: 'message-circle', label: 'WA' },
+  { id: 'utensils', label: 'Menu' },
+  { id: 'package', label: 'Paket' },
+  { id: 'calendar', label: 'Jadwal' },
+  { id: 'zap', label: 'Cepat' },
+  { id: 'plus', label: 'Tambah' },
+  { id: 'none', label: 'Tanpa' },
+];
+
+function InlineNewOrderTypeForm({
+  onCancel,
+  onCreate,
+}: {
+  onCancel: () => void;
+  onCreate: (label: string, destination: OrderButtonDestination) => void;
+}) {
+  const [label, setLabel] = useState('');
+  const [destination, setDestination] = useState<OrderButtonDestination>('loop_pesanan');
+
+  return (
+    <div className="p-2.5 rounded-lg border border-[#00C98A]/50 bg-[#ECFDF6] space-y-2">
+      <div className="text-[11px] font-bold text-[#065F46]">
+        + Tambah ke Tipe dan Aksi Pesanan
+      </div>
+      <input
+        type="text"
+        value={label}
+        onChange={(e) => setLabel(e.target.value)}
+        placeholder="Contoh: Pre-Order, Booking VIP, Tanya Reseller"
+        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#A7F3D0] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+      />
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          onClick={() => setDestination('loop_pesanan')}
+          className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border cursor-pointer ${
+            destination === 'loop_pesanan'
+              ? 'bg-[#059669] text-white border-[#059669]'
+              : 'bg-white text-[#334155] border-[#DCE5EF]'
+          }`}
+        >
+          Pop-Up Pesanan
+        </button>
+        <button
+          type="button"
+          onClick={() => setDestination('direct_wa')}
+          className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border cursor-pointer ${
+            destination === 'direct_wa'
+              ? 'bg-[#17243D] text-white border-[#17243D]'
+              : 'bg-white text-[#334155] border-[#DCE5EF]'
+          }`}
+        >
+          Langsung ke WA
+        </button>
+      </div>
+      <div className="flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="px-2 py-1 rounded-md text-[11px] font-semibold text-[#64748B] hover:bg-white cursor-pointer"
+        >
+          Batal
+        </button>
+        <button
+          type="button"
+          disabled={!label.trim()}
+          onClick={() => {
+            if (!label.trim()) return;
+            onCreate(label.trim(), destination);
+          }}
+          className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-[#059669] text-white disabled:opacity-45 cursor-pointer"
+        >
+          Simpan &amp; Hubungkan
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ManualButtonStyleEditor({
+  override,
+  defaultBg,
+  defaultIcon,
+  onChange,
+  onReset,
+}: {
+  override?: ItemOrderButtonStyle;
+  defaultBg: string;
+  defaultIcon: OrderButtonIconId;
+  onChange: (next: ItemOrderButtonStyle) => void;
+  onReset: () => void;
+}) {
+  const hasCustom = Boolean(override?.bgColor || override?.icon || override?.textColor);
+  const currentBg = override?.bgColor || defaultBg;
+  const currentIcon: OrderButtonIconId = override?.icon ?? defaultIcon;
+
+  return (
+    <div className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10.5px] font-semibold text-[#51637D]">
+          {hasCustom ? 'Warna & Ikon Manual' : 'Mengikuti Default Pusat'}
+        </span>
+        {hasCustom && (
+          <button
+            type="button"
+            onClick={onReset}
+            className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#059669] hover:underline cursor-pointer"
+          >
+            <RotateCcw className="w-2.5 h-2.5" />
+            <span>Reset Default</span>
+          </button>
+        )}
+      </div>
+      <div className="flex items-center gap-2">
+        <label className="text-[10.5px] font-medium text-[#51637D] shrink-0">Warna</label>
+        <input
+          type="color"
+          value={/^#[0-9a-fA-F]{6}$/.test(currentBg) ? currentBg : '#059669'}
+          onChange={(e) => onChange({ ...(override ?? {}), bgColor: e.target.value })}
+          className="w-8 h-6 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+        />
+        <span className="text-[10.5px] font-mono text-[#64748B]">{currentBg}</span>
+      </div>
+      <div>
+        <div className="text-[10.5px] font-medium text-[#51637D] mb-1">Ikon</div>
+        <div className="flex flex-wrap gap-1">
+          {ICON_CHOICES.map((ic) => {
+            const active = currentIcon === ic.id;
+            return (
+              <button
+                key={ic.id}
+                type="button"
+                title={ic.label}
+                onClick={() => onChange({ ...(override ?? {}), icon: ic.id })}
+                className={`px-1.5 py-1 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  active
+                    ? 'bg-[#17243D] text-white border-[#17243D]'
+                    : 'bg-[#F8FAFC] text-[#475569] border-[#DCE5EF] hover:border-[#8FA4BF]'
+                }`}
+              >
+                {ic.id !== 'none' && (
+                  <OrderButtonIcon
+                    icon={ic.id}
+                    color={active ? '#FFFFFF' : '#475569'}
+                    size={11}
+                  />
+                )}
+                <span>{ic.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function CardActionButtonsEditor({
   content,
+  theme,
   cartCheckout,
   onChange,
+  onUpdateCartCheckout,
   onOpenWaCheckoutCenter,
 }: CardActionButtonsEditorProps) {
+  const [addingFor, setAddingFor] = useState<'primary' | 'secondary' | null>(null);
+  const [showPrimaryStyle, setShowPrimaryStyle] = useState(false);
+  const [showSecondaryStyle, setShowSecondaryStyle] = useState(false);
+
   const cfg: CardActionButtonsConfig = content.cardActionButtons ?? {};
   const categoryMeta = getBusinessCategoryMeta(resolveBusinessCategory(cartCheckout));
   const trackDefaults = resolveTrackPrimaryButtonDefaults(cartCheckout);
   const activeOrderButtons = resolveOrderCanvasButtons(cartCheckout).filter((b) => b.enabled);
   const primaryOrderBtn = resolvePrimaryOrderButton(cartCheckout);
-  const effectiveOrderBtn = resolveBlockOrderButton(cartCheckout, cfg.orderButtonId);
-  const defaultBtnLabel = effectiveOrderBtn?.label?.trim() || trackDefaults.label;
+  const effectivePrimaryBtn = resolveBlockOrderButton(cartCheckout, cfg.orderButtonId);
+  const defaultBtnLabel = effectivePrimaryBtn?.label?.trim() || trackDefaults.label;
+
+  const fallbackTheme: PageTheme = theme ?? {
+    id: 'default',
+    name: 'Default',
+    canvasBg: '#F8FAFC',
+    cardBg: '#FFFFFF',
+    textColor: '#0F172A',
+    accentColor: '#059669',
+    borderColor: '#E2E8F0',
+    fontFamily: 'Inter',
+  };
+  const centerDefaultStyle = resolveCenterDefaultButtonStyle(cartCheckout, fallbackTheme);
 
   const primaryEnabled = cfg.primaryEnabled !== false;
   const secondaryEnabled = Boolean(cfg.secondaryEnabled);
-  const secondaryKind: CardActionSecondaryKind = cfg.secondaryKind ?? 'whatsapp';
+  const rawSecondaryKind: CardActionSecondaryKind = cfg.secondaryKind ?? 'order_type';
+  const secondaryMode: 'order_type' | 'detail' | 'url' =
+    rawSecondaryKind === 'detail'
+      ? 'detail'
+      : rawSecondaryKind === 'url'
+      ? 'url'
+      : 'order_type';
+  const effectiveSecondaryBtn =
+    secondaryMode === 'order_type'
+      ? resolveBlockOrderButton(cartCheckout, cfg.secondaryOrderButtonId)
+      : null;
   const layout: CardActionLayoutStyle = cfg.layout ?? 'full';
 
   const patchCfg = (patch: Partial<CardActionButtonsConfig>) => {
-    onChange({
-      cardActionButtons: {
-        ...cfg,
-        ...patch,
-      },
-    });
+    const nextCfg: CardActionButtonsConfig = {
+      ...cfg,
+      ...patch,
+    };
+    const nextContentPatch: Partial<BlockContent> = {
+      cardActionButtons: nextCfg,
+    };
+    if (Array.isArray(content.hiddenSubLayers) && content.hiddenSubLayers.length > 0) {
+      let nextHidden = content.hiddenSubLayers;
+      if (patch.primaryEnabled === true) {
+        nextHidden = nextHidden.filter(
+          (id) => !['pbr_cart_action', 'fhs_cart', 'css_cart', 'fps_cart'].includes(id)
+        );
+      }
+      if (patch.secondaryEnabled === true) {
+        nextHidden = nextHidden.filter(
+          (id) =>
+            !['pbr_admin_cta', 'ibs_admin_cta', 'fhs_admin_cta', 'css_admin_cta', 'fps_admin_cta'].includes(
+              id
+            )
+        );
+      }
+      if (nextHidden.length !== content.hiddenSubLayers.length) {
+        nextContentPatch.hiddenSubLayers = nextHidden;
+      }
+    }
+    onChange(nextContentPatch);
   };
 
-  const selectedSecondaryMeta =
-    SECONDARY_KIND_OPTIONS.find((opt) => opt.id === secondaryKind) ?? SECONDARY_KIND_OPTIONS[0];
+  const handleCreateOrderType = (
+    target: 'primary' | 'secondary',
+    label: string,
+    destination: OrderButtonDestination
+  ) => {
+    if (!onUpdateCartCheckout) return;
+    let createdId = '';
+    onUpdateCartCheckout((prev) => {
+      const { nextCheckout, created } = appendOrderCanvasButton(prev, {
+        label,
+        destination,
+      });
+      createdId = created.id;
+      return nextCheckout;
+    });
+    if (createdId) {
+      if (target === 'primary') {
+        patchCfg({
+          primaryEnabled: true,
+          orderButtonId: createdId,
+          primaryLabel: '',
+        });
+      } else {
+        patchCfg({
+          secondaryEnabled: true,
+          secondaryKind: 'order_type',
+          secondaryOrderButtonId: createdId,
+          secondaryLabel: '',
+        });
+      }
+    }
+    setAddingFor(null);
+  };
 
   return (
     <div className="rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] p-3 space-y-3">
@@ -85,7 +347,7 @@ export function CardActionButtonsEditor({
             <span>Opsi Tombol Kartu</span>
           </div>
           <p data-guide-desc="true" className="text-[11px] text-[#51637D] mt-0.5 leading-snug">
-            Terhubung ke Pusat Atur Pesanan (<strong className="text-[#17243D]">{categoryMeta.label}</strong>). Pilih tombol order untuk kartu ini.
+            Terkoneksi ke <strong className="text-[#17243D]">Tipe &amp; Aksi Pesanan</strong> ({categoryMeta.label}).
           </p>
         </div>
         {onOpenWaCheckoutCenter && (
@@ -106,7 +368,7 @@ export function CardActionButtonsEditor({
           <div className="min-w-0">
             <div className="text-[11px] font-bold text-[#17243D]">Tombol Utama</div>
             <div className="text-[11px] text-[#8FA4BF] truncate">
-              Aktif: &ldquo;{defaultBtnLabel}&rdquo;
+              Aktif: &ldquo;{cfg.primaryLabel?.trim() || defaultBtnLabel}&rdquo;
             </div>
           </div>
           <ToggleSwitch
@@ -118,42 +380,59 @@ export function CardActionButtonsEditor({
 
         {primaryEnabled && (
           <div className="space-y-2">
-            {activeOrderButtons.length > 0 && (
-              <div>
-                <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
-                  Hubungkan ke Tombol Order
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-[11px] font-semibold text-[#51637D]">
+                  Tipe &amp; Aksi Pesanan
                 </label>
-                <select
-                  value={cfg.orderButtonId ?? ''}
-                  onChange={(e) => patchCfg({ orderButtonId: e.target.value || undefined })}
-                  className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
-                >
-                  <option value="">
-                    Ikuti Tombol Utama ({primaryOrderBtn?.label || defaultBtnLabel})
-                  </option>
-                  {activeOrderButtons.map((btn) => (
-                    <option key={btn.id} value={btn.id}>
-                      {btn.label} →{' '}
-                      {btn.destination === 'loop_pesanan' ? 'Pop-Up Pesanan' : 'Langsung ke WA'}
-                    </option>
-                  ))}
-                </select>
-                {effectiveOrderBtn && (
-                  <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold">
-                    {effectiveOrderBtn.destination === 'loop_pesanan' ? (
-                      <span className="inline-flex items-center gap-1 text-[#059669]">
-                        <Repeat className="w-3 h-3" />
-                        Pop-Up Pesanan → Checkout
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-[#17243D]">
-                        <MessageCircle className="w-3 h-3" />
-                        Langsung ke WA (tanpa Pop-Up Pesanan)
-                      </span>
-                    )}
-                  </div>
+                {onUpdateCartCheckout && (
+                  <button
+                    type="button"
+                    onClick={() => setAddingFor(addingFor === 'primary' ? null : 'primary')}
+                    className="inline-flex items-center gap-0.5 text-[10.5px] font-bold text-[#059669] hover:underline cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Tipe Baru</span>
+                  </button>
                 )}
               </div>
+              <select
+                value={cfg.orderButtonId ?? ''}
+                onChange={(e) => patchCfg({ orderButtonId: e.target.value || undefined })}
+                className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
+              >
+                <option value="">
+                  Ikuti Tipe Utama ({primaryOrderBtn?.label || defaultBtnLabel})
+                </option>
+                {activeOrderButtons.map((btn) => (
+                  <option key={btn.id} value={btn.id}>
+                    {btn.label} →{' '}
+                    {btn.destination === 'loop_pesanan' ? 'Pop-Up Pesanan' : 'Langsung ke WA'}
+                  </option>
+                ))}
+              </select>
+              {effectivePrimaryBtn && (
+                <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold">
+                  {effectivePrimaryBtn.destination === 'loop_pesanan' ? (
+                    <span className="inline-flex items-center gap-1 text-[#059669]">
+                      <Repeat className="w-3 h-3" />
+                      Pop-Up Pesanan → Checkout
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[#17243D]">
+                      <MessageCircle className="w-3 h-3" />
+                      Langsung ke WA
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {addingFor === 'primary' && (
+              <InlineNewOrderTypeForm
+                onCancel={() => setAddingFor(null)}
+                onCreate={(lbl, dest) => handleCreateOrderType('primary', lbl, dest)}
+              />
             )}
 
             <div>
@@ -168,11 +447,40 @@ export function CardActionButtonsEditor({
                 className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowPrimaryStyle((v) => !v)}
+              className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+            >
+              <Palette className="w-3 h-3 text-[#00A873]" />
+              <span>
+                {showPrimaryStyle ? 'Tutup Edit Warna & Ikon' : 'Edit Warna & Ikon Manual'}
+              </span>
+              {Boolean(cfg.primaryStyleOverride?.bgColor || cfg.primaryStyleOverride?.icon) && (
+                <span className="px-1.5 py-0.2 rounded bg-[#ECFDF6] text-[#059669] text-[9.5px] font-bold">
+                  Kustom
+                </span>
+              )}
+            </button>
+            {showPrimaryStyle && (
+              <ManualButtonStyleEditor
+                override={cfg.primaryStyleOverride}
+                defaultBg={centerDefaultStyle.bgColor}
+                defaultIcon={
+                  effectivePrimaryBtn?.destination === 'direct_wa'
+                    ? 'message-circle'
+                    : centerDefaultStyle.icon
+                }
+                onChange={(next) => patchCfg({ primaryStyleOverride: next })}
+                onReset={() => patchCfg({ primaryStyleOverride: undefined })}
+              />
+            )}
           </div>
         )}
       </div>
 
-      {/* Secondary Button */}
+      {/* Secondary Button (2-Way Synced with Tipe & Aksi Pesanan) */}
       <div className="pt-2.5 border-t border-[#DCE5EF] space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
@@ -181,7 +489,7 @@ export function CardActionButtonsEditor({
               <span>Tombol Kedua (Pendamping)</span>
             </div>
             <div className="text-[11px] text-[#8FA4BF]">
-              Tambahkan tombol Tanya WA, Lihat Detail, atau Tautan
+              Pilih Tipe Pesanan (atau buat baru) / Detail / Tautan
             </div>
           </div>
           <ToggleSwitch
@@ -189,8 +497,7 @@ export function CardActionButtonsEditor({
             onChange={(val) =>
               patchCfg({
                 secondaryEnabled: val,
-                secondaryKind: cfg.secondaryKind ?? 'whatsapp',
-                secondaryLabel: cfg.secondaryLabel ?? selectedSecondaryMeta.defaultLabel,
+                secondaryKind: cfg.secondaryKind ?? 'order_type',
               })
             }
             label="Aktifkan Tombol Pendamping"
@@ -201,11 +508,11 @@ export function CardActionButtonsEditor({
           <div className="space-y-2">
             <div>
               <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
-                Fungsi Tombol Kedua
+                Jenis Tombol Pendamping
               </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {SECONDARY_KIND_OPTIONS.map((opt) => {
-                  const active = secondaryKind === opt.id;
+              <div className="grid grid-cols-3 gap-1">
+                {SECONDARY_MODE_OPTIONS.map((opt) => {
+                  const active = secondaryMode === opt.id;
                   return (
                     <button
                       key={opt.id}
@@ -213,14 +520,20 @@ export function CardActionButtonsEditor({
                       onClick={() =>
                         patchCfg({
                           secondaryKind: opt.id,
-                          secondaryLabel:
-                            !cfg.secondaryLabel?.trim() ||
-                            SECONDARY_KIND_OPTIONS.some((x) => x.defaultLabel === cfg.secondaryLabel)
-                              ? opt.defaultLabel
-                              : cfg.secondaryLabel,
+                          ...(opt.id !== 'order_type'
+                            ? {
+                                secondaryLabel:
+                                  !cfg.secondaryLabel?.trim() ||
+                                  SECONDARY_MODE_OPTIONS.some(
+                                    (x) => x.defaultLabel === cfg.secondaryLabel
+                                  )
+                                    ? opt.defaultLabel
+                                    : cfg.secondaryLabel,
+                              }
+                            : {}),
                         })
                       }
-                      className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer text-left truncate ${
+                      className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer text-center truncate ${
                         active
                           ? 'bg-[#17243D] text-white border-[#17243D]'
                           : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#8FA4BF]'
@@ -233,20 +546,95 @@ export function CardActionButtonsEditor({
               </div>
             </div>
 
+            {secondaryMode === 'order_type' && (
+              <div className="space-y-2">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-[11px] font-semibold text-[#51637D]">
+                      Pilih dari Tipe &amp; Aksi Pesanan
+                    </label>
+                    {onUpdateCartCheckout && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAddingFor(addingFor === 'secondary' ? null : 'secondary')
+                        }
+                        className="inline-flex items-center gap-0.5 text-[10.5px] font-bold text-[#059669] hover:underline cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Tambah Tipe Baru</span>
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    value={cfg.secondaryOrderButtonId ?? ''}
+                    onChange={(e) =>
+                      patchCfg({
+                        secondaryKind: 'order_type',
+                        secondaryOrderButtonId: e.target.value || undefined,
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
+                  >
+                    <option value="">
+                      Pilih Tipe Pesanan ({primaryOrderBtn?.label || 'Default'})
+                    </option>
+                    {activeOrderButtons.map((btn) => (
+                      <option key={btn.id} value={btn.id}>
+                        {btn.label} →{' '}
+                        {btn.destination === 'loop_pesanan' ? 'Pop-Up Pesanan' : 'Langsung ke WA'}
+                      </option>
+                    ))}
+                  </select>
+                  {effectiveSecondaryBtn && (
+                    <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold">
+                      {effectiveSecondaryBtn.destination === 'loop_pesanan' ? (
+                        <span className="inline-flex items-center gap-1 text-[#059669]">
+                          <Repeat className="w-3 h-3" />
+                          Pop-Up Pesanan → Checkout
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[#17243D]">
+                          <MessageCircle className="w-3 h-3" />
+                          Langsung ke WA
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {addingFor === 'secondary' && (
+                  <InlineNewOrderTypeForm
+                    onCancel={() => setAddingFor(null)}
+                    onCreate={(lbl, dest) => handleCreateOrderType('secondary', lbl, dest)}
+                  />
+                )}
+              </div>
+            )}
+
             <div>
               <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
-                Label Tombol Kedua
+                Label Tombol Kedua{' '}
+                {secondaryMode === 'order_type' && effectiveSecondaryBtn
+                  ? `(Kosong = ikut "${effectiveSecondaryBtn.label}")`
+                  : ''}
               </label>
               <input
                 type="text"
                 value={cfg.secondaryLabel ?? ''}
                 onChange={(e) => patchCfg({ secondaryLabel: e.target.value })}
-                placeholder={selectedSecondaryMeta.defaultLabel}
+                placeholder={
+                  secondaryMode === 'order_type'
+                    ? effectiveSecondaryBtn?.label || 'Tanya Admin'
+                    : secondaryMode === 'detail'
+                    ? 'Lihat Detail'
+                    : 'Selengkapnya'
+                }
                 className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
               />
             </div>
 
-            {secondaryKind === 'url' && (
+            {secondaryMode === 'url' && (
               <div>
                 <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
                   URL Tujuan
@@ -261,19 +649,56 @@ export function CardActionButtonsEditor({
               </div>
             )}
 
-            {(secondaryKind === 'whatsapp' || secondaryKind === 'direct_wa') && (
-              <div>
-                <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
-                  Pesan WA Khusus (Opsional)
-                </label>
-                <input
-                  type="text"
-                  value={cfg.secondaryWhatsappMessage ?? ''}
-                  onChange={(e) => patchCfg({ secondaryWhatsappMessage: e.target.value })}
-                  placeholder="Halo Admin, saya ingin tanya tentang produk ini..."
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
-                />
-              </div>
+            {secondaryMode === 'order_type' &&
+              (!effectiveSecondaryBtn || effectiveSecondaryBtn.destination === 'direct_wa') && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
+                    Pesan WA Khusus (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={cfg.secondaryWhatsappMessage ?? ''}
+                    onChange={(e) => patchCfg({ secondaryWhatsappMessage: e.target.value })}
+                    placeholder="Kosongkan agar ikut template Tipe Pesanan"
+                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                  />
+                </div>
+              )}
+
+            <button
+              type="button"
+              onClick={() => setShowSecondaryStyle((v) => !v)}
+              className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+            >
+              <Palette className="w-3 h-3 text-[#00A873]" />
+              <span>
+                {showSecondaryStyle ? 'Tutup Edit Warna & Ikon' : 'Edit Warna & Ikon Manual'}
+              </span>
+              {Boolean(cfg.secondaryStyleOverride?.bgColor || cfg.secondaryStyleOverride?.icon) && (
+                <span className="px-1.5 py-0.2 rounded bg-[#ECFDF6] text-[#059669] text-[9.5px] font-bold">
+                  Kustom
+                </span>
+              )}
+            </button>
+            {showSecondaryStyle && (
+              <ManualButtonStyleEditor
+                override={cfg.secondaryStyleOverride}
+                defaultBg={
+                  secondaryMode === 'order_type' &&
+                  effectiveSecondaryBtn?.destination === 'direct_wa'
+                    ? '#16A34A'
+                    : '#17243D'
+                }
+                defaultIcon={
+                  secondaryMode === 'detail'
+                    ? 'check-circle'
+                    : secondaryMode === 'url'
+                    ? 'zap'
+                    : 'message-circle'
+                }
+                onChange={(next) => patchCfg({ secondaryStyleOverride: next })}
+                onReset={() => patchCfg({ secondaryStyleOverride: undefined })}
+              />
             )}
           </div>
         )}

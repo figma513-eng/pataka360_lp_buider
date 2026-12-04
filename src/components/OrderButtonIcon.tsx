@@ -52,32 +52,45 @@ export function OrderButtonIcon({
   icon,
   className = 'w-3.5 h-3.5 shrink-0',
   style,
+  color,
+  size,
 }: {
   icon?: OrderButtonIconId;
   className?: string;
   style?: React.CSSProperties;
+  color?: string;
+  size?: number;
 }) {
+  const mergedStyle: React.CSSProperties | undefined =
+    color || size || style
+      ? {
+          ...(color ? { color } : {}),
+          ...(size ? { width: size, height: size } : {}),
+          ...style,
+        }
+      : undefined;
+  const effectiveClass = size ? 'shrink-0' : className;
   switch (icon) {
     case 'none':
       return null;
     case 'shopping-cart':
-      return <ShoppingCart className={className} style={style} />;
+      return <ShoppingCart className={effectiveClass} style={mergedStyle} />;
     case 'message-circle':
-      return <MessageCircle className={className} style={style} />;
+      return <MessageCircle className={effectiveClass} style={mergedStyle} />;
     case 'utensils':
-      return <Utensils className={className} style={style} />;
+      return <Utensils className={effectiveClass} style={mergedStyle} />;
     case 'package':
-      return <Package className={className} style={style} />;
+      return <Package className={effectiveClass} style={mergedStyle} />;
     case 'calendar':
-      return <Calendar className={className} style={style} />;
+      return <Calendar className={effectiveClass} style={mergedStyle} />;
     case 'zap':
-      return <Zap className={className} style={style} />;
+      return <Zap className={effectiveClass} style={mergedStyle} />;
     case 'plus':
-      return <Plus className={className} style={style} />;
+      return <Plus className={effectiveClass} style={mergedStyle} />;
     case 'check-circle':
-      return <CheckCircle2 className={className} style={style} />;
+      return <CheckCircle2 className={effectiveClass} style={mergedStyle} />;
     case 'shopping-bag':
     default:
-      return <ShoppingBag className={className} style={style} />;
+      return <ShoppingBag className={effectiveClass} style={mergedStyle} />;
   }
 }

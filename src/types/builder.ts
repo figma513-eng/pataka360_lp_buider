@@ -123,6 +123,7 @@ export type MenuIconAction = 'sheet' | 'card' | 'page' | 'url' | 'back';
 export type MenuIconSheetPosition = 'bottom' | 'right' | 'left' | 'top';
 export type UniversalActionType =
   | 'none'
+  | 'order_type'
   | 'url'
   | 'whatsapp'
   | 'page'
@@ -1137,6 +1138,8 @@ export interface BlockContent {
   sectionHeaderLinkUrl?: string;
   sectionHeaderColor?: string;
   sectionHeaderSize?: number;
+  // Satukan Warna Card: warna latar dalam menyatu penuh menjadi warna card luar (default true jika undefined)
+  mergeInnerCardBg?: boolean;
   // Kartu Dinamis (Quote Banner, Berita/Info, Even/Promo, Sertifikasi, Store, Feed Kegiatan, Tiket Keanggotaan)
   cardVariant?: ShowcaseCardVariant;
   cardHeaderTitle?: string;
@@ -1203,8 +1206,14 @@ export interface BlockContent {
   cardPopoutCartPosition?: 'bottom-left' | 'top-right';
   /** Arah tampilan stepper kuantitas (- 1 +) pada Kartu Produk 3D Pop-Out */
   cardPopoutCartLayout?: 'horizontal' | 'vertical';
-  // Aksi Universal (Berlaku pada semua lapisan: URL, WhatsApp, Halaman, Sheet 4 Arah, Bagian/Card, Keranjang, Kembali)
+  // Aksi Universal (Berlaku pada semua lapisan: Tipe Pesanan Pusat, URL, WhatsApp, Halaman, Sheet 4 Arah, Bagian/Card, Keranjang, Kembali)
   actionType?: UniversalActionType;
+  /** Terhubung langsung ke salah satu Tipe dan Aksi Pesanan (OrderCanvasButton.id) di Pusat Atur Pesanan */
+  actionOrderButtonId?: string;
+  /** Opsional Produk Cepat untuk Tombol Biasa / Ikon Menu saat terhubung ke Tipe Pesanan */
+  actionOrderProductName?: string;
+  actionOrderProductPrice?: string;
+  actionOrderMessage?: string;
   actionUrl?: string;
   buttonOpenInNewTab?: boolean;
   actionWhatsappNumber?: string;
@@ -1262,6 +1271,7 @@ export interface BlockContent {
   // Slide Kuliner Putar (Ambient Blurred Mirror Backdrop + Spin-Arc Rotational Swipe)
   culinarySpinItems?: FnbHeroSlideItem[];
   culinaryShowHeader?: boolean;
+  culinaryShowBackButton?: boolean;
   culinaryShowCartBadge?: boolean;
   culinaryShowAmbientBlur?: boolean;
   culinaryShowInfo?: boolean;
@@ -1606,7 +1616,7 @@ export interface BlockFreePosition {
   zIndex?: number;
 }
 
-export type CardActionSecondaryKind = 'whatsapp' | 'detail' | 'url' | 'direct_wa';
+export type CardActionSecondaryKind = 'order_type' | 'whatsapp' | 'detail' | 'url' | 'direct_wa';
 export type CardActionLayoutStyle = 'full' | 'side_by_side' | 'compact' | 'card_click';
 
 export type OrderButtonDestination = 'loop_pesanan' | 'direct_wa';
@@ -1627,13 +1637,19 @@ export interface OrderCanvasButton {
 export interface CardActionButtonsConfig {
   primaryEnabled?: boolean;
   primaryLabel?: string;
-  /** Optional binding to a configured OrderCanvasButton in Pusat Atur Pesanan */
+  /** Binding to a configured OrderCanvasButton in Pusat Atur Pesanan (Tipe dan Aksi Pesanan) */
   orderButtonId?: string;
+  /** Optional manual color/icon override for primary button (empty = follow Pusat default) */
+  primaryStyleOverride?: ItemOrderButtonStyle;
   secondaryEnabled?: boolean;
   secondaryKind?: CardActionSecondaryKind;
+  /** Binding to a configured OrderCanvasButton when secondary button uses Tipe dan Aksi Pesanan */
+  secondaryOrderButtonId?: string;
   secondaryLabel?: string;
   secondaryUrl?: string;
   secondaryWhatsappMessage?: string;
+  /** Optional manual color/icon override for secondary button (empty = follow Pusat default) */
+  secondaryStyleOverride?: ItemOrderButtonStyle;
   layout?: CardActionLayoutStyle;
 }
 
@@ -1748,6 +1764,8 @@ export interface GlobalCartCheckoutConfig {
   itemOrderButtonMap?: Record<string, string>;
   /** Per-item / per-block order button visual style map (icon, label, color) */
   itemButtonStyleMap?: Record<string, ItemOrderButtonStyle>;
+  /** Uniform default button color & icon across all connected cards (editable manually per card) */
+  defaultOrderButtonStyle?: ItemOrderButtonStyle;
   /** Stock type definitions configured in Catatan & Stok */
   stockTypes?: ProductStockTypeConfig[];
   /** Per-group product notes (e.g. cooking duration) displayed at Checkout */

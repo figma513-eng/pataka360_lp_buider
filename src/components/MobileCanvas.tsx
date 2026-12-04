@@ -94,17 +94,31 @@ import {
 } from './ConsultFloatingWidget';
 import {
   resolveBlockOrderButton,
+  resolveButtonContrastText,
   resolveCheckoutTrack,
   resolveGlobalCombinedCenter,
   resolveGlobalConsultCenter,
   resolveTrackPrimaryButtonDefaults,
 } from '../utils/cartCheckoutCenter';
+import { OrderButtonIcon } from './OrderButtonIcon';
+import { UnifiedCardActionBar } from './UnifiedCardActionBar';
 import {
+  resolveCenterDefaultButtonStyle,
+  resolveUnifiedCardButtons,
+} from '../utils/cardActionResolver';
+import {
+  applyMergedHeaderContrastToRow,
   getStandardFooterTools,
   hasBlockSectionHeader,
   hasUnifiedBlockCardChrome,
+  isContainerMergingInnerCard,
+  isInnerCardBgMerged,
+  isSectionHeaderRowBlock,
+  isSelfCardedBlockType,
+  resolveCardSurfaceStyle,
   resolveUnifiedCardSurface,
   resolveUnifiedDividerColor,
+  resolveUnifiedHeaderLinkColor,
   resolveUnifiedHeaderTextColor,
 } from '../utils/unifiedBlockCard';
 import {
@@ -1012,7 +1026,8 @@ export function MobileCanvas({
     block: BuilderBlock,
     depth = 0,
     inheritedTextColor?: string,
-    isHorizontalParent = false
+    isHorizontalParent = false,
+    inMergedContainerCard = false
   ) => {
     const s = resolveEffectiveBlockStyle(block.style, activeBreakpoint);
     const isSelected = block.id === selectedId;
@@ -1212,18 +1227,57 @@ export function MobileCanvas({
     const hasUnifiedSectionHeader = hasBlockSectionHeader(block);
     const standardFooterTools = getStandardFooterTools(block);
     const hasUnifiedCardChrome = hasUnifiedBlockCardChrome(block);
+    const isMergedStandalone = hasUnifiedCardChrome && isInnerCardBgMerged(block);
+    const containerMergeInfo =
+      block.type === 'container'
+        ? isContainerMergingInnerCard(block)
+        : { merged: false, primaryChild: null };
+    const isContainerMerged = containerMergeInfo.merged && Boolean(containerMergeInfo.primaryChild);
+    const containerMergedSurface =
+      isContainerMerged && containerMergeInfo.primaryChild
+        ? resolveCardSurfaceStyle(containerMergeInfo.primaryChild, theme, {
+            activeItemId: activeItemIdByBlockId[containerMergeInfo.primaryChild.id],
+            fallbackTextColor: resolvedTextColor,
+          })
+        : null;
+    const standaloneMergedSurface = isMergedStandalone
+      ? resolveCardSurfaceStyle(block, theme, {
+          resolvedInlineBg:
+            typeof inlineStyle.backgroundColor === 'string'
+              ? inlineStyle.backgroundColor
+              : undefined,
+          activeItemId: activeItemIdByBlockId[block.id],
+          fallbackTextColor: resolvedTextColor,
+        })
+      : null;
     const unifiedCardSurfaceBg = hasUnifiedCardChrome
-      ? resolveUnifiedCardSurface(
+      ? standaloneMergedSurface?.cardBg ??
+        resolveUnifiedCardSurface(
           block,
           theme,
           typeof inlineStyle.backgroundColor === 'string'
             ? inlineStyle.backgroundColor
-            : undefined
+            : undefined,
+          activeItemIdByBlockId[block.id]
         )
       : undefined;
-    const unifiedDividerColor = resolveUnifiedDividerColor(unifiedCardSurfaceBg);
-    const innerCardRadius = hasUnifiedCardChrome ? 0 : s.borderRadius;
-    const isZeroPadCard = padTop === 0 && padBottom === 0 && padLeft === 0 && padRight === 0;
+    const unifiedDividerColor =
+      standaloneMergedSurface?.dividerColor ??
+      resolveUnifiedDividerColor(unifiedCardSurfaceBg);
+    const isSelfCardedMergedInChrome =
+      inMergedContainerCard || (isMergedStandalone && isSelfCardedBlockType(block.type));
+    const innerCardRadius = isSelfCardedMergedInChrome
+      ? 0
+      : hasUnifiedCardChrome && !isMergedStandalone
+      ? Math.max(12, s.borderRadius || 16)
+      : s.borderRadius;
+    const useSeamlessInnerSurface =
+      inMergedContainerCard || Boolean(standaloneMergedSurface?.transparentInnerSurface);
+    const useSeamlessTopArch =
+      inMergedContainerCard || Boolean(standaloneMergedSurface?.seamlessTopArch);
+    const isZeroPadCard =
+      isSelfCardedMergedInChrome ||
+      (padTop === 0 && padBottom === 0 && padLeft === 0 && padRight === 0);
 
     const isHiddenBlock = s.visibility === 'hidden';
     return (
@@ -1273,6 +1327,9 @@ export function MobileCanvas({
 
         <div
           data-block-id={block.id}
+          data-merged-card-root={
+            isContainerMerged || Boolean(standaloneMergedSurface) ? '1' : undefined
+          }
           data-parent-horizontal={isHorizontalParent ? '1' : undefined}
           data-jump-title={jumpSearchText || undefined}
           onPointerDown={(e) => startBlockLongPressDrag(block, Boolean(s.locked), e)}
@@ -1362,6 +1419,22 @@ export function MobileCanvas({
             const unifiedCardStyle: React.CSSProperties = hasUnifiedCardChrome
               ? {
                   backgroundColor: unifiedCardSurfaceBg,
+                  ...(standaloneMergedSurface?.cardBgImage
+                    ? { backgroundImage: standaloneMergedSurface.cardBgImage }
+                    : {}),
+                  ...(standaloneMergedSurface?.cssVars
+                    ? (standaloneMergedSurface.cssVars as React.CSSProperties)
+                    : {}),
+                  ...(isMergedStandalone && isSelfCardedBlockType(block.type)
+                    ? { padding: '0px' }
+                    : !isMergedStandalone &&
+                      isSelfCardedBlockType(block.type) &&
+                      padTop === 0 &&
+                      padBottom === 0 &&
+                      padLeft === 0 &&
+                      padRight === 0
+                    ? { padding: '12px' }
+                    : {}),
                   borderRadius: `${Math.max(16, s.borderRadius || 20)}px`,
                   border:
                     inlineStyle.borderStyle && inlineStyle.borderStyle !== 'none'
@@ -1372,6 +1445,31 @@ export function MobileCanvas({
                       ? inlineStyle.boxShadow
                       : '0 6px 22px rgba(15, 23, 42, 0.06)',
                   overflow: 'hidden',
+                  transition: 'background-color 280ms ease',
+                }
+              : isContainerMerged && containerMergedSurface
+              ? {
+                  backgroundColor: containerMergedSurface.cardBg,
+                  backgroundImage: containerMergedSurface.cardBgImage,
+                  ...(containerMergedSurface.cssVars
+                    ? (containerMergedSurface.cssVars as React.CSSProperties)
+                    : {}),
+                  padding: '0px',
+                  overflow: 'hidden',
+                  transition: 'background-color 280ms ease',
+                }
+              : inMergedContainerCard
+              ? {
+                  padding: '0px',
+                  marginTop: '0px',
+                  marginBottom: '0px',
+                  borderRadius: '0px',
+                  borderWidth: '0px',
+                  borderStyle: 'none',
+                  boxShadow: 'none',
+                  backgroundColor: 'transparent',
+                  backgroundImage: undefined,
+                  overflow: 'visible',
                 }
               : {};
             return {
@@ -1479,12 +1577,23 @@ export function MobileCanvas({
           {/* UI Standar Semua Card & Blok: Judul Bagian Menyatu di Dalam Kartu */}
           {hasUnifiedSectionHeader && (() => {
               const headerAlign = block.content.sectionHeaderAlign ?? 'left';
-              const headerColor = resolveUnifiedHeaderTextColor(
-                block,
-                theme,
-                resolvedTextColor,
-                unifiedCardSurfaceBg
-              );
+              const headerColor =
+                standaloneMergedSurface?.headerTextColor ??
+                resolveUnifiedHeaderTextColor(
+                  block,
+                  theme,
+                  resolvedTextColor,
+                  unifiedCardSurfaceBg,
+                  activeItemIdByBlockId[block.id]
+                );
+              const headerLinkColor =
+                standaloneMergedSurface?.headerLinkColor ??
+                resolveUnifiedHeaderLinkColor(
+                  block,
+                  theme,
+                  unifiedCardSurfaceBg,
+                  activeItemIdByBlockId[block.id]
+                );
               const headerSize = Math.max(12, Math.min(26, block.content.sectionHeaderSize ?? 15));
               const linkLabel = block.content.sectionHeaderLinkLabel?.trim() || '';
               const isHeaderSelected = isSelected && selectedSubLayerId === 'section_header';
@@ -1492,10 +1601,19 @@ export function MobileCanvas({
                 <div
                   data-canvas-sublayer="section_header"
                   style={{
+                    position: 'relative',
+                    zIndex: 35,
                     borderBottomColor: unifiedDividerColor,
+                    backgroundColor: standaloneMergedSurface?.headerBg,
+                    backgroundImage: standaloneMergedSurface?.headerBgImage,
+                    transition: 'background-color 280ms ease',
                   }}
                   className={`${
-                    isZeroPadCard ? 'px-4 pt-3.5 pb-2.5' : 'pb-2.5 mb-1'
+                    isZeroPadCard
+                      ? standaloneMergedSurface?.seamlessTopArch
+                        ? 'px-4 pt-3.5 pb-1.5'
+                        : 'px-4 pt-3.5 pb-2.5'
+                      : 'pb-2.5 mb-1'
                   } flex items-center gap-2 transition-all ${
                     isHeaderSelected ? 'ring-2 ring-[#00C98A] ring-inset rounded-t-xl' : ''
                   } ${
@@ -1519,7 +1637,7 @@ export function MobileCanvas({
                   )}
                   {linkLabel && (
                     <span
-                      style={{ color: theme.accentColor || '#0284C7' }}
+                      style={{ color: headerLinkColor }}
                       className="text-xs font-semibold shrink-0"
                     >
                       {linkLabel}
@@ -1653,6 +1771,50 @@ export function MobileCanvas({
                         </div>
                       ))}
                     </div>
+                  ) : isContainerMerged && containerMergedSurface && containerMergeInfo.primaryChild ? (
+                    children.map((child) => {
+                      if (isSectionHeaderRowBlock(child)) {
+                        const adaptedRow = applyMergedHeaderContrastToRow(
+                          child,
+                          containerMergedSurface
+                        );
+                        return (
+                          <div
+                            key={child.id}
+                            style={{
+                              position: 'relative',
+                              zIndex: 35,
+                              padding: containerMergedSurface.seamlessTopArch
+                                ? '14px 16px 4px 16px'
+                                : '14px 16px 6px 16px',
+                              backgroundColor: containerMergedSurface.headerBg,
+                              backgroundImage: containerMergedSurface.headerBgImage,
+                              transition: 'background-color 280ms ease',
+                            }}
+                          >
+                            {renderBlockContent(
+                              adaptedRow,
+                              depth + 1,
+                              containerMergedSurface.headerTextColor
+                            )}
+                          </div>
+                        );
+                      }
+                      if (child.id === containerMergeInfo.primaryChild?.id) {
+                        return renderBlockContent(
+                          child,
+                          depth + 1,
+                          nextInheritedTextColor,
+                          false,
+                          true
+                        );
+                      }
+                      return (
+                        <div key={child.id} className="px-3.5 py-2">
+                          {renderBlockContent(child, depth + 1, nextInheritedTextColor)}
+                        </div>
+                      );
+                    })
                   ) : (
                     children.map((child) =>
                       renderBlockContent(child, depth + 1, nextInheritedTextColor)
@@ -2980,6 +3142,19 @@ export function MobileCanvas({
                     </span>
                   ) : null;
 
+                  const itemButtons = resolveUnifiedCardButtons({
+                    blockType: 'catalog',
+                    blockId: block.id,
+                    itemId: item.id,
+                    content: block.content,
+                    cartCheckout,
+                    themeAccent: theme.accentColor,
+                    legacyPrimaryLabel: item.ctaLabel || '+ Keranjang',
+                  });
+                  const showCatalogBar =
+                    !itemButtons.isCardClickMode &&
+                    (itemButtons.primary.enabled || itemButtons.secondary.enabled);
+
                   if (advanceOptions.blockLayout === 'grid') {
                     return (
                       <div
@@ -3006,25 +3181,13 @@ export function MobileCanvas({
                               <span className="opacity-70 font-normal">{unitSoldText}</span>
                             </div>
                           </div>
-                          {cartEnabled && (
-                            <div
-                              className="w-full font-semibold text-white flex items-center justify-center"
-                              style={{
-                                backgroundColor: theme.accentColor,
-                                padding: cartBtn.gridPadding,
-                                fontSize: `${cartBtn.gridFontSize}px`,
-                                borderRadius: `${cartBtn.gridRadius}px`,
-                                gap: `${cartBtn.gridGap}px`,
-                              }}
-                            >
-                              <ShoppingCart
-                                style={{
-                                  width: `${cartBtn.gridIconSize}px`,
-                                  height: `${cartBtn.gridIconSize}px`,
-                                }}
-                              />
-                              <span>+ Keranjang</span>
-                            </div>
+                          {showCatalogBar && (
+                            <UnifiedCardActionBar
+                              buttons={itemButtons}
+                              dense
+                              isEditor
+                              className="w-full"
+                            />
                           )}
                         </div>
                       </div>
@@ -3044,7 +3207,7 @@ export function MobileCanvas({
                       >
                         {badgeEl && <div className="absolute top-2.5 left-2.5 z-10">{badgeEl}</div>}
                         {renderThumb('w-full bg-slate-100', '16/10')}
-                        <div className="p-3 flex items-center justify-between gap-2">
+                        <div className="p-3 space-y-2">
                           <div className="min-w-0">
                             <div className="text-xs font-bold truncate">{item.title}</div>
                             <div className="text-[11px] opacity-75 mt-0.5 tabular-nums">
@@ -3052,32 +3215,14 @@ export function MobileCanvas({
                               {unitSoldText}
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <span
-                              className="text-xs font-semibold"
-                              style={{ color: theme.accentColor }}
-                            >
-                              {item.ctaLabel}
-                            </span>
-                            {cartEnabled && (
-                              <span
-                                className="text-white inline-flex items-center justify-center"
-                                style={{
-                                  backgroundColor: theme.accentColor,
-                                  width: `${cartBtn.iconBoxSize}px`,
-                                  height: `${cartBtn.iconBoxSize}px`,
-                                  borderRadius: `${cartBtn.iconBoxRadius}px`,
-                                }}
-                              >
-                                <ShoppingCart
-                                  style={{
-                                    width: `${cartBtn.iconOnlySize}px`,
-                                    height: `${cartBtn.iconOnlySize}px`,
-                                  }}
-                                />
-                              </span>
-                            )}
-                          </div>
+                          {showCatalogBar && (
+                            <UnifiedCardActionBar
+                              buttons={itemButtons}
+                              dense
+                              isEditor
+                              className="w-full"
+                            />
+                          )}
                         </div>
                       </div>
                     );
@@ -3111,32 +3256,14 @@ export function MobileCanvas({
                             </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <div
-                            className="flex-1 py-2 px-3 rounded-lg text-center text-xs font-semibold text-white"
-                            style={{ backgroundColor: theme.accentColor }}
-                          >
-                            {item.ctaLabel}
-                          </div>
-                          {cartEnabled && (
-                            <div
-                              className="border font-semibold flex items-center justify-center shrink-0"
-                              style={{
-                                borderColor: theme.accentColor,
-                                color: theme.accentColor,
-                                padding: cartBtn.compactPadding,
-                                borderRadius: `${cartBtn.compactRadius}px`,
-                              }}
-                            >
-                              <ShoppingCart
-                                style={{
-                                  width: `${cartBtn.compactIconSize}px`,
-                                  height: `${cartBtn.compactIconSize}px`,
-                                }}
-                              />
-                            </div>
-                          )}
-                        </div>
+                        {showCatalogBar && (
+                          <UnifiedCardActionBar
+                            buttons={itemButtons}
+                            dense
+                            isEditor
+                            className="w-full"
+                          />
+                        )}
                       </div>
                     );
                   }
@@ -3150,43 +3277,48 @@ export function MobileCanvas({
                         backgroundColor: theme.cardBg,
                         borderColor: theme.borderColor,
                       }}
-                      className="rounded-xl border p-2.5 flex items-center gap-3"
+                      className="rounded-xl border p-2.5 space-y-2"
                     >
-                      {renderThumb(
-                        ratio && ratio !== 'auto'
-                          ? 'w-16 rounded-lg bg-slate-100 shrink-0'
-                          : 'w-14 h-14 rounded-lg bg-slate-100 shrink-0'
-                      )}
-                      <div className="min-w-0 flex-1">
-                        {badgeEl && <div className="mb-0.5">{badgeEl}</div>}
-                        <div className="text-xs font-bold truncate">{item.title}</div>
-                        <div className="text-[11px] opacity-70 truncate mt-0.5">{item.subtitle}</div>
-                        <div
-                          className="text-[11px] font-semibold mt-1 tabular-nums"
-                          style={{ color: theme.accentColor }}
-                        >
-                          {item.price}
-                          <span className="opacity-70 font-normal">{unitSoldText}</span>
+                      <div className="flex items-center gap-3">
+                        {renderThumb(
+                          ratio && ratio !== 'auto'
+                            ? 'w-16 rounded-lg bg-slate-100 shrink-0'
+                            : 'w-14 h-14 rounded-lg bg-slate-100 shrink-0'
+                        )}
+                        <div className="min-w-0 flex-1">
+                          {badgeEl && <div className="mb-0.5">{badgeEl}</div>}
+                          <div className="text-xs font-bold truncate">{item.title}</div>
+                          <div className="text-[11px] opacity-70 truncate mt-0.5">
+                            {item.subtitle}
+                          </div>
+                          <div
+                            className="text-[11px] font-semibold mt-1 tabular-nums"
+                            style={{ color: theme.accentColor }}
+                          >
+                            {item.price}
+                            <span className="opacity-70 font-normal">{unitSoldText}</span>
+                          </div>
                         </div>
+                        {showCatalogBar &&
+                          !itemButtons.secondary.enabled &&
+                          itemButtons.layout === 'compact' && (
+                            <UnifiedCardActionBar
+                              buttons={itemButtons}
+                              dense
+                              isEditor
+                              className="shrink-0"
+                            />
+                          )}
                       </div>
-                      {cartEnabled && (
-                        <div
-                          className="text-white flex items-center justify-center shrink-0"
-                          style={{
-                            backgroundColor: theme.accentColor,
-                            width: `${cartBtn.iconBoxSize}px`,
-                            height: `${cartBtn.iconBoxSize}px`,
-                            borderRadius: `${cartBtn.iconBoxRadius}px`,
-                          }}
-                        >
-                          <ShoppingCart
-                            style={{
-                              width: `${cartBtn.iconOnlySize}px`,
-                              height: `${cartBtn.iconOnlySize}px`,
-                            }}
+                      {showCatalogBar &&
+                        (itemButtons.secondary.enabled || itemButtons.layout !== 'compact') && (
+                          <UnifiedCardActionBar
+                            buttons={itemButtons}
+                            dense
+                            isEditor
+                            className="w-full"
                           />
-                        </div>
-                      )}
+                        )}
                     </div>
                   );
                 })}
@@ -3464,6 +3596,7 @@ export function MobileCanvas({
           <FnbCatalogCard
             block={block}
             theme={theme}
+            cartCheckout={cartCheckout}
             cartQtyLookup={fnbPreviewQtys}
             renderChildNode={(ch) => renderBlockContent(ch, depth + 1, nextInheritedTextColor)}
             childrenSlot={
@@ -3493,9 +3626,16 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
+            cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
+            seamlessTopArch={useSeamlessTopArch}
             isEditor
             cartQtyMap={fnbPreviewQtys}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
             onAddCart={(item: FnbHeroSlideItem) => {
               setFnbPreviewQtys((prev) => ({ ...prev, [item.id]: (prev[item.id] ?? 0) + 1 }));
             }}
@@ -3517,9 +3657,16 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
+            cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
+            seamlessSurface={useSeamlessInnerSurface}
             isEditor
             cartQtyMap={fnbPreviewQtys}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
             onAddCart={(item: FnbHeroSlideItem) => {
               setFnbPreviewQtys((prev) => ({ ...prev, [item.id]: (prev[item.id] ?? 0) + 1 }));
             }}
@@ -3541,7 +3688,9 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
+            cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
+            seamlessSurface={useSeamlessInnerSurface}
             isEditor
             isSelected={isSelected}
             defaultPrimaryLabel={
@@ -3617,11 +3766,26 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
+            cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
             isEditor
             cartQtyMap={fnbPreviewQtys}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
             onAddCart={(item: InteractiveBoxItem) => {
               setFnbPreviewQtys((prev) => ({ ...prev, [item.id]: (prev[item.id] ?? 0) + 1 }));
+            }}
+            onIncCart={(item: InteractiveBoxItem) => {
+              setFnbPreviewQtys((prev) => ({ ...prev, [item.id]: (prev[item.id] ?? 0) + 1 }));
+            }}
+            onDecCart={(item: InteractiveBoxItem) => {
+              setFnbPreviewQtys((prev) => ({
+                ...prev,
+                [item.id]: Math.max(0, (prev[item.id] ?? 0) - 1),
+              }));
             }}
             onOpenCart={onOpenPreview}
           />
@@ -3632,9 +3796,15 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
+            cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
             isEditor
             cartQtyMap={fnbPreviewQtys}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
             onAddCart={(item: ProductBoxRevealItem) => {
               setFnbPreviewQtys((prev) => ({ ...prev, [item.id]: (prev[item.id] ?? 0) + 1 }));
             }}
@@ -3656,6 +3826,7 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
+            cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
             isEditor
             onAddMixToCart={(payload) => {
@@ -3673,6 +3844,7 @@ export function MobileCanvas({
             blockId={block.id}
             content={block.content}
             theme={theme}
+            cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
             isEditor
             onAddMixToCart={(payload) => {
@@ -3688,12 +3860,22 @@ export function MobileCanvas({
         {block.type === 'cart_button' && (() => {
           const itemKey = `cb_${block.id}`;
           const qty = fnbPreviewQtys[itemKey] ?? 0;
-          const accent = block.content.cartAccentColor || theme.accentColor;
+          const centerDef = resolveCenterDefaultButtonStyle(cartCheckout, theme);
+          const linkedOrderBtn = resolveBlockOrderButton(
+            cartCheckout,
+            block.content.actionOrderButtonId
+          );
+          const accent = block.content.cartAccentColor || centerDef.bgColor || theme.accentColor;
+          const btnText = block.content.cartAccentColor
+            ? resolveButtonContrastText(block.content.cartAccentColor, '#FFFFFF')
+            : centerDef.textColor;
+          const btnIcon = centerDef.icon;
           const showInfo = block.content.cartShowProductInfo !== false;
           const prodName = block.content.cartProductName?.trim() || 'Produk Pilihan';
           const prodDesc = block.content.cartProductDesc?.trim() || '';
           const prodPrice = block.content.cartProductPrice?.trim() || 'Rp 0';
-          const btnLabel = block.content.cartButtonLabel?.trim() || 'Tambah';
+          const btnLabel =
+            block.content.cartButtonLabel?.trim() || linkedOrderBtn?.label || 'Tambah';
           return (
             <div className="flex items-center justify-between gap-2.5 text-left">
               {showInfo && (
@@ -3767,8 +3949,8 @@ export function MobileCanvas({
                           [itemKey]: (prev[itemKey] ?? 0) + 1,
                         }))
                       }
-                      style={{ backgroundColor: accent }}
-                      className="w-6 h-6 rounded-full text-white flex items-center justify-center cursor-pointer"
+                      style={{ backgroundColor: accent, color: btnText }}
+                      className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
                       aria-label="Tambah"
                     >
                       <Plus className="w-3 h-3" />
@@ -3783,12 +3965,18 @@ export function MobileCanvas({
                         [itemKey]: (prev[itemKey] ?? 0) + 1,
                       }))
                     }
-                    style={{ backgroundColor: accent }}
-                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-white text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
+                    style={{ backgroundColor: accent, color: btnText }}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
                       !showInfo ? 'w-full' : ''
                     }`}
                   >
-                    <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                    {btnIcon !== 'none' && (
+                      <OrderButtonIcon
+                        icon={btnIcon}
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: btnText }}
+                      />
+                    )}
                     <span>{btnLabel}</span>
                   </button>
                 )}
@@ -3972,8 +4160,10 @@ export function MobileCanvas({
           const unifiedOrder = resolveShowcaseCardUnifiedOrder(block);
           return (
             <ShowcaseCardView
+              blockId={block.id}
               content={block.content}
               theme={theme}
+              cartCheckout={cartCheckout}
               borderRadius={innerCardRadius}
               blockStyle={s}
               isEditor

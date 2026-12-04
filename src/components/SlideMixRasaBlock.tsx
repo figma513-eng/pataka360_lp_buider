@@ -6,7 +6,12 @@ import {
   MessageCircle,
   ShoppingCart,
 } from 'lucide-react';
-import type { BlockContent, MixRasaFlavorItem, PageTheme } from '../types/builder';
+import type {
+  BlockContent,
+  GlobalCartCheckoutConfig,
+  MixRasaFlavorItem,
+  PageTheme,
+} from '../types/builder';
 import {
   type MixRasaCartPayload,
   buildMixRasaCartPayload,
@@ -14,6 +19,12 @@ import {
   formatMixRasaRp,
   parseMixRasaPrice,
 } from './MixRasaConfigurator';
+import {
+  type CardActionItemPayload,
+  type ResolvedUnifiedCardButtons,
+  resolveUnifiedCardButtons,
+} from '../utils/cardActionResolver';
+import { UnifiedCardActionBar } from './UnifiedCardActionBar';
 
 interface SlideMixRasaBlockProps {
   blockId: string;
@@ -21,9 +32,19 @@ interface SlideMixRasaBlockProps {
   theme: PageTheme;
   borderRadius?: number;
   isEditor?: boolean;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  fallbackWaNumber?: string;
   onAddMixToCart?: (payload: MixRasaCartPayload) => void;
   onBackClick?: () => void;
   onAdminCtaClick?: (productTitle: string, productPrice: string) => void;
+  onCardPrimaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
+  onCardSecondaryAction?: (payload: {
+    item: CardActionItemPayload;
+    buttons: ResolvedUnifiedCardButtons;
+  }) => void;
 }
 
 function resolveFlavorIndex(
@@ -52,9 +73,13 @@ export function SlideMixRasaBlock({
   theme,
   borderRadius = 24,
   isEditor = false,
+  cartCheckout,
+  fallbackWaNumber,
   onAddMixToCart,
   onBackClick,
   onAdminCtaClick,
+  onCardPrimaryAction,
+  onCardSecondaryAction,
 }: SlideMixRasaBlockProps) {
   const flavors = useMemo(
     () => (Array.isArray(content.slideMixFlavors) ? content.slideMixFlavors : []),
@@ -357,8 +382,46 @@ export function SlideMixRasaBlock({
     window.setTimeout(() => setDiceSpin(false), 420);
   };
 
-  const handleAddToCart = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const unifiedButtons = resolveUnifiedCardButtons(
+    { id: blockId, type: 'slide_mix_rasa', content },
+    theme,
+    cartCheckout,
+    {
+      fallbackWaPhone: fallbackWaNumber || waNumber,
+      defaultPrimaryBg: cartButtonBg,
+    }
+  );
+
+  const buildCurrentActionItem = (): CardActionItemPayload => {
+    const payload = buildMixRasaCartPayload({
+      title,
+      productSize: effectiveSize,
+      sliceCount: 2,
+      selectedFlavors: selectedPair,
+      totalAmount,
+    });
+    return {
+      id: payload.itemId,
+      title: payload.title,
+      price: payload.price,
+      image: payload.image,
+      variant: payload.variant,
+    };
+  };
+
+  const handlePrimaryUnified = () => {
+    if (isEditor) return;
+    if (onCardPrimaryAction) {
+      onCardPrimaryAction({
+        item: buildCurrentActionItem(),
+        buttons: unifiedButtons,
+      });
+      if (unifiedButtons.primary.destination === 'loop_pesanan') {
+        setJustAdded(true);
+        window.setTimeout(() => setJustAdded(false), 1400);
+      }
+      return;
+    }
     const payload = buildMixRasaCartPayload({
       title,
       productSize: effectiveSize,
@@ -369,6 +432,31 @@ export function SlideMixRasaBlock({
     onAddMixToCart?.(payload);
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 1400);
+  };
+
+  const handleSecondaryUnified = () => {
+    if (isEditor) return;
+    if (onCardSecondaryAction) {
+      onCardSecondaryAction({
+        item: buildCurrentActionItem(),
+        buttons: unifiedButtons,
+      });
+      return;
+    }
+    if (onAdminCtaClick) {
+      onAdminCtaClick(
+        `${title} (${leftFlavor.name} + ${rightFlavor.name})`,
+        formatMixRasaRp(totalAmount)
+      );
+      return;
+    }
+    if (waUrl && typeof window !== 'undefined') {
+      const a = document.createElement('a');
+      a.href = waUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.click();
+    }
   };
 
   const renderWheelSide = (side: 'left' | 'right') => {
@@ -712,96 +800,25 @@ export function SlideMixRasaBlock({
           </div>
         </div>
 
-        {/* Aksi Pemesanan Lynk Builder (Ukuran & Ikon Saja / Ikon + Teks) */}
-        {(floatingCartEnabled || waEnabled || adminCtaEnabled) && (
-          <div
-            data-canvas-sublayer="smr_actions"
-            className={`pt-1 ${
-              isIconOnly
-                ? 'flex flex-wrap items-center justify-center gap-3'
-                : useRowLayout
-                ? 'flex flex-wrap items-center gap-2'
-                : 'flex flex-col gap-2'
-            }`}
-          >
-            {floatingCartEnabled && (
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                title={cartButtonLabel}
-                aria-label={cartButtonLabel}
-                className={`${
-                  isIconOnly ? 'shrink-0' : useRowLayout ? 'flex-1 min-w-[120px]' : 'w-full'
-                } ${btnSizeClasses} text-white font-extrabold flex items-center justify-center shadow-sm active:scale-[0.97] transition-all cursor-pointer`}
-                style={{
-                  backgroundColor: justAdded ? '#059669' : cartButtonBg,
-                  boxShadow: `0 8px 18px -6px ${justAdded ? '#059669' : cartButtonBg}88`,
-                }}
-              >
-                {justAdded ? (
-                  <>
-                    <Check className={iconSizeClass} strokeWidth={2.6} />
-                    {!isIconOnly && <span className="truncate">Masuk Keranjang!</span>}
-                  </>
-                ) : (
-                  <>
-                    <ShoppingCart className={iconSizeClass} strokeWidth={2.2} />
-                    {!isIconOnly && <span className="truncate">{cartButtonLabel}</span>}
-                  </>
-                )}
-              </button>
-            )}
-
-            {waEnabled && (
-              <a
-                href={waUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={waLabel}
-                aria-label={waLabel}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (isEditor) e.preventDefault();
-                }}
-                className={`${
-                  isIconOnly ? 'shrink-0' : useRowLayout ? 'flex-1 min-w-[120px]' : 'w-full'
-                } ${btnSizeClasses} text-white font-bold flex items-center justify-center transition-all cursor-pointer no-underline active:scale-[0.97]`}
-                style={{
-                  backgroundColor: '#16A34A',
-                  boxShadow: '0 6px 16px -6px rgba(22, 163, 74, 0.55)',
-                }}
-              >
-                <MessageCircle className={iconSizeClass} strokeWidth={2.2} />
-                {!isIconOnly && <span className="truncate">{waLabel}</span>}
-              </a>
-            )}
-
-            {adminCtaEnabled && (
-              <button
-                type="button"
-                title={adminCtaLabel}
-                aria-label={adminCtaLabel}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!isEditor) {
-                    onAdminCtaClick?.(
-                      `${title} (${leftFlavor.name} + ${rightFlavor.name})`,
-                      formatMixRasaRp(totalAmount)
-                    );
-                  }
-                }}
-                className={`${
-                  isIconOnly ? 'shrink-0' : useRowLayout ? 'flex-1 min-w-[120px]' : 'w-full'
-                } ${btnSizeClasses} text-white font-bold flex items-center justify-center transition-all cursor-pointer active:scale-[0.97]`}
-                style={{
-                  backgroundColor: adminCtaBg,
-                  boxShadow: `0 6px 14px -6px ${adminCtaBg}66`,
-                }}
-              >
-                <MessageCircle className={iconSizeClass} strokeWidth={2.1} />
-                {!isIconOnly && <span className="truncate">{adminCtaLabel}</span>}
-              </button>
-            )}
+        {/* Unified Card Action Buttons */}
+        {unifiedButtons.hasVisibleButtons && (
+          <div data-canvas-sublayer="smr_actions" className="pt-1">
+            <UnifiedCardActionBar
+              buttons={
+                justAdded
+                  ? {
+                      ...unifiedButtons,
+                      primary: {
+                        ...unifiedButtons.primary,
+                        label: 'Masuk Keranjang!',
+                        bgColor: '#059669',
+                      },
+                    }
+                  : unifiedButtons
+              }
+              onPrimaryClick={handlePrimaryUnified}
+              onSecondaryClick={handleSecondaryUnified}
+            />
           </div>
         )}
       </div>
