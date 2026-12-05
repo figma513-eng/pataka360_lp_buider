@@ -207,6 +207,11 @@ import {
   renderWhatsappFormattedText,
 } from '../../utils/whatsappFormatRenderer';
 import type { BuilderSubPage } from '../../types/builder';
+import {
+  parseCssColor,
+  rgbToHex,
+  sampleTopEdgePhotoColor,
+} from '../../utils/mobileBrowserChrome';
 
 type PreviewSubPage =
   | { type: 'home' }
@@ -430,7 +435,20 @@ function resolveBlockCartMeta(
 
 
 
-export type PageRuntimeMode = 'preview' | 'item_preview' | 'live';
+export type PageRuntimeMode = 'preview' | 'item_preview' | 'embedded_preview' | 'live';
+
+export interface PreviewChromeColors {
+  topBg: string;
+  bottomBg: string;
+  scrolledPastHero?: boolean;
+}
+
+export interface PreviewNavigationSnapshot {
+  canGoBack: boolean;
+  pageLabel: string;
+  cartCount: number;
+  hasCartFeature: boolean;
+}
 
 export interface PageRuntimeRendererProps {
   projectId: string;
@@ -438,6 +456,16 @@ export interface PageRuntimeRendererProps {
   mode?: PageRuntimeMode;
   onClose?: () => void;
   viewportWidth?: number;
+  viewportHeight?: number;
+  /** Top status bar overlay height (px) when phone frame floats status bar seamlessly over hero */
+  topSafeInsetPx?: number;
+  /** Hide desktop scrollbar gutter */
+  mobileTouchScroll?: boolean;
+  browserBackNonce?: number;
+  browserHomeNonce?: number;
+  openCartNonce?: number;
+  onChromeColorsChange?: (colors: PreviewChromeColors) => void;
+  onNavigationStateChange?: (snapshot: PreviewNavigationSnapshot) => void;
   alwaysShowFloatingPreview?: boolean;
   previewFloatingCapsuleOverride?: {
     count: number;
@@ -452,18 +480,30 @@ export function PageRuntimeRenderer({
   mode = 'preview',
   onClose,
   viewportWidth,
+  viewportHeight,
+  topSafeInsetPx = 0,
+  mobileTouchScroll = false,
+  browserBackNonce = 0,
+  browserHomeNonce = 0,
+  openCartNonce = 0,
+  onChromeColorsChange,
+  onNavigationStateChange,
   alwaysShowFloatingPreview = false,
   previewFloatingCapsuleOverride,
 }: PageRuntimeRendererProps) {
   const isLive = mode === 'live';
   const isItemPreview = mode === 'item_preview';
-  const isPreviewModal = mode === 'preview';
+  const isEmbeddedPreview = mode === 'embedded_preview';
+  const isPreviewModal = mode === 'preview' || isEmbeddedPreview;
   const overlayPos = isLive ? 'fixed' : 'absolute';
   const [submittedForms, setSubmittedForms] = useState<Record<string, boolean>>({});
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('mobile-440');
   const [previewSize, setPreviewSize] = useState<{ width: number; height: number }>(() => {
     if (isLive && typeof window !== 'undefined') {
       return { width: window.innerWidth, height: window.innerHeight };
+    }
+    if (isEmbeddedPreview && viewportWidth) {
+      return { width: viewportWidth, height: viewportHeight ?? 852 };
     }
     if (isItemPreview && viewportWidth) {
       return { width: viewportWidth, height: 640 };
@@ -550,6 +590,7 @@ export function PageRuntimeRenderer({
     }
   }, [cart, isLive, cartStorageKey]);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const [isScrolledPastHero, setIsScrolledPastHero] = useState(false);
   const sheetCloseTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const pub = useMemo(() => resolveProjectPublishing(project), [project]);
@@ -572,12 +613,15 @@ export function PageRuntimeRenderer({
   }, []);
 
   useEffect(() => {
-    if (isItemPreview && viewportWidth) {
+    if ((isItemPreview || isEmbeddedPreview) && viewportWidth) {
+      const nextH = isEmbeddedPreview ? viewportHeight ?? 852 : 640;
       setPreviewSize((prev) =>
-        prev.width === viewportWidth ? prev : { ...prev, width: viewportWidth }
+        prev.width === viewportWidth && prev.height === nextH
+          ? prev
+          : { width: viewportWidth, height: nextH }
       );
     }
-  }, [isItemPreview, viewportWidth]);
+  }, [isItemPreview, isEmbeddedPreview, viewportWidth, viewportHeight]);
 
   useEffect(() => {
     if (!isLive || typeof window === 'undefined') return;
@@ -624,6 +668,10 @@ export function PageRuntimeRenderer({
     currentCustomPageId !== 'home'
       ? projectPages.find((p) => p.id === currentCustomPageId) ?? null
       : null;
+
+  useEffect(() => {
+    setIsScrolledPastHero(false);
+  }, [subPage.type, currentCustomPageId, topSafeInsetPx]);
 
   const openCustomPage = (targetPageId: string) => {
     const clean = (targetPageId || 'home').trim();
@@ -1410,7 +1458,8 @@ export function PageRuntimeRenderer({
     block: BuilderBlock,
     depth = 0,
     inheritedTextColor?: string,
-    inMergedContainerCard = false
+    inMergedContainerCard = false,
+    extraTopInsetPx = 0
   ): React.ReactNode => {
     if (block.style?.visibility === 'hidden') return null;
     const hasSectionHeader = hasBlockSectionHeader(block);
@@ -1443,7 +1492,8 @@ export function PageRuntimeRenderer({
       depth,
       inheritedTextColor,
       shouldFrameUnifiedCard,
-      inMergedContainerCard
+      inMergedContainerCard,
+      extraTopInsetPx
     );
     const rawAction =
       block.type === 'menu_icon' || block.type === 'back_button' || block.type === 'button'
@@ -1787,7 +1837,8 @@ export function PageRuntimeRenderer({
     depth = 0,
     inheritedTextColor?: string,
     inUnifiedCard = false,
-    inMergedContainerCard = false
+    inMergedContainerCard = false,
+    extraTopInsetPx = 0
   ): React.ReactNode => {
     const s = resolveEffectiveBlockStyle(block.style, activePreviewBreakpoint);
     const isMergedInUnified = inUnifiedCard && isInnerCardBgMerged(block);
@@ -1813,7 +1864,16 @@ export function PageRuntimeRenderer({
     const marginTop = s.marginTop ?? 0;
     const isCircleImage = block.type === 'image' && block.content.imageShape === 'circle';
     const isHeroBanner = block.type === 'hero_profile' && (block.content.heroVariant ?? 'compact') === 'banner';
+    const isHeroBrandBar = block.type === 'hero_profile' && block.content.heroVariant === 'brand_bar';
     const isHeroCompact = block.type === 'hero_profile' && !isHeroBanner;
+    const outerTopInsetAdd =
+      extraTopInsetPx > 0 &&
+      !isHeroBanner &&
+      !isHeroBrandBar &&
+      !isMergedSelfCarded &&
+      block.type !== 'image'
+        ? extraTopInsetPx
+        : 0;
     const resolvedTextColor = resolveBlockTextColor(s, project.theme, inheritedTextColor);
     const nextInheritedTextColor =
       s.useThemeTextColor === false
@@ -1863,8 +1923,8 @@ export function PageRuntimeRenderer({
         isHeroBanner || isMergedSelfCarded
           ? '0px'
           : isUnmergedFramedUnified
-          ? '12px'
-          : `${padTop}px ${padRight}px ${padBottom}px ${padLeft}px`,
+          ? `${12 + outerTopInsetAdd}px 12px 12px 12px`
+          : `${padTop + outerTopInsetAdd}px ${padRight}px ${padBottom}px ${padLeft}px`,
       marginTop: inUnifiedCard || inMergedContainerCard ? '0px' : `${marginTop}px`,
       marginBottom: inUnifiedCard || inMergedContainerCard ? '0px' : `${s.marginBottom}px`,
       textAlign: s.align,
@@ -4009,6 +4069,7 @@ export function PageRuntimeRenderer({
             resolvedTextColor={resolvedTextColor}
             childrenSlot={heroChildrenSlot}
             cartCount={totalCartCount}
+            topSafeInsetPx={isHeroBanner || isHeroBrandBar ? extraTopInsetPx : 0}
             onOpenCart={() => setSubPage({ type: 'cart' })}
             onOpenWa={() => openHeroBarWa(block)}
             onOpenConsult={() => openFirstConsultOrWa(block)}
@@ -5406,12 +5467,31 @@ export function PageRuntimeRenderer({
         })()
       : null;
 
+  const firstVisibleHomeBlock =
+    subPage.type === 'home' && !currentCustomPage
+      ? project.blocks.find((b) => b.style?.visibility !== 'hidden') ?? null
+      : null;
+  const basePageTopPad =
+    project.advanceOptions.pageTopPadding ??
+    (firstVisibleHomeBlock?.style.fullBleed ? 0 : 12);
+  const firstBlockAbsorbsTopInset = Boolean(
+    !isLive &&
+      topSafeInsetPx > 0 &&
+      firstVisibleHomeBlock &&
+      basePageTopPad <= 6 &&
+      (firstVisibleHomeBlock.style.fullBleed ||
+        firstVisibleHomeBlock.type === 'hero_profile' ||
+        firstVisibleHomeBlock.type === 'fnb_hero_slider')
+  );
+
   const viewportCore = (
     <div
       className={
         isLive
-          ? 'flex-1 min-h-screen relative flex flex-col'
-          : 'flex-1 min-h-0 relative overflow-hidden flex flex-col rounded-b-[inherit]'
+          ? 'flex-1 min-h-[100dvh] relative flex flex-col'
+          : `flex-1 min-h-0 relative overflow-hidden flex flex-col rounded-b-[inherit]${
+              mobileTouchScroll ? ' mobile-sim-viewport' : ''
+            }`
       }
     >
       {!isItemPreview && secondaryHeroBarNode}
@@ -5434,17 +5514,33 @@ export function PageRuntimeRenderer({
           isLive
             ? undefined
             : (e) => {
-                setPreviewScrollTop(e.currentTarget.scrollTop);
+                const el = e.currentTarget;
+                const st = el.scrollTop;
+                setPreviewScrollTop(st);
+                if (topSafeInsetPx > 0) {
+                  let threshold = 10;
+                  if (firstBlockAbsorbsTopInset) {
+                    const firstEl = el.querySelector<HTMLElement>('[data-preview-first-block="1"]');
+                    if (firstEl) {
+                      threshold = Math.max(16, firstEl.offsetHeight - topSafeInsetPx - 8);
+                    }
+                  }
+                  const nextPast = st > threshold;
+                  setIsScrolledPastHero((prev) => (prev === nextPast ? prev : nextPast));
+                }
               }
         }
-        className={isLive ? 'flex-1 relative' : 'flex-1 overflow-y-auto relative'}
+        className={
+          isLive
+            ? 'flex-1 relative'
+            : `flex-1 overflow-y-auto overflow-x-clip relative${mobileTouchScroll ? ' no-scrollbar' : ''}`
+        }
         style={{
           backgroundColor: project.theme.canvasBg,
           color: project.theme.textColor,
           fontFamily: resolveCssFontFamily(project.theme.fontFamily),
           paddingTop: `${
-            project.advanceOptions.pageTopPadding ??
-            (project.blocks[0]?.style.fullBleed ? 0 : 12)
+            firstBlockAbsorbsTopInset ? basePageTopPad : basePageTopPad + (isLive ? 0 : topSafeInsetPx)
           }px`,
           paddingBottom:
             bottomNavbar.enabled && enabledNavItems.length > 0
@@ -5476,7 +5572,10 @@ export function PageRuntimeRenderer({
               }`}
             >
               {currentCustomPage && currentCustomPage.showBackButton !== false && (
-                <div className="px-4 py-2.5 mb-2 border-b border-black/10 flex items-center justify-between gap-2 bg-white/85 backdrop-blur-xs sticky top-0 z-10">
+                <div
+                  style={{ top: !isLive && topSafeInsetPx > 0 ? `${topSafeInsetPx}px` : '0px' }}
+                  className="px-4 py-2.5 mb-2 border-b border-black/10 flex items-center justify-between gap-2 bg-white/85 backdrop-blur-xs sticky z-10"
+                >
                   <button
                     type="button"
                     onClick={() => goBackPage()}
@@ -5503,22 +5602,27 @@ export function PageRuntimeRenderer({
                 const matchedContentCount = activeFilterBtn
                   ? visiblePageBlocks.filter((blk) => !isStructuralCategoryBlock(blk)).length
                   : 1;
+                const firstRenderedVisibleId =
+                  visiblePageBlocks.find((b) => b.style?.visibility !== 'hidden')?.id ?? null;
 
                 return (
                   <>
                     {visiblePageBlocks.map((block) => {
+                      const isFirstAbsorbingBlock =
+                        firstBlockAbsorbsTopInset && block.id === firstRenderedVisibleId;
                       const isStickyCat =
                         block.type === 'category_tabs' &&
                         Boolean(block.content.categoryStickyHeader);
                       const hasSubpageBackBar = Boolean(
                         currentCustomPage && currentCustomPage.showBackButton !== false
                       );
-                      const stickyTopPx =
+                      const stickyBaseTop =
                         block.content.categoryStickyTopOffset !== undefined
                           ? Math.max(0, Math.min(120, block.content.categoryStickyTopOffset))
                           : hasSubpageBackBar
                           ? 45
                           : 0;
+                      const stickyTopPx = stickyBaseTop + (isLive ? 0 : topSafeInsetPx);
                       const stickyBg =
                         block.content.categoryStickyBg?.trim() ||
                         (block.style.backgroundColor &&
@@ -5529,6 +5633,7 @@ export function PageRuntimeRenderer({
                       return (
                         <div
                           key={block.id}
+                          data-preview-first-block={isFirstAbsorbingBlock ? '1' : undefined}
                           style={
                             isStickyCat
                               ? {
@@ -5546,10 +5651,20 @@ export function PageRuntimeRenderer({
                               : undefined
                           }
                           className={
-                            block.style.fullBleed ? 'w-full px-0' : containerPaddingClass
+                            block.style.fullBleed
+                              ? isLive
+                                ? 'w-full px-0'
+                                : 'w-[calc(100%+2px)] -mx-px px-0'
+                              : containerPaddingClass
                           }
                         >
-                          {renderPreviewBlock(block, 0)}
+                          {renderPreviewBlock(
+                            block,
+                            0,
+                            undefined,
+                            false,
+                            isFirstAbsorbingBlock ? topSafeInsetPx : 0
+                          )}
                         </div>
                       );
                     })}
@@ -7690,6 +7805,7 @@ export function PageRuntimeRenderer({
             const isRoundedOrFloating = navMetrics.floating || navMetrics.borderRadius > 0;
             return (
               <div
+                data-live-bottom-nav="1"
                 style={{ paddingBottom: `${navMetrics.bottomOffset}px` }}
                 className={`pointer-events-none ${overlayPos} inset-x-0 bottom-0 z-20 flex justify-center`}
               >
@@ -8105,7 +8221,337 @@ export function PageRuntimeRenderer({
     </div>
   );
 
-  if (isItemPreview) {
+  // Embedded Preview: expose navigation state & live dynamic top/bottom chrome color sync
+  const lastBackNonceRef = useRef(browserBackNonce);
+  const lastHomeNonceRef = useRef(browserHomeNonce);
+  const lastCartNonceRef = useRef(openCartNonce);
+
+  useEffect(() => {
+    if (!isEmbeddedPreview) return;
+    if (browserBackNonce === lastBackNonceRef.current) return;
+    lastBackNonceRef.current = browserBackNonce;
+    if (activeSheetBlockId || activeNavSheetId) {
+      closeBottomSheet();
+      return;
+    }
+    if (subPage.type !== 'home') {
+      setSubPage({ type: 'home' });
+      scrollToTop();
+      return;
+    }
+    if (pageHistory.length > 1) {
+      goBackPage();
+      return;
+    }
+    scrollToTop();
+  }, [isEmbeddedPreview, browserBackNonce]);
+
+  useEffect(() => {
+    if (!isEmbeddedPreview) return;
+    if (browserHomeNonce === lastHomeNonceRef.current) return;
+    lastHomeNonceRef.current = browserHomeNonce;
+    closeBottomSheet();
+    setSubPage({ type: 'home' });
+    setPageHistory(['home']);
+    setTimeout(scrollToTop, 10);
+  }, [isEmbeddedPreview, browserHomeNonce]);
+
+  useEffect(() => {
+    if (!isEmbeddedPreview) return;
+    if (openCartNonce === lastCartNonceRef.current) return;
+    lastCartNonceRef.current = openCartNonce;
+    openCartPage();
+  }, [isEmbeddedPreview, openCartNonce]);
+
+  useEffect(() => {
+    if (!isEmbeddedPreview || !onNavigationStateChange) return;
+    const canGoBack =
+      Boolean(activeSheetBlockId || activeNavSheetId) ||
+      subPage.type !== 'home' ||
+      pageHistory.length > 1;
+    const pageLabel =
+      subPage.type === 'detail'
+        ? 'Detail Produk'
+        : subPage.type === 'cart'
+        ? 'Keranjang WA'
+        : subPage.type === 'consult'
+        ? globalConsultCenter.pageTitle || 'Konsultasi'
+        : subPage.type === 'combined'
+        ? globalCombinedCenter.pageTitle || 'Pesanan & Konsultasi'
+        : currentCustomPage
+        ? currentCustomPage.title
+        : project.title || 'Beranda';
+    onNavigationStateChange({
+      canGoBack,
+      pageLabel,
+      cartCount: totalCartCount,
+      hasCartFeature,
+    });
+  }, [
+    isEmbeddedPreview,
+    onNavigationStateChange,
+    activeSheetBlockId,
+    activeNavSheetId,
+    subPage.type,
+    pageHistory.length,
+    currentCustomPage,
+    project.title,
+    globalConsultCenter.pageTitle,
+    globalCombinedCenter.pageTitle,
+    totalCartCount,
+    hasCartFeature,
+  ]);
+
+  useEffect(() => {
+    if (!isEmbeddedPreview || !onChromeColorsChange) return;
+    let cancelled = false;
+    const canvasFallback = project.theme.canvasBg || '#FFFFFF';
+
+    const resolveTopHex = async (): Promise<string> => {
+      if (subPage.type !== 'home') {
+        return project.theme.cardBg || '#FFFFFF';
+      }
+      if (currentCustomPage && currentCustomPage.showBackButton !== false) {
+        return project.theme.cardBg || '#FFFFFF';
+      }
+      const container = scrollBodyRef.current;
+      if (!container) return canvasFallback;
+      const cRect = container.getBoundingClientRect();
+      // Check if top edge is a photo/banner (img or background-image)
+      const imgs = Array.from(container.querySelectorAll<HTMLImageElement>('img'));
+      for (const img of imgs) {
+        const src = img.currentSrc || img.src;
+        if (!src) continue;
+        const r = img.getBoundingClientRect();
+        if (r.width >= cRect.width * 0.65 && r.height >= 48 && r.top - cRect.top <= 28 && r.bottom > cRect.top + 10) {
+          const sampled = await sampleTopEdgePhotoColor(src);
+          if (sampled) return sampled;
+          break;
+        }
+      }
+      // Check opaque background of the topmost element inside scroll container
+      const firstBlock = container.querySelector<HTMLElement>('[data-block-id]');
+      if (firstBlock) {
+        const r = firstBlock.getBoundingClientRect();
+        if (r.top - cRect.top <= 24) {
+          const bg = window.getComputedStyle(firstBlock).backgroundColor;
+          const parsed = parseCssColor(bg);
+          if (parsed && parsed.a >= 0.85) {
+            return rgbToHex(parsed.r, parsed.g, parsed.b);
+          }
+        }
+      }
+      return canvasFallback;
+    };
+
+    const resolveBottomHex = (): string => {
+      if (activeSheetContent) {
+        return project.theme.cardBg || '#FFFFFF';
+      }
+      const showStandardCartBar =
+        subPage.type !== 'cart' && hasCartFeature && totalCartCount > 0 && !floatingCartConfig;
+      if (showStandardCartBar) {
+        return '#FFFFFF';
+      }
+      if (
+        subPage.type === 'home' &&
+        bottomNavbar.enabled &&
+        enabledNavItems.length > 0
+      ) {
+        const navMetrics = resolveNavbarMetrics(bottomNavbar);
+        if (!navMetrics.floating && navMetrics.layoutStyle !== 'icon_tiles') {
+          return bottomNavbar.barBg || '#FFFFFF';
+        }
+      }
+      return canvasFallback;
+    };
+
+    const raf = requestAnimationFrame(() => {
+      void resolveTopHex().then((topBg) => {
+        if (cancelled) return;
+        onChromeColorsChange({
+          topBg,
+          bottomBg: resolveBottomHex(),
+          scrolledPastHero: isScrolledPastHero,
+        });
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [
+    isEmbeddedPreview,
+    onChromeColorsChange,
+    subPage.type,
+    currentCustomPageId,
+    currentCustomPage,
+    activeSheetContent,
+    bottomNavbar,
+    enabledNavItems.length,
+    hasCartFeature,
+    totalCartCount,
+    floatingCartConfig,
+    project.theme.canvasBg,
+    project.theme.cardBg,
+    project.blocks,
+    viewportWidth,
+    viewportHeight,
+    isScrolledPastHero,
+  ]);
+
+  // Live mobile browser UX guard: prevent accidental pull-to-refresh, edge-swipe back/forward,
+  // and handle virtual keyboard visibility smoothly across Safari, Chrome, and In-App WebViews.
+  useEffect(() => {
+    if (!isLive || typeof window === 'undefined' || typeof document === 'undefined') return;
+    document.documentElement.setAttribute('data-live-site', '1');
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let startedNearEdge = false;
+    let isInteractiveInput = false;
+
+    const hasScrolledAncestorY = (el: HTMLElement | null): boolean => {
+      let cur: HTMLElement | null = el;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        if (cur.scrollTop > 0) {
+          const ov = window.getComputedStyle(cur).overflowY;
+          if (ov === 'auto' || ov === 'scroll') return true;
+        }
+        cur = cur.parentElement;
+      }
+      return false;
+    };
+
+    const hasScrollableAncestorX = (el: HTMLElement | null, dx: number): boolean => {
+      let cur: HTMLElement | null = el;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        if (cur.scrollWidth > cur.clientWidth + 2) {
+          const ov = window.getComputedStyle(cur).overflowX;
+          if (ov === 'auto' || ov === 'scroll') {
+            if (dx > 0 && cur.scrollLeft > 0) return true;
+            if (dx < 0 && cur.scrollLeft + cur.clientWidth < cur.scrollWidth - 1) return true;
+          }
+        }
+        cur = cur.parentElement;
+      }
+      return false;
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+      const target = e.target as HTMLElement | null;
+      isInteractiveInput = Boolean(target?.closest?.('input, textarea, select'));
+      const edgePx = 16;
+      startedNearEdge =
+        touchStartX <= edgePx || touchStartX >= window.innerWidth - edgePx;
+
+      // Block iOS Safari / WebView screen-edge swipe navigation when starting on blank edge gutter
+      if (
+        (touchStartX <= 12 || touchStartX >= window.innerWidth - 12) &&
+        !target?.closest?.('button, a, input, textarea, select, [role="button"]') &&
+        e.cancelable
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || isInteractiveInput || !e.cancelable) return;
+      const t = e.touches[0];
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+      const target = e.target as HTMLElement | null;
+
+      // 1. Pull-to-refresh guard at very top of document
+      if (
+        dy > 8 &&
+        Math.abs(dy) > Math.abs(dx) &&
+        window.scrollY <= 0 &&
+        !hasScrolledAncestorY(target)
+      ) {
+        e.preventDefault();
+        return;
+      }
+
+      // 2. Edge swipe history navigation guard when swiping horizontally from left/right edge
+      if (
+        startedNearEdge &&
+        Math.abs(dx) > 8 &&
+        Math.abs(dx) > Math.abs(dy) &&
+        !hasScrollableAncestorX(target, dx)
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    const syncKeyboardState = () => {
+      const vv = window.visualViewport;
+      const active = document.activeElement as HTMLElement | null;
+      const isFieldFocused = Boolean(
+        active &&
+          (active.tagName === 'INPUT' ||
+            active.tagName === 'TEXTAREA' ||
+            active.tagName === 'SELECT')
+      );
+      const isShrunk = vv ? vv.height < window.innerHeight * 0.78 : false;
+      if (isFieldFocused && isShrunk) {
+        document.documentElement.setAttribute('data-kb-open', '1');
+      } else {
+        document.documentElement.removeAttribute('data-kb-open');
+      }
+    };
+
+    let focusTimer: number | null = null;
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        !target ||
+        (target.tagName !== 'INPUT' &&
+          target.tagName !== 'TEXTAREA' &&
+          target.tagName !== 'SELECT')
+      ) {
+        return;
+      }
+      if (focusTimer) window.clearTimeout(focusTimer);
+      focusTimer = window.setTimeout(() => {
+        syncKeyboardState();
+        const vv = window.visualViewport;
+        const rect = target.getBoundingClientRect();
+        const visibleBottom = vv ? vv.height : window.innerHeight;
+        if (rect.bottom > visibleBottom - 24 || rect.top < 24) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 260);
+    };
+
+    const onFocusOut = () => {
+      window.setTimeout(syncKeyboardState, 120);
+    };
+
+    document.addEventListener('touchstart', onTouchStart, { passive: false });
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('focusout', onFocusOut, true);
+    window.visualViewport?.addEventListener('resize', syncKeyboardState);
+
+    return () => {
+      if (focusTimer) window.clearTimeout(focusTimer);
+      document.removeEventListener('touchstart', onTouchStart);
+      document.removeEventListener('touchmove', onTouchMove);
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('focusout', onFocusOut, true);
+      window.visualViewport?.removeEventListener('resize', syncKeyboardState);
+      document.documentElement.removeAttribute('data-kb-open');
+      document.documentElement.removeAttribute('data-live-site');
+    };
+  }, [isLive]);
+
+  if (isItemPreview || isEmbeddedPreview) {
     return (
       <div className="w-full h-full flex flex-col relative overflow-hidden">
         {viewportCore}
@@ -8116,7 +8562,7 @@ export function PageRuntimeRenderer({
   if (isLive) {
     return (
       <div
-        className="min-h-screen w-full flex flex-col relative"
+        className="min-h-[100dvh] w-full flex flex-col relative live-mobile-surface"
         style={{
           backgroundColor: project.theme.canvasBg,
           color: project.theme.textColor,

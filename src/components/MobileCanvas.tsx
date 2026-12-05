@@ -22,6 +22,7 @@ import {
   MousePointer2,
   Move,
   PanelBottomOpen,
+  PenTool,
   Plus,
   Redo2,
   Shapes,
@@ -94,6 +95,17 @@ import {
   ConsultFullPageView,
   resolveProjectFloatingConsultConfig,
 } from './ConsultFloatingWidget';
+import {
+  AndroidOsGlyph,
+  AppleOsGlyph,
+  PhoneNativeBottomChrome,
+  PhoneNativeTopChrome,
+} from './PhoneDeviceFrame';
+import {
+  parseCssColor,
+  rgbToHex,
+  sampleTopEdgePhotoColor,
+} from '../utils/mobileBrowserChrome';
 import {
   resolveBlockOrderButton,
   resolveButtonContrastText,
@@ -334,7 +346,56 @@ export function MobileCanvas({
     width: 440,
     height: 844,
   });
-  const [zoom, setZoom] = useState<number>(1);
+  const [editorCanvasView, setEditorCanvasView] = useState<'design' | 'ios' | 'android'>(() => {
+    try {
+      const saved = window.localStorage.getItem('editor_canvas_view_mode');
+      if (saved === 'ios' || saved === 'android' || saved === 'design') return saved;
+      return 'design';
+    } catch {
+      return 'design';
+    }
+  });
+  const [editorChromeColors, setEditorChromeColors] = useState<{
+    topBg: string;
+    bottomBg: string;
+  }>({
+    topBg: theme.canvasBg || '#FFFFFF',
+    bottomBg: theme.canvasBg || '#FFFFFF',
+  });
+  const [editorScrolledPastHero, setEditorScrolledPastHero] = useState(false);
+  const [zoomMode, setZoomMode] = useState<'auto' | 'manual'>('auto');
+  const [manualZoom, setManualZoom] = useState<number>(1);
+  const [canvasAreaSize, setCanvasAreaSize] = useState<{ w: number; h: number }>({
+    w: 720,
+    h: 740,
+  });
+  const isFixedEditorPhone =
+    viewportSize.width < 576 && (editorCanvasView === 'ios' || editorCanvasView === 'android');
+  const hideSelectionIndicators = isFixedEditorPhone;
+  const editorIosOverlayInset =
+    viewportSize.width < 576 && editorCanvasView === 'ios' ? 48 : 0;
+
+  useEffect(() => {
+    setEditorScrolledPastHero(false);
+  }, [editorCanvasView, activeSubPageId]);
+  const autoFitZoom = (() => {
+    const padX = 28;
+    const padY = isFixedEditorPhone ? 20 : 28;
+    const availW = Math.max(240, canvasAreaSize.w - padX);
+    const availH = Math.max(280, canvasAreaSize.h - padY);
+    if (isFixedEditorPhone) {
+      const fit = Math.min(1, availW / viewportSize.width, availH / viewportSize.height);
+      return Math.max(0.42, Math.min(1, Number(fit.toFixed(3))));
+    }
+    const fitW = Math.min(1, availW / viewportSize.width);
+    return Math.max(0.5, Math.min(1, Number(fitW.toFixed(3))));
+  })();
+  const zoom = zoomMode === 'auto' ? autoFitZoom : manualZoom;
+  const applyManualZoom = (next: number) => {
+    const clamped = Math.max(0.45, Math.min(2.5, Number(next.toFixed(2))));
+    setZoomMode('manual');
+    setManualZoom(clamped);
+  };
   const [measuredFrameHeight, setMeasuredFrameHeight] = useState<number>(844);
   const [dragOverRoot, setDragOverRoot] = useState(false);
   const lastCursorEmitRef = useRef<number>(0);
@@ -462,9 +523,35 @@ export function MobileCanvas({
     };
   }, [isZoomMenuOpen]);
 
+  // Measure available canvas container so Auto zoom fits the entire phone cleanly inside the browser
+  useEffect(() => {
+    const el = scrollAreaRef.current;
+    if (!el) return;
+    const syncSize = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        setCanvasAreaSize((prev) =>
+          Math.abs(prev.w - w) < 2 && Math.abs(prev.h - h) < 2 ? prev : { w, h }
+        );
+      }
+    };
+    syncSize();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncSize);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', syncSize);
+    return () => window.removeEventListener('resize', syncSize);
+  }, []);
+
   useEffect(() => {
     if (!selectedId || canvasScrollNonce <= 0) return;
-    const container = scrollAreaRef.current;
+    const isFixedMode =
+      viewportSize.width < 576 && (editorCanvasView === 'ios' || editorCanvasView === 'android');
+    const container =
+      isFixedMode && canvasRootRef.current ? canvasRootRef.current : scrollAreaRef.current;
     if (!container) return;
     const nodes = container.querySelectorAll<HTMLElement>('[data-block-id]');
     let targetEl: HTMLElement | null = null;
@@ -481,7 +568,7 @@ export function MobileCanvas({
     if (!isVisibleInView) {
       targetEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     }
-  }, [selectedId, canvasScrollNonce]);
+  }, [selectedId, canvasScrollNonce, editorCanvasView, viewportSize.width]);
 
   useEffect(() => {
     const el = canvasFrameRef.current;
@@ -496,7 +583,110 @@ export function MobileCanvas({
       ro.observe(el);
       return () => ro.disconnect();
     }
-  }, [blocks, viewportSize.height, bottomNavbar.enabled]);
+  }, [blocks, viewportSize.height, bottomNavbar.enabled, editorCanvasView]);
+
+  // Sync Mode Editor native phone top & bottom chrome colors dynamically to active canvas design
+  useEffect(() => {
+    if (editorCanvasView === 'design') return;
+    let cancelled = false;
+    const fallbackTop = theme.canvasBg || '#FFFFFF';
+    const navMetrics = resolveNavbarMetrics(bottomNavbar);
+    const hasDockedNavbar =
+      bottomNavbar.enabled &&
+      bottomNavbar.items.some((it) => it.enabled !== false) &&
+      !navMetrics.floating &&
+      navMetrics.borderRadius === 0;
+    const resolvedBottom =
+      hasDockedNavbar && bottomNavbar.barBg ? bottomNavbar.barBg : theme.canvasBg || '#FFFFFF';
+
+    const rafId = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      const root = canvasRootRef.current;
+      let detectedTop: string | null = null;
+      let topPhotoSrc: string | null = null;
+
+      if (root) {
+        const rootRect = root.getBoundingClientRect();
+        const topPad = advanceOptions.pageTopPadding ?? (blocks[0]?.style.fullBleed ? 0 : 12);
+
+        if (topPad <= 6) {
+          // Check if a hero/banner image touches the top edge of the canvas
+          const imgs = Array.from(root.querySelectorAll<HTMLImageElement>('img')).filter((img) => {
+            const r = img.getBoundingClientRect();
+            return (
+              r.width >= rootRect.width * 0.6 &&
+              r.height >= 48 &&
+              r.top - rootRect.top <= 18
+            );
+          });
+          if (imgs.length > 0 && imgs[0].currentSrc) {
+            topPhotoSrc = imgs[0].currentSrc;
+          }
+
+          if (!topPhotoSrc) {
+            const firstBlockEl = root.querySelector<HTMLElement>('[data-block-id]');
+            if (firstBlockEl) {
+              const bRect = firstBlockEl.getBoundingClientRect();
+              if (bRect.top - rootRect.top <= 18) {
+                const probeTargets = [
+                  firstBlockEl,
+                  firstBlockEl.firstElementChild as HTMLElement | null,
+                ].filter(Boolean) as HTMLElement[];
+                for (const el of probeTargets) {
+                  const cs = window.getComputedStyle(el);
+                  const parsed = parseCssColor(cs.backgroundColor);
+                  if (parsed && parsed.a >= 0.7) {
+                    detectedTop = rgbToHex(parsed.r, parsed.g, parsed.b);
+                    break;
+                  }
+                  if (cs.backgroundImage && cs.backgroundImage.includes('gradient(')) {
+                    const gradMatches = cs.backgroundImage.match(/rgba?\([^)]+\)|#[0-9a-fA-F]{3,8}/g);
+                    if (gradMatches && gradMatches.length > 0) {
+                      const gp = parseCssColor(gradMatches[0]);
+                      if (gp) {
+                        detectedTop = rgbToHex(gp.r, gp.g, gp.b);
+                        break;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const immediateTop = detectedTop || fallbackTop;
+      setEditorChromeColors((prev) =>
+        prev.topBg === immediateTop && prev.bottomBg === resolvedBottom
+          ? prev
+          : { topBg: immediateTop, bottomBg: resolvedBottom }
+      );
+
+      if (topPhotoSrc) {
+        void sampleTopEdgePhotoColor(topPhotoSrc).then((sampledHex) => {
+          if (cancelled || !sampledHex) return;
+          setEditorChromeColors((prev) =>
+            prev.topBg === sampledHex && prev.bottomBg === resolvedBottom
+              ? prev
+              : { topBg: sampledHex, bottomBg: resolvedBottom }
+          );
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [
+    blocks,
+    theme.canvasBg,
+    bottomNavbar,
+    activeSubPageId,
+    advanceOptions.pageTopPadding,
+    editorCanvasView,
+  ]);
 
   // Sinkronkan highlight visual [data-canvas-sublayer-active="true"] pada kanvas untuk sub-layer aktif
   useEffect(() => {
@@ -505,7 +695,7 @@ export function MobileCanvas({
     root.querySelectorAll<HTMLElement>('[data-canvas-sublayer-active="true"]').forEach((el) => {
       el.removeAttribute('data-canvas-sublayer-active');
     });
-    if (!selectedId || !selectedSubLayerId) return;
+    if (hideSelectionIndicators || !selectedId || !selectedSubLayerId) return;
     const blockNodes = root.querySelectorAll<HTMLElement>('[data-block-id]');
     let ownerBlockEl: HTMLElement | null = null;
     for (let i = 0; i < blockNodes.length; i += 1) {
@@ -525,7 +715,7 @@ export function MobileCanvas({
         node.setAttribute('data-canvas-sublayer-active', 'true');
       }
     }
-  }, [selectedId, selectedSubLayerId, blocks, interactionMode]);
+  }, [selectedId, selectedSubLayerId, blocks, interactionMode, hideSelectionIndicators]);
 
   // Ukur posisi objek terpilih & hovered relatif terhadap stage zoom agar floating bar selalu berada di atasnya tanpa menutupi objek/shadow/outline
   useEffect(() => {
@@ -550,17 +740,29 @@ export function MobileCanvas({
         return;
       }
       const stageRect = stageEl.getBoundingClientRect();
+      const isFixedScroll =
+        viewportSize.width < 576 && (editorCanvasView === 'ios' || editorCanvasView === 'android');
+      const clipRect =
+        isFixedScroll && canvasRootRef.current
+          ? canvasRootRef.current.getBoundingClientRect()
+          : null;
 
       const selEl = findBlockDomEl(selectedId);
       if (selEl) {
         const r = selEl.getBoundingClientRect();
-        setSelectedOverlayRect({
-          top: r.top - stageRect.top,
-          left: r.left - stageRect.left,
-          width: r.width,
-          height: r.height,
-          stageWidth: stageRect.width,
-        });
+        const isOutOfClip = clipRect && (r.bottom < clipRect.top + 8 || r.top > clipRect.bottom - 8);
+        if (isOutOfClip) {
+          setSelectedOverlayRect(null);
+        } else {
+          const clampedVisTop = clipRect ? Math.max(r.top, clipRect.top) : r.top;
+          setSelectedOverlayRect({
+            top: clampedVisTop - stageRect.top,
+            left: r.left - stageRect.left,
+            width: r.width,
+            height: r.height,
+            stageWidth: stageRect.width,
+          });
+        }
       } else {
         setSelectedOverlayRect(null);
       }
@@ -571,13 +773,19 @@ export function MobileCanvas({
           : null;
       if (hovEl) {
         const r = hovEl.getBoundingClientRect();
-        setHoveredOverlayRect({
-          top: r.top - stageRect.top,
-          left: r.left - stageRect.left,
-          width: r.width,
-          height: r.height,
-          stageWidth: stageRect.width,
-        });
+        const isOutOfClip = clipRect && (r.bottom < clipRect.top + 8 || r.top > clipRect.bottom - 8);
+        if (isOutOfClip) {
+          setHoveredOverlayRect(null);
+        } else {
+          const clampedVisTop = clipRect ? Math.max(r.top, clipRect.top) : r.top;
+          setHoveredOverlayRect({
+            top: clampedVisTop - stageRect.top,
+            left: r.left - stageRect.left,
+            width: r.width,
+            height: r.height,
+            stageWidth: stageRect.width,
+          });
+        }
       } else {
         setHoveredOverlayRect(null);
       }
@@ -617,6 +825,7 @@ export function MobileCanvas({
     openSheets,
     bottomNavbar,
     selectedSubLayerLabel,
+    editorCanvasView,
   ]);
 
   useEffect(() => {
@@ -1032,7 +1241,8 @@ export function MobileCanvas({
     depth = 0,
     inheritedTextColor?: string,
     isHorizontalParent = false,
-    inMergedContainerCard = false
+    inMergedContainerCard = false,
+    extraTopInsetPx = 0
   ) => {
     const s = resolveEffectiveBlockStyle(block.style, activeBreakpoint);
     const isSelected = block.id === selectedId;
@@ -1054,7 +1264,12 @@ export function MobileCanvas({
     const padRight = s.paddingRight ?? padX;
     const marginTop = s.marginTop ?? 0;
     const isHeroBanner = block.type === 'hero_profile' && (block.content.heroVariant ?? 'compact') === 'banner';
+    const isHeroBrandBar = block.type === 'hero_profile' && block.content.heroVariant === 'brand_bar';
     const isHeroCompact = block.type === 'hero_profile' && !isHeroBanner;
+    const outerTopInsetAdd =
+      extraTopInsetPx > 0 && !isHeroBanner && !isHeroBrandBar && block.type !== 'image'
+        ? extraTopInsetPx
+        : 0;
     const bgProps =
       isEmptyText || isCircleImage || isHeroBanner
         ? { backgroundColor: 'transparent' }
@@ -1090,7 +1305,7 @@ export function MobileCanvas({
           : '0px'
         : isHeroBanner
         ? '0px'
-        : `${padTop}px ${padRight}px ${padBottom}px ${padLeft}px`,
+        : `${padTop + outerTopInsetAdd}px ${padRight}px ${padBottom}px ${padLeft}px`,
       marginTop: isEmptyText ? '0px' : `${marginTop}px`,
       marginBottom: isEmptyText ? (isSelected ? '4px' : '0px') : `${s.marginBottom}px`,
       textAlign: s.align,
@@ -1137,7 +1352,7 @@ export function MobileCanvas({
     const topLevelPadClass =
       depth === 0
         ? s.fullBleed
-          ? 'w-full px-0'
+          ? 'w-[calc(100%+2px)] -mx-px px-0'
           : 'w-full px-4'
         : '';
 
@@ -1219,10 +1434,9 @@ export function MobileCanvas({
       depth === 0 &&
       block.type === 'category_tabs' &&
       Boolean(block.content.categoryStickyHeader);
-    const stickyTopOffset = Math.max(
-      0,
-      Math.min(120, block.content.categoryStickyTopOffset ?? 0)
-    );
+    const stickyTopOffset =
+      Math.max(0, Math.min(120, block.content.categoryStickyTopOffset ?? 0)) +
+      editorIosOverlayInset;
     const stickyHeaderBg =
       block.content.categoryStickyBg?.trim() ||
       (s.backgroundColor && s.backgroundColor !== 'transparent'
@@ -1528,25 +1742,25 @@ export function MobileCanvas({
                   ? '2.5px solid #00C98A'
                   : isInsideHighlight
                   ? '2px dashed #00C98A'
-                  : isSelected
+                  : !hideSelectionIndicators && isSelected
                   ? '2px solid #2563EB'
-                  : hoveredBlockId === block.id
+                  : !hideSelectionIndicators && hoveredBlockId === block.id
                   ? '1.5px solid rgba(59, 130, 246, 0.7)'
-                  : primaryRemoteEditor
+                  : !hideSelectionIndicators && primaryRemoteEditor
                   ? `2px dashed ${primaryRemoteEditor.color}`
                   : inlineStyle.outline,
               outlineOffset:
                 isInsideHighlight
                   ? '5px'
-                  : isSelected
+                  : !hideSelectionIndicators && isSelected
                   ? s.fullBleed
                     ? '2px'
                     : '6px'
-                  : hoveredBlockId === block.id
+                  : !hideSelectionIndicators && hoveredBlockId === block.id
                   ? s.fullBleed
                     ? '1px'
                     : '5px'
-                  : primaryRemoteEditor
+                  : !hideSelectionIndicators && primaryRemoteEditor
                   ? '5px'
                   : undefined,
             };
@@ -1644,7 +1858,8 @@ export function MobileCanvas({
                 );
               const headerSize = Math.max(12, Math.min(26, block.content.sectionHeaderSize ?? 15));
               const linkLabel = block.content.sectionHeaderLinkLabel?.trim() || '';
-              const isHeaderSelected = isSelected && selectedSubLayerId === 'section_header';
+              const isHeaderSelected =
+                !hideSelectionIndicators && isSelected && selectedSubLayerId === 'section_header';
               return (
                 <div
                   data-canvas-sublayer="section_header"
@@ -2926,8 +3141,10 @@ export function MobileCanvas({
             statePatch?.textColor || textSubStyle?.textColor || block.content.buttonText || '#FFFFFF';
           const resolvedIconColor =
             block.content.buttonIconColor || iconSubStyle?.textColor || resolvedBtnText;
-          const isIconSelected = isSelected && selectedSubLayerId === 'button_icon';
-          const isTextSelected = isSelected && selectedSubLayerId === 'button_text';
+          const isIconSelected =
+            !hideSelectionIndicators && isSelected && selectedSubLayerId === 'button_icon';
+          const isTextSelected =
+            !hideSelectionIndicators && isSelected && selectedSubLayerId === 'button_text';
 
           return (
             <div
@@ -3695,6 +3912,7 @@ export function MobileCanvas({
               theme={theme}
               resolvedTextColor={resolvedTextColor}
               childrenSlot={heroChildrenSlot}
+              topSafeInsetPx={isHeroBanner || isHeroBrandBar ? extraTopInsetPx : 0}
               isEditorPreview
             />
           );
@@ -4337,7 +4555,7 @@ export function MobileCanvas({
                 }));
               }}
               enableSubLayerClick={interactionMode === 'pointer'}
-              selectedSubLayerId={isSelected ? selectedSubLayerId : null}
+              selectedSubLayerId={!hideSelectionIndicators && isSelected ? selectedSubLayerId : null}
               onSelectSubLayer={(subId) => onSelectSubLayer?.(block.id, subId)}
               bodySlot={bodySlotNode}
               footerSlot={footerSlotNode}
@@ -4694,60 +4912,134 @@ export function MobileCanvas({
           </div>
         </div>
 
-        {/* Tengah: Perangkat (PC, Tablet, HP) | Mode Pointer (Klik / Drag) | Riwayat */}
+        {/* Tengah: Switcher Mode Edit / Preview | Riwayat */}
         <div
           className="flex items-center gap-3 lg:gap-4 shrink-0"
           role="group"
-          aria-label="Preview Perangkat, Mode Pointer & Riwayat"
+          aria-label="Mode Editor dan Riwayat"
         >
-          {/* Switcher Ukuran Layar */}
-          <div className="inline-flex items-center gap-1 bg-slate-100/85 border border-slate-200/60 rounded-xl p-1">
+          {/* Switcher Mode Edit & Mode Preview (ikon saja) */}
+          <div
+            role="tablist"
+            aria-label="Mode Editor"
+            className="inline-flex items-center gap-1 bg-slate-100/85 border border-slate-200/60 rounded-xl p-1"
+          >
             <button
               type="button"
-              data-viewport-preset="desktop"
-              onClick={() => handleSelectPresetWidth('desktop')}
-              aria-pressed={activeBreakpoint === 'desktop'}
-              title={label('canvas.toolbar.desktop', 'PC / Desktop (1024 px)')}
-              aria-label={label('canvas.toolbar.desktop', 'PC / Desktop (1024 px)')}
-              className={`w-8 h-7 inline-flex items-center justify-center rounded-lg transition-all duration-150 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                activeBreakpoint === 'desktop'
-                  ? 'bg-white text-emerald-600 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
-              }`}
+              role="tab"
+              data-editor-mode="edit"
+              aria-selected={true}
+              aria-label="Mode Edit"
+              title="Mode Edit (susun dan ubah komponen)"
+              className="w-8 h-7 inline-flex items-center justify-center rounded-lg bg-white text-emerald-600 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70 transition-all duration-150 shrink-0 cursor-default"
             >
-              <Monitor className="w-4 h-4" />
+              <PenTool className="w-4 h-4 shrink-0" />
             </button>
 
             <button
               type="button"
-              data-viewport-preset="tablet"
-              onClick={() => handleSelectPresetWidth('tablet')}
-              aria-pressed={activeBreakpoint === 'tablet'}
-              title={label('canvas.toolbar.tablet', 'Tablet (768 px)')}
-              aria-label={label('canvas.toolbar.tablet', 'Tablet (768 px)')}
-              className={`w-8 h-7 inline-flex items-center justify-center rounded-lg transition-all duration-150 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                activeBreakpoint === 'tablet'
-                  ? 'bg-white text-emerald-600 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
+              role="tab"
+              data-editor-mode="preview"
+              aria-selected={false}
+              aria-label="Mode Preview"
+              onClick={onOpenPreview}
+              title="Mode Preview (simulasi HP iOS & Android)"
+              className="w-8 h-7 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-white/60 transition-all duration-150 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+            >
+              <Eye className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
+
+          <span className="w-px h-5 bg-slate-200/90 shrink-0" aria-hidden="true" />
+
+          {/* Opsi Tampilan Desain: Desain (panjang ke bawah) | iOS (fix mobile) | Android (fix mobile) */}
+          <div
+            role="group"
+            aria-label="Tampilan Kanvas Editor (Desain, iOS, Android)"
+            className="inline-flex items-center gap-1 bg-slate-100/85 border border-slate-200/60 rounded-xl p-1"
+          >
+            <button
+              type="button"
+              data-editor-phone-os="design"
+              aria-pressed={!isWideViewport && editorCanvasView === 'design'}
+              onClick={() => {
+                setEditorCanvasView('design');
+                try {
+                  window.localStorage.setItem('editor_canvas_view_mode', 'design');
+                } catch {
+                  // ignore storage errors
+                }
+                if (isWideViewport) handleSelectPresetWidth('mobile');
+              }}
+              title="Mode Desain (kanvas memanjang ke bawah agar mudah menyusun seluruh halaman)"
+              className={`h-7 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-semibold transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+                !isWideViewport && editorCanvasView === 'design'
+                  ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
                   : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
               }`}
             >
-              <Tablet className="w-4 h-4" />
+              <Smartphone
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  !isWideViewport && editorCanvasView === 'design'
+                    ? 'text-emerald-600'
+                    : 'text-current'
+                }`}
+              />
+              <span>Desain</span>
             </button>
 
             <button
               type="button"
-              data-viewport-preset="mobile"
-              onClick={() => handleSelectPresetWidth('mobile')}
-              aria-pressed={activeBreakpoint === 'mobile'}
-              title={label('canvas.toolbar.mobile', 'HP / Mobile (440 px)')}
-              aria-label={label('canvas.toolbar.mobile', 'HP / Mobile (440 px)')}
-              className={`w-8 h-7 inline-flex items-center justify-center rounded-lg transition-all duration-150 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                activeBreakpoint === 'mobile'
-                  ? 'bg-white text-emerald-600 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
+              data-editor-phone-os="ios"
+              aria-pressed={!isWideViewport && editorCanvasView === 'ios'}
+              onClick={() => {
+                setEditorCanvasView('ios');
+                try {
+                  window.localStorage.setItem('editor_canvas_view_mode', 'ios');
+                } catch {
+                  // ignore storage errors
+                }
+                if (isWideViewport) handleSelectPresetWidth('mobile');
+              }}
+              title="Mode iOS (tinggi HP iPhone tetap, hanya isi halaman yang di-scroll)"
+              className={`h-7 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-semibold transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+                !isWideViewport && editorCanvasView === 'ios'
+                  ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
                   : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
               }`}
             >
-              <Smartphone className="w-4 h-4" />
+              <AppleOsGlyph className="w-3.5 h-3.5 shrink-0" />
+              <span>iOS</span>
+            </button>
+
+            <button
+              type="button"
+              data-editor-phone-os="android"
+              aria-pressed={!isWideViewport && editorCanvasView === 'android'}
+              onClick={() => {
+                setEditorCanvasView('android');
+                try {
+                  window.localStorage.setItem('editor_canvas_view_mode', 'android');
+                } catch {
+                  // ignore storage errors
+                }
+                if (isWideViewport) handleSelectPresetWidth('mobile');
+              }}
+              title="Mode Android (tinggi HP Android tetap, hanya isi halaman yang di-scroll)"
+              className={`h-7 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-semibold transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+                !isWideViewport && editorCanvasView === 'android'
+                  ? 'bg-white text-emerald-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
+                  : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+              }`}
+            >
+              <AndroidOsGlyph
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  !isWideViewport && editorCanvasView === 'android'
+                    ? 'text-emerald-600'
+                    : 'text-current'
+                }`}
+              />
+              <span>Android</span>
             </button>
           </div>
 
@@ -4821,7 +5113,7 @@ export function MobileCanvas({
           </div>
         </div>
 
-        {/* Kanan: Zoom Terpadu Ringkas (- 100% + dengan Popover Preset & Slider) */}
+        {/* Kanan: Zoom Terpadu Ringkas (- Auto/100% + dengan Popover Auto, Preset & Slider) */}
         <div
           ref={zoomMenuRef}
           className="relative flex items-center shrink-0"
@@ -4830,18 +5122,18 @@ export function MobileCanvas({
         >
           {(() => {
             const zoomPct = Math.round(zoom * 100);
-            const sliderFill = Math.max(0, Math.min(100, ((zoomPct - 50) / (250 - 50)) * 100));
+            const sliderFill = Math.max(0, Math.min(100, ((zoomPct - 45) / (250 - 45)) * 100));
             return (
               <>
                 <div className="inline-flex items-center bg-slate-100/85 border border-slate-200/60 rounded-xl p-1 gap-1">
                   <button
                     type="button"
-                    onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.1).toFixed(2))))}
-                    disabled={zoomPct <= 50}
+                    onClick={() => applyManualZoom(zoom - 0.1)}
+                    disabled={zoomPct <= 45}
                     title="Perkecil tampilan kanvas"
                     aria-label="Perkecil"
                     className={`w-7 h-7 inline-flex items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                      zoomPct > 50
+                      zoomPct > 45
                         ? 'text-slate-600 hover:bg-white hover:text-slate-900 cursor-pointer'
                         : 'text-slate-300 cursor-not-allowed'
                     }`}
@@ -4853,13 +5145,20 @@ export function MobileCanvas({
                     data-zoom-menu-trigger="1"
                     aria-expanded={isZoomMenuOpen}
                     onClick={() => setIsZoomMenuOpen((v) => !v)}
-                    title="Atur skala zoom kanvas (50% – 250%)"
+                    title={
+                      zoomMode === 'auto'
+                        ? `Zoom Otomatis mengikuti ukuran browser (${zoomPct}%)`
+                        : 'Atur skala zoom kanvas (Auto atau 45% – 250%)'
+                    }
                     className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-lg text-[11.5px] font-semibold tabular-nums transition-all duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
                       isZoomMenuOpen
                         ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
                         : 'text-slate-700 hover:bg-white/80 hover:text-slate-900'
                     }`}
                   >
+                    {zoomMode === 'auto' && (
+                      <span className="text-[10px] font-bold text-emerald-600">Auto</span>
+                    )}
                     <span>{zoomPct}%</span>
                     <ChevronDown
                       className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
@@ -4869,7 +5168,7 @@ export function MobileCanvas({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.1).toFixed(2))))}
+                    onClick={() => applyManualZoom(zoom + 0.1)}
                     disabled={zoomPct >= 250}
                     title="Perbesar tampilan kanvas"
                     aria-label="Perbesar"
@@ -4893,25 +5192,40 @@ export function MobileCanvas({
                       <button
                         type="button"
                         onClick={() => {
-                          setZoom(1);
+                          setZoomMode('auto');
                           setIsZoomMenuOpen(false);
                         }}
-                        className="text-[11px] font-medium text-emerald-600 hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-emerald-600 hover:underline cursor-pointer"
                       >
-                        Reset 100%
+                        Auto Fit
                       </button>
                     </div>
 
                     <div className="grid grid-cols-5 gap-1 mb-2.5">
-                      {([0.5, 0.75, 1, 1.25, 1.5] as const).map((z) => {
-                        const active = Math.abs(zoom - z) < 0.005;
+                      <button
+                        type="button"
+                        aria-pressed={zoomMode === 'auto'}
+                        onClick={() => {
+                          setZoomMode('auto');
+                          setIsZoomMenuOpen(false);
+                        }}
+                        className={`py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                          zoomMode === 'auto'
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                        }`}
+                      >
+                        Auto
+                      </button>
+                      {([0.75, 1, 1.25, 1.5] as const).map((z) => {
+                        const active = zoomMode === 'manual' && Math.abs(manualZoom - z) < 0.005;
                         return (
                           <button
                             key={z}
                             type="button"
                             aria-pressed={active}
                             onClick={() => {
-                              setZoom(z);
+                              applyManualZoom(z);
                               setIsZoomMenuOpen(false);
                             }}
                             className={`py-1 rounded-md text-[10.5px] font-semibold tabular-nums transition-colors cursor-pointer ${
@@ -4929,14 +5243,14 @@ export function MobileCanvas({
                     <div className="flex items-center gap-2 pt-2 border-t border-[#F1F5F9]">
                       <input
                         type="range"
-                        min={50}
+                        min={45}
                         max={250}
                         step={5}
                         value={zoomPct}
-                        aria-label="Slider Zoom Canvas (50% - 250%)"
+                        aria-label="Slider Zoom Canvas (45% - 250%)"
                         onChange={(e) => {
-                          const nextPct = Math.max(50, Math.min(250, Number(e.target.value)));
-                          setZoom(nextPct / 100);
+                          const nextPct = Math.max(45, Math.min(250, Number(e.target.value)));
+                          applyManualZoom(nextPct / 100);
                         }}
                         style={{
                           backgroundImage: `linear-gradient(to right, #0F172A 0%, #0F172A ${sliderFill}%, #E2E8F0 ${sliderFill}%, #E2E8F0 100%)`,
@@ -4955,15 +5269,22 @@ export function MobileCanvas({
         </div>
       </div>
 
-      {/* Scrollable Canvas Area (Zoom scales Canvas only) */}
-      <div ref={scrollAreaRef} className="flex-1 overflow-auto pt-14 pb-12 px-5">
+      {/* Scrollable Canvas Area (Zoom scales Canvas only; tight top gap so full phone fits cleanly) */}
+      <div
+        ref={scrollAreaRef}
+        className={`flex-1 overflow-auto px-4 ${
+          isFixedEditorPhone ? 'pt-2.5 pb-2.5' : 'pt-3 pb-10'
+        }`}
+      >
         <div
           ref={zoomStageRef}
           data-canvas-zoom-stage
           data-canvas-zoom={Math.round(zoom * 100)}
           style={{
             width: `${Math.round(frameWidth * zoom)}px`,
-            height: `${Math.round(measuredFrameHeight * zoom)}px`,
+            height: `${Math.round(
+              (isFixedEditorPhone ? frameHeight : measuredFrameHeight) * zoom
+            )}px`,
             margin: '0 auto',
           }}
           className="relative shrink-0"
@@ -4971,10 +5292,13 @@ export function MobileCanvas({
         <div
           ref={canvasFrameRef}
           data-canvas-frame
-          data-canvas-mode={interactionMode}
+          data-canvas-mode={hideSelectionIndicators ? 'clean' : interactionMode}
+          data-canvas-view={isWideViewport ? 'wide' : editorCanvasView}
           style={{
             width: `${frameWidth}px`,
-            minHeight: `${Math.max(640, frameHeight)}px`,
+            ...(!isWideViewport && (editorCanvasView === 'ios' || editorCanvasView === 'android')
+              ? { height: `${frameHeight}px` }
+              : { minHeight: `${Math.max(640, frameHeight)}px` }),
             transform: `scale(${zoom})`,
             transformOrigin: 'top left',
             backgroundColor: isWideViewport ? theme.canvasBg : '#0F172A',
@@ -4982,7 +5306,12 @@ export function MobileCanvas({
           }}
           onDragOver={(e) => {
             e.preventDefault();
-            autoScrollEdgeContainer(scrollAreaRef.current, e.clientY);
+            const isFixedMode =
+              !isWideViewport && (editorCanvasView === 'ios' || editorCanvasView === 'android');
+            autoScrollEdgeContainer(
+              isFixedMode ? canvasRootRef.current : scrollAreaRef.current,
+              e.clientY
+            );
             setDragOverRoot(true);
           }}
           onDragLeave={(e) => {
@@ -5021,13 +5350,17 @@ export function MobileCanvas({
               onDropItemTemplate?.(payload.itemTemplateId);
             }
           }}
-          className={`shadow-xl transition-all shrink-0 overflow-clip ${
+          className={`shadow-[0_24px_65px_rgba(15,23,42,0.22)] transition-all shrink-0 overflow-clip ${
             isWideViewport
               ? 'rounded-2xl border border-[#DCE5EF] bg-white'
+              : editorCanvasView === 'ios'
+              ? 'rounded-[46px] bg-[#141821] p-[8px] border border-[#2D3548] flex flex-col'
+              : editorCanvasView === 'android'
+              ? 'rounded-[32px] bg-[#14171E] p-[7px] border border-[#2C3342] flex flex-col'
               : 'rounded-[36px] bg-[#17243D] p-[7px] border border-[#223456]'
           } ${dragOverRoot ? 'ring-4 ring-[#00C98A]/40' : ''}`}
         >
-          {/* Device Header: Desktop/Wide Browser Bar or Sleek Smartphone Bezel */}
+          {/* Device Header: Desktop/Wide Browser Bar, or Minimal Bezel for Long-Scroll Desain mode */}
           {isWideViewport ? (
             <div className="h-9 px-4 bg-[#F0F5FA] border-b border-[#DCE5EF] flex items-center justify-between gap-3">
               <div className="flex items-center gap-1.5">
@@ -5042,12 +5375,12 @@ export function MobileCanvas({
                 {frameWidth}×{frameHeight}
               </span>
             </div>
-          ) : (
+          ) : editorCanvasView === 'design' ? (
             <div className="pt-1.5 pb-2 flex items-center justify-center gap-2 bg-[#17243D]">
               <div className="w-12 h-1 rounded-full bg-[#2B3F66]" />
               <div className="w-1.5 h-1.5 rounded-full bg-[#2B3F66]" />
             </div>
-          )}
+          ) : null}
 
           {/* Inner Page Content */}
           {(() => {
@@ -5313,43 +5646,152 @@ export function MobileCanvas({
               };
             })();
 
+            const editorSlug = (projectTitle || 'halaman-anda')
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-+|-+$/g, '');
+            const editorSubSlug = activeSubPage
+              ? (activeSubPage.title || 'halaman')
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, '-')
+                  .replace(/^-+|-+$/g, '')
+              : '';
+            const editorDisplayUrl = activeSubPage
+              ? `toko.app/${editorSlug || 'beranda'}/${editorSubSlug || 'halaman'}`
+              : `toko.app/${editorSlug || 'halaman-anda'}`;
+
+            const isFixedMobileFrame =
+              !isWideViewport && (editorCanvasView === 'ios' || editorCanvasView === 'android');
+            const activeNativeOs: 'ios' | 'android' =
+              editorCanvasView === 'android' ? 'android' : 'ios';
+
+            const firstVisibleCanvasBlock =
+              !activeSubPage && !activeConsultView
+                ? blocks.find((b) => b.style?.visibility !== 'hidden') ?? null
+                : null;
+            const editorFirstBlockAbsorbsTopInset = Boolean(
+              editorIosOverlayInset > 0 &&
+                firstVisibleCanvasBlock &&
+                resolvedTopPad <= 6 &&
+                (firstVisibleCanvasBlock.style.fullBleed ||
+                  firstVisibleCanvasBlock.type === 'hero_profile' ||
+                  firstVisibleCanvasBlock.type === 'fnb_hero_slider')
+            );
+
             return (
               <div
-                ref={canvasRootRef}
-                onPointerMove={(e) => {
-                  if (!onCursorMove || !canvasRootRef.current) return;
-                  const now = performance.now();
-                  if (now - lastCursorEmitRef.current < 35) return;
-                  lastCursorEmitRef.current = now;
-                  const rect = canvasRootRef.current.getBoundingClientRect();
-                  if (rect.width <= 0) return;
-                  const xRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                  const yPx = Math.max(0, Math.round((e.clientY - rect.top) / Math.max(0.1, zoom)));
-                  onCursorMove({
-                    xRatio,
-                    yPx,
-                    subPageId: activeSubPageId ?? null,
-                  });
-                }}
-                onPointerLeave={() => {
-                  setHoveredBlockId(null);
-                  onCursorLeave?.();
-                }}
-                onMouseLeave={() => setHoveredBlockId(null)}
-                style={{
-                  backgroundColor: theme.canvasBg,
-                  color: theme.textColor,
-                  fontFamily: resolveCssFontFamily(theme.fontFamily),
-                  paddingTop: `${resolvedTopPad}px`,
-                  paddingBottom: showNavbar ? '0px' : isWideViewport ? '48px' : '32px',
-                  minHeight: isWideViewport
-                    ? `${Math.max(580, frameHeight - 36)}px`
-                    : `${Math.max(600, frameHeight - 28)}px`,
-                }}
-                className={`flex flex-col justify-between relative ${
-                  isWideViewport ? '' : 'rounded-[24px] overflow-clip'
-                }`}
+                style={
+                  isFixedMobileFrame
+                    ? {
+                        backgroundColor: editorChromeColors.topBg,
+                        backgroundImage: `linear-gradient(to bottom, ${editorChromeColors.topBg} 0%, ${editorChromeColors.topBg} 50%, ${editorChromeColors.bottomBg} 50%, ${editorChromeColors.bottomBg} 100%)`,
+                        isolation: 'isolate',
+                      }
+                    : undefined
+                }
+                className={
+                  isWideViewport
+                    ? 'flex flex-col'
+                    : isFixedMobileFrame
+                    ? `relative flex-1 min-h-0 flex flex-col overflow-hidden ${
+                        editorCanvasView === 'ios' ? 'rounded-[38px]' : 'rounded-[25px]'
+                      }`
+                    : 'rounded-[24px] overflow-clip flex flex-col bg-white'
+                }
               >
+                {isFixedMobileFrame && (
+                  <PhoneNativeTopChrome
+                    os={activeNativeOs}
+                    topChromeBg={editorChromeColors.topBg}
+                    displayUrl={editorDisplayUrl}
+                    androidShowUrlBar={true}
+                    overlayMode={editorIosOverlayInset > 0}
+                    isScrolledPastHero={editorScrolledPastHero}
+                    scrolledBg={theme.canvasBg || '#FFFFFF'}
+                  />
+                )}
+                <div
+                  className={
+                    isFixedMobileFrame
+                      ? 'flex-1 min-h-0 relative overflow-hidden flex flex-col mobile-sim-viewport'
+                      : 'flex flex-col'
+                  }
+                >
+                  <div
+                    ref={canvasRootRef}
+                    onScroll={
+                      editorIosOverlayInset > 0
+                        ? (e) => {
+                            const el = e.currentTarget;
+                            let threshold = 10;
+                            if (editorFirstBlockAbsorbsTopInset && firstVisibleCanvasBlock) {
+                              const firstEl = el.querySelector<HTMLElement>(
+                                `[data-block-id="${CSS.escape(firstVisibleCanvasBlock.id)}"]`
+                              );
+                              if (firstEl) {
+                                threshold = Math.max(
+                                  16,
+                                  firstEl.offsetHeight - editorIosOverlayInset - 8
+                                );
+                              }
+                            }
+                            const nextPast = el.scrollTop > threshold;
+                            setEditorScrolledPastHero((prev) =>
+                              prev === nextPast ? prev : nextPast
+                            );
+                          }
+                        : undefined
+                    }
+                    onPointerMove={(e) => {
+                      if (!onCursorMove || !canvasRootRef.current) return;
+                      const now = performance.now();
+                      if (now - lastCursorEmitRef.current < 35) return;
+                      lastCursorEmitRef.current = now;
+                      const rect = canvasRootRef.current.getBoundingClientRect();
+                      if (rect.width <= 0) return;
+                      const xRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                      const yPx = Math.max(
+                        0,
+                        Math.round(
+                          (e.clientY - rect.top) / Math.max(0.1, zoom) +
+                            (isFixedMobileFrame ? canvasRootRef.current.scrollTop : 0)
+                        )
+                      );
+                      onCursorMove({
+                        xRatio,
+                        yPx,
+                        subPageId: activeSubPageId ?? null,
+                      });
+                    }}
+                    onPointerLeave={() => {
+                      setHoveredBlockId(null);
+                      onCursorLeave?.();
+                    }}
+                    onMouseLeave={() => setHoveredBlockId(null)}
+                    style={{
+                      backgroundColor: theme.canvasBg,
+                      color: theme.textColor,
+                      fontFamily: resolveCssFontFamily(theme.fontFamily),
+                      paddingTop: `${
+                        editorFirstBlockAbsorbsTopInset
+                          ? resolvedTopPad
+                          : resolvedTopPad + editorIosOverlayInset
+                      }px`,
+                      paddingBottom: showNavbar ? '0px' : isWideViewport ? '48px' : '32px',
+                      ...(isFixedMobileFrame
+                        ? {}
+                        : {
+                            minHeight: isWideViewport
+                              ? `${Math.max(580, frameHeight - 36)}px`
+                              : `${Math.max(600, frameHeight - 28)}px`,
+                          }),
+                    }}
+                    className={
+                      isFixedMobileFrame
+                        ? 'flex-1 min-h-0 overflow-y-auto overflow-x-clip no-scrollbar flex flex-col justify-between relative'
+                        : 'flex flex-col justify-between relative'
+                    }
+                  >
                 {(() => {
                   const globalConsult = resolveGlobalConsultCenter({
                     title: projectTitle || '',
@@ -5505,7 +5947,19 @@ export function MobileCanvas({
                           </div>
                         ) : (
                           <>
-                            {blocks.map((block) => renderBlockContent(block, 0))}
+                            {blocks.map((block) =>
+                              renderBlockContent(
+                                block,
+                                0,
+                                undefined,
+                                false,
+                                false,
+                                editorFirstBlockAbsorbsTopInset &&
+                                  block.id === firstVisibleCanvasBlock?.id
+                                  ? editorIosOverlayInset
+                                  : 0
+                              )
+                            )}
                             {(dragState.draggedId || dragOverRoot) && (
                               <div
                                 data-canvas-root-drop="1"
@@ -5935,13 +6389,25 @@ export function MobileCanvas({
                     </div>
                   );
                 })()}
+                  </div>
+
+                  {/* Auto-fading 3px mobile overlay scroll indicator for fixed iOS/Android editor view */}
+                </div>
+
+                {isFixedMobileFrame && (
+                  <PhoneNativeBottomChrome
+                    os={activeNativeOs}
+                    bottomChromeBg={editorChromeColors.bottomBg}
+                    displayUrl={editorDisplayUrl}
+                  />
+                )}
               </div>
             );
           })()}
         </div>
 
         {/* Hover Pill Ringan (di atas objek, berjarak dari outline & shadow) */}
-        {hoveredBlockObj && hoveredOverlayRect && hoveredBlockId !== selectedId && (() => {
+        {!hideSelectionIndicators && hoveredBlockObj && hoveredOverlayRect && hoveredBlockId !== selectedId && (() => {
           const hovActionBadge = getActionBadgeLabel(hoveredBlockObj);
           const hovGap = Math.max(12, Math.round(9 * zoom) + 4);
           const hovTop = Math.max(-16, Math.round(hoveredOverlayRect.top - hovGap));
@@ -5973,7 +6439,7 @@ export function MobileCanvas({
         })()}
 
         {/* Unified Floating Bar Terpilih: Informasi (kiri) bersebelahan dengan Copy, Duplikat, Hapus dll (kanan), di atas objek & berjarak dari shadow/outline */}
-        {selectedBlockObj && selectedOverlayRect && (() => {
+        {!hideSelectionIndicators && selectedBlockObj && selectedOverlayRect && (() => {
           const selStyle = resolveEffectiveBlockStyle(selectedBlockObj.style, activeBreakpoint);
           const selActionBadge = getActionBadgeLabel(selectedBlockObj);
           const selGap = Math.max(14, Math.round(10 * zoom) + 6);

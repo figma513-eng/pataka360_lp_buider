@@ -106,6 +106,7 @@ import {
   MerchantCourierOptionEditor,
   StoreLocationPickerCard,
 } from './CourierMapComponents';
+import { syncMobileBrowserChrome } from '../utils/mobileBrowserChrome';
 import { copyTextToClipboard } from '../utils/clipboardHelpers';
 import {
   WHATSAPP_EMOJI_SHORTCUTS,
@@ -11913,10 +11914,22 @@ export function WaAndCheckoutPage({
     </div>
   );
 
+  useEffect(() => {
+    if (!isCompactViewport && merchantViewMode !== 'mobile') return;
+    syncMobileBrowserChrome({
+      fallbackTop: '#FFFFFF',
+      fallbackBottom: '#FFFFFF',
+      sampleTopPhoto: false,
+    });
+  }, [isCompactViewport, merchantViewMode, activeMobileGroup, activeTab, mobilePreviewSheetOpen]);
+
   const mobileMerchantAppContent = (
     <div className="flex-1 min-h-0 flex flex-col bg-[#F4F7FB] overflow-hidden merchant-mobile-shell">
-      {/* Sticky Mobile Top App Bar (54px) */}
-      <header className="h-[54px] shrink-0 bg-white border-b border-[#DCE5EF] px-3 flex items-center justify-between gap-2">
+      {/* Sticky Mobile Top App Bar (54px + safe-area-inset-top) */}
+      <header
+        data-chrome-top="merchant-mobile-header"
+        className="min-h-[calc(54px+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] shrink-0 bg-white border-b border-[#DCE5EF] px-3 flex items-center justify-between gap-2"
+      >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="w-8 h-8 rounded-xl bg-[#00C98A] text-white flex items-center justify-center shrink-0 shadow-2xs">
             <Store className="w-4 h-4" />
@@ -12109,10 +12122,11 @@ export function WaAndCheckoutPage({
         )}
       </main>
 
-      {/* Fixed 5-Tab Mobile Bottom Navigation Bar */}
+      {/* Fixed 5-Tab Mobile Bottom Navigation Bar (64px + safe-area-inset-bottom) */}
       <nav
+        data-chrome-bottom="merchant-mobile-nav"
         aria-label="Navigasi utama merchant mobile"
-        className="shrink-0 h-16 bg-white/95 backdrop-blur-md border-t border-[#DCE5EF] grid grid-cols-5 items-stretch px-1"
+        className="shrink-0 min-h-[calc(64px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-white/95 backdrop-blur-md border-t border-[#DCE5EF] grid grid-cols-5 items-stretch px-1"
       >
         {(
           [

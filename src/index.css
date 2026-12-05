@@ -19,15 +19,30 @@
   --lb-divider: #EEF3F8;
   --lb-slate: #8FA4BF;
   --lb-text-muted: #5B708B;
+  --chrome-top-bg: #FFFFFF;
+  --chrome-bottom-bg: #F0F5FA;
 }
 
 @layer base {
-  html,
+  html {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 14px;
+    color: #17243D;
+    background-color: var(--chrome-top-bg, #FFFFFF);
+    color-scheme: light;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 14px;
     color: #17243D;
-    background-color: #F0F5FA;
+    background-color: var(--chrome-bottom-bg, #F0F5FA);
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
   }
 
   code,
@@ -200,6 +215,20 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Simulated iOS/Android/Tablet viewport: zero desktop scrollbar gutter (real edge-to-edge mobile rendering) */
+.mobile-sim-viewport,
+.mobile-sim-viewport * {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.mobile-sim-viewport::-webkit-scrollbar,
+.mobile-sim-viewport *::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
@@ -395,6 +424,75 @@ input[type="range"]::-moz-range-thumb {
 .merchant-mobile-shell .merchant-mobile-feed textarea {
   font-size: 12.5px;
 }
+
+/* Live Microsite Mobile Browser Hardening (iOS Safari, Android Chrome, Samsung Internet, In-App WebViews) */
+html[data-live-site="1"],
+html[data-live-site="1"] body,
+html[data-live-site="1"] *,
+.live-mobile-surface,
+.live-mobile-surface * {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+html[data-live-site="1"]::-webkit-scrollbar,
+html[data-live-site="1"] body::-webkit-scrollbar,
+html[data-live-site="1"] *::-webkit-scrollbar,
+.live-mobile-surface::-webkit-scrollbar,
+.live-mobile-surface *::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.live-mobile-surface {
+  min-height: 100vh;
+  min-height: 100dvh;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.live-mobile-surface button,
+.live-mobile-surface a,
+.live-mobile-surface [role="button"],
+.live-mobile-surface nav {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.live-mobile-surface img {
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.live-mobile-surface .overflow-x-auto,
+.live-mobile-surface .overflow-x-scroll,
+.live-mobile-surface [data-swipe-track] {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 768px) {
+  .live-mobile-surface input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .live-mobile-surface select,
+  .live-mobile-surface textarea {
+    font-size: 16px !important;
+  }
+}
+
+[data-kb-open="1"] .live-mobile-surface [data-live-bottom-nav="1"] {
+  transform: translateY(140%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.live-mobile-surface [data-live-bottom-nav="1"] {
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
 
 
 

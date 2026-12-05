@@ -512,33 +512,11 @@ export const StoreLocationPickerCard: React.FC<StoreLocationPickerCardProps> = (
         </span>
       </div>
 
-      {/* Action row: GPS + Toggle Peta */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={handleGetGps}
-          disabled={gpsLoading}
-          className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-2 rounded-lg bg-[#17243D] hover:bg-[#223456] disabled:opacity-60 text-white text-[11px] font-semibold transition-colors cursor-pointer"
-        >
-          <Crosshair className="w-3.5 h-3.5 shrink-0" />
-          <span>{gpsLoading ? 'Mengambil GPS...' : 'Ambil Titik dari GPS Sekarang'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowMap((v) => !v)}
-          className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-2 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[#17243D] text-[11px] font-semibold transition-colors cursor-pointer"
-        >
-          <MapPin className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
-          <span>{showMap ? 'Sembunyikan Peta' : 'Pilih / Geser Pin di Peta'}</span>
-        </button>
-      </div>
-
-      {/* Paste Link Google Maps */}
+      {/* Default #1: Masukkan Link Google Maps */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <label className="block text-[10.5px] font-semibold text-[#51637D]">
-            Tempel Link Lokasi Google Maps
+          <label className="block text-[10.5px] font-bold text-[#17243D]">
+            Masukkan Link Lokasi Google Maps
           </label>
           <a
             href="https://www.google.com/maps"
@@ -572,16 +550,43 @@ export const StoreLocationPickerCard: React.FC<StoreLocationPickerCardProps> = (
                 }
               }}
               placeholder="Tempel link share Google Maps (maps.app.goo.gl)..."
-              className="w-full h-8 pl-7 pr-2.5 text-[11px] rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+              className="w-full h-9 pl-7 pr-2.5 text-[11px] rounded-lg border border-[#CBD7E6] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
             />
           </div>
           <button
             type="button"
             onClick={() => void handleApplyPaste()}
             disabled={pasteLoading}
-            className="h-8 px-3 rounded-lg bg-[#00C98A] hover:bg-[#00B37B] disabled:opacity-60 text-white text-[11px] font-semibold cursor-pointer shrink-0"
+            className="h-9 px-3.5 rounded-lg bg-[#00C98A] hover:bg-[#00B37B] disabled:opacity-60 text-white text-[11px] font-bold cursor-pointer shrink-0"
           >
             {pasteLoading ? 'Membaca...' : 'Terapkan'}
+          </button>
+        </div>
+      </div>
+
+      {/* Sekunder #2: Ambil Titik Lokasi (GPS + Peta) */}
+      <div className="space-y-1.5">
+        <div className="text-[10px] font-semibold text-[#64748B]">
+          Atau ambil titik lokasi langsung:
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleGetGps}
+            disabled={gpsLoading}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#17243D] disabled:opacity-60 text-[#17243D] text-[11px] font-semibold transition-colors cursor-pointer"
+          >
+            <Crosshair className="w-3.5 h-3.5 text-[#17243D] shrink-0" />
+            <span>{gpsLoading ? 'Mengambil GPS...' : 'Ambil Titik dari GPS'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowMap((v) => !v)}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[#17243D] text-[11px] font-semibold transition-colors cursor-pointer"
+          >
+            <MapPin className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
+            <span>{showMap ? 'Sembunyikan Peta' : 'Pilih / Geser Pin di Peta'}</span>
           </button>
         </div>
       </div>
@@ -1559,36 +1564,11 @@ export const BuyerCourierEstimatorWidget: React.FC<BuyerCourierEstimatorWidgetPr
         </button>
       </div>
 
-      {/* Primary GPS CTA */}
-      <button
-        type="button"
-        onClick={handleActivateGps}
-        disabled={gpsLoading}
-        className="w-full min-h-[40px] px-3 py-2 rounded-xl text-white text-[11.5px] font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-opacity disabled:opacity-60 cursor-pointer"
-        style={{ backgroundColor: accentColor }}
-      >
-        {gpsLoading ? (
-          <>
-            <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
-            <span>Mendeteksi titik GPS...</span>
-          </>
-        ) : (
-          <>
-            <Crosshair className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              {buyerCoords
-                ? 'Perbarui Lokasi GPS Saya'
-                : 'Aktifkan GPS & Lihat Lokasi Saya'}
-            </span>
-          </>
-        )}
-      </button>
-
-      {/* Opsi Tempel Link Lokasi Google Maps */}
-      <div className="space-y-1">
+      {/* Default #1: Masukkan Link Lokasi Google Maps */}
+      <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <label className="text-[10px] font-semibold text-[#51637D]">
-            Atau tempel link lokasi Google Maps
+          <label className="text-[10.5px] font-bold text-[#17243D]">
+            Masukkan Link Lokasi Google Maps
           </label>
           <a
             href="https://www.google.com/maps"
@@ -1625,19 +1605,44 @@ export const BuyerCourierEstimatorWidget: React.FC<BuyerCourierEstimatorWidgetPr
                 }
               }}
               placeholder="Tempel link share Maps (maps.app.goo.gl)..."
-              className="w-full h-8 pl-7 pr-2 text-[10.5px] rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+              className="w-full h-9 pl-7 pr-2 text-[10.5px] rounded-lg border border-[#CBD7E6] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
             />
           </div>
           <button
             type="button"
             onClick={() => void handleApplyBuyerGmapLink()}
             disabled={gmapLinkLoading}
-            className="h-8 px-2.5 rounded-lg bg-[#17243D] hover:bg-[#223456] disabled:opacity-60 text-white text-[10.5px] font-semibold cursor-pointer shrink-0 whitespace-nowrap"
+            className="h-9 px-3 rounded-lg text-white text-[10.5px] font-bold shadow-2xs transition-opacity disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap"
+            style={{ backgroundColor: accentColor }}
           >
             {gmapLinkLoading ? 'Membaca...' : 'Pakai Link'}
           </button>
         </div>
       </div>
+
+      {/* Sekunder #2: Ambil Titik Lokasi GPS */}
+      <button
+        type="button"
+        onClick={handleActivateGps}
+        disabled={gpsLoading}
+        className="w-full min-h-[36px] px-3 py-1.5 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[#17243D] text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+      >
+        {gpsLoading ? (
+          <>
+            <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" style={{ color: accentColor }} />
+            <span>Mendeteksi titik GPS...</span>
+          </>
+        ) : (
+          <>
+            <Crosshair className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
+            <span>
+              {buyerCoords
+                ? 'Atau Perbarui Titik Lokasi via GPS'
+                : 'Atau Ambil Titik Lokasi via GPS'}
+            </span>
+          </>
+        )}
+      </button>
 
       {(gpsError || gmapLinkError) && (
         <div className="flex items-start gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[10px] text-amber-900 leading-snug">

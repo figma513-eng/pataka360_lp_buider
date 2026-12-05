@@ -53,6 +53,7 @@ interface TopBarProps {
   onOpenProjectsManager: () => void;
   onSaveProject?: () => void;
   onOpenPreview?: () => void;
+  isPreviewMode?: boolean;
   onOpenLogin: () => void;
   onLogout: () => void;
 }
@@ -108,13 +109,42 @@ export function TopBar({
   onOpenProjectsManager,
   onSaveProject,
   onOpenPreview,
+  isPreviewMode = false,
   onOpenLogin,
   onLogout,
 }: TopBarProps) {
   const { label, isVisible, showInspectorGuide, toggleInspectorGuide } = useUiLabel();
   const [bizOpen, setBizOpen] = useState(false);
   const [bizSearch, setBizSearch] = useState('');
+  const [centerNavOpen, setCenterNavOpen] = useState(false);
+  const centerNavHideTimerRef = useRef<number | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const openCenterNav = () => {
+    if (centerNavHideTimerRef.current !== null) {
+      window.clearTimeout(centerNavHideTimerRef.current);
+      centerNavHideTimerRef.current = null;
+    }
+    setCenterNavOpen(true);
+  };
+
+  const scheduleCloseCenterNav = () => {
+    if (centerNavHideTimerRef.current !== null) {
+      window.clearTimeout(centerNavHideTimerRef.current);
+    }
+    centerNavHideTimerRef.current = window.setTimeout(() => {
+      centerNavHideTimerRef.current = null;
+      setCenterNavOpen(false);
+    }, 220);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (centerNavHideTimerRef.current !== null) {
+        window.clearTimeout(centerNavHideTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -159,7 +189,10 @@ export function TopBar({
   const userInitials = getUserInitials(authUser?.name);
 
   return (
-    <header className="min-h-14 bg-white border-b border-[#DCE5EF] px-3 sm:px-4 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-2 shrink-0 z-30">
+    <header
+      data-chrome-top="app-topbar"
+      className="min-h-14 pt-[env(safe-area-inset-top)] bg-white border-b border-[#DCE5EF] px-3 sm:px-4 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-2 shrink-0 z-30"
+    >
       {/* KIRI — Identitas aplikasi & bisnis */}
       <div className="flex items-center gap-2 min-w-0 shrink-0 md:justify-self-start">
         {/* 1. Brand */}
@@ -379,11 +412,43 @@ export function TopBar({
         </div>
       </div>
 
-      {/* TENGAH — Navigasi halaman (aktif: ikon + teks, nonaktif: ikon saja, dengan pemisah jelas) */}
-      <nav
-        aria-label="Navigasi Halaman Utama"
-        className="flex items-center gap-1 overflow-visible shrink-0 md:justify-self-center"
+      {/* TENGAH — Navigasi halaman (Editor - Panduan): auto-hide saat idle, tampil saat kursor diarahkan */}
+      <div
+        onMouseEnter={openCenterNav}
+        onMouseLeave={scheduleCloseCenterNav}
+        onFocus={openCenterNav}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setCenterNavOpen(false);
+          }
+        }}
+        data-topbar-center-nav-zone="1"
+        className="relative h-12 min-w-[220px] flex items-center justify-center shrink-0 md:justify-self-center"
       >
+        {/* Indikator tipis saat auto-hide agar tampilan bersih & tetap mudah dijangkau */}
+        <button
+          type="button"
+          onClick={() => setCenterNavOpen((v) => !v)}
+          aria-label="Tampilkan menu navigasi Editor hingga Panduan"
+          aria-expanded={centerNavOpen}
+          title="Arahkan kursor untuk membuka menu Editor – Panduan"
+          className={`absolute inset-0 flex items-center justify-center cursor-pointer transition-opacity duration-200 ${
+            centerNavOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full">
+            <span className="w-8 h-[3px] rounded-full bg-slate-300/80" />
+          </span>
+        </button>
+
+        <nav
+          aria-label="Navigasi Halaman Utama"
+          className={`flex items-center gap-1 overflow-visible shrink-0 transition-all duration-200 ease-out ${
+            centerNavOpen
+              ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
+              : 'opacity-0 -translate-y-1 scale-[0.97] pointer-events-none'
+          }`}
+        >
         {(() => {
           const navItems: Array<{
             id: string;
@@ -539,7 +604,8 @@ export function TopBar({
             </Fragment>
           ));
         })()}
-      </nav>
+        </nav>
+      </div>
 
       {/* KANAN — Simpan, Preview, /p/slug, Logout */}
       <div className="flex items-center gap-1.5 shrink-0 md:justify-self-end">
@@ -592,12 +658,36 @@ export function TopBar({
             type="button"
             onClick={onOpenPreview}
             disabled={!activeProjectId}
-            title={label('topbar.action.preview', 'Pratinjau')}
-            aria-label={label('topbar.action.preview', 'Pratinjau')}
-            className="group relative w-8 h-8 rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] hover:bg-[#F0F5FA] hover:border-[#8FA4BF] inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-pressed={isPreviewMode}
+            title={
+              isPreviewMode
+                ? 'Kembali ke Mode Edit'
+                : label('topbar.action.preview', 'Mode Preview (iOS & Android)')
+            }
+            aria-label={
+              isPreviewMode
+                ? 'Kembali ke Mode Edit'
+                : label('topbar.action.preview', 'Mode Preview (iOS & Android)')
+            }
+            className={`group relative w-8 h-8 rounded-lg border inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              isPreviewMode
+                ? 'border-[#17243D] bg-[#17243D] text-white shadow-xs'
+                : 'border-[#DCE5EF] bg-white text-[#17243D] hover:bg-[#F0F5FA] hover:border-[#8FA4BF]'
+            }`}
           >
-            <Eye className="w-4 h-4 text-[#00C98A] shrink-0" strokeWidth={1.9} />
-            <TopBarTooltip text={label('topbar.action.preview', 'Pratinjau')} />
+            <Eye
+              className={`w-4 h-4 shrink-0 ${
+                isPreviewMode ? 'text-[#00C98A]' : 'text-[#00C98A]'
+              }`}
+              strokeWidth={1.9}
+            />
+            <TopBarTooltip
+              text={
+                isPreviewMode
+                  ? 'Kembali ke Mode Edit'
+                  : label('topbar.action.preview', 'Mode Preview')
+              }
+            />
           </button>
         )}
 

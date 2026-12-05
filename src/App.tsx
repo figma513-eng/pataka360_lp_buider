@@ -10,6 +10,8 @@ import { SystemSettingsPage, SystemTabId } from './components/SystemSettingsPage
 import { WaAndCheckoutPage, WaCheckoutHubTab } from './components/WaAndCheckoutPage';
 import { LoginPage } from './components/LoginPage';
 import { ImportedPayload, PreviewModal } from './components/Modals';
+import { DevicePreviewStudio } from './components/DevicePreviewStudio';
+import { DEFAULT_PREVIEW_DEVICE_ID } from './utils/phoneDeviceCatalog';
 import { SaveItemTemplateModal } from './components/modals/SaveItemTemplateModal';
 import { SaveWebTemplateModal } from './components/modals/SaveWebTemplateModal';
 import { SaasOnboardingModal } from './components/modals/SaasOnboardingModal';
@@ -19,6 +21,7 @@ import {
   resetBlockThemeToGlobal,
 } from './utils/blockThemeHelpers';
 import { resolveGlobalCartCheckout } from './utils/cartCheckoutCenter';
+import { syncMobileBrowserChrome } from './utils/mobileBrowserChrome';
 import {
   AccessRole,
   AccessSettingsConfig,
@@ -442,6 +445,8 @@ export default function App() {
     updatedByName: string;
   } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [editorViewMode, setEditorViewMode] = useState<'edit' | 'preview'>('edit');
+  const [previewDeviceId, setPreviewDeviceId] = useState<string>(DEFAULT_PREVIEW_DEVICE_ID);
   const [activePage, setActivePage] = useState<WorkspacePageId>('editor');
   const [waCheckoutTab, setWaCheckoutTab] = useState<WaCheckoutHubTab>('checkout');
   const [systemSubTab, setSystemSubTab] = useState<SystemTabId>('daftar_usaha');
@@ -501,6 +506,14 @@ export default function App() {
       setActivePage('editor');
     }
   }, [activePage, effectivePermissions]);
+
+  useEffect(() => {
+    syncMobileBrowserChrome({
+      fallbackTop: '#FFFFFF',
+      fallbackBottom: '#F0F5FA',
+      sampleTopPhoto: false,
+    });
+  }, [activePage, editorViewMode, showPreview, authUser?.id, workspace.activeProjectId]);
 
   const visibleProjects = useMemo(() => {
     if (!authUser) {
@@ -3760,6 +3773,19 @@ export default function App() {
       );
     }
 
+    if (editorViewMode === 'preview' && activeRecord && project) {
+      return (
+        <DevicePreviewStudio
+          projectId={activeRecord.id}
+          project={project}
+          selectedDeviceId={previewDeviceId}
+          onSelectDeviceId={setPreviewDeviceId}
+          onExitPreview={() => setEditorViewMode('edit')}
+          variant="inline"
+        />
+      );
+    }
+
     return (
       <div className="flex-1 flex overflow-hidden">
         <LeftSidebar
@@ -3900,7 +3926,7 @@ export default function App() {
           canPaste={Boolean(copiedBlock)}
           onCopyBlock={handleCopyBlock}
           onPasteBlock={handlePasteBlock}
-          onOpenPreview={() => setShowPreview(true)}
+          onOpenPreview={() => setEditorViewMode('preview')}
           viewportBreakpoint={viewportBreakpoint}
           onViewportBreakpointChange={setViewportBreakpoint}
           onSelectBlock={handleCanvasSelectBlock}
@@ -4003,7 +4029,10 @@ export default function App() {
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F0F5FA] text-[#17243D] relative">
       <TopBar
         activePage={activePage}
-        onNavigatePage={(page) => setActivePage(page)}
+        onNavigatePage={(page) => {
+          if (page === 'editor') setEditorViewMode('edit');
+          setActivePage(page);
+        }}
         projects={visibleProjects}
         activeProjectId={activeRecord?.id ?? ''}
         projectTitle={project?.title ?? 'Belum Ada Unit Usaha'}
@@ -4028,7 +4057,15 @@ export default function App() {
           setActivePage('setting_sistem');
         }}
         onSaveProject={() => void handleSaveProject()}
-        onOpenPreview={() => setShowPreview(true)}
+        isPreviewMode={activePage === 'editor' && editorViewMode === 'preview'}
+        onOpenPreview={() => {
+          if (activePage === 'editor' && editorViewMode === 'preview') {
+            setEditorViewMode('edit');
+          } else {
+            setActivePage('editor');
+            setEditorViewMode('preview');
+          }
+        }}
         onOpenLogin={() => setForceLoginView(true)}
         onLogout={() => void handleLogout()}
       />

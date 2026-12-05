@@ -50,6 +50,7 @@ export function HeroProfileCard({
   onOpenWa,
   onOpenConsult,
   isEditorPreview = false,
+  topSafeInsetPx = 0,
 }: {
   block: BuilderBlock;
   theme: PageTheme;
@@ -60,6 +61,7 @@ export function HeroProfileCard({
   onOpenWa?: () => void;
   onOpenConsult?: () => void;
   isEditorPreview?: boolean;
+  topSafeInsetPx?: number;
 }) {
   const c = block.content;
   const s = block.style;
@@ -219,7 +221,10 @@ export function HeroProfileCard({
           ...barBgProps,
           color: barTextColor,
           fontFamily: blockFont,
-          padding: `${padY}px ${padX}px`,
+          paddingTop: `${padY + topSafeInsetPx}px`,
+          paddingBottom: `${padY}px`,
+          paddingLeft: `${padX}px`,
+          paddingRight: `${padX}px`,
           borderRadius: `${barRadius}px`,
           borderWidth: s.borderWidth > 0 ? `${s.borderWidth}px` : undefined,
           borderStyle: s.borderWidth > 0 ? 'solid' : undefined,
@@ -439,11 +444,14 @@ export function HeroProfileCard({
           style={
             hasOnCoverChildren
               ? {
-                  minHeight: `${coverHeight}px`,
-                  paddingTop: showCoverTitle ? '12px' : '16px',
+                  minHeight: `${coverHeight + topSafeInsetPx}px`,
+                  paddingTop: `${(showCoverTitle ? 12 : 16) + topSafeInsetPx}px`,
                   paddingBottom: showMainCard ? `${overlapPx + 18}px` : '16px',
                 }
-              : { height: `${coverHeight}px` }
+              : {
+                  height: `${coverHeight + topSafeInsetPx}px`,
+                  paddingTop: topSafeInsetPx > 0 ? `${topSafeInsetPx}px` : undefined,
+                }
           }
           className="relative w-full overflow-hidden bg-slate-900 flex flex-col justify-center"
         >

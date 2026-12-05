@@ -362,7 +362,7 @@ ${enabledNavItems
     </div>
   </nav>`
       : `
-  <nav class="lynk-bottom-nav" aria-label="Navigasi Bawah" style="width: min(${
+  <nav class="lynk-bottom-nav" data-chrome-bottom="bottom-nav" aria-label="Navigasi Bawah" style="width: min(${
       navMetrics.barWidthPercent
     }%, ${Math.round((576 * navMetrics.barWidthPercent) / 100)}px); left: 50%; transform: translateX(-50%); bottom: ${
       navMetrics.bottomOffset
@@ -842,7 +842,7 @@ ${enabledNavItems
         .join('\n');
       const backBarHtml =
         pg.showBackButton !== false
-          ? `    <div class="page-pad" style="padding-top: 10px; padding-bottom: 10px; border-bottom: 1px solid ${project.theme.borderColor}; background: ${project.theme.cardBg}; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 40;">
+          ? `    <div class="page-pad" data-chrome-top="subpage-header" style="padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom: 10px; border-bottom: 1px solid ${project.theme.borderColor}; background: ${project.theme.cardBg}; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 40;">
       <button type="button" data-page-back="1" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 10px; border: 1px solid ${project.theme.borderColor}; background: transparent; color: ${project.theme.textColor}; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit;">&larr; ${escapeHtml(
               pg.backButtonLabel || 'Kembali'
             )}</button>
@@ -877,8 +877,8 @@ ${backBarHtml}${
       ? Math.max(390, Math.min(560, Math.round(390 / (mobileFitScale / 100))))
       : 440;
   const viewportMetaContent = targetMobileWidth
-    ? `width=${targetMobileWidth}, viewport-fit=cover`
-    : 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+    ? `width=${targetMobileWidth}, viewport-fit=cover, interactive-widget=resizes-content`
+    : 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content';
   const fsBottomOffset = showBottomNavbar ? navReservedHeight + 14 : 16;
   const fsBtnPosCss =
     fsBtnPos === 'bottom_right'
@@ -889,11 +889,40 @@ ${backBarHtml}${
   const fsBtnMobilePosCss =
     fsBtnPos === 'bottom_left' ? 'left: 12px; right: auto;' : 'right: 10px;';
 
+  const firstBlockBg = project.blocks[0]?.style?.backgroundColor;
+  const initialTopChromeColor =
+    firstBlockBg && firstBlockBg !== 'transparent' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(firstBlockBg.trim())
+      ? firstBlockBg.trim()
+      : project.theme.canvasBg || '#FFFFFF';
+  const initialBottomChromeColor =
+    showBottomNavbar && navMetrics.layoutStyle !== 'icon_tiles' && bottomNavbar.barBg
+      ? bottomNavbar.barBg
+      : project.theme.canvasBg || '#FFFFFF';
+  const isHexDark = (hex: string): boolean => {
+    const clean = hex.replace('#', '').trim();
+    const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+    if (!/^[0-9a-f]{6}$/i.test(full)) return false;
+    const r = parseInt(full.slice(0, 2), 16);
+    const g = parseInt(full.slice(2, 4), 16);
+    const b = parseInt(full.slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.52;
+  };
+  const initialTopIsDark = isHexDark(initialTopChromeColor);
+  const canvasColorScheme = isHexDark(project.theme.canvasBg || '#FFFFFF') ? 'dark' : 'light';
+  const resolvedPageTopPad =
+    project.advanceOptions.pageTopPadding ??
+    (project.blocks[0]?.style.fullBleed ? 0 : 12);
+
   return `<!doctype html>
 <html lang="id" data-mobile-fit-width="${targetMobileWidth ?? ''}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="${viewportMetaContent}" />
+  <meta name="color-scheme" content="${canvasColorScheme}" />
+  <meta name="theme-color" content="${escapeHtml(initialTopChromeColor)}" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="${initialTopIsDark ? 'black-translucent' : 'default'}" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(pageDescription)}" />${canonicalTag}
   <meta property="og:type" content="website" />
@@ -909,20 +938,96 @@ ${backBarHtml}${
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="${escapeHtml(googleFontsHref)}" rel="stylesheet" />${metaPixelSnippet}${tiktokPixelSnippet}${googleTagSnippet}${gtmSnippet}
   <style>
-    html, body {
+    :root {
+      --chrome-top-bg: ${initialTopChromeColor};
+      --chrome-bottom-bg: ${initialBottomChromeColor};
+    }
+    html {
       max-width: 100%;
       overflow-x: clip;
-      background-color: ${project.theme.canvasBg};
+      color-scheme: ${canvasColorScheme};
+      background-color: var(--chrome-top-bg, ${project.theme.canvasBg});
       touch-action: pan-x pan-y;
       -webkit-text-size-adjust: 100%;
       text-size-adjust: 100%;
-      overscroll-behavior-x: none;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+      -ms-overflow-style: none;
+      scrollbar-width: none;
     }
-    button, a, [role="button"] {
+    body {
+      max-width: 100%;
+      overflow-x: clip;
+      background-color: var(--chrome-bottom-bg, ${project.theme.canvasBg});
+      touch-action: pan-x pan-y;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    html *,
+    body * {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    html::-webkit-scrollbar,
+    body::-webkit-scrollbar,
+    html *::-webkit-scrollbar,
+    body *::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    .lynk-safe-top-fill {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: env(safe-area-inset-top, 0px);
+      background-color: var(--chrome-top-bg, ${initialTopChromeColor});
+      z-index: 9495;
+      pointer-events: none;
+      transition: background-color 0.22s ease, opacity 0.22s ease;
+    }
+    .lynk-safe-bottom-fill {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: env(safe-area-inset-bottom, 0px);
+      background-color: var(--chrome-bottom-bg, ${initialBottomChromeColor});
+      z-index: 9490;
+      pointer-events: none;
+      transition: background-color 0.22s ease;
+    }
+    button, a, [role="button"], .lynk-bottom-nav {
       touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .app-container img {
+      -webkit-touch-callout: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .lynk-hscroll, [data-swipe-track], [class*="slider"], [class*="carousel"], [class*="scroll"] {
+      overscroll-behavior-x: contain;
+    }
+    .lynk-bottom-nav {
+      transition: transform 0.18s ease, opacity 0.18s ease;
+    }
+    html[data-kb-open="1"] .lynk-bottom-nav {
+      transform: translate(-50%, 140%) !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
     }
     @media (max-width: 768px) {
-      input, select, textarea {
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      select,
+      textarea {
         font-size: 16px !important;
       }
     }
@@ -975,8 +1080,9 @@ ${backBarHtml}${
       margin: 0;
       padding: 0;
       min-height: 100vh;
+      min-height: 100dvh;
       font-family: ${bodyFontStack};
-      background-color: ${project.theme.canvasBg};
+      background-color: var(--chrome-bottom-bg, ${project.theme.canvasBg});
       color: ${project.theme.textColor};
       box-sizing: border-box;
     }
@@ -986,10 +1092,13 @@ ${backBarHtml}${
       margin-left: auto;
       margin-right: auto;
       min-height: 100vh;
+      min-height: 100dvh;
+      background-color: ${project.theme.canvasBg};
       padding: ${
-        project.advanceOptions.pageTopPadding ??
-        (project.blocks[0]?.style.fullBleed ? 0 : 12)
-      }px 0 ${showBottomNavbar ? `${navReservedHeight + 36}px` : '24px'} 0;
+        resolvedPageTopPad > 0
+          ? `calc(${resolvedPageTopPad}px + env(safe-area-inset-top, 0px))`
+          : '0px'
+      } 0 calc(${showBottomNavbar ? `${navReservedHeight + 36}px` : '24px'} + env(safe-area-inset-bottom, 0px)) 0;
       box-sizing: border-box;
       overflow-x: clip;
       position: relative;
@@ -1374,6 +1483,8 @@ ${backBarHtml}${
   }
 </head>
 <body>
+  <div id="lynk-safe-top-fill" class="lynk-safe-top-fill" aria-hidden="true"></div>
+  <div id="lynk-safe-bottom-fill" class="lynk-safe-bottom-fill" aria-hidden="true"></div>
   <button type="button" id="lynk-fullscreen-btn" data-fs-pos="${fsBtnPos}" hidden style="display: none;" aria-label="Lihat Penuh">
     <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
     <span>Lihat Penuh</span>
@@ -1382,11 +1493,13 @@ ${backBarHtml}${
     <main id="lynk-main-view" class="page-shell">
 ${bodyBlocks}
     </main>${subPagesHtml ? '\n' + subPagesHtml : ''}
-    <section id="lynk-subpage-detail" class="page-pad" style="display: none; padding-bottom: 108px;"></section>
-    <section id="lynk-subpage-cart" class="page-pad" style="display: none; padding-bottom: 100px;"></section>${consultSubpageHtml}
+    <section id="lynk-subpage-detail" class="page-pad" style="display: none; padding-top: env(safe-area-inset-top, 0px); padding-bottom: 108px;"></section>
+    <section id="lynk-subpage-cart" class="page-pad" style="display: none; padding-top: env(safe-area-inset-top, 0px); padding-bottom: 100px;"></section>${consultSubpageHtml}
   </div>${waAddonHtml}${bottomNavbarHtml}${bottomNavbarSheetsHtml ? '\n' + bottomNavbarSheetsHtml : ''}
-  <div id="lynk-cart-bar" style="display: none; position: fixed; left: 50%; transform: translateX(-50%); width: 100%; max-width: 576px; bottom: ${
+  <div id="lynk-cart-bar" data-chrome-bottom="cart-bar" style="display: none; position: fixed; left: 50%; transform: translateX(-50%); width: 100%; max-width: 576px; bottom: ${
       showBottomNavbar ? `${navReservedHeight + 2}px` : '0'
+    }; padding-bottom: ${
+      showBottomNavbar ? '0' : 'env(safe-area-inset-bottom, 0px)'
     }; z-index: 9650; background: #FFFFFF; border-top: 1px solid #E2E8F0; box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.14); box-sizing: border-box;">
     <div class="page-pad" style="padding-top: 10px; padding-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
       <div style="min-width: 0;">
@@ -2181,6 +2294,7 @@ ${bodyBlocks}
         });
         document.body.style.overflow = '';
         if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+        if (typeof window.__lynkSyncBrowserChrome === 'function') window.__lynkSyncBrowserChrome();
       }
       function isInnerInteractiveClick(el, target) {
         if (!target || !target.closest) return false;
@@ -2201,6 +2315,7 @@ ${bodyBlocks}
             sheet.classList.add('is-open');
             document.body.style.overflow = 'hidden';
             if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+            if (typeof window.__lynkSyncBrowserChrome === 'function') window.__lynkSyncBrowserChrome();
           }
         });
       });
@@ -4073,19 +4188,19 @@ ${bodyBlocks}
                       '<span style="font-size:12px; font-weight:700;">Cek Estimasi ' + esc(cFeeLabel) + '</span>' +
                       '<button type="button" id="lynk-courier-toggle-search" style="border:0; background:transparent; color:' + esc(theme.accentColor) + '; font-size:11px; font-weight:700; text-decoration:underline; cursor:pointer;">' + (courierState.showSearch ? 'Tutup Cari' : 'Cari Alamat / Peta') + '</button>' +
                     '</div>' +
-                    '<button type="button" id="lynk-courier-gps-btn" ' + (courierState.gpsLoading ? 'disabled' : '') + ' style="width:100%; padding:10px 12px; border-radius:10px; border:0; background:' + esc(theme.accentColor) + '; color:#fff; font-size:12px; font-weight:700; cursor:pointer;">' +
-                      (courierState.gpsLoading ? 'Mendeteksi titik GPS...' : (courierState.buyerLat !== null ? 'Perbarui Lokasi GPS Saya' : 'Aktifkan GPS & Lihat Lokasi Saya')) +
-                    '</button>' +
-                    '<div style="display:flex; flex-direction:column; gap:4px;">' +
+                    '<div style="display:flex; flex-direction:column; gap:5px;">' +
                       '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">' +
-                        '<span style="font-size:10.5px; font-weight:600; opacity:0.8;">Atau tempel link lokasi Google Maps</span>' +
+                        '<span style="font-size:11px; font-weight:700;">Masukkan Link Lokasi Google Maps</span>' +
                         '<a href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" style="font-size:10px; font-weight:700; color:#2563EB; text-decoration:underline; white-space:nowrap;">Buka Google Maps &#8599;</a>' +
                       '</div>' +
                       '<div style="display:flex; gap:6px;">' +
-                        '<input id="lynk-courier-gmap-input" type="text" value="' + esc(courierState.gmapLink || '') + '" placeholder="Tempel link share Maps (maps.app.goo.gl)..." style="flex:1; min-width:0; padding:7px 9px; border-radius:8px; border:1px solid ' + esc(theme.borderColor) + '; font-size:11px; background:' + esc(theme.cardBg) + '; color:' + esc(theme.textColor) + ';" />' +
-                        '<button type="button" id="lynk-courier-gmap-btn" ' + (courierState.gmapLoading ? 'disabled' : '') + ' style="padding:7px 10px; border-radius:8px; border:0; background:#17243D; color:#fff; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;">' + (courierState.gmapLoading ? 'Membaca...' : 'Pakai Link') + '</button>' +
+                        '<input id="lynk-courier-gmap-input" type="text" value="' + esc(courierState.gmapLink || '') + '" placeholder="Tempel link share Maps (maps.app.goo.gl)..." style="flex:1; min-width:0; padding:8px 9px; border-radius:8px; border:1px solid ' + esc(theme.borderColor) + '; font-size:11px; background:' + esc(theme.cardBg) + '; color:' + esc(theme.textColor) + ';" />' +
+                        '<button type="button" id="lynk-courier-gmap-btn" ' + (courierState.gmapLoading ? 'disabled' : '') + ' style="padding:8px 11px; border-radius:8px; border:0; background:' + esc(theme.accentColor) + '; color:#fff; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;">' + (courierState.gmapLoading ? 'Membaca...' : 'Pakai Link') + '</button>' +
                       '</div>' +
                     '</div>' +
+                    '<button type="button" id="lynk-courier-gps-btn" ' + (courierState.gpsLoading ? 'disabled' : '') + ' style="width:100%; padding:8px 12px; border-radius:9px; border:1px solid ' + esc(theme.borderColor) + '; background:' + esc(theme.cardBg) + '; color:' + esc(theme.textColor) + '; font-size:11px; font-weight:600; cursor:pointer;">' +
+                      (courierState.gpsLoading ? 'Mendeteksi titik GPS...' : (courierState.buyerLat !== null ? 'Atau Perbarui Titik Lokasi via GPS' : 'Atau Ambil Titik Lokasi via GPS')) +
+                    '</button>' +
                     (courierState.errorMsg ? '<div style="font-size:10.5px; color:#92400E; background:#FFFBEB; border:1px solid #FDE68A; border-radius:8px; padding:6px 8px;">' + esc(courierState.errorMsg) + '</div>' : '') +
                     searchBoxHtml +
                     quotesHtml +
@@ -4656,6 +4771,9 @@ ${bodyBlocks}
               if (pushHash && location.hash) history.replaceState(null, '', location.pathname + location.search);
             }
             syncCartBar();
+            if (typeof window.__lynkSyncBrowserChrome === 'function') {
+              window.__lynkSyncBrowserChrome();
+            }
             if (typeof window.scrollTo === 'function') {
               try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
             }
@@ -6548,6 +6666,278 @@ ${bodyBlocks}
             window.addEventListener('resize', applyMobileFitFallback, { passive: true });
           }
         }
+      })();
+
+      // Dynamic Mobile Browser Chrome Sync (Status Bar + Bottom Bar + Safe-Area + Top-Edge Photo Dominant Color)
+      (function initDynamicBrowserChrome() {
+        var photoEdgeCache = {};
+        var syncToken = 0;
+
+        function clampByte(n) { return Math.max(0, Math.min(255, Math.round(n))); }
+        function rgbToHex(r, g, b) {
+          var h = function (v) { var s = clampByte(v).toString(16); return s.length < 2 ? '0' + s : s; };
+          return '#' + h(r) + h(g) + h(b);
+        }
+        function parseColor(raw) {
+          if (!raw || typeof raw !== 'string') return null;
+          var s = raw.trim().toLowerCase();
+          if (!s || s === 'transparent' || s === 'none' || s === 'initial' || s === 'inherit') return null;
+          var hm = s.match(/^#([0-9a-f]{3,8})$/i);
+          if (hm) {
+            var hx = hm[1];
+            if (hx.length === 3 || hx.length === 4) {
+              var a3 = hx.length === 4 ? parseInt(hx[3] + hx[3], 16) / 255 : 1;
+              return a3 > 0.05 ? { r: parseInt(hx[0] + hx[0], 16), g: parseInt(hx[1] + hx[1], 16), b: parseInt(hx[2] + hx[2], 16), a: a3 } : null;
+            }
+            if (hx.length === 6 || hx.length === 8) {
+              var a6 = hx.length === 8 ? parseInt(hx.slice(6, 8), 16) / 255 : 1;
+              return a6 > 0.05 ? { r: parseInt(hx.slice(0, 2), 16), g: parseInt(hx.slice(2, 4), 16), b: parseInt(hx.slice(4, 6), 16), a: a6 } : null;
+            }
+          }
+          var rm = s.match(/rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)/i);
+          if (rm) {
+            var r = parseFloat(rm[1]), g = parseFloat(rm[2]), b = parseFloat(rm[3]);
+            var a = rm[4] !== undefined ? (rm[4].indexOf('%') > -1 ? parseFloat(rm[4]) / 100 : parseFloat(rm[4])) : 1;
+            if (isFinite(r) && isFinite(g) && isFinite(b) && isFinite(a) && a > 0.05) {
+              return { r: r, g: g, b: b, a: a };
+            }
+          }
+          return null;
+        }
+        function isDarkHex(hex) {
+          var c = parseColor(hex);
+          if (!c) return false;
+          return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255 < 0.52;
+        }
+        function gradientEdge(bgImg, edge) {
+          if (!bgImg || bgImg.indexOf('gradient(') === -1) return null;
+          var list = bgImg.match(/rgba?\([^)]+\)|#[0-9a-fA-F]{3,8}/g);
+          if (!list || !list.length) return null;
+          var p = parseColor(edge === 'bottom' ? list[list.length - 1] : list[0]);
+          return p ? rgbToHex(p.r, p.g, p.b) : null;
+        }
+        function extractBgUrl(bgImg) {
+          if (!bgImg || bgImg === 'none') return null;
+          var m = bgImg.match(/url\(\s*["']?([^"')]+)["']?\s*\)/i);
+          if (!m || !m[1] || m[1].indexOf('data:image/svg') === 0) return null;
+          return m[1].trim();
+        }
+        function isVisibleEl(el) {
+          if (!el || el.nodeType !== 1) return false;
+          var cs = window.getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') <= 0.05) return false;
+          var rect = el.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        }
+        function resolveOpaqueBg(el, edge) {
+          var cur = el, depth = 0;
+          while (cur && cur.nodeType === 1 && depth < 6) {
+            var cs = window.getComputedStyle(cur);
+            var bg = parseColor(cs.backgroundColor);
+            if (bg && bg.a >= 0.7) return rgbToHex(bg.r, bg.g, bg.b);
+            var gr = gradientEdge(cs.backgroundImage, edge || 'top');
+            if (gr) return gr;
+            if (bg && bg.a > 0.15) {
+              return rgbToHex(bg.r * bg.a + 255 * (1 - bg.a), bg.g * bg.a + 255 * (1 - bg.a), bg.b * bg.a + 255 * (1 - bg.a));
+            }
+            cur = cur.parentElement;
+            depth++;
+          }
+          return null;
+        }
+        function upsertMeta(name, val) {
+          var m = document.querySelector('meta[name="' + name + '"]');
+          if (!m) {
+            m = document.createElement('meta');
+            m.setAttribute('name', name);
+            document.head.appendChild(m);
+          }
+          if (m.getAttribute('content') !== val) m.setAttribute('content', val);
+        }
+        function applyChrome(topHex, bottomHex, bleedPhotoAtTop) {
+          var safeTop = parseColor(topHex) ? topHex : '${initialTopChromeColor}';
+          var safeBottom = parseColor(bottomHex) ? bottomHex : safeTop;
+          upsertMeta('theme-color', safeTop);
+          upsertMeta('apple-mobile-web-app-status-bar-style', isDarkHex(safeTop) ? 'black-translucent' : 'default');
+          document.documentElement.style.setProperty('--chrome-top-bg', safeTop);
+          document.documentElement.style.setProperty('--chrome-bottom-bg', safeBottom);
+          document.documentElement.style.backgroundColor = safeTop;
+          if (document.body) document.body.style.backgroundColor = safeBottom;
+          var topStrip = document.getElementById('lynk-safe-top-fill');
+          if (topStrip) topStrip.style.opacity = bleedPhotoAtTop ? '0' : '1';
+        }
+        function samplePhotoTopEdge(src, cb) {
+          if (!src) { cb(null); return; }
+          if (Object.prototype.hasOwnProperty.call(photoEdgeCache, src)) {
+            cb(photoEdgeCache[src]);
+            return;
+          }
+          var img = new Image();
+          img.crossOrigin = 'anonymous';
+          var done = false;
+          var finish = function (val) {
+            if (done) return;
+            done = true;
+            photoEdgeCache[src] = val;
+            cb(val);
+          };
+          var timer = setTimeout(function () { finish(null); }, 2500);
+          img.onload = function () {
+            clearTimeout(timer);
+            try {
+              var w = img.naturalWidth || img.width;
+              var h = img.naturalHeight || img.height;
+              if (!w || !h) { finish(null); return; }
+              var c = document.createElement('canvas');
+              var cw = 24, ch = 8;
+              c.width = cw; c.height = ch;
+              var ctx = c.getContext('2d');
+              if (!ctx) { finish(null); return; }
+              ctx.drawImage(img, 0, 0, w, Math.max(1, Math.round(h * 0.18)), 0, 0, cw, ch);
+              var px = ctx.getImageData(0, 0, cw, ch).data;
+              var buckets = {};
+              var sr = 0, sg = 0, sb = 0, cnt = 0;
+              for (var i = 0; i < px.length; i += 4) {
+                if (px[i + 3] < 140) continue;
+                var r = px[i], g = px[i + 1], b = px[i + 2];
+                sr += r; sg += g; sb += b; cnt++;
+                var key = (r >> 5) + ',' + (g >> 5) + ',' + (b >> 5);
+                if (!buckets[key]) buckets[key] = { n: 0, r: 0, g: 0, b: 0 };
+                buckets[key].n++; buckets[key].r += r; buckets[key].g += g; buckets[key].b += b;
+              }
+              if (!cnt) { finish(null); return; }
+              var best = null;
+              Object.keys(buckets).forEach(function (k) {
+                if (!best || buckets[k].n > best.n) best = buckets[k];
+              });
+              if (best && best.n >= cnt * 0.22) {
+                finish(rgbToHex(best.r / best.n, best.g / best.n, best.b / best.n));
+              } else {
+                finish(rgbToHex(sr / cnt, sg / cnt, sb / cnt));
+              }
+            } catch (e) {
+              finish(null);
+            }
+          };
+          img.onerror = function () { clearTimeout(timer); finish(null); };
+          img.src = src;
+        }
+        function getActivePageContainer() {
+          var subCart = document.getElementById('lynk-subpage-cart');
+          if (subCart && isVisibleEl(subCart)) return subCart;
+          var subDet = document.getElementById('lynk-subpage-detail');
+          if (subDet && isVisibleEl(subDet)) return subDet;
+          var subCon = document.getElementById('lynk-subpage-consult');
+          if (subCon && isVisibleEl(subCon)) return subCon;
+          var customPages = document.querySelectorAll('[data-custom-page]');
+          for (var i = 0; i < customPages.length; i++) {
+            if (isVisibleEl(customPages[i])) return customPages[i];
+          }
+          return document.getElementById('lynk-main-view');
+        }
+        function syncNow() {
+          var token = ++syncToken;
+          var fallbackCanvas = '${project.theme.canvasBg}';
+          var activeRoot = getActivePageContainer();
+
+          // 1. Detect bottom chrome (docked bottom navbar -> open sheet -> cart bar -> bottommost block)
+          var bottomColor = null;
+          var openSheet = document.querySelector('[data-bottom-sheet].is-open .lynk-sheet-panel');
+          if (openSheet && isVisibleEl(openSheet)) {
+            bottomColor = resolveOpaqueBg(openSheet, 'bottom');
+          }
+          if (!bottomColor) {
+            var navEl = document.querySelector('.lynk-bottom-nav:not(.lynk-bottom-nav-tiles)');
+            if (navEl && isVisibleEl(navEl)) {
+              bottomColor = resolveOpaqueBg(navEl, 'bottom');
+            }
+          }
+          if (!bottomColor) {
+            var cartBar = document.getElementById('lynk-cart-bar');
+            if (cartBar && isVisibleEl(cartBar)) {
+              var cbRect = cartBar.getBoundingClientRect();
+              if (cbRect.bottom >= window.innerHeight - 20) {
+                bottomColor = resolveOpaqueBg(cartBar, 'bottom');
+              }
+            }
+          }
+          if (!bottomColor && activeRoot) {
+            var kids = activeRoot.children;
+            for (var bi = kids.length - 1; bi >= 0; bi--) {
+              if (isVisibleEl(kids[bi])) {
+                bottomColor = resolveOpaqueBg(kids[bi], 'bottom');
+                if (bottomColor) break;
+              }
+            }
+          }
+          if (!bottomColor) bottomColor = fallbackCanvas;
+
+          // 2. Detect top chrome (explicit top header -> top hero photo dominant edge -> first block bg)
+          var topColor = null;
+          var topPhotoSrc = null;
+          var bleedPhoto = false;
+          if (activeRoot) {
+            var topHeader = activeRoot.querySelector('[data-chrome-top]');
+            if (topHeader && isVisibleEl(topHeader)) {
+              topColor = resolveOpaqueBg(topHeader, 'top');
+            }
+            if (!topColor) {
+              var rootTop = activeRoot.getBoundingClientRect().top;
+              var vw = window.innerWidth || 440;
+              var imgs = activeRoot.querySelectorAll('img');
+              for (var ii = 0; ii < imgs.length; ii++) {
+                var im = imgs[ii];
+                if (!isVisibleEl(im)) continue;
+                var ir = im.getBoundingClientRect();
+                if (ir.top <= rootTop + 36 && ir.width >= Math.min(vw, 576) * 0.55 && ir.height >= 72) {
+                  topPhotoSrc = im.currentSrc || im.getAttribute('src');
+                  bleedPhoto = ir.top <= 16;
+                  break;
+                }
+              }
+              if (!topPhotoSrc) {
+                var firstKids = activeRoot.children;
+                for (var fi = 0; fi < firstKids.length; fi++) {
+                  var fk = firstKids[fi];
+                  if (!isVisibleEl(fk)) continue;
+                  var fkInner = fk.firstElementChild || fk;
+                  var bgUrl = extractBgUrl(window.getComputedStyle(fkInner).backgroundImage) || extractBgUrl(window.getComputedStyle(fk).backgroundImage);
+                  if (bgUrl) {
+                    topPhotoSrc = bgUrl;
+                    bleedPhoto = fk.getBoundingClientRect().top <= 16;
+                  } else {
+                    topColor = resolveOpaqueBg(fkInner, 'top') || resolveOpaqueBg(fk, 'top');
+                  }
+                  break;
+                }
+              }
+            }
+          }
+
+          var immediateTop = topColor || fallbackCanvas;
+          applyChrome(immediateTop, bottomColor, bleedPhoto && Boolean(topPhotoSrc));
+
+          if (topPhotoSrc) {
+            samplePhotoTopEdge(topPhotoSrc, function (hex) {
+              if (token !== syncToken || !hex) return;
+              applyChrome(hex, bottomColor, bleedPhoto);
+            });
+          }
+        }
+
+        window.__lynkSyncBrowserChrome = function () {
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(syncNow);
+          } else {
+            syncNow();
+          }
+        };
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', window.__lynkSyncBrowserChrome);
+        } else {
+          window.__lynkSyncBrowserChrome();
+        }
+        window.addEventListener('load', window.__lynkSyncBrowserChrome, { passive: true });
       })();
 
       // Slide Produk F&B (Real-Time RGB Curved Arch Color Morphing + 5-Slot Persistent Center-Scale Peek + Hero Expand Detail)
@@ -9943,6 +10333,109 @@ ${bodyBlocks}
             e.preventDefault();
           }
         });
+      })();
+
+      // --- MOBILE BROWSER GESTURE & VIRTUAL KEYBOARD GUARD ---
+      (function initMobileBrowserUxGuard() {
+        var startX = 0;
+        var startY = 0;
+        var nearEdge = false;
+        var onField = false;
+
+        function hasScrolledAncestorY(el) {
+          var cur = el;
+          while (cur && cur !== document.body && cur !== document.documentElement) {
+            if (cur.scrollTop > 0) {
+              var ov = window.getComputedStyle(cur).overflowY;
+              if (ov === 'auto' || ov === 'scroll') return true;
+            }
+            cur = cur.parentElement;
+          }
+          return false;
+        }
+
+        function hasScrollableAncestorX(el, dx) {
+          var cur = el;
+          while (cur && cur !== document.body && cur !== document.documentElement) {
+            if (cur.scrollWidth > cur.clientWidth + 2) {
+              var ov = window.getComputedStyle(cur).overflowX;
+              if (ov === 'auto' || ov === 'scroll') {
+                if (dx > 0 && cur.scrollLeft > 0) return true;
+                if (dx < 0 && cur.scrollLeft + cur.clientWidth < cur.scrollWidth - 1) return true;
+              }
+            }
+            cur = cur.parentElement;
+          }
+          return false;
+        }
+
+        document.addEventListener('touchstart', function (e) {
+          if (!e.touches || e.touches.length !== 1) return;
+          var t = e.touches[0];
+          startX = t.clientX;
+          startY = t.clientY;
+          var target = e.target;
+          onField = !!(target && target.closest && target.closest('input, textarea, select'));
+          nearEdge = startX <= 16 || startX >= window.innerWidth - 16;
+          if (
+            (startX <= 12 || startX >= window.innerWidth - 12) &&
+            !(target && target.closest && target.closest('button, a, input, textarea, select, [role="button"]')) &&
+            e.cancelable
+          ) {
+            e.preventDefault();
+          }
+        }, { passive: false });
+
+        document.addEventListener('touchmove', function (e) {
+          if (!e.touches || e.touches.length !== 1 || onField || !e.cancelable) return;
+          var t = e.touches[0];
+          var dx = t.clientX - startX;
+          var dy = t.clientY - startY;
+          var target = e.target;
+          if (dy > 8 && Math.abs(dy) > Math.abs(dx) && window.scrollY <= 0 && !hasScrolledAncestorY(target)) {
+            e.preventDefault();
+            return;
+          }
+          if (nearEdge && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) && !hasScrollableAncestorX(target, dx)) {
+            e.preventDefault();
+          }
+        }, { passive: false });
+
+        function syncKeyboardState() {
+          var vv = window.visualViewport;
+          var active = document.activeElement;
+          var isField = !!(active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT'));
+          var shrunk = vv ? vv.height < window.innerHeight * 0.78 : false;
+          if (isField && shrunk) {
+            document.documentElement.setAttribute('data-kb-open', '1');
+          } else {
+            document.documentElement.removeAttribute('data-kb-open');
+          }
+        }
+
+        var focusTimer = null;
+        document.addEventListener('focusin', function (e) {
+          var target = e.target;
+          if (!target || (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA' && target.tagName !== 'SELECT')) return;
+          if (focusTimer) clearTimeout(focusTimer);
+          focusTimer = setTimeout(function () {
+            syncKeyboardState();
+            var vv = window.visualViewport;
+            var rect = target.getBoundingClientRect();
+            var visibleBottom = vv ? vv.height : window.innerHeight;
+            if (rect.bottom > visibleBottom - 24 || rect.top < 24) {
+              try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+            }
+          }, 260);
+        }, true);
+
+        document.addEventListener('focusout', function () {
+          setTimeout(syncKeyboardState, 120);
+        }, true);
+
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', syncKeyboardState);
+        }
       })();
     })();
   </script>
