@@ -14,6 +14,7 @@ import type {
   PageTheme,
 } from '../types/builder.ts';
 import {
+  formatOrderButtonWaMessage,
   resolveBlockOrderButton,
   resolveButtonContrastText,
   resolveItemButtonStyle,
@@ -476,7 +477,7 @@ export function resolveUnifiedCardButtons(
 }
 
 /**
- * Builds a clean WhatsApp message string for direct_wa order types with optional product title & price.
+ * Builds a clean WhatsApp message string for direct_wa order types with full dynamic variable substitution.
  */
 export function buildDirectWaOrderMessage(params: {
   template?: string;
@@ -484,24 +485,70 @@ export function buildDirectWaOrderMessage(params: {
   productTitle?: string;
   productPrice?: string;
   variant?: string;
+  qty?: number;
+  note?: string;
   storeName?: string;
 }): string {
   const custom = params.template?.trim();
-  const itemPart = params.productTitle?.trim()
-    ? `${params.productTitle.trim()}${params.variant?.trim() ? ` (${params.variant.trim()})` : ''}${
-        params.productPrice?.trim() ? ` - ${params.productPrice.trim()}` : ''
-      }`
-    : '';
+  const title = params.productTitle?.trim() || '';
+  const variant = params.variant?.trim() || '';
+  const price = params.productPrice?.trim() || '';
+  const itemDisplayTitle = title ? `${title}${variant ? ` (${variant})` : ''}` : '';
+  const actionLabel = params.orderTypeLabel?.trim() || 'Pesan';
+
   if (custom) {
-    if (itemPart && !custom.toLowerCase().includes(params.productTitle!.trim().toLowerCase())) {
-      return `${custom}\nProduk: ${itemPart}`;
+    const hasTemplateVars =
+      /\{\{?\s*(produk|nama|nama_produk|nama_program|harga|harga_produk|total_harga|subtotal|usaha|nama_usaha|tipe_order|tipe|jenis_layanan|qty|jumlah|jumlah_produk|total_item|catatan|catatan_pesanan|varian|varian_produk|nama_pelanggan|nomor_hp|email|email_pelanggan|alamat|alamat_pelanggan|jadwal|jadwal_pendaftaran|pengiriman|metode_pengiriman|daftar_keranjang|ringkasan_formulir)\s*\}?\}/i.test(
+        custom
+      );
+
+    const rendered = formatOrderButtonWaMessage(
+      {
+        id: 'direct_wa',
+        orderTypeKey: 'direct_wa',
+        label: actionLabel,
+        enabled: true,
+        destination: 'direct_wa',
+        waMessageTemplate: custom,
+      },
+      {
+        product: itemDisplayTitle,
+        price,
+        storeName: params.storeName,
+        qty: params.qty,
+        note: params.note,
+        variant,
+      }
+    );
+
+    if (hasTemplateVars) {
+      return rendered;
     }
-    return custom;
+
+    const itemPart = itemDisplayTitle
+      ? `${itemDisplayTitle}${price ? ` - ${price}` : ''}`
+      : '';
+    if (itemPart && !rendered.toLowerCase().includes(title.toLowerCase())) {
+      return `${rendered}\nProduk: ${itemPart}`;
+    }
+    return rendered;
   }
-  const store = params.storeName?.trim() || 'Admin';
-  const action = params.orderTypeLabel?.trim() || 'pesan';
-  if (itemPart) {
-    return `Halo ${store}, saya ingin ${action}: ${itemPart}`;
-  }
-  return `Halo ${store}, saya ingin ${action}.`;
+
+  return formatOrderButtonWaMessage(
+    {
+      id: 'direct_wa',
+      orderTypeKey: 'direct_wa',
+      label: actionLabel,
+      enabled: true,
+      destination: 'direct_wa',
+    },
+    {
+      product: itemDisplayTitle,
+      price,
+      storeName: params.storeName,
+      qty: params.qty,
+      note: params.note,
+      variant,
+    }
+  );
 }

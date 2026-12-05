@@ -72,7 +72,9 @@ import {
   findPrimaryMergedCardChild,
   findPrimaryMergedCardMatch,
   isContainerMergingInnerCard,
+  findDeepestMergedCardContainer,
   isInnerCardBgMerged,
+  isMergedCardPassthroughWrapper,
   supportsMergeInnerCardToggle,
 } from '../../utils/unifiedBlockCard';
 
@@ -5950,13 +5952,20 @@ export function BlockDesignTab({
   const showMergeCardBgToggle =
     !selectedSubLayer &&
     (supportsMergeInnerCardToggle(selectedBlock) || Boolean(parentCardContainer));
+  const passthroughTargetContainer =
+    selectedBlock.type === 'container' && !findPrimaryMergedCardMatch(selectedBlock)
+      ? findDeepestMergedCardContainer(selectedBlock)
+      : null;
   const isChildOfCardContainer = Boolean(parentCardContainer);
   const isMergeCardBgEnabled =
     isChildOfCardContainer && parentCardContainer
       ? isContainerMergingInnerCard(parentCardContainer).merged
-      : selectedBlock.type === 'container'
-        ? isContainerMergingInnerCard(selectedBlock).merged
-        : isInnerCardBgMerged(selectedBlock);
+      : passthroughTargetContainer
+        ? isMergedCardPassthroughWrapper(selectedBlock) &&
+          isContainerMergingInnerCard(passthroughTargetContainer).merged
+        : selectedBlock.type === 'container'
+          ? isContainerMergingInnerCard(selectedBlock).merged
+          : isInnerCardBgMerged(selectedBlock);
 
   const applyMergeFlagToIds = (
     node: BuilderBlock,
@@ -5974,6 +5983,23 @@ export function BlockDesignTab({
   };
 
   const handleToggleMergeCardBg = (next: boolean) => {
+    if (passthroughTargetContainer) {
+      onUpdateBlock(selectedBlock.id, (blk) => {
+        const ids = new Set<string>([blk.id]);
+        const deep = findDeepestMergedCardContainer(blk);
+        if (deep) {
+          ids.add(deep.id);
+          const match = findPrimaryMergedCardMatch(deep);
+          if (match) {
+            ids.add(match.primaryChild.id);
+            ids.add(match.directChild.id);
+            for (const wId of match.wrapperIds) ids.add(wId);
+          }
+        }
+        return applyMergeFlagToIds(blk, ids, next);
+      });
+      return;
+    }
     const targetContainer =
       isChildOfCardContainer && parentCardContainer
         ? parentCardContainer

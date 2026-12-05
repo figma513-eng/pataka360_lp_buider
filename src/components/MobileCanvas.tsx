@@ -47,6 +47,8 @@ import {
   ViewportBreakpoint,
 } from '../types/builder';
 import { BLOCK_TYPE_NAMES, resolveNavbarMetrics } from '../data/presets';
+import { AnimatedCardWrapper3D } from './AnimatedCardWrapper3D';
+import { StackedCardDeck3D } from './StackedCardDeck3D';
 import { resolveBlockTextColor, shadowToCss } from '../utils/htmlExporter';
 import { SOCIAL_PLATFORMS, resolveSocialMetrics } from '../utils/socialIcons';
 import { resolveButtonIcon, sanitizeIconUrl } from '../utils/buttonIcons';
@@ -120,6 +122,7 @@ import {
   resolveCardSurfaceStyle,
   resolveUnifiedCardSurface,
   resolveUnifiedDividerColor,
+  isMergedCardPassthroughWrapper,
   resolveUnifiedHeaderLinkColor,
   resolveUnifiedHeaderTextColor,
 } from '../utils/unifiedBlockCard';
@@ -1245,6 +1248,11 @@ export function MobileCanvas({
       containerMergeInfo.merged &&
       Boolean(containerMergeInfo.primaryChild) &&
       Boolean(containerMergeInfo.directChild);
+    const isPassthroughMergedWrapper =
+      block.type === 'container' &&
+      !inMergedContainerCard &&
+      !isContainerMerged &&
+      isMergedCardPassthroughWrapper(block);
     const isIntermediateMergedContainerWrapper =
       inMergedContainerCard &&
       block.type === 'container' &&
@@ -1483,6 +1491,17 @@ export function MobileCanvas({
                   overflow: 'hidden',
                   transition: 'background-color 280ms ease',
                 }
+              : isPassthroughMergedWrapper
+              ? {
+                  padding: '0px',
+                  backgroundColor: 'transparent',
+                  backgroundImage: undefined,
+                  borderWidth: '0px',
+                  borderStyle: 'none',
+                  boxShadow: 'none',
+                  minHeight: '0px',
+                  overflow: 'hidden',
+                }
               : inMergedContainerCard
               ? {
                   padding: isMergedLeafContainerCard
@@ -1715,6 +1734,9 @@ export function MobileCanvas({
 
           {block.type === 'container' && (() => {
             const layoutMode = block.content.containerLayoutMode || 'normal';
+            const isCardStack3D = layoutMode === 'card_stack_3d';
+            const isWidget3D =
+              layoutMode === 'widget_3d_slider' || layoutMode === 'widget_3d_single';
             const isHSlider = layoutMode === 'slider_horizontal';
             const isVSlider = layoutMode === 'slider_vertical';
             const isSlider = isHSlider || isVSlider;
@@ -1725,6 +1747,54 @@ export function MobileCanvas({
             const showDots = block.content.sliderShowDots !== false;
             const sliderDotsPosition = block.content.sliderDotsPosition ?? 'below';
             const dotCount = Math.min(children.length, 6);
+
+            if (isCardStack3D || isWidget3D) {
+              const containsId = (node: BuilderBlock, target: string | null): boolean => {
+                if (!target) return false;
+                if (node.id === target) return true;
+                return (node.children ?? []).some((ch) => containsId(ch, target));
+              };
+              const focusedDirectChild =
+                children.find((ch) => containsId(ch, selectedId))?.id ?? null;
+              const deckItems = children.map((child) => ({
+                id: child.id,
+                label: child.label,
+                node: renderBlockContent(child, depth + 1, nextInheritedTextColor),
+              }));
+
+              return (
+                <div
+                  data-jump-title={block.label?.trim().toLowerCase() || undefined}
+                  data-container-mode={layoutMode}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                  }}
+                  onDrop={(e) => {
+                    if (e.defaultPrevented) return;
+                    handleBlockDrop(e, block.id, 'inside');
+                  }}
+                  className="relative"
+                >
+                  {isCardStack3D ? (
+                    <StackedCardDeck3D
+                      content={block.content}
+                      isEditor
+                      selectedChildId={focusedDirectChild}
+                      items={deckItems}
+                    />
+                  ) : (
+                    <AnimatedCardWrapper3D
+                      mode={layoutMode as 'widget_3d_slider' | 'widget_3d_single'}
+                      content={block.content}
+                      accentColor={theme.accentColor}
+                      isEditor
+                      selectedChildId={focusedDirectChild}
+                      items={deckItems}
+                    />
+                  )}
+                </div>
+              );
+            }
 
             return (
               <div
@@ -1866,6 +1936,24 @@ export function MobileCanvas({
                   ) : isIntermediateMergedContainerWrapper ? (
                     children.map((child) =>
                       renderBlockContent(child, depth + 1, nextInheritedTextColor, false, true)
+                    )
+                  ) : isPassthroughMergedWrapper ? (
+                    children.map((child) =>
+                      renderBlockContent(
+                        {
+                          ...child,
+                          style: {
+                            ...child.style,
+                            marginTop: 0,
+                            marginBottom: 0,
+                            widthPercent: 100,
+                          },
+                        },
+                        depth + 1,
+                        nextInheritedTextColor,
+                        false,
+                        false
+                      )
                     )
                   ) : (
                     children.map((child) =>

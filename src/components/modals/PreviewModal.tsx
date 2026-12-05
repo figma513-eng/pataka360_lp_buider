@@ -33,6 +33,8 @@ import {
   ProductBoxRevealItem,
 } from '../../types/builder';
 import { resolveBottomNavbar, resolveNavbarMetrics } from '../../data/presets';
+import { AnimatedCardWrapper3D } from '../AnimatedCardWrapper3D';
+import { StackedCardDeck3D } from '../StackedCardDeck3D';
 import { generateProjectHtml, resolveBlockTextColor, shadowToCss } from '../../utils/htmlExporter';
 import { SOCIAL_PLATFORMS, resolveSocialMetrics } from '../../utils/socialIcons';
 import { resolveButtonIcon, sanitizeIconUrl } from '../../utils/buttonIcons';
@@ -59,6 +61,14 @@ import {
   resolveShippingOptionNotes,
   validateCheckoutSubmission,
 } from '../../utils/cartHelpers';
+import {
+  BuyerCourierSelection,
+  formatCourierSelectionWaLines,
+  formatRpCourier,
+  getBillingModeMeta,
+  resolveCourierEstimatorConfig,
+} from '../../utils/courierEstimator';
+import { BuyerCourierEstimatorWidget } from '../CourierMapComponents';
 import { sanitizeExternalUrl } from '../../utils/urlHelpers';
 import { DevicePreset } from '../../utils/devicePresets';
 import { trackAnalyticsEvent } from '../../utils/analyticsClient';
@@ -106,6 +116,7 @@ import {
   resolveCardSurfaceStyle,
   resolveUnifiedCardSurface,
   resolveUnifiedDividerColor,
+  isMergedCardPassthroughWrapper,
   resolveUnifiedHeaderLinkColor,
   resolveUnifiedHeaderTextColor,
 } from '../../utils/unifiedBlockCard';
@@ -190,6 +201,11 @@ import {
 } from '../../utils/layerStructure';
 import { blockHasPopoutVisual, resolveImagePopoutMetrics } from '../../utils/popoutHelpers';
 import { getBlockPrimaryItems, MULTI_ITEM_CONTENT_KEYS } from '../../utils/treeHelpers';
+import {
+  analyzeWhatsappMessageMetrics,
+  formatCurrentWaTime,
+  renderWhatsappFormattedText,
+} from '../../utils/whatsappFormatRenderer';
 import type { BuilderSubPage } from '../../types/builder';
 
 type PreviewSubPage =
@@ -508,12 +524,17 @@ export function PageRuntimeRenderer({
       }
     >
   >({});
+  const [shipPickerOpenByType, setShipPickerOpenByType] = useState<Record<string, boolean>>({});
+  const [courierSelectionByType, setCourierSelectionByType] = useState<
+    Record<string, BuyerCourierSelection | null>
+  >({});
   const [formChecklistMap, setFormChecklistMap] = useState<Record<string, Record<number, boolean>>>({});
   const [formValuesMap, setFormValuesMap] = useState<Record<string, DynamicFormValues>>({});
   const [formFieldErrorsMap, setFormFieldErrorsMap] = useState<Record<string, Record<string, string>>>({});
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [cartCheckoutError, setCartCheckoutError] = useState<string>('');
   const [cartCopiedKey, setCartCopiedKey] = useState<string | null>(null);
+  const [expandedWaPreviewKey, setExpandedWaPreviewKey] = useState<string | null>(null);
   const [cartOrderSent, setCartOrderSent] = useState<boolean>(false);
 
   useEffect(() => {
@@ -1881,6 +1902,9 @@ export function PageRuntimeRenderer({
 
     if (block.type === 'container') {
       const layoutMode = block.content.containerLayoutMode || 'normal';
+      const isCardStack3D = layoutMode === 'card_stack_3d';
+      const isWidget3D =
+        layoutMode === 'widget_3d_slider' || layoutMode === 'widget_3d_single';
       const isHSlider = layoutMode === 'slider_horizontal';
       const isVSlider = layoutMode === 'slider_vertical';
       const isSlider = isHSlider || isVSlider;
@@ -1891,6 +1915,52 @@ export function PageRuntimeRenderer({
       const sliderDotsPosition = block.content.sliderDotsPosition ?? 'below';
       const showScrollbar = Boolean(block.content.sliderShowScrollbar);
       const dotCount = Math.min(children.length, 6);
+
+      if (isCardStack3D || isWidget3D) {
+        const deckItems = children.map((child) => ({
+          id: child.id,
+          label: child.label,
+          node: renderPreviewBlock(child, depth + 1, nextInheritedTextColor),
+        }));
+        const emptyFallback = isItemPreview ? (
+          <div className="rounded-xl border-2 border-dashed border-slate-300/80 bg-slate-50/70 px-4 py-6 text-center text-xs font-medium text-slate-500">
+            Pembungkus Animasi 3D · Tarik blok atau alat apa saja ke sini
+          </div>
+        ) : undefined;
+
+        return (
+          <div
+            key={block.id}
+            data-jump-title={block.label?.trim().toLowerCase() || undefined}
+            data-container-mode={layoutMode}
+            style={{
+              ...style,
+              overflowX: 'clip',
+              overflowY: isCardStack3D ? 'hidden' : 'visible',
+            }}
+            className={`relative ${
+              s.hoverLift ? 'transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg' : ''
+            }`}
+          >
+            {isCardStack3D ? (
+              <StackedCardDeck3D
+                content={block.content}
+                items={deckItems}
+                emptyNode={emptyFallback}
+              />
+            ) : (
+              <AnimatedCardWrapper3D
+                mode={layoutMode as 'widget_3d_slider' | 'widget_3d_single'}
+                content={block.content}
+                accentColor={project.theme.accentColor}
+                items={deckItems}
+                emptyNode={emptyFallback}
+              />
+            )}
+          </div>
+        );
+      }
+
       const containerMergeInfo = !inMergedContainerCard
         ? isContainerMergingInnerCard(block)
         : {
@@ -1906,6 +1976,11 @@ export function PageRuntimeRenderer({
         containerMergeInfo.merged &&
         Boolean(containerMergeInfo.primaryChild) &&
         Boolean(containerMergeInfo.directChild);
+      const isPassthroughMergedWrapper =
+        !isSlider &&
+        !inMergedContainerCard &&
+        !isContainerMerged &&
+        isMergedCardPassthroughWrapper(block);
       const isIntermediateMergedWrapper =
         inMergedContainerCard &&
         !isSlider &&
@@ -1938,6 +2013,17 @@ export function PageRuntimeRenderer({
                 : style.padding,
               overflow: 'hidden',
               transition: 'background-color 280ms ease',
+            }
+          : isPassthroughMergedWrapper
+          ? {
+              ...style,
+              padding: '0px',
+              backgroundColor: 'transparent',
+              backgroundImage: undefined,
+              border: 'none',
+              boxShadow: 'none',
+              minHeight: '0px',
+              overflow: 'hidden',
             }
           : isMergedLeafContainerCard
           ? {
@@ -2068,6 +2154,23 @@ export function PageRuntimeRenderer({
           ) : isIntermediateMergedWrapper ? (
             children.map((child) =>
               renderPreviewBlock(child, depth + 1, nextInheritedTextColor, true)
+            )
+          ) : isPassthroughMergedWrapper ? (
+            children.map((child) =>
+              renderPreviewBlock(
+                {
+                  ...child,
+                  style: {
+                    ...child.style,
+                    marginTop: 0,
+                    marginBottom: 0,
+                    widthPercent: 100,
+                  },
+                },
+                depth + 1,
+                nextInheritedTextColor,
+                false
+              )
             )
           ) : (
             children.map((child) =>
@@ -2773,18 +2876,21 @@ export function PageRuntimeRenderer({
         !isSubLayerDeleted(block, 'button_text');
 
       const iconSizePx = Math.max(10, Math.min(40, block.content.buttonIconSize ?? 16));
-      const iconSt = block.content.buttonIconStyle;
-      const textSt = block.content.buttonTextStyle;
+      const iconSt = block.content.buttonIconStyle ?? block.content.subLayerStyles?.button_icon;
+      const textSt = block.content.buttonTextStyle ?? block.content.subLayerStyles?.button_text;
+      const btnJustifyContent: React.CSSProperties['justifyContent'] =
+        s.align === 'left' ? 'flex-start' : s.align === 'right' ? 'flex-end' : 'center';
 
       const btnInlineStyle: React.CSSProperties = {
         ...style,
+        justifyContent: btnJustifyContent,
         backgroundColor:
           disabledState?.bg ??
           (btnGrad
             ? s.gradientColor1 || '#EA580C'
             : block.content.buttonBg ?? project.theme.accentColor),
         backgroundImage: disabledState?.bg ? undefined : btnGrad || undefined,
-        color: disabledState?.textColor ?? block.content.buttonText ?? '#FFFFFF',
+        color: disabledState?.textColor ?? textSt?.textColor ?? block.content.buttonText ?? '#FFFFFF',
         borderColor: disabledState?.borderColor ?? style.borderColor,
         opacity:
           disabledState?.opacity !== undefined
@@ -2792,6 +2898,10 @@ export function PageRuntimeRenderer({
             : isDisabled
             ? 0.55
             : style.opacity,
+        transform:
+          typeof disabledState?.scale === 'number' && disabledState.scale !== 100
+            ? `scale(${disabledState.scale / 100})`
+            : style.transform,
       };
 
       const iconNode = iconVisible && (
@@ -2802,8 +2912,14 @@ export function PageRuntimeRenderer({
             alignItems: 'center',
             justifyContent: 'center',
             color: block.content.buttonIconColor || iconSt?.textColor || undefined,
-            backgroundColor: iconSt?.backgroundColor || undefined,
-            padding: iconSt?.padding !== undefined ? `${iconSt.padding}px` : undefined,
+            backgroundColor:
+              iconSt?.backgroundColor && iconSt.backgroundColor !== 'transparent'
+                ? iconSt.backgroundColor
+                : undefined,
+            padding:
+              typeof iconSt?.padding === 'number' && iconSt.padding > 0
+                ? `${iconSt.padding}px`
+                : undefined,
             borderRadius: iconSt?.borderRadius !== undefined ? `${iconSt.borderRadius}px` : undefined,
             opacity: iconSt?.opacity !== undefined ? iconSt.opacity / 100 : undefined,
             transform:
@@ -2815,7 +2931,7 @@ export function PageRuntimeRenderer({
           <ButtonGlyph
             icon={leftIcon}
             iconUrl={block.content.buttonIconUrl}
-            strokeWidth={block.content.buttonIconStrokeWidth}
+            strokeWidth={block.content.buttonIconStrokeWidth ?? 2}
             style={{ width: `${iconSizePx}px`, height: `${iconSizePx}px` }}
             className="shrink-0"
           />
@@ -2850,7 +2966,7 @@ export function PageRuntimeRenderer({
             disabled
             title={block.content.buttonTooltip || undefined}
             style={btnInlineStyle}
-            className="flex items-center justify-center gap-2 py-3 px-4 font-semibold text-sm cursor-not-allowed"
+            className="flex items-center gap-2 py-3 px-4 font-semibold text-sm cursor-not-allowed"
           >
             {iconNode}
             {textNode}
@@ -2869,13 +2985,10 @@ export function PageRuntimeRenderer({
               rel={action.openInNewTab ? 'noopener noreferrer' : undefined}
               title={block.content.buttonTooltip || undefined}
               style={btnInlineStyle}
-              className="flex items-center justify-center gap-2 py-3 px-4 font-semibold text-sm hover:opacity-90 transition-opacity"
+              className="flex items-center gap-2 py-3 px-4 font-semibold text-sm hover:opacity-90 transition-opacity"
             >
               {iconNode}
               {textNode}
-              {action.openInNewTab && textVisible && (
-                <ExternalLink className="w-3.5 h-3.5 opacity-75 shrink-0" />
-              )}
             </a>
           );
         }
@@ -2890,7 +3003,7 @@ export function PageRuntimeRenderer({
             if (action.type !== 'none') triggerUniversalBlockAction(block);
           }}
           style={btnInlineStyle}
-          className={`flex items-center justify-center gap-2 py-3 px-4 font-semibold text-sm transition-opacity ${
+          className={`flex items-center gap-2 py-3 px-4 font-semibold text-sm transition-opacity ${
             action.type === 'none' ? 'cursor-default' : 'cursor-pointer hover:opacity-90'
           }`}
         >
@@ -4905,11 +5018,13 @@ export function PageRuntimeRenderer({
 
   const cartStoreGroups = useMemo(() => {
     if (cart.length === 0) return [];
+    const allOrderButtons = resolveOrderCanvasButtons(globalCartCheckout);
     const groupsMap = new Map<
       string,
       {
         normalizedPhone: string;
         rawPhone?: string;
+        recipientLabel?: string;
         storeName: string;
         intro?: string;
         askCustomerInfo: boolean;
@@ -4925,11 +5040,30 @@ export function PageRuntimeRenderer({
     for (const entry of cart) {
       const blk = findBlockById(project.blocks, entry.blockId, bottomNavbar.items, projectPages) ?? firstCatalog;
       const blkMeta = resolveBlockCartMeta(blk, project.title);
-      const rawPhone = useGlobalCheckout
+      const baseFallbackPhone = useGlobalCheckout
         ? hasExplicitGlobalPhone
           ? globalWaFallback || blkMeta.phone
           : blkMeta.phone || globalWaFallback
         : blkMeta.phone;
+      let rawPhone = baseFallbackPhone;
+      let recipientLabel: string | undefined;
+      if (useGlobalCheckout) {
+        const itemKey =
+          entry.itemId && entry.itemId !== entry.blockId
+            ? `${entry.blockId}::${entry.itemId}`
+            : entry.blockId;
+        const resolvedWa = resolveItemWaContact(
+          globalCartCheckout,
+          itemKey,
+          baseFallbackPhone,
+          entry.blockId,
+          entry.orderButtonId || blk?.content.cardActionButtons?.orderButtonId
+        );
+        if (resolvedWa.phone?.trim()) {
+          rawPhone = resolvedWa.phone.trim();
+        }
+        recipientLabel = resolvedWa.label?.trim() || undefined;
+      }
       const normalizedPhone = normalizeWhatsappNumber(rawPhone);
       const existing = groupsMap.get(normalizedPhone);
       if (existing) {
@@ -4938,6 +5072,7 @@ export function PageRuntimeRenderer({
         groupsMap.set(normalizedPhone, {
           normalizedPhone,
           rawPhone,
+          recipientLabel,
           storeName: useGlobalCheckout
             ? hasExplicitGlobalStore
               ? globalCartCheckout.storeName?.trim() || blkMeta.storeName
@@ -4968,6 +5103,8 @@ export function PageRuntimeRenderer({
         });
       }
     }
+
+    const isSplitByWaPhone = groupsMap.size > 1;
 
     return Array.from(groupsMap.values()).map((grp) => {
       const hasPhysical = grp.entries.some((e) => isPhysicalProductType(e.productType));
@@ -5031,11 +5168,13 @@ export function PageRuntimeRenderer({
           : undefined;
       const annotatedEntries = grp.entries.map((e) => ({
         ...e,
-        waDestinationLabel: cartWaRouting.isMixed ? cartWaRouting.entryLabels[e.key] : undefined,
+        waDestinationLabel:
+          !isSplitByWaPhone && cartWaRouting.isMixed ? cartWaRouting.entryLabels[e.key] : undefined,
         itemNote: (cartItemNotes[e.key] ?? '').trim() || undefined,
       }));
 
       let groupedWaPayload: CheckoutWhatsappOrderGroup[] | undefined;
+      let effectiveIntro = grp.intro;
       if (useGlobalCheckout && globalOrderTypeBuckets.length > 0) {
         const entryKeySet = new Set(grp.entries.map((e) => e.key));
         const builtGroups: CheckoutWhatsappOrderGroup[] = [];
@@ -5073,46 +5212,96 @@ export function PageRuntimeRenderer({
               qty: e.qty,
               variant: e.variant,
               productType: e.productType,
-              waDestinationLabel: cartWaRouting.isMixed
-                ? cartWaRouting.entryLabels[e.key]
-                : undefined,
+              waDestinationLabel:
+                !isSplitByWaPhone && cartWaRouting.isMixed
+                  ? cartWaRouting.entryLabels[e.key]
+                  : undefined,
               itemNote: bucket.cfg.itemNoteEnabled
                 ? (cartItemNotes[e.key] ?? '').trim() || undefined
                 : undefined,
             })),
             ...(activeOpt
-              ? {
-                  shippingOptionNumber: optIdx + 1,
-                  shippingOptionLabel: activeOpt.label,
-                  arrivalTimeLabel: activeOpt.askArrivalTime
-                    ? activeOpt.arrivalTimeLabel || 'Waktu'
-                    : undefined,
-                  arrivalTime: activeOpt.askArrivalTime ? shipState.arrivalTime : undefined,
-                  guestCountLabel: activeOpt.askGuestCount
-                    ? activeOpt.guestCountLabel || 'Jumlah Orang'
-                    : undefined,
-                  guestCount: activeOpt.askGuestCount ? shipState.guestCount : undefined,
-                  checklistCheckedItems:
-                    activeOpt.checklistEnabled && activeCheckedItems.length > 0
-                      ? activeCheckedItems
+              ? (() => {
+                  const courierSel = activeOpt.courierEstimator?.enabled
+                    ? courierSelectionByType[bucket.btn.id] || null
+                    : null;
+                  const bMeta = courierSel
+                    ? getBillingModeMeta(courierSel.billingMode, courierSel.feeLabel)
+                    : null;
+                  const courierSummaryLine =
+                    courierSel && bMeta
+                      ? courierSel.isFree
+                        ? `${courierSel.feeLabel} (${courierSel.serviceLabel}): GRATIS`
+                        : bMeta.includeInTotal
+                        ? `Estimasi ${courierSel.feeLabel} (${courierSel.serviceLabel}): ${formatRpCourier(courierSel.fee)}`
+                        : `Estimasi ${courierSel.feeLabel} (${courierSel.serviceLabel}): ${formatRpCourier(courierSel.fee)} (${
+                            courierSel.billingMode === 'seller_cod'
+                              ? 'Bayar ke Kurir'
+                              : 'Pesan Sendiri'
+                          })`
+                      : undefined;
+                  return {
+                    shippingOptionNumber: optIdx + 1,
+                    shippingOptionLabel: activeOpt.label,
+                    arrivalTimeLabel: activeOpt.askArrivalTime
+                      ? activeOpt.arrivalTimeLabel || 'Waktu'
                       : undefined,
-                  shippingNotes: resolveShippingOptionNotes(activeOpt),
-                }
+                    arrivalTime: activeOpt.askArrivalTime ? shipState.arrivalTime : undefined,
+                    guestCountLabel: activeOpt.askGuestCount
+                      ? activeOpt.guestCountLabel || 'Jumlah Orang'
+                      : undefined,
+                    guestCount: activeOpt.askGuestCount ? shipState.guestCount : undefined,
+                    checklistCheckedItems:
+                      activeOpt.checklistEnabled && activeCheckedItems.length > 0
+                        ? activeCheckedItems
+                        : undefined,
+                    shippingNotes: resolveShippingOptionNotes(activeOpt),
+                    ...(courierSel
+                      ? {
+                          courierLines: formatCourierSelectionWaLines(courierSel),
+                          courierFeeLabel: courierSel.feeLabel,
+                          courierBilledFee:
+                            bMeta?.includeInTotal && !courierSel.isFree ? courierSel.fee : 0,
+                          courierSummaryLine,
+                        }
+                      : {}),
+                  };
+                })()
               : {}),
           });
         }
         if (builtGroups.length > 0) {
           groupedWaPayload = builtGroups;
+          // Apply custom per-order-type intro when all items in this WA route share 1 order type
+          if (builtGroups.length === 1) {
+            const matchedOrderBtn = allOrderButtons.find(
+              (b) => b.id === builtGroups[0].orderButtonId
+            );
+            if (matchedOrderBtn?.waMessageTemplate?.trim()) {
+              const firstIt = builtGroups[0].items[0];
+              effectiveIntro = formatOrderButtonWaMessage(matchedOrderBtn, {
+                product: firstIt?.title,
+                price: firstIt?.priceText,
+                storeName: grp.storeName,
+                qty: builtGroups[0].items.reduce((s, it) => s + it.qty, 0),
+                variant: firstIt?.variant,
+              });
+            }
+          }
         }
       }
 
+      const activeFormatOptions = useGlobalCheckout
+        ? globalCartCheckout.whatsappFormat
+        : undefined;
+
       const waMessage = buildWhatsappOrderMessage({
         storeName: grp.storeName,
-        intro: grp.intro,
+        intro: effectiveIntro,
         items: annotatedEntries,
         customer: customerPayload,
         orderGroups: groupedWaPayload,
-        formatOptions: useGlobalCheckout ? globalCartCheckout.whatsappFormat : undefined,
+        formatOptions: activeFormatOptions,
       });
       return {
         ...grp,
@@ -5120,10 +5309,11 @@ export function PageRuntimeRenderer({
         waUrl: buildWhatsappOrderUrl({
           phone: grp.rawPhone,
           storeName: grp.storeName,
-          intro: grp.intro,
+          intro: effectiveIntro,
           items: annotatedEntries,
           customer: customerPayload,
           orderGroups: groupedWaPayload,
+          formatOptions: activeFormatOptions,
         }),
       };
     });
@@ -5149,6 +5339,7 @@ export function PageRuntimeRenderer({
     checklistCheckedMap,
     cartItemNotes,
     orderTypeShipState,
+    courierSelectionByType,
   ]);
 
   const cartWaUrl = cartStoreGroups[0]?.waUrl ?? '#';
@@ -5929,8 +6120,8 @@ export function PageRuntimeRenderer({
                           };
 
                           return (
+                            <React.Fragment key={cardKey}>
                             <div
-                              key={cardKey}
                               style={{
                                 backgroundColor: project.theme.cardBg,
                                 borderColor: project.theme.borderColor,
@@ -6118,209 +6309,174 @@ export function PageRuntimeRenderer({
                                 })}
                               </div>
 
-                              {/* Per-Tipe-Order Shipping / Service Options */}
-                              {bucketShowChoices && (
+                              {/* Independent Card Notice Box */}
+                              {cfg.cardNoticeEnabled && cfg.cardNoticeText.trim() && (
+                                <div className="rounded-xl bg-amber-50 border-2 border-amber-300 p-3 text-amber-950 space-y-1">
+                                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                    <span>{cfg.cardNoticeTitle?.trim() || 'Catatan:'}</span>
+                                  </div>
+                                  <p className="text-xs font-bold leading-relaxed text-amber-950 whitespace-pre-line">
+                                    {cfg.cardNoticeText}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Card Terpisah Tepat di Bawahnya: Opsi Pengiriman / Layanan (Gaya A: Opsi Terpilih + Ganti) */}
+                            {bucketShowChoices && activeOpt && (() => {
+                              const isPickerOpen = Boolean(shipPickerOpenByType[btn.id]);
+                              const optChecklists = resolveShippingOptionChecklistItems(activeOpt);
+                              const hasExtraInputs = Boolean(
+                                activeOpt.askArrivalTime || activeOpt.askGuestCount
+                              );
+                              const activeNotes = resolveShippingOptionNotes(activeOpt)
+                                .map((n) => ({
+                                  ...n,
+                                  items: n.items.map((it) => it.trim()).filter(Boolean),
+                                }))
+                                .filter((n) => n.items.length > 0);
+
+                              return (
                                 <div
-                                  style={{ borderColor: project.theme.borderColor }}
-                                  className="pt-3 border-t space-y-2.5"
+                                  style={{
+                                    backgroundColor: project.theme.cardBg,
+                                    borderColor: project.theme.borderColor,
+                                  }}
+                                  className="rounded-2xl border p-4 space-y-3"
                                 >
-                                  <div className="text-xs font-bold">
-                                    {cfg.shippingSectionTitle}
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="text-xs font-bold">
+                                      {cfg.shippingSectionTitle}
+                                    </div>
+                                    {bucketMap.size > 1 && (
+                                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-500/10 opacity-80 shrink-0">
+                                        {btn.label}
+                                      </span>
+                                    )}
                                   </div>
-                                  <div className="space-y-2">
-                                    {bucketEnabledOpts.map((opt, idx) => {
-                                      const isSelected = activeOpt?.id === opt.id;
-                                      const optChecklists =
-                                        resolveShippingOptionChecklistItems(opt);
-                                      const hasExtraInputs = Boolean(
-                                        opt.askArrivalTime || opt.askGuestCount
-                                      );
-                                      const selectOpt = () => {
-                                        if (activeOpt?.id !== opt.id) {
-                                          patchShipState({
-                                            optionId: opt.id,
-                                            checklistCheckedMap: {},
-                                          });
-                                        } else {
-                                          patchShipState({ optionId: opt.id });
-                                        }
-                                      };
 
-                                      return (
-                                        <div
-                                          key={opt.id}
-                                          style={
-                                            isSelected
-                                              ? {
-                                                  borderColor: project.theme.accentColor,
-                                                  backgroundColor: `${project.theme.accentColor}12`,
-                                                }
-                                              : { borderColor: project.theme.borderColor }
-                                          }
-                                          className="rounded-xl border transition-colors overflow-hidden"
-                                        >
-                                          <label
-                                            onClick={selectOpt}
-                                            className="flex items-start gap-2.5 p-2.5 cursor-pointer"
-                                          >
-                                            <input
-                                              type="radio"
-                                              name={`lynk_ship_${btn.id}`}
-                                              checked={isSelected}
-                                              onChange={selectOpt}
-                                              className="mt-0.5 shrink-0 cursor-pointer"
-                                            />
-                                            <div className="min-w-0 flex-1">
-                                              <div className="text-xs font-semibold leading-snug">
-                                                {idx + 1}. {opt.label}
-                                              </div>
-                                            </div>
-                                          </label>
-
-                                          {isSelected &&
-                                            (hasExtraInputs ||
-                                              (opt.checklistEnabled &&
-                                                optChecklists.length > 0) ||
-                                              (opt.id === 'ambil_sendiri' &&
-                                                bucketPickupNote)) && (
-                                              <div className="px-3 pb-3 pt-0.5 space-y-2">
-                                                {hasExtraInputs && (
-                                                  <div
-                                                    className={`grid gap-2 ${
-                                                      opt.askArrivalTime && opt.askGuestCount
-                                                        ? 'grid-cols-2'
-                                                        : 'grid-cols-1'
-                                                    }`}
-                                                  >
-                                                    {opt.askArrivalTime && (
-                                                      <div>
-                                                        <label className="block text-[11px] font-semibold opacity-80 mb-1">
-                                                          {opt.arrivalTimeLabel || 'Waktu'}
-                                                          {opt.arrivalTimeRequired ? ' *' : ''}
-                                                        </label>
-                                                        <input
-                                                          type="text"
-                                                          value={shipState.arrivalTime ?? ''}
-                                                          placeholder={
-                                                            opt.arrivalTimePlaceholder ||
-                                                            'Contoh: 18:30 WIB'
-                                                          }
-                                                          onChange={(e) =>
-                                                            patchShipState({
-                                                              arrivalTime: e.target.value,
-                                                            })
-                                                          }
-                                                          style={{
-                                                            borderColor:
-                                                              project.theme.borderColor,
-                                                            backgroundColor:
-                                                              project.theme.cardBg,
-                                                          }}
-                                                          className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none"
-                                                        />
-                                                      </div>
-                                                    )}
-                                                    {opt.askGuestCount && (
-                                                      <div>
-                                                        <label className="block text-[11px] font-semibold opacity-80 mb-1">
-                                                          {opt.guestCountLabel || 'Jumlah Orang'}
-                                                          {opt.guestCountRequired ? ' *' : ''}
-                                                        </label>
-                                                        <input
-                                                          type="text"
-                                                          value={shipState.guestCount ?? ''}
-                                                          placeholder={
-                                                            opt.guestCountPlaceholder ||
-                                                            'Contoh: 4 orang'
-                                                          }
-                                                          onChange={(e) =>
-                                                            patchShipState({
-                                                              guestCount: e.target.value,
-                                                            })
-                                                          }
-                                                          style={{
-                                                            borderColor:
-                                                              project.theme.borderColor,
-                                                            backgroundColor:
-                                                              project.theme.cardBg,
-                                                          }}
-                                                          className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none"
-                                                        />
-                                                      </div>
-                                                    )}
-                                                  </div>
-                                                )}
-
-                                                {opt.checklistEnabled &&
-                                                  optChecklists.length > 0 && (
-                                                    <div className="space-y-1.5">
-                                                      {opt.checklistRequired && (
-                                                        <div className="text-[10.5px] font-semibold text-rose-600">
-                                                          Checklist Wajib Dicentang *
-                                                        </div>
-                                                      )}
-                                                      {optChecklists.map((chkText, cIdx) => {
-                                                        const checked = Boolean(
-                                                          shipState.checklistCheckedMap?.[cIdx]
-                                                        );
-                                                        return (
-                                                          <label
-                                                            key={`${btn.id}_${opt.id}_chk_${cIdx}`}
-                                                            style={{
-                                                              borderColor: checked
-                                                                ? '#10B981'
-                                                                : project.theme.borderColor,
-                                                              backgroundColor:
-                                                                project.theme.cardBg,
-                                                            }}
-                                                            className="flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer"
-                                                          >
-                                                            <input
-                                                              type="checkbox"
-                                                              checked={checked}
-                                                              onChange={(e) =>
-                                                                patchShipState({
-                                                                  checklistCheckedMap: {
-                                                                    ...(shipState.checklistCheckedMap ??
-                                                                      {}),
-                                                                    [cIdx]: e.target.checked,
-                                                                  },
-                                                                })
-                                                              }
-                                                              className="mt-0.5 shrink-0 accent-emerald-600 cursor-pointer"
-                                                            />
-                                                            <span className="text-[11px] font-medium leading-relaxed">
-                                                              {chkText}
-                                                            </span>
-                                                          </label>
-                                                        );
-                                                      })}
-                                                    </div>
-                                                  )}
-
-                                                {opt.id === 'ambil_sendiri' &&
-                                                  bucketPickupNote && (
-                                                    <div className="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-snug">
-                                                      Info Produk: {bucketPickupNote}
-                                                    </div>
-                                                  )}
-                                              </div>
-                                            )}
+                                  {/* Selected Option Bar + Tombol Ganti */}
+                                  <div
+                                    style={{
+                                      borderColor: project.theme.accentColor,
+                                      backgroundColor: `${project.theme.accentColor}12`,
+                                    }}
+                                    className="rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2"
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <span
+                                        style={{ backgroundColor: project.theme.accentColor }}
+                                        className="w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0"
+                                      >
+                                        <Check className="w-3 h-3" />
+                                      </span>
+                                      <div className="min-w-0">
+                                        <div className="text-xs font-bold leading-snug truncate">
+                                          {activeOpt.label}
                                         </div>
-                                      );
-                                    })}
+                                        {bucketEnabledOpts.length > 1 && (
+                                          <div className="text-[10.5px] opacity-70">
+                                            Pilihan aktif · {bucketEnabledOpts.length} opsi tersedia
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                    {bucketEnabledOpts.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setShipPickerOpenByType((prev) => ({
+                                            ...prev,
+                                            [btn.id]: !prev[btn.id],
+                                          }))
+                                        }
+                                        style={{
+                                          borderColor: project.theme.accentColor,
+                                          color: project.theme.accentColor,
+                                          backgroundColor: project.theme.cardBg,
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
+                                      >
+                                        <span>{isPickerOpen ? 'Tutup' : 'Ganti'}</span>
+                                        <ChevronDown
+                                          className={`w-3.5 h-3.5 transition-transform ${
+                                            isPickerOpen ? 'rotate-180' : ''
+                                          }`}
+                                        />
+                                      </button>
+                                    )}
                                   </div>
 
-                                  {activeOpt &&
-                                    (() => {
-                                      const activeNotes = resolveShippingOptionNotes(activeOpt)
-                                        .map((n) => ({
-                                          ...n,
-                                          items: n.items.map((it) => it.trim()).filter(Boolean),
-                                        }))
-                                        .filter((n) => n.items.length > 0);
-                                      if (activeNotes.length === 0) return null;
-                                      return (
+                                  {/* Daftar Pilihan saat klik "Ganti" */}
+                                  {isPickerOpen && bucketEnabledOpts.length > 1 && (
+                                    <div
+                                      style={{ borderColor: project.theme.borderColor }}
+                                      className="rounded-xl border p-2 space-y-1.5"
+                                    >
+                                      <div className="px-1 text-[10.5px] font-semibold opacity-65">
+                                        Pilih salah satu layanan:
+                                      </div>
+                                      {bucketEnabledOpts.map((opt, idx) => {
+                                        const isSelected = activeOpt.id === opt.id;
+                                        return (
+                                          <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => {
+                                              if (activeOpt.id !== opt.id) {
+                                                patchShipState({
+                                                  optionId: opt.id,
+                                                  checklistCheckedMap: {},
+                                                });
+                                              } else {
+                                                patchShipState({ optionId: opt.id });
+                                              }
+                                              setShipPickerOpenByType((prev) => ({
+                                                ...prev,
+                                                [btn.id]: false,
+                                              }));
+                                            }}
+                                            style={
+                                              isSelected
+                                                ? {
+                                                    borderColor: project.theme.accentColor,
+                                                    backgroundColor: `${project.theme.accentColor}14`,
+                                                  }
+                                                : { borderColor: project.theme.borderColor }
+                                            }
+                                            className="w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border transition-colors cursor-pointer"
+                                          >
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                              <input
+                                                type="radio"
+                                                name={`lynk_ship_${btn.id}`}
+                                                checked={isSelected}
+                                                readOnly
+                                                className="shrink-0 pointer-events-none"
+                                              />
+                                              <span className="text-xs font-semibold leading-snug truncate">
+                                                {idx + 1}. {opt.label}
+                                              </span>
+                                            </div>
+                                            {isSelected && (
+                                              <span
+                                                style={{ color: project.theme.accentColor }}
+                                                className="text-[10.5px] font-bold shrink-0"
+                                              >
+                                                Terpilih
+                                              </span>
+                                            )}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+
+                                  {/* Keterangan, Form & Checklist khusus Opsi Terpilih */}
+                                  {!isPickerOpen && (
+                                    <div className="space-y-2.5">
+                                      {activeNotes.length > 0 && (
                                         <div className="space-y-2">
                                           {activeNotes.map((noteGrp) => (
                                             <div
@@ -6345,24 +6501,153 @@ export function PageRuntimeRenderer({
                                             </div>
                                           ))}
                                         </div>
-                                      );
-                                    })()}
-                                </div>
-                              )}
+                                      )}
 
-                              {/* Independent Card Notice Box */}
-                              {cfg.cardNoticeEnabled && cfg.cardNoticeText.trim() && (
-                                <div className="rounded-xl bg-amber-50 border-2 border-amber-300 p-3 text-amber-950 space-y-1">
-                                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
-                                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                    <span>{cfg.cardNoticeTitle?.trim() || 'Catatan:'}</span>
-                                  </div>
-                                  <p className="text-xs font-bold leading-relaxed text-amber-950 whitespace-pre-line">
-                                    {cfg.cardNoticeText}
-                                  </p>
+                                      {activeOpt.id === 'ambil_sendiri' && bucketPickupNote && (
+                                        <div className="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-snug">
+                                          Info Produk: {bucketPickupNote}
+                                        </div>
+                                      )}
+
+                                      {hasExtraInputs && (
+                                        <div
+                                          className={`grid gap-2 ${
+                                            activeOpt.askArrivalTime && activeOpt.askGuestCount
+                                              ? 'grid-cols-2'
+                                              : 'grid-cols-1'
+                                          }`}
+                                        >
+                                          {activeOpt.askArrivalTime && (
+                                            <div>
+                                              <label className="block text-[11px] font-semibold opacity-80 mb-1">
+                                                {activeOpt.arrivalTimeLabel || 'Waktu'}
+                                                {activeOpt.arrivalTimeRequired ? ' *' : ''}
+                                              </label>
+                                              <input
+                                                type="text"
+                                                value={shipState.arrivalTime ?? ''}
+                                                placeholder={
+                                                  activeOpt.arrivalTimePlaceholder ||
+                                                  'Contoh: 18:30 WIB'
+                                                }
+                                                onChange={(e) =>
+                                                  patchShipState({
+                                                    arrivalTime: e.target.value,
+                                                  })
+                                                }
+                                                style={{
+                                                  borderColor: project.theme.borderColor,
+                                                  backgroundColor: project.theme.cardBg,
+                                                }}
+                                                className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none"
+                                              />
+                                            </div>
+                                          )}
+                                          {activeOpt.askGuestCount && (
+                                            <div>
+                                              <label className="block text-[11px] font-semibold opacity-80 mb-1">
+                                                {activeOpt.guestCountLabel || 'Jumlah Orang'}
+                                                {activeOpt.guestCountRequired ? ' *' : ''}
+                                              </label>
+                                              <input
+                                                type="text"
+                                                value={shipState.guestCount ?? ''}
+                                                placeholder={
+                                                  activeOpt.guestCountPlaceholder ||
+                                                  'Contoh: 4 orang'
+                                                }
+                                                onChange={(e) =>
+                                                  patchShipState({
+                                                    guestCount: e.target.value,
+                                                  })
+                                                }
+                                                style={{
+                                                  borderColor: project.theme.borderColor,
+                                                  backgroundColor: project.theme.cardBg,
+                                                }}
+                                                className="w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none"
+                                              />
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+
+                                      {activeOpt.checklistEnabled && optChecklists.length > 0 && (
+                                        <div className="space-y-1.5">
+                                          {activeOpt.checklistRequired && (
+                                            <div className="text-[10.5px] font-semibold text-rose-600">
+                                              Checklist Wajib Dicentang *
+                                            </div>
+                                          )}
+                                          {optChecklists.map((chkText, cIdx) => {
+                                            const checked = Boolean(
+                                              shipState.checklistCheckedMap?.[cIdx]
+                                            );
+                                            return (
+                                              <label
+                                                key={`${btn.id}_${activeOpt.id}_chk_${cIdx}`}
+                                                style={{
+                                                  borderColor: checked
+                                                    ? '#10B981'
+                                                    : project.theme.borderColor,
+                                                  backgroundColor: project.theme.cardBg,
+                                                }}
+                                                className="flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer"
+                                              >
+                                                <input
+                                                  type="checkbox"
+                                                  checked={checked}
+                                                  onChange={(e) =>
+                                                    patchShipState({
+                                                      checklistCheckedMap: {
+                                                        ...(shipState.checklistCheckedMap ?? {}),
+                                                        [cIdx]: e.target.checked,
+                                                      },
+                                                    })
+                                                  }
+                                                  className="mt-0.5 shrink-0 accent-emerald-600 cursor-pointer"
+                                                />
+                                                <span className="text-[11px] font-medium leading-relaxed">
+                                                  {chkText}
+                                                </span>
+                                              </label>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+
+                                      {activeOpt.courierEstimator?.enabled && (
+                                        <BuyerCourierEstimatorWidget
+                                          config={resolveCourierEstimatorConfig(
+                                            activeOpt,
+                                            globalCartCheckout.businessCategory
+                                          )}
+                                          businessCategory={globalCartCheckout.businessCategory}
+                                          storeLocation={globalCartCheckout.storeLocation}
+                                          subtotal={entries.reduce(
+                                            (s, e) => s + e.unitPrice * e.qty,
+                                            0
+                                          )}
+                                          accentColor={
+                                            globalCartCheckout.checkoutAccentColor ||
+                                            project.theme.accentColor ||
+                                            '#059669'
+                                          }
+                                          selection={courierSelectionByType[btn.id] || null}
+                                          onSelectionChange={(nextSel) =>
+                                            setCourierSelectionByType((prev) => ({
+                                              ...prev,
+                                              [btn.id]: nextSel,
+                                            }))
+                                          }
+                                        />
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
-                              )}
-                            </div>
+                              );
+                            })()}
+                            </React.Fragment>
                           );
                         });
                       })()}
@@ -6761,6 +7046,13 @@ export function PageRuntimeRenderer({
 
                         let grandNumericTotal = 0;
                         let grandEstimateTotal = 0;
+                        const modalCourierRows: Array<{
+                          key: string;
+                          label: string;
+                          valueText: string;
+                          isBilled: boolean;
+                          isFree: boolean;
+                        }> = [];
                         const summaryEntries = globalOrderTypeBuckets.map(
                           ({ btn, entries, cfg }) => {
                             const grpQty = entries.reduce((s, e) => s + e.qty, 0);
@@ -6772,6 +7064,48 @@ export function PageRuntimeRenderer({
                             const showEstimate = cfg.pricingMode === 'estimate' && grpTotal > 0;
                             if (showNumeric) grandNumericTotal += grpTotal;
                             if (showEstimate) grandEstimateTotal += grpTotal;
+
+                            const bShipOpts = cfg.shippingOptions.filter((o) => o.enabled);
+                            const bShipState = orderTypeShipState[btn.id] || {};
+                            const bActiveOpt =
+                              bShipOpts.find((o) => o.id === bShipState.optionId) || bShipOpts[0];
+                            const cSel =
+                              cfg.shippingEnabled && bActiveOpt?.courierEstimator?.enabled
+                                ? courierSelectionByType[btn.id] || null
+                                : null;
+                            if (cSel) {
+                              const bMeta = getBillingModeMeta(cSel.billingMode, cSel.feeLabel);
+                              if (cSel.isFree) {
+                                modalCourierRows.push({
+                                  key: `${btn.id}_courier`,
+                                  label: `${cSel.feeLabel} (${cSel.serviceLabel})`,
+                                  valueText: 'GRATIS',
+                                  isBilled: true,
+                                  isFree: true,
+                                });
+                              } else if (bMeta.includeInTotal) {
+                                grandNumericTotal += cSel.fee;
+                                modalCourierRows.push({
+                                  key: `${btn.id}_courier`,
+                                  label: `Est. ${cSel.feeLabel} (${cSel.serviceLabel})`,
+                                  valueText: formatRpCourier(cSel.fee),
+                                  isBilled: true,
+                                  isFree: false,
+                                });
+                              } else {
+                                modalCourierRows.push({
+                                  key: `${btn.id}_courier`,
+                                  label: `Est. ${cSel.feeLabel} (${cSel.serviceLabel})`,
+                                  valueText: `${formatRpCourier(cSel.fee)} (${
+                                    cSel.billingMode === 'seller_cod'
+                                      ? 'Bayar ke Kurir'
+                                      : 'Pesan Sendiri'
+                                  })`,
+                                  isBilled: false,
+                                  isFree: false,
+                                });
+                              }
+                            }
                             return { btn, cfg, grpQty, grpTotal, showNumeric, showEstimate };
                           }
                         );
@@ -6816,6 +7150,31 @@ export function PageRuntimeRenderer({
                                   </div>
                                 )
                               )}
+
+                              {modalCourierRows.map((cr) => (
+                                <div
+                                  key={cr.key}
+                                  className="flex items-center justify-between gap-2 text-xs"
+                                >
+                                  <span className="opacity-80 truncate">{cr.label}</span>
+                                  <span
+                                    className={`shrink-0 tabular-nums ${
+                                      cr.isFree
+                                        ? 'font-bold text-emerald-600'
+                                        : cr.isBilled
+                                        ? 'font-bold'
+                                        : 'font-medium opacity-75'
+                                    }`}
+                                    style={
+                                      cr.isBilled && !cr.isFree
+                                        ? { color: project.theme.accentColor }
+                                        : undefined
+                                    }
+                                  >
+                                    {cr.valueText}
+                                  </span>
+                                </div>
+                              ))}
 
                               {activeSummaryRows.map((row) => (
                                 <div
@@ -7034,36 +7393,94 @@ export function PageRuntimeRenderer({
                                 : 'Kirim Pesanan via WhatsApp'}
                             </span>
                           </a>
-                          {primaryGroup && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void copyOrderSummary('single', primaryGroup.waMessage)
-                              }
-                              style={{
-                                borderColor: project.theme.borderColor,
-                                color: project.theme.textColor,
-                              }}
-                              className="w-full py-2 px-3 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 opacity-80 hover:opacity-100 cursor-pointer transition-opacity"
-                            >
-                              {cartCopiedKey === 'single' ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                  <span className="text-emerald-600">Ringkasan Pesanan Tersalin</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3.5 h-3.5" />
-                                  <span>Salin Ringkasan Pesanan</span>
-                                </>
-                              )}
-                            </button>
-                          )}
+                          {primaryGroup && (() => {
+                            const isPreviewOpen = expandedWaPreviewKey === 'single';
+                            const waMetrics = analyzeWhatsappMessageMetrics(primaryGroup.waMessage);
+                            return (
+                              <div className="space-y-1.5">
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedWaPreviewKey(isPreviewOpen ? null : 'single')
+                                    }
+                                    style={{
+                                      borderColor: project.theme.borderColor,
+                                      color: project.theme.textColor,
+                                    }}
+                                    className="py-2 px-2.5 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 opacity-85 hover:opacity-100 cursor-pointer transition-opacity whitespace-nowrap"
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                                    <span className="truncate">
+                                      {isPreviewOpen ? 'Tutup Pratinjau' : 'Lihat Pesan WA'}
+                                    </span>
+                                    <ChevronDown
+                                      className={`w-3 h-3 shrink-0 transition-transform ${
+                                        isPreviewOpen ? 'rotate-180' : ''
+                                      }`}
+                                    />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void copyOrderSummary('single', primaryGroup.waMessage)
+                                    }
+                                    style={{
+                                      borderColor: project.theme.borderColor,
+                                      color: project.theme.textColor,
+                                    }}
+                                    className="py-2 px-2.5 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 opacity-85 hover:opacity-100 cursor-pointer transition-opacity whitespace-nowrap"
+                                  >
+                                    {cartCopiedKey === 'single' ? (
+                                      <>
+                                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <span className="text-emerald-600 truncate">Tersalin</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-3.5 h-3.5 shrink-0" />
+                                        <span className="truncate">Salin Pesan</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+
+                                {isPreviewOpen && (
+                                  <div className="rounded-xl overflow-hidden border border-[#DCE5EF] bg-[#ECE5DD]">
+                                    <div className="bg-[#075E54] text-white px-3 py-1.5 flex items-center justify-between gap-2 text-[10.5px]">
+                                      <span className="font-semibold truncate">
+                                        {primaryGroup.storeName}
+                                        {primaryGroup.recipientLabel
+                                          ? ` (${primaryGroup.recipientLabel})`
+                                          : ''}
+                                      </span>
+                                      <span className="font-mono text-emerald-100 shrink-0">
+                                        +{primaryGroup.normalizedPhone}
+                                      </span>
+                                    </div>
+                                    <div className="p-2.5 flex flex-col">
+                                      <div className="self-end max-w-[96%] bg-[#DCF8C6] text-[#111827] rounded-2xl rounded-tr-xs px-3 py-2 shadow-2xs text-[11px] leading-relaxed whitespace-pre-wrap break-words">
+                                        {renderWhatsappFormattedText(primaryGroup.waMessage)}
+                                        <div className="text-[9.5px] text-[#64748B] text-right mt-1 tabular-nums">
+                                          {formatCurrentWaTime()} ✓✓
+                                        </div>
+                                      </div>
+                                      {waMetrics.status === 'berisiko' && (
+                                        <div className="mt-2 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[10px] text-amber-800">
+                                          Pesan cukup panjang ({waMetrics.charCount} karakter). Jika terpotong di WhatsApp, gunakan tombol Salin Pesan.
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       ) : (
-                        <div className="space-y-2 pt-1">
+                        <div className="space-y-2.5 pt-1">
                           <div className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 leading-snug">
-                            Keranjang berisi produk dari {cartStoreGroups.length} nomor WhatsApp berbeda. Kirim pesanan per toko di bawah ini:
+                            Keranjang berisi produk untuk {cartStoreGroups.length} nomor WhatsApp admin berbeda. Kirim pesanan masing-masing di bawah ini:
                           </div>
                           {cartStoreGroups.map((grp) => {
                             const grpCount = grp.entries.reduce((s, e) => s + e.qty, 0);
@@ -7071,8 +7488,12 @@ export function PageRuntimeRenderer({
                               (s, e) => s + e.unitPrice * e.qty,
                               0
                             );
+                            const grpTargetLabel = grp.recipientLabel
+                              ? `${grp.recipientLabel}`
+                              : grp.storeName;
+                            const isPreviewOpen = expandedWaPreviewKey === grp.normalizedPhone;
                             return (
-                              <div key={grp.normalizedPhone} className="space-y-1">
+                              <div key={grp.normalizedPhone} className="space-y-1.5">
                                 <a
                                   href={grp.waUrl}
                                   target="_blank"
@@ -7089,7 +7510,7 @@ export function PageRuntimeRenderer({
                                       return;
                                     }
                                     recordPreviewWaClick(
-                                      `Keranjang ${grp.storeName} (${grpCount} item)`,
+                                      `Keranjang ${grpTargetLabel} (${grpCount} item)`,
                                       grp.waUrl,
                                       grpTotal
                                     );
@@ -7104,32 +7525,72 @@ export function PageRuntimeRenderer({
                                 >
                                   <MessageCircle className="w-4 h-4 shrink-0" />
                                   <span className="truncate">
-                                    Kirim ke {grp.storeName} ({grpCount} item)
+                                    Kirim ke {grpTargetLabel} ({grpCount} item)
                                   </span>
                                 </a>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void copyOrderSummary(grp.normalizedPhone, grp.waMessage)
-                                  }
-                                  style={{
-                                    borderColor: project.theme.borderColor,
-                                    color: project.theme.textColor,
-                                  }}
-                                  className="w-full py-1.5 px-3 rounded-lg border text-[10.5px] font-semibold flex items-center justify-center gap-1.5 opacity-75 hover:opacity-100 cursor-pointer"
-                                >
-                                  {cartCopiedKey === grp.normalizedPhone ? (
-                                    <>
-                                      <Check className="w-3 h-3 text-emerald-600" />
-                                      <span className="text-emerald-600">Tersalin</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Copy className="w-3 h-3" />
-                                      <span>Salin Pesan {grp.storeName}</span>
-                                    </>
-                                  )}
-                                </button>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedWaPreviewKey(
+                                        isPreviewOpen ? null : grp.normalizedPhone
+                                      )
+                                    }
+                                    style={{
+                                      borderColor: project.theme.borderColor,
+                                      color: project.theme.textColor,
+                                    }}
+                                    className="py-1.5 px-2.5 rounded-lg border text-[10.5px] font-semibold flex items-center justify-center gap-1 opacity-80 hover:opacity-100 cursor-pointer whitespace-nowrap"
+                                  >
+                                    <MessageCircle className="w-3 h-3 shrink-0" />
+                                    <span className="truncate">
+                                      {isPreviewOpen ? 'Tutup Pratinjau' : 'Lihat Pesan'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void copyOrderSummary(grp.normalizedPhone, grp.waMessage)
+                                    }
+                                    style={{
+                                      borderColor: project.theme.borderColor,
+                                      color: project.theme.textColor,
+                                    }}
+                                    className="py-1.5 px-2.5 rounded-lg border text-[10.5px] font-semibold flex items-center justify-center gap-1 opacity-80 hover:opacity-100 cursor-pointer whitespace-nowrap"
+                                  >
+                                    {cartCopiedKey === grp.normalizedPhone ? (
+                                      <>
+                                        <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                                        <span className="text-emerald-600 truncate">Tersalin</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-3 h-3 shrink-0" />
+                                        <span className="truncate">Salin Pesan</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                                {isPreviewOpen && (
+                                  <div className="rounded-xl overflow-hidden border border-[#DCE5EF] bg-[#ECE5DD]">
+                                    <div className="bg-[#075E54] text-white px-3 py-1.5 flex items-center justify-between gap-2 text-[10px]">
+                                      <span className="font-semibold truncate">
+                                        {grpTargetLabel}
+                                      </span>
+                                      <span className="font-mono text-emerald-100 shrink-0">
+                                        +{grp.normalizedPhone}
+                                      </span>
+                                    </div>
+                                    <div className="p-2.5 flex flex-col">
+                                      <div className="self-end max-w-[96%] bg-[#DCF8C6] text-[#111827] rounded-2xl rounded-tr-xs px-3 py-2 shadow-2xs text-[11px] leading-relaxed whitespace-pre-wrap break-words">
+                                        {renderWhatsappFormattedText(grp.waMessage)}
+                                        <div className="text-[9.5px] text-[#64748B] text-right mt-1 tabular-nums">
+                                          {formatCurrentWaTime()} ✓✓
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                )}
                               </div>
                             );
                           })}

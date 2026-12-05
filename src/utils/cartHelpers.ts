@@ -303,6 +303,7 @@ export function resolveCatalogShippingOptions(
               ? ''
               : found.noteText ?? def?.noteText ?? '',
           notes: resolvedNotes,
+          ...(found.courierEstimator ? { courierEstimator: found.courierEstimator } : {}),
         };
       });
   }
@@ -476,6 +477,10 @@ export interface CheckoutWhatsappOrderGroup {
   guestCount?: string;
   checklistCheckedItems?: string[];
   shippingNotes?: ShippingNoteGroup[];
+  courierLines?: string[];
+  courierFeeLabel?: string;
+  courierBilledFee?: number;
+  courierSummaryLine?: string;
 }
 
 export interface CustomerOrderInfo {
@@ -649,6 +654,16 @@ export function createCartEntry(
   };
 }
 
+export interface WhatsappFormatOptions {
+  showStoreName?: boolean;
+  showItemPrice?: boolean;
+  showItemNotes?: boolean;
+  showShippingDetails?: boolean;
+  showSummary?: boolean;
+  showCustomerInfo?: boolean;
+  closingText?: string;
+}
+
 export function buildWhatsappOrderMessage(params: {
   storeName?: string;
   intro?: string;
@@ -658,15 +673,7 @@ export function buildWhatsappOrderMessage(params: {
   >;
   customer?: Partial<CustomerOrderInfo>;
   orderGroups?: CheckoutWhatsappOrderGroup[];
-  formatOptions?: {
-    showStoreName?: boolean;
-    showItemPrice?: boolean;
-    showItemNotes?: boolean;
-    showShippingDetails?: boolean;
-    showSummary?: boolean;
-    showCustomerInfo?: boolean;
-    closingText?: string;
-  };
+  formatOptions?: WhatsappFormatOptions;
 }): string {
   const fmt = params.formatOptions;
   const showStoreName = fmt?.showStoreName !== false;
@@ -675,14 +682,26 @@ export function buildWhatsappOrderMessage(params: {
   const showShippingDetails = fmt?.showShippingDetails !== false;
   const showSummary = fmt?.showSummary !== false;
   const showCustomerInfo = fmt?.showCustomerInfo !== false;
-  const closingText = (fmt?.closingText ?? '').trim();
 
   const storeName = (params.storeName ?? '').trim();
-  const intro =
+  const replaceStorePlaceholder = (raw: string): string =>
+    raw.replace(/\{\{\s*nama_usaha\s*\}\}|\{usaha\}/gi, storeName || 'Admin');
+
+  const rawIntro =
     (params.intro ?? '').trim() || 'Halo, saya ingin memesan produk berikut:';
+  const intro = replaceStorePlaceholder(rawIntro);
+  const closingText = replaceStorePlaceholder((fmt?.closingText ?? '').trim());
 
   const lines: string[] = [];
-  if (showStoreName && storeName) {
+  // Avoid printing storeName header twice if intro already begins with the exact store name
+  const introStartsWithStore =
+    Boolean(storeName) &&
+    intro
+      .replace(/^\*+/, '')
+      .trim()
+      .toLowerCase()
+      .startsWith(storeName.toLowerCase());
+  if (showStoreName && storeName && !introStartsWithStore) {
     lines.push(`*${storeName}*`);
   }
   lines.push(intro);
@@ -756,6 +775,11 @@ export function buildWhatsappOrderMessage(params: {
             if (txt.trim()) lines.push(`- [✓] ${txt.trim()}`);
           });
         }
+        if (Array.isArray(group.courierLines) && group.courierLines.length > 0) {
+          group.courierLines.forEach((cl) => {
+            if (cl.trim()) lines.push(cl.trim());
+          });
+        }
         if (Array.isArray(group.shippingNotes) && group.shippingNotes.length > 0) {
           group.shippingNotes.forEach((grp) => {
             const cleanItems = (grp.items ?? []).map((x) => x.trim()).filter(Boolean);
@@ -785,6 +809,14 @@ export function buildWhatsappOrderMessage(params: {
         summaryLines.push(
           `- ${group.label}: ${groupQty} ${unitLabel} (Konfirmasi Admin)`
         );
+      }
+
+      if (group.courierSummaryLine?.trim()) {
+        summaryLines.push(`- ${group.courierSummaryLine.trim()}`);
+      }
+      if (typeof group.courierBilledFee === 'number' && group.courierBilledFee > 0) {
+        hasAnyNumericTotal = true;
+        grandNumericTotal += group.courierBilledFee;
       }
     });
 
@@ -866,9 +898,9 @@ export function buildWhatsappOrderMessage(params: {
     }
   }
 
+  const c = params.customer;
+  const customerLines: string[] = [];
   if (showCustomerInfo) {
-    const c = params.customer;
-    const customerLines: string[] = [];
     if (Array.isArray(c?.customFields) && c.customFields.length > 0) {
       c.customFields.forEach((cf) => {
         if (cf.value.trim()) {
@@ -881,62 +913,69 @@ export function buildWhatsappOrderMessage(params: {
       if (c?.address?.trim()) customerLines.push(`Alamat: ${c.address.trim()}`);
       if (c?.notes?.trim()) customerLines.push(`Catatan: ${c.notes.trim()}`);
     }
+  }
 
-    const hasPhysical = params.items.some((entry) => isPhysicalProductType(entry.productType));
-    let selectedOptionLabel = '';
-    if (showShippingDetails && hasPhysical && c?.shippingMethod) {
-      const optIndex = SHIPPING_OPTIONS.findIndex((o) => o.id === c.shippingMethod);
-      const opt = optIndex >= 0 ? SHIPPING_OPTIONS[optIndex] : undefined;
-      const displayNum = c.shippingOptionNumber ?? (optIndex >= 0 ? optIndex + 1 : 1);
-      const displayTitle = c.shippingOptionLabel?.trim() || opt?.title || '';
-      if (displayTitle) {
-        selectedOptionLabel = `${displayNum}. ${displayTitle}`;
-        customerLines.push(`Pilihan: ${selectedOptionLabel}`);
-        if (c.arrivalTime?.trim()) {
-          customerLines.push(
-            `${(c.arrivalTimeLabel ?? 'Waktu').trim()}: ${c.arrivalTime.trim()}`
-          );
-        }
-        if (c.guestCount?.trim()) {
-          customerLines.push(
-            `${(c.guestCountLabel ?? 'Jumlah Orang').trim()}: ${c.guestCount.trim()}`
-          );
-        }
-        if (Array.isArray(c.checklistCheckedItems) && c.checklistCheckedItems.length > 0) {
-          customerLines.push('Konfirmasi Checklist:');
-          c.checklistCheckedItems.forEach((txt) => {
-            if (txt.trim()) customerLines.push(`- [✓] ${txt.trim()}`);
-          });
-        } else if (c.checklistConfirmed && c.checklistText?.trim()) {
-          customerLines.push(`Konfirmasi: [✓] ${c.checklistText.trim()}`);
-        }
-        if (c.pickupNote?.trim()) {
-          customerLines.push(`Info Produk: ${c.pickupNote.trim()}`);
-        }
-        if (Array.isArray(c.shippingNotes) && c.shippingNotes.length > 0) {
-          c.shippingNotes.forEach((grp) => {
-            const cleanItems = (grp.items ?? []).map((x) => x.trim()).filter(Boolean);
-            if (cleanItems.length === 0) return;
-            const noteHeading = (grp.title?.trim() || 'Catatan').replace(/:+$/, '');
-            if (cleanItems.length === 1) {
-              customerLines.push(`${noteHeading}: ${cleanItems[0]}`);
-            } else {
-              customerLines.push(`${noteHeading}:`);
-              cleanItems.forEach((it) => customerLines.push(`- ${it}`));
-            }
-          });
-        } else if (c.shippingNote?.trim()) {
-          const noteHeading = (c.shippingNoteTitle?.trim() || 'Catatan:').replace(/:+$/, '');
-          customerLines.push(`${noteHeading}: ${c.shippingNote.trim()}`);
-        }
+  const shippingLines: string[] = [];
+  const hasPhysical = params.items.some((entry) => isPhysicalProductType(entry.productType));
+  let selectedOptionLabel = '';
+  if (showShippingDetails && hasPhysical && c?.shippingMethod) {
+    const optIndex = SHIPPING_OPTIONS.findIndex((o) => o.id === c.shippingMethod);
+    const opt = optIndex >= 0 ? SHIPPING_OPTIONS[optIndex] : undefined;
+    const displayNum = c.shippingOptionNumber ?? (optIndex >= 0 ? optIndex + 1 : 1);
+    const displayTitle = c.shippingOptionLabel?.trim() || opt?.title || '';
+    if (displayTitle) {
+      selectedOptionLabel = `${displayNum}. ${displayTitle}`;
+      shippingLines.push(`Pilihan: ${selectedOptionLabel}`);
+      if (c.arrivalTime?.trim()) {
+        shippingLines.push(
+          `${(c.arrivalTimeLabel ?? 'Waktu').trim()}: ${c.arrivalTime.trim()}`
+        );
+      }
+      if (c.guestCount?.trim()) {
+        shippingLines.push(
+          `${(c.guestCountLabel ?? 'Jumlah Orang').trim()}: ${c.guestCount.trim()}`
+        );
+      }
+      if (Array.isArray(c.checklistCheckedItems) && c.checklistCheckedItems.length > 0) {
+        shippingLines.push('Konfirmasi Checklist:');
+        c.checklistCheckedItems.forEach((txt) => {
+          if (txt.trim()) shippingLines.push(`- [✓] ${txt.trim()}`);
+        });
+      } else if (c.checklistConfirmed && c.checklistText?.trim()) {
+        shippingLines.push(`Konfirmasi: [✓] ${c.checklistText.trim()}`);
+      }
+      if (c.pickupNote?.trim()) {
+        shippingLines.push(`Info Produk: ${c.pickupNote.trim()}`);
+      }
+      if (Array.isArray(c.shippingNotes) && c.shippingNotes.length > 0) {
+        c.shippingNotes.forEach((grp) => {
+          const cleanItems = (grp.items ?? []).map((x) => x.trim()).filter(Boolean);
+          if (cleanItems.length === 0) return;
+          const noteHeading = (grp.title?.trim() || 'Catatan').replace(/:+$/, '');
+          if (cleanItems.length === 1) {
+            shippingLines.push(`${noteHeading}: ${cleanItems[0]}`);
+          } else {
+            shippingLines.push(`${noteHeading}:`);
+            cleanItems.forEach((it) => shippingLines.push(`- ${it}`));
+          }
+        });
+      } else if (c.shippingNote?.trim()) {
+        const noteHeading = (c.shippingNoteTitle?.trim() || 'Catatan:').replace(/:+$/, '');
+        shippingLines.push(`${noteHeading}: ${c.shippingNote.trim()}`);
       }
     }
+  }
 
-    if (customerLines.length > 0) {
-      lines.push('');
-      lines.push(selectedOptionLabel ? '*Data Pemesan & Pilihan:*' : '*Data Pemesan:*');
-      lines.push(...customerLines);
-    }
+  if (customerLines.length > 0 || shippingLines.length > 0) {
+    lines.push('');
+    const heading =
+      customerLines.length > 0 && selectedOptionLabel
+        ? '*Data Pemesan & Pilihan:*'
+        : customerLines.length > 0
+          ? '*Data Pemesan:*'
+          : '*Pilihan Layanan / Pengiriman:*';
+    lines.push(heading);
+    lines.push(...customerLines, ...shippingLines);
   }
 
   if (closingText) {
@@ -954,6 +993,7 @@ export function buildWhatsappOrderUrl(params: {
   items: CartEntry[];
   customer?: Partial<CustomerOrderInfo>;
   orderGroups?: CheckoutWhatsappOrderGroup[];
+  formatOptions?: WhatsappFormatOptions;
 }): string {
   const targetPhone = normalizeWhatsappNumber(params.phone);
   const message = buildWhatsappOrderMessage(params);

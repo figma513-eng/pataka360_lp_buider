@@ -6,6 +6,7 @@ import {
   parseFnbItemSubLayerId,
   resolveFnbItemImageGeometry,
 } from './fnbHelpers';
+import { MULTI_ITEM_CONTENT_KEYS } from './treeHelpers';
 
 export type SubLayerIconKind =
   | 'image'
@@ -2519,13 +2520,29 @@ export function countTotalExtractedLayers(blocks: BuilderBlock[]): number {
   return blocks.reduce((sum, blk) => {
     const subCount = extractBlockSubLayers(blk).length;
     const childCount = Array.isArray(blk.children) ? countTotalExtractedLayers(blk.children) : 0;
+    const topSlotCount = Array.isArray(blk.content?.topSlotBlocks)
+      ? countTotalExtractedLayers(blk.content.topSlotBlocks)
+      : 0;
     const footerCount = Array.isArray(blk.content?.cardFooterBlocks)
       ? countTotalExtractedLayers(blk.content.cardFooterBlocks)
       : 0;
     const sheetCount = Array.isArray(blk.content?.actionSheetBlocks)
       ? countTotalExtractedLayers(blk.content.actionSheetBlocks)
       : 0;
-    return sum + 1 + subCount + childCount + footerCount + sheetCount;
+    let itemExtraCount = 0;
+    const contentRec = blk.content as Record<string, unknown> | undefined;
+    if (contentRec) {
+      for (const key of MULTI_ITEM_CONTENT_KEYS) {
+        const arr = contentRec[key];
+        if (!Array.isArray(arr)) continue;
+        for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+          if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+            itemExtraCount += countTotalExtractedLayers(item.extraBlocks);
+          }
+        }
+      }
+    }
+    return sum + 1 + subCount + childCount + topSlotCount + footerCount + sheetCount + itemExtraCount;
   }, 0);
 }
 

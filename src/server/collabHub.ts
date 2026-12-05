@@ -9,6 +9,7 @@ import type {
   UiAppearanceSettingsConfig,
 } from '../types/builder.ts';
 import type { StoredUserRecord } from '../db/repository.ts';
+import { MULTI_ITEM_CONTENT_KEYS } from '../utils/treeHelpers.ts';
 
 export interface CollabCursorPosition {
   xRatio: number;
@@ -185,6 +186,10 @@ function findBlockDeep(blocks: BuilderBlock[] | undefined, blockId: string): Bui
       const found = findBlockDeep(blk.children, blockId);
       if (found) return found;
     }
+    if (blk.content?.topSlotBlocks?.length) {
+      const found = findBlockDeep(blk.content.topSlotBlocks, blockId);
+      if (found) return found;
+    }
     if (blk.content?.actionSheetBlocks?.length) {
       const found = findBlockDeep(blk.content.actionSheetBlocks, blockId);
       if (found) return found;
@@ -192,6 +197,19 @@ function findBlockDeep(blocks: BuilderBlock[] | undefined, blockId: string): Bui
     if (blk.content?.cardFooterBlocks?.length) {
       const found = findBlockDeep(blk.content.cardFooterBlocks, blockId);
       if (found) return found;
+    }
+    const contentRec = blk.content as Record<string, unknown> | undefined;
+    if (contentRec) {
+      for (const key of MULTI_ITEM_CONTENT_KEYS) {
+        const arr = contentRec[key];
+        if (!Array.isArray(arr)) continue;
+        for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+          if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+            const found = findBlockDeep(item.extraBlocks, blockId);
+            if (found) return found;
+          }
+        }
+      }
     }
   }
   return null;
@@ -217,6 +235,16 @@ function replaceBlockDeep(
         nextBlk = { ...nextBlk, children: childRes.list };
       }
     }
+    if (blk.content?.topSlotBlocks?.length) {
+      const topRes = replaceBlockDeep(blk.content.topSlotBlocks, blockId, replacement);
+      if (topRes.replaced) {
+        replaced = true;
+        nextBlk = {
+          ...nextBlk,
+          content: { ...nextBlk.content, topSlotBlocks: topRes.list },
+        };
+      }
+    }
     if (blk.content?.actionSheetBlocks?.length) {
       const sheetRes = replaceBlockDeep(blk.content.actionSheetBlocks, blockId, replacement);
       if (sheetRes.replaced) {
@@ -234,6 +262,38 @@ function replaceBlockDeep(
         nextBlk = {
           ...nextBlk,
           content: { ...nextBlk.content, cardFooterBlocks: footerRes.list },
+        };
+      }
+    }
+    const contentRec = nextBlk.content as Record<string, unknown> | undefined;
+    if (contentRec) {
+      let itemExtraChanged = false;
+      const nextContentRec: Record<string, unknown> = { ...contentRec };
+      for (const key of MULTI_ITEM_CONTENT_KEYS) {
+        const arr = nextContentRec[key];
+        if (!Array.isArray(arr)) continue;
+        let arrChanged = false;
+        const nextArr = (
+          arr as Array<{ extraBlocks?: BuilderBlock[]; [k: string]: unknown }>
+        ).map((item) => {
+          if (!Array.isArray(item?.extraBlocks) || item.extraBlocks.length === 0) return item;
+          const extraRes = replaceBlockDeep(item.extraBlocks, blockId, replacement);
+          if (extraRes.replaced) {
+            replaced = true;
+            arrChanged = true;
+            return { ...item, extraBlocks: extraRes.list };
+          }
+          return item;
+        });
+        if (arrChanged) {
+          itemExtraChanged = true;
+          nextContentRec[key] = nextArr;
+        }
+      }
+      if (itemExtraChanged) {
+        nextBlk = {
+          ...nextBlk,
+          content: nextContentRec as BuilderBlock['content'],
         };
       }
     }

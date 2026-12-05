@@ -83,6 +83,7 @@ import { HomePageSettings } from './inspector/HomePageSettings';
 import { ItemPreviewModal, ItemPreviewPayload } from './modals/ItemPreviewModal';
 import { countNestedBlocks } from '../utils/itemTemplateStorage';
 import { clearActiveDragSession, writeNewToolDrag } from '../utils/dragHelpers';
+import { MULTI_ITEM_CONTENT_KEYS } from '../utils/treeHelpers';
 
 type SidebarTab = 'alat' | 'blok' | 'tema' | 'layer';
 
@@ -93,8 +94,19 @@ function hasBlockInTree(nodes: BuilderBlock[] | undefined, targetId: string): bo
   for (const node of nodes) {
     if (node.id === targetId) return true;
     if (hasBlockInTree(node.children, targetId)) return true;
+    if (hasBlockInTree(node.content?.topSlotBlocks, targetId)) return true;
     if (hasBlockInTree(node.content?.actionSheetBlocks, targetId)) return true;
     if (hasBlockInTree(node.content?.cardFooterBlocks, targetId)) return true;
+    const contentRec = node.content as Record<string, unknown> | undefined;
+    if (contentRec) {
+      for (const key of MULTI_ITEM_CONTENT_KEYS) {
+        const arr = contentRec[key];
+        if (!Array.isArray(arr)) continue;
+        for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+          if (hasBlockInTree(item?.extraBlocks, targetId)) return true;
+        }
+      }
+    }
   }
   return false;
 }
@@ -428,6 +440,8 @@ export const SECTION_ICONS: Record<string, React.ReactNode> = {
   'link-stack': <Link2 className="w-4 h-4" strokeWidth={1.85} />,
   'digital-product': <Tag className="w-4 h-4" strokeWidth={1.85} />,
   'contact-lead': <Mail className="w-4 h-4" strokeWidth={1.85} />,
+  'animasi-slider-3d-widget': <Sparkles className="w-4 h-4" strokeWidth={1.85} />,
+  'animasi-wadah-3d-tunggal': <Layers className="w-4 h-4" strokeWidth={1.85} />,
 };
 
 export function getSectionIcon(sectionId: string): React.ReactNode {
@@ -472,6 +486,7 @@ export function getBlockTypePaletteIcon(type: BlockType): React.ReactNode {
 }
 
 const CATEGORY_LABEL_MAP: Record<PrebuiltSectionCategory, string> = {
+  animasi_card: 'Animasi Card',
   kartu_info: 'Kartu & Info',
   katalog_store: 'Katalog & Store',
   event_kegiatan: 'Event & Kegiatan',

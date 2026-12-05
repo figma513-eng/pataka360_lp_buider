@@ -345,7 +345,9 @@ function unwrapLegacyCardCandidate(
     const kids = node.children ?? [];
     if (layoutMode !== 'normal' || kids.length === 0) return null;
 
-    // If inner container has its own header row, treat it as an independent sub-card only if styled
+    // If inner container has its own header row or is already a self-contained merged card
+    // (or passthrough wrapper around one), NEVER hijack it as a plain leaf container —
+    // otherwise its own Satukan Warna Card (header + surface merge) gets disabled!
     const hasOwnHeader = kids.some((ch) => isSectionHeaderRowBlock(ch));
     if (!hasOwnHeader && kids.length === 1) {
       const inner = unwrapLegacyCardCandidate(kids[0], depth + 1);
@@ -355,6 +357,14 @@ function unwrapLegacyCardCandidate(
           wrapperIds: [node.id, ...inner.wrapperIds],
         };
       }
+    }
+
+    if (
+      hasOwnHeader ||
+      Boolean(findPrimaryMergedCardMatch(node)) ||
+      isMergedCardPassthroughWrapper(node)
+    ) {
+      return null;
     }
 
     if (hasStyledContainerCardSurface(node)) {
@@ -470,6 +480,46 @@ export function isContainerMergingInnerCard(container: BuilderBlock): ContainerM
 }
 
 /**
+ * Returns true when a normal `container` acts as a pure single-child shell around an inner
+ * merged card container (e.g., Card Tumpuk 1 wrapping Menu Pilihan Container).
+ * Such shells should render flush (0 padding, no double border) so the inner card merges
+ * its own header & surface cleanly edge-to-edge.
+ */
+export function isMergedCardPassthroughWrapper(
+  container: BuilderBlock,
+  depth = 0
+): boolean {
+  if (depth > 3 || container.type !== 'container') return false;
+  const layoutMode = container.content?.containerLayoutMode || 'normal';
+  if (layoutMode !== 'normal') return false;
+  if (!isInnerCardBgMerged(container)) return false;
+  const children = container.children ?? [];
+  if (children.length !== 1) return false;
+  const only = children[0];
+  if (only.type !== 'container') return false;
+  if (isContainerMergingInnerCard(only).merged) return true;
+  return isMergedCardPassthroughWrapper(only, depth + 1);
+}
+
+/**
+ * Unwraps nested passthrough wrapper containers to locate the underlying merged card container.
+ */
+export function findDeepestMergedCardContainer(
+  container: BuilderBlock,
+  depth = 0
+): BuilderBlock | null {
+  if (depth > 3 || container.type !== 'container') return null;
+  const layoutMode = container.content?.containerLayoutMode || 'normal';
+  if (layoutMode !== 'normal') return null;
+  const children = container.children ?? [];
+  if (children.length !== 1) return null;
+  const only = children[0];
+  if (only.type !== 'container') return null;
+  if (findPrimaryMergedCardMatch(only)) return only;
+  return findDeepestMergedCardContainer(only, depth + 1);
+}
+
+/**
  * Returns true if the Inspector should show the "Satukan Warna Card" toggle for this block.
  */
 export function supportsMergeInnerCardToggle(block: BuilderBlock): boolean {
@@ -478,6 +528,7 @@ export function supportsMergeInnerCardToggle(block: BuilderBlock): boolean {
   if (hasUnifiedBlockCardChrome(block)) return true;
   if (LEGACY_CONTAINER_CARD_TYPES.has(block.type)) return true;
   if (block.type === 'container' && Boolean(findPrimaryMergedCardMatch(block))) return true;
+  if (block.type === 'container' && Boolean(findDeepestMergedCardContainer(block))) return true;
   return false;
 }
 

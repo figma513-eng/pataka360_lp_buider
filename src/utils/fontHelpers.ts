@@ -1,4 +1,5 @@
 import type { BuilderBlock, BuilderProject } from '../types/builder.ts';
+import { MULTI_ITEM_CONTENT_KEYS } from './treeHelpers.ts';
 
 export interface FontOption {
   id: string;
@@ -148,8 +149,21 @@ export function collectProjectFontIds(project: BuilderProject): string[] {
         if (f2) set.add(f2);
       }
       if (Array.isArray(blk.children)) scan(blk.children);
+      if (Array.isArray(blk.content?.topSlotBlocks)) scan(blk.content.topSlotBlocks);
       if (Array.isArray(blk.content?.actionSheetBlocks)) scan(blk.content.actionSheetBlocks);
       if (Array.isArray(blk.content?.cardFooterBlocks)) scan(blk.content.cardFooterBlocks);
+      const contentRec = blk.content as Record<string, unknown> | undefined;
+      if (contentRec) {
+        for (const key of MULTI_ITEM_CONTENT_KEYS) {
+          const arr = contentRec[key];
+          if (!Array.isArray(arr)) continue;
+          for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+            if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+              scan(item.extraBlocks);
+            }
+          }
+        }
+      }
     }
   };
   if (Array.isArray(project.blocks)) scan(project.blocks);

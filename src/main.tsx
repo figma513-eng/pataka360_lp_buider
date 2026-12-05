@@ -1,6 +1,7 @@
 import React, { Component, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { BuilderProject } from './types/builder';
+import { normalizeProject } from './utils/projectStorage';
 import './index.css';
 
 interface LiveHydrationPayload {
@@ -112,14 +113,16 @@ const LazyLiveRenderer = lazyWithRetry(() =>
   }))
 );
 
+const upgradedLiveProject = liveData?.project ? normalizeProject(liveData.project) : undefined;
+
 function RootBoot() {
-  if (liveData?.project) {
+  if (liveData?.project && upgradedLiveProject) {
     return (
       <Suspense
         fallback={
           <div
             className="min-h-screen w-full flex items-center justify-center text-sm text-slate-500"
-            style={{ backgroundColor: liveData.project.theme?.canvasBg || '#FFFFFF' }}
+            style={{ backgroundColor: upgradedLiveProject.theme?.canvasBg || '#FFFFFF' }}
           >
             Memuat halaman…
           </div>
@@ -127,7 +130,7 @@ function RootBoot() {
       >
         <LazyLiveRenderer
           projectId={liveData.projectId}
-          project={liveData.project}
+          project={upgradedLiveProject}
           mode="live"
         />
       </Suspense>

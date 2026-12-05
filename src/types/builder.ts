@@ -109,6 +109,7 @@ export interface ShowcaseFeeItem {
 }
 
 export type PrebuiltSectionCategory =
+  | 'animasi_card'
   | 'kartu_info'
   | 'katalog_store'
   | 'event_kegiatan'
@@ -116,6 +117,21 @@ export type PrebuiltSectionCategory =
   | 'hero_profil'
   | 'menu_layout'
   | 'kontak_medsos';
+
+export type ContainerLayoutMode =
+  | 'normal'
+  | 'slider_horizontal'
+  | 'slider_vertical'
+  | 'card_stack_3d'
+  | 'widget_3d_slider'
+  | 'widget_3d_single';
+
+export type CardStackDirection = 'top' | 'bottom';
+export type CardAnimTriggerMode = 'auto_interactive' | 'auto_only' | 'interactive_only';
+export type CardAnimIntensity = 'subtle' | 'medium' | 'strong';
+export type CardAnimSpeed = 'slow' | 'normal' | 'fast';
+export type CardAnimHeightMode = 'auto' | 'manual';
+export type CardAnimAlignY = 'top' | 'center' | 'stretch';
 
 export type MenuIconShape = 'circle' | 'rounded' | 'square' | 'pill';
 export type BlockShapePreset = 'circle' | 'rounded' | 'square' | 'pill';
@@ -505,6 +521,43 @@ export interface ShippingNoteGroup {
   items: string[];
 }
 
+export type CourierServiceId = 'kurir_toko' | 'maxim' | 'grab' | 'gosend';
+export type CourierBillingMode = 'seller_billed' | 'seller_cod' | 'buyer_self';
+export type CourierBillingPolicy = CourierBillingMode | 'buyer_choice';
+export type CourierFeeLabelMode = 'auto' | 'ongkir' | 'biaya_transport';
+
+export interface CourierServiceConfig {
+  id: CourierServiceId;
+  enabled: boolean;
+  label: string;
+  subtitle?: string;
+  baseFare: number;
+  baseKm: number;
+  perKmFare: number;
+  maxDistanceKm?: number;
+  freeShippingMinSubtotal?: number;
+  localWhatsappPhone?: string;
+}
+
+export interface CourierEstimatorConfig {
+  enabled: boolean;
+  feeLabelMode?: CourierFeeLabelMode;
+  bufferPercent?: number;
+  billingPolicy?: CourierBillingPolicy;
+  allowedBuyerBillingModes?: CourierBillingMode[];
+  services: CourierServiceConfig[];
+}
+
+export interface StoreLocationConfig {
+  lat?: number;
+  lng?: number;
+  address?: string;
+  label?: string;
+  mapsUrl?: string;
+  localCourierPhone?: string;
+  localCourierName?: string;
+}
+
 export interface CatalogShippingOptionConfig {
   id: ShippingMethodId;
   enabled: boolean;
@@ -524,6 +577,7 @@ export interface CatalogShippingOptionConfig {
   noteTitle?: string;
   noteText?: string;
   notes?: ShippingNoteGroup[];
+  courierEstimator?: CourierEstimatorConfig;
 }
 
 export interface CatalogItem {
@@ -804,8 +858,8 @@ export interface BlockContent {
   submitLabel?: string;
   successMessage?: string;
   buttonColor?: string;
-  // Wadah / Parent Slider (Section G)
-  containerLayoutMode?: 'normal' | 'slider_horizontal' | 'slider_vertical';
+  // Wadah / Parent Slider (Section G) & Pembungkus Animasi Card 3D
+  containerLayoutMode?: ContainerLayoutMode;
   sliderVisibleItems?: number;
   sliderGap?: number;
   sliderSpeedMs?: number;
@@ -821,6 +875,24 @@ export interface BlockContent {
   sliderMouseDrag?: boolean;
   sliderSnap?: boolean;
   sliderOverflow?: 'hidden' | 'visible' | 'auto';
+  cardAnimTrigger?: CardAnimTriggerMode;
+  cardAnimIntensity?: CardAnimIntensity;
+  cardAnimSpeed?: CardAnimSpeed;
+  cardAnimCardWidthPct?: number;
+  cardAnimFloatingShadow?: boolean;
+  cardAnimSheen?: boolean;
+  cardAnimHeightMode?: CardAnimHeightMode;
+  cardAnimHeightPx?: number;
+  cardAnimAlignY?: CardAnimAlignY;
+  cardAnimInnerScroll?: boolean;
+  /** Tumpukan Card 3D Vertikal (Depth Stack): jarak antar kotak menyembul (4-64px) */
+  cardStackPeekGap?: number;
+  /** Skala pengecilan tiap lapisan belakang (3-12%) */
+  cardStackScaleStep?: number;
+  /** Jumlah card belakang yang terlihat menyembul (2-5) */
+  cardStackVisibleCount?: number;
+  /** Arah menyembul tumpukan ('top' = menyembul ke atas, 'bottom' = menyembul ke bawah) */
+  cardStackDirection?: CardStackDirection;
   // Integrasi Pusat WhatsApp (Single Source of Truth)
   whatsappTemplateId?: string;
   whatsappLinkId?: string;
@@ -1777,6 +1849,8 @@ export interface GlobalCartCheckoutConfig {
   enabled: boolean;
   /** Master ON/OFF toggle in Usaha & WA connected to all category_tabs and fnb_catalog category tools/blocks */
   productCategoriesEnabled?: boolean;
+  /** Managed list of custom product categories configured in Menu Produk */
+  productCategories?: string[];
   businessCategory?: BusinessCategoryId;
   orderButtons?: OrderCanvasButton[];
   /** Per-item / per-block OrderCanvasButton binding map: key = `${blockId}::${itemId}` or `${blockId}` */
@@ -1818,6 +1892,7 @@ export interface GlobalCartCheckoutConfig {
   checkoutActionMode?: CheckoutActionMode;
   whatsappNumber?: string;
   storeName?: string;
+  storeLocation?: StoreLocationConfig;
   whatsappIntro?: string;
   /** Structure toggles & closing note for Checkout WhatsApp message */
   whatsappFormat?: WhatsappCheckoutFormatConfig;

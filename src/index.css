@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 @theme {
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -255,4 +256,145 @@ input[type="range"]::-moz-range-thumb {
   transform: translate(var(--png-x, 0px), calc(var(--png-y, 0px) - 8px)) rotate(calc(var(--png-rot, 0deg) - 5deg)) scale(calc(var(--png-scale, 1) * 1.06));
   filter: var(--png-shadow-hover, drop-shadow(8px 24px 24px rgba(15, 23, 42, 0.36)));
 }
+
+/* Pembungkus Animasi Card 3D (Gaya iOS Widget Melayang & Ayunan Perspektif 3D) */
+@keyframes lynk-widget3d-gyro {
+  0% {
+    transform: rotateX(var(--w3d-rx-pos, 5deg)) rotateY(var(--w3d-ry-neg, -11deg)) translateY(0px);
+  }
+  25% {
+    transform: rotateX(var(--w3d-rx-neg, -3.5deg)) rotateY(0deg) translateY(var(--w3d-float-up, -4px));
+  }
+  50% {
+    transform: rotateX(var(--w3d-rx-pos, 4.5deg)) rotateY(var(--w3d-ry-pos, 11deg)) translateY(-1px);
+  }
+  75% {
+    transform: rotateX(var(--w3d-rx-neg, -4deg)) rotateY(0deg) translateY(var(--w3d-float-dn, 2px));
+  }
+  100% {
+    transform: rotateX(var(--w3d-rx-pos, 5deg)) rotateY(var(--w3d-ry-neg, -11deg)) translateY(0px);
+  }
+}
+
+@keyframes lynk-widget3d-cardshadow {
+  0% {
+    box-shadow: var(--w3d-sh-pos, 10px) 22px 38px -8px rgba(15, 23, 42, 0.24), 0 8px 18px -6px rgba(15, 23, 42, 0.12);
+  }
+  25% {
+    box-shadow: 0px 28px 44px -10px rgba(15, 23, 42, 0.20), 0 10px 20px -6px rgba(15, 23, 42, 0.10);
+  }
+  50% {
+    box-shadow: var(--w3d-sh-neg, -10px) 22px 38px -8px rgba(15, 23, 42, 0.24), 0 8px 18px -6px rgba(15, 23, 42, 0.12);
+  }
+  75% {
+    box-shadow: 0px 18px 32px -8px rgba(15, 23, 42, 0.26), 0 6px 14px -4px rgba(15, 23, 42, 0.14);
+  }
+  100% {
+    box-shadow: var(--w3d-sh-pos, 10px) 22px 38px -8px rgba(15, 23, 42, 0.24), 0 8px 18px -6px rgba(15, 23, 42, 0.12);
+  }
+}
+
+@keyframes lynk-widget3d-sheen {
+  0% {
+    transform: translateX(-115%) rotate(18deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.18;
+  }
+  55% {
+    transform: translateX(115%) rotate(18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(115%) rotate(18deg);
+    opacity: 0;
+  }
+}
+
+.lynk-w3d-scene {
+  perspective: 840px;
+  transform-style: preserve-3d;
+}
+
+.lynk-w3d-tilt-ambient {
+  transform-style: preserve-3d;
+  will-change: transform;
+  animation: lynk-widget3d-gyro var(--w3d-dur, 5.2s) cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
+
+.lynk-w3d-shadow-ambient {
+  animation: lynk-widget3d-cardshadow var(--w3d-dur, 5.2s) cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
+
+.lynk-w3d-sheen-bar {
+  position: absolute;
+  inset: -30% -40%;
+  background: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0) 32%,
+    rgba(255, 255, 255, 0.3) 50%,
+    rgba(255, 255, 255, 0) 68%
+  );
+  pointer-events: none;
+  z-index: 25;
+  animation: lynk-widget3d-sheen var(--w3d-dur, 5.2s) ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lynk-w3d-tilt-ambient,
+  .lynk-w3d-shadow-ambient,
+  .lynk-w3d-sheen-bar {
+    animation: none !important;
+  }
+}
+
+/* Real Mobile Merchant Web Shell ergonomics */
+@keyframes merchant-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.merchant-sheet-up {
+  animation: merchant-sheet-up 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.merchant-mobile-shell .merchant-mobile-feed {
+  -webkit-overflow-scrolling: touch;
+}
+
+.merchant-mobile-shell .merchant-mobile-feed section {
+  flex: none !important;
+  overflow: visible !important;
+  height: auto !important;
+}
+
+.merchant-mobile-shell .merchant-mobile-feed .sm\:grid-cols-2,
+.merchant-mobile-shell .merchant-mobile-feed .md\:grid-cols-2,
+.merchant-mobile-shell .merchant-mobile-feed .lg\:grid-cols-2 {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.merchant-mobile-shell .merchant-mobile-feed .sm\:grid-cols-3,
+.merchant-mobile-shell .merchant-mobile-feed .md\:grid-cols-3 {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.merchant-mobile-shell .merchant-mobile-feed input[type="text"],
+.merchant-mobile-shell .merchant-mobile-feed input[type="tel"],
+.merchant-mobile-shell .merchant-mobile-feed input[type="number"],
+.merchant-mobile-shell .merchant-mobile-feed select {
+  min-height: 36px;
+  font-size: 12.5px;
+}
+
+.merchant-mobile-shell .merchant-mobile-feed textarea {
+  font-size: 12.5px;
+}
+
+
 

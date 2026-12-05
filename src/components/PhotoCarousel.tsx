@@ -216,7 +216,7 @@ export function PhotoCarousel({
                     />
                   )}
 
-                  {hasLink && (
+                  {isEditor && hasLink && (
                     <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/70 text-white text-[10px] font-medium backdrop-blur-xs">
                       <ExternalLink className="w-2.5 h-2.5" />
                       <span>Link</span>

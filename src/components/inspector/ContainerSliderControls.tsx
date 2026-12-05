@@ -1,4 +1,14 @@
-import type { BuilderBlock } from '../../types/builder';
+import { Layers, Sparkles, SquareStack } from 'lucide-react';
+import type {
+  BuilderBlock,
+  CardAnimAlignY,
+  CardAnimHeightMode,
+  CardAnimIntensity,
+  CardAnimSpeed,
+  CardAnimTriggerMode,
+  CardStackDirection,
+  ContainerLayoutMode,
+} from '../../types/builder';
 import { useUiLabel } from '../../contexts/UiLabelsContext';
 
 interface ContainerSliderControlsProps {
@@ -11,8 +21,12 @@ export function ContainerSliderControls({
   onUpdateBlock,
 }: ContainerSliderControlsProps) {
   const { label, isVisible } = useUiLabel();
-  const mode = selectedBlock.content.containerLayoutMode || 'normal';
-  const isSlider = mode === 'slider_horizontal' || mode === 'slider_vertical';
+  const mode: ContainerLayoutMode = selectedBlock.content.containerLayoutMode || 'normal';
+  const isClassicSlider = mode === 'slider_horizontal' || mode === 'slider_vertical';
+  const isCardStack3D = mode === 'card_stack_3d';
+  const isWidget3DSlider = mode === 'widget_3d_slider';
+  const isWidget3DSingle = mode === 'widget_3d_single';
+  const isWidget3D = isWidget3DSlider || isWidget3DSingle;
 
   const patchContent = (patch: Partial<BuilderBlock['content']>) => {
     onUpdateBlock(selectedBlock.id, (blk) => ({
@@ -24,30 +38,63 @@ export function ContainerSliderControls({
   const showTitle = isVisible('konten.field.modeWadahIndukAnak');
   const showDesc = isVisible('konten.desc.modeWadahIndukAnak');
 
-  const modeOptions = (
+  const classicModeOptions = (
     [
       {
-        id: 'normal',
+        id: 'normal' as const,
         key: 'konten.opt.wadahNormal',
         fallback: 'Normal',
       },
       {
-        id: 'slider_horizontal',
+        id: 'slider_horizontal' as const,
         key: 'konten.opt.wadahSliderHorizontal',
         fallback: 'Slider Horizontal',
       },
       {
-        id: 'slider_vertical',
+        id: 'slider_vertical' as const,
         key: 'konten.opt.wadahSliderVertikal',
         fallback: 'Slider Vertikal',
       },
     ] as const
   ).filter((item) => isVisible(item.key));
 
-  // If the entire block header + description + all mode options are hidden, hide container cleanly
-  if (!showTitle && !showDesc && modeOptions.length === 0) {
-    return null;
-  }
+  const widget3DModeOptions = [
+    {
+      id: 'card_stack_3d' as const,
+      label: 'Tumpukan 3D',
+      title: 'Tumpukan Card 3D Vertikal (Geser Atas/Bawah + Jarak Antar Kotak Rapat)',
+    },
+    {
+      id: 'widget_3d_slider' as const,
+      label: 'Slider 3D',
+      title: 'Slider 3D Melayang (Geser Samping Fokus Tengah)',
+    },
+    {
+      id: 'widget_3d_single' as const,
+      label: 'Bingkai 3D',
+      title: 'Bingkai 3D Melayang (Semua isi menyatu di 1 bingkai 3D)',
+    },
+  ];
+
+  const c = selectedBlock.content;
+  const trigger: CardAnimTriggerMode = c.cardAnimTrigger ?? 'auto_interactive';
+  const intensity: CardAnimIntensity = c.cardAnimIntensity ?? 'medium';
+  const speed: CardAnimSpeed = c.cardAnimSpeed ?? 'normal';
+  const defaultCardWidth = isCardStack3D ? 94 : isWidget3DSingle ? 58 : 56;
+  const cardWidthPct = Math.max(
+    40,
+    Math.min(100, Number(c.cardAnimCardWidthPct ?? defaultCardWidth) || defaultCardWidth)
+  );
+  const heightMode: CardAnimHeightMode = c.cardAnimHeightMode ?? 'manual';
+  const heightPx = Math.max(
+    200,
+    Math.min(760, Number(c.cardAnimHeightPx ?? (isCardStack3D ? 380 : 340)) || 340)
+  );
+  const alignY: CardAnimAlignY = c.cardAnimAlignY ?? 'center';
+  const stackPeekGap = Math.max(4, Math.min(64, Number(c.cardStackPeekGap ?? 16) || 16));
+  const stackScaleStep = Math.max(3, Math.min(12, Number(c.cardStackScaleStep ?? 6) || 6));
+  const stackVisibleCount = Math.max(2, Math.min(5, Number(c.cardStackVisibleCount ?? 4) || 4));
+  const stackDirection: CardStackDirection = c.cardStackDirection === 'bottom' ? 'bottom' : 'top';
 
   return (
     <div className="p-2.5 rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] space-y-2.5">
@@ -55,31 +102,31 @@ export function ContainerSliderControls({
         <div>
           {showTitle && (
             <div data-guide-title="true" className="text-[11px] font-bold text-[#17243D]">
-              {label('konten.field.modeWadahIndukAnak', 'Mode Geser')}
+              {label('konten.field.modeWadahIndukAnak', 'Mode Wadah & Animasi Card')}
             </div>
           )}
           {showDesc && (
             <p data-guide-desc="true" className="text-[11px] text-[#51637D] mt-0.5">
               {label(
                 'konten.desc.modeWadahIndukAnak',
-                'Ubah wadah menjadi Slider Horizontal atau Vertikal tanpa merusak komponen anak di dalamnya.'
+                'Ubah wadah menjadi Slider atau Pembungkus Animasi 3D tanpa merusak komponen anak di dalamnya.'
               )}
             </p>
           )}
         </div>
       )}
 
-      {modeOptions.length > 0 && (
+      {classicModeOptions.length > 0 && (
         <div
           className={`grid gap-1 ${
-            modeOptions.length === 1
+            classicModeOptions.length === 1
               ? 'grid-cols-1'
-              : modeOptions.length === 2
+              : classicModeOptions.length === 2
               ? 'grid-cols-2'
               : 'grid-cols-3'
           }`}
         >
-          {modeOptions.map((item) => {
+          {classicModeOptions.map((item) => {
             const active = mode === item.id;
             const optLabel = label(item.key, item.fallback);
             return (
@@ -117,7 +164,650 @@ export function ContainerSliderControls({
         </div>
       )}
 
-      {isSlider && (
+      {/* 3D Animated Wrapper Modes */}
+      <div className="grid grid-cols-3 gap-1">
+        {widget3DModeOptions.map((item) => {
+          const active = mode === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              title={item.title}
+              onClick={() => {
+                if (item.id === 'card_stack_3d') {
+                  patchContent({
+                    containerLayoutMode: 'card_stack_3d',
+                    cardStackPeekGap: c.cardStackPeekGap ?? 16,
+                    cardStackScaleStep: c.cardStackScaleStep ?? 6,
+                    cardStackVisibleCount: c.cardStackVisibleCount ?? 4,
+                    cardStackDirection: c.cardStackDirection ?? 'top',
+                    cardAnimCardWidthPct:
+                      c.containerLayoutMode === 'card_stack_3d'
+                        ? c.cardAnimCardWidthPct ?? 94
+                        : 94,
+                    cardAnimHeightMode: 'manual',
+                    cardAnimHeightPx: c.cardAnimHeightPx ?? 380,
+                    cardAnimFloatingShadow: c.cardAnimFloatingShadow ?? true,
+                    cardAnimInnerScroll: c.cardAnimInnerScroll ?? true,
+                    sliderSpeedMs: c.sliderSpeedMs ?? 420,
+                    sliderLoop: c.sliderLoop ?? true,
+                    sliderShowArrows: c.sliderShowArrows ?? true,
+                    sliderShowDots: c.sliderShowDots ?? true,
+                  });
+                } else {
+                  patchContent({
+                    containerLayoutMode: item.id,
+                    cardAnimTrigger: c.cardAnimTrigger ?? 'auto_interactive',
+                    cardAnimIntensity: c.cardAnimIntensity ?? 'medium',
+                    cardAnimSpeed: c.cardAnimSpeed ?? 'normal',
+                    cardAnimFloatingShadow: c.cardAnimFloatingShadow ?? true,
+                    cardAnimSheen: c.cardAnimSheen ?? true,
+                    cardAnimCardWidthPct:
+                      c.containerLayoutMode === item.id
+                        ? c.cardAnimCardWidthPct ?? (item.id === 'widget_3d_single' ? 58 : 56)
+                        : item.id === 'widget_3d_single'
+                        ? 58
+                        : 56,
+                    sliderGap: c.sliderGap ?? 54,
+                    cardAnimHeightMode: c.cardAnimHeightMode ?? 'manual',
+                    cardAnimHeightPx:
+                      c.cardAnimHeightPx ?? (item.id === 'widget_3d_single' ? 310 : 340),
+                  });
+                }
+              }}
+              className={`px-1.5 py-1.5 rounded-lg border transition-colors cursor-pointer flex items-center justify-center gap-1 text-[10px] font-semibold ${
+                active
+                  ? 'bg-[#00C98A] text-white border-[#00C98A]'
+                  : 'bg-white text-[#17243D] border-[#DCE5EF] hover:border-[#00C98A]'
+              }`}
+            >
+              {item.id === 'card_stack_3d' ? (
+                <SquareStack className="w-3 h-3 shrink-0" />
+              ) : item.id === 'widget_3d_slider' ? (
+                <Sparkles className="w-3 h-3 shrink-0" />
+              ) : (
+                <Layers className="w-3 h-3 shrink-0" />
+              )}
+              <span className="truncate">{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3D Vertical Depth Stack Controls (Tumpukan Card 3D Atas/Bawah) */}
+      {isCardStack3D && (
+        <div className="space-y-2.5 pt-2 border-t border-[#DCE5EF]">
+          {/* Jarak Antar Kotak (Peek Gap) */}
+          <div>
+            <div className="flex items-center justify-between text-[10.5px] mb-1">
+              <span className="font-semibold text-[#51637D]">Jarak Antar Kotak</span>
+              <span className="font-bold text-[#17243D] tabular-nums">{stackPeekGap} px</span>
+            </div>
+            <input
+              type="range"
+              min={4}
+              max={64}
+              step={1}
+              value={stackPeekGap}
+              onChange={(e) =>
+                patchContent({ cardStackPeekGap: Number(e.target.value) || 16 })
+              }
+              className="w-full"
+            />
+          </div>
+
+          {/* Tinggi Pembungkus / Card */}
+          <div>
+            <div className="flex items-center justify-between text-[10.5px] mb-1">
+              <span className="font-semibold text-[#51637D]">Tinggi Card</span>
+              <span className="font-bold text-[#17243D] tabular-nums">{heightPx} px</span>
+            </div>
+            <input
+              type="range"
+              min={200}
+              max={760}
+              step={10}
+              value={heightPx}
+              onChange={(e) =>
+                patchContent({ cardAnimHeightPx: Number(e.target.value) || 380 })
+              }
+              className="w-full"
+            />
+          </div>
+
+          {/* Lebar Card */}
+          <div>
+            <div className="flex items-center justify-between text-[10.5px] mb-1">
+              <span className="font-semibold text-[#51637D]">Lebar Card</span>
+              <span className="font-bold text-[#17243D] tabular-nums">{cardWidthPct}%</span>
+            </div>
+            <input
+              type="range"
+              min={60}
+              max={100}
+              step={1}
+              value={Math.max(60, cardWidthPct)}
+              onChange={(e) =>
+                patchContent({ cardAnimCardWidthPct: Number(e.target.value) || 94 })
+              }
+              className="w-full"
+            />
+          </div>
+
+          {/* Posisi Tumpukan */}
+          <div>
+            <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+              Posisi Tumpukan Belakang
+            </label>
+            <div className="grid grid-cols-2 gap-1">
+              {(
+                [
+                  { id: 'top', label: 'Menyembul Atas' },
+                  { id: 'bottom', label: 'Menyembul Bawah' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => patchContent({ cardStackDirection: opt.id })}
+                  className={`py-1 px-2 rounded-md text-[10px] font-semibold border cursor-pointer transition-colors ${
+                    stackDirection === opt.id
+                      ? 'bg-[#17243D] text-white border-[#17243D]'
+                      : 'bg-white text-[#51637D] border-[#DCE5EF] hover:text-[#17243D]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Jumlah Tumpukan & Skala Kedalaman */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10.5px] font-semibold text-[#51637D] block mb-0.5">
+                Card di Belakang
+              </label>
+              <select
+                value={stackVisibleCount}
+                onChange={(e) =>
+                  patchContent({ cardStackVisibleCount: Number(e.target.value) || 4 })
+                }
+                className="w-full px-2 py-1 text-[11px] bg-white border border-[#DCE5EF] rounded-md"
+              >
+                <option value={2}>2 Lapis</option>
+                <option value={3}>3 Lapis</option>
+                <option value={4}>4 Lapis</option>
+                <option value={5}>5 Lapis</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[10.5px] font-semibold text-[#51637D] block mb-0.5">
+                Skala Kedalaman (%)
+              </label>
+              <input
+                type="number"
+                min={3}
+                max={12}
+                value={stackScaleStep}
+                onChange={(e) =>
+                  patchContent({
+                    cardStackScaleStep: Math.max(3, Math.min(12, Number(e.target.value) || 6)),
+                  })
+                }
+                className="w-full px-2 py-1 text-[11px] bg-white border border-[#DCE5EF] rounded-md"
+              />
+            </div>
+          </div>
+
+          {/* Toggles */}
+          <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-[#DCE5EF] text-[10.5px]">
+            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={c.sliderLoop !== false}
+                onChange={(e) => patchContent({ sliderLoop: e.target.checked })}
+                className="accent-[#00C98A]"
+              />
+              <span>Ulang (Loop)</span>
+            </label>
+            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={c.cardAnimFloatingShadow !== false}
+                onChange={(e) => patchContent({ cardAnimFloatingShadow: e.target.checked })}
+                className="accent-[#00C98A]"
+              />
+              <span>Bayangan 3D</span>
+            </label>
+            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={c.sliderShowArrows !== false}
+                onChange={(e) => patchContent({ sliderShowArrows: e.target.checked })}
+                className="accent-[#00C98A]"
+              />
+              <span>Tombol Atas/Bawah</span>
+            </label>
+            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={c.sliderShowDots !== false}
+                onChange={(e) => patchContent({ sliderShowDots: e.target.checked })}
+                className="accent-[#00C98A]"
+              />
+              <span>Titik Indikator</span>
+            </label>
+            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={c.sliderTouchSwipe !== false}
+                onChange={(e) => patchContent({ sliderTouchSwipe: e.target.checked })}
+                className="accent-[#00C98A]"
+              />
+              <span>Geser Sentuh</span>
+            </label>
+            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={c.sliderMouseDrag !== false}
+                onChange={(e) => patchContent({ sliderMouseDrag: e.target.checked })}
+                className="accent-[#00C98A]"
+              />
+              <span>Geser Mouse</span>
+            </label>
+            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={c.cardAnimInnerScroll !== false}
+                onChange={(e) => patchContent({ cardAnimInnerScroll: e.target.checked })}
+                className="accent-[#00C98A]"
+              />
+              <span>Scroll Isi Card</span>
+            </label>
+            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(c.sliderAutoplay)}
+                onChange={(e) => patchContent({ sliderAutoplay: e.target.checked })}
+                className="accent-[#00C98A]"
+              />
+              <span>Otomatis</span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10.5px] font-semibold text-[#51637D] block mb-0.5">
+                Transisi (ms)
+              </label>
+              <input
+                type="number"
+                min={180}
+                max={900}
+                step={30}
+                value={c.sliderSpeedMs ?? 420}
+                onChange={(e) =>
+                  patchContent({
+                    sliderSpeedMs: Math.max(180, Math.min(900, Number(e.target.value) || 420)),
+                  })
+                }
+                className="w-full px-2 py-1 text-[11px] bg-white border border-[#DCE5EF] rounded-md"
+              />
+            </div>
+            {c.sliderAutoplay && (
+              <div>
+                <label className="text-[10.5px] font-semibold text-[#51637D] block mb-0.5">
+                  Interval (ms)
+                </label>
+                <input
+                  type="number"
+                  min={1500}
+                  max={15000}
+                  step={500}
+                  value={c.sliderAutoplayIntervalMs ?? 4200}
+                  onChange={(e) =>
+                    patchContent({
+                      sliderAutoplayIntervalMs: Math.max(
+                        1500,
+                        Math.min(15000, Number(e.target.value) || 4200)
+                      ),
+                    })
+                  }
+                  className="w-full px-2 py-1 text-[11px] bg-white border border-[#DCE5EF] rounded-md"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 3D Animated Card Wrapper Settings */}
+      {isWidget3D && (
+        <div className="space-y-2.5 pt-2 border-t border-[#DCE5EF]">
+          {/* Trigger Mode */}
+          <div>
+            <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+              Pemicu Animasi 3D
+            </label>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { id: 'auto_interactive', label: 'Auto + Sentuh' },
+                  { id: 'auto_only', label: 'Otomatis' },
+                  { id: 'interactive_only', label: 'Sentuh Saja' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => patchContent({ cardAnimTrigger: opt.id })}
+                  className={`py-1 px-1.5 rounded-md text-[10px] font-semibold border cursor-pointer transition-colors ${
+                    trigger === opt.id
+                      ? 'bg-[#17243D] text-white border-[#17243D]'
+                      : 'bg-white text-[#51637D] border-[#DCE5EF] hover:text-[#17243D]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Intensity + Speed */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10.5px] font-semibold text-[#51637D] block mb-0.5">
+                Kemiringan 3D
+              </label>
+              <select
+                value={intensity}
+                onChange={(e) =>
+                  patchContent({ cardAnimIntensity: e.target.value as CardAnimIntensity })
+                }
+                className="w-full px-2 py-1 text-[11px] bg-white border border-[#DCE5EF] rounded-md"
+              >
+                <option value="subtle">Halus</option>
+                <option value="medium">Sedang (iOS)</option>
+                <option value="strong">Kuat</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[10.5px] font-semibold text-[#51637D] block mb-0.5">
+                Kecepatan Ayun
+              </label>
+              <select
+                value={speed}
+                onChange={(e) => patchContent({ cardAnimSpeed: e.target.value as CardAnimSpeed })}
+                className="w-full px-2 py-1 text-[11px] bg-white border border-[#DCE5EF] rounded-md"
+              >
+                <option value="slow">Pelan</option>
+                <option value="normal">Normal</option>
+                <option value="fast">Cepat</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Active Card Width % (controls side peek) */}
+          <div>
+            <div className="flex items-center justify-between text-[10.5px] mb-1">
+              <span className="font-semibold text-[#51637D]">
+                {isWidget3DSlider ? 'Lebar Card Tengah (Intipan)' : 'Lebar Card di Pembungkus'}
+              </span>
+              <span className="font-bold text-[#17243D] tabular-nums">{cardWidthPct}%</span>
+            </div>
+            <input
+              type="range"
+              min={40}
+              max={96}
+              step={1}
+              value={cardWidthPct}
+              onChange={(e) =>
+                patchContent({ cardAnimCardWidthPct: Number(e.target.value) || defaultCardWidth })
+              }
+              className="w-full"
+            />
+          </div>
+
+          {/* Wrapper Height Controls */}
+          <div className="space-y-2 pt-2 border-t border-[#DCE5EF]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-semibold text-[#51637D]">
+                Tinggi Pembungkus
+              </span>
+              <div className="inline-flex rounded-md border border-[#DCE5EF] bg-white p-0.5 gap-0.5">
+                {(
+                  [
+                    { id: 'auto', label: 'Otomatis' },
+                    { id: 'manual', label: 'Manual' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => patchContent({ cardAnimHeightMode: opt.id })}
+                    className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                      heightMode === opt.id
+                        ? 'bg-[#17243D] text-white'
+                        : 'text-[#51637D] hover:text-[#17243D]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {heightMode === 'manual' && (
+              <div className="space-y-2 bg-white rounded-lg border border-[#DCE5EF] p-2">
+                <div>
+                  <div className="flex items-center justify-between text-[10.5px] mb-1">
+                    <span className="font-semibold text-[#51637D]">Tinggi (px)</span>
+                    <span className="font-bold text-[#17243D] tabular-nums">{heightPx} px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={200}
+                    max={760}
+                    step={10}
+                    value={heightPx}
+                    onChange={(e) =>
+                      patchContent({ cardAnimHeightPx: Number(e.target.value) || 310 })
+                    }
+                    className="w-full"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+                    Posisi Vertikal Card
+                  </label>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { id: 'top', label: 'Atas' },
+                        { id: 'center', label: 'Tengah' },
+                        { id: 'stretch', label: 'Penuh' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => patchContent({ cardAnimAlignY: opt.id })}
+                        className={`py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                          alignY === opt.id
+                            ? 'bg-[#17243D] text-white border-[#17243D]'
+                            : 'bg-[#F8FBFE] text-[#51637D] border-[#DCE5EF] hover:text-[#17243D]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-1.5 text-[10.5px] text-[#17243D] cursor-pointer pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={c.cardAnimInnerScroll !== false}
+                    onChange={(e) => patchContent({ cardAnimInnerScroll: e.target.checked })}
+                    className="accent-[#00C98A]"
+                  />
+                  <span>Scroll vertikal otomatis jika isi lebih tinggi</span>
+                </label>
+              </div>
+            )}
+          </div>
+
+          {/* Visual & Slider Toggles */}
+          <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-[#DCE5EF] text-[10.5px]">
+            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={c.cardAnimFloatingShadow !== false}
+                onChange={(e) => patchContent({ cardAnimFloatingShadow: e.target.checked })}
+                className="accent-[#00C98A]"
+              />
+              <span>Bayangan 3D</span>
+            </label>
+            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={c.cardAnimSheen !== false}
+                onChange={(e) => patchContent({ cardAnimSheen: e.target.checked })}
+                className="accent-[#00C98A]"
+              />
+              <span>Kilau Cahaya</span>
+            </label>
+
+            {isWidget3DSlider && (
+              <>
+                <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={c.sliderShowDots !== false}
+                    onChange={(e) => patchContent({ sliderShowDots: e.target.checked })}
+                    className="accent-[#00C98A]"
+                  />
+                  <span>Titik Indikator</span>
+                </label>
+                <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(c.sliderShowArrows)}
+                    onChange={(e) => patchContent({ sliderShowArrows: e.target.checked })}
+                    className="accent-[#00C98A]"
+                  />
+                  <span>Tombol Panah</span>
+                </label>
+                <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(c.sliderLoop)}
+                    onChange={(e) => patchContent({ sliderLoop: e.target.checked })}
+                    className="accent-[#00C98A]"
+                  />
+                  <span>Ulang (Loop)</span>
+                </label>
+                <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(c.sliderAutoplay)}
+                    onChange={(e) => patchContent({ sliderAutoplay: e.target.checked })}
+                    className="accent-[#00C98A]"
+                  />
+                  <span>Geser Otomatis</span>
+                </label>
+                <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={c.sliderTouchSwipe !== false}
+                    onChange={(e) => patchContent({ sliderTouchSwipe: e.target.checked })}
+                    className="accent-[#00C98A]"
+                  />
+                  <span>Geser Sentuh</span>
+                </label>
+                <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={c.sliderMouseDrag !== false}
+                    onChange={(e) => patchContent({ sliderMouseDrag: e.target.checked })}
+                    className="accent-[#00C98A]"
+                  />
+                  <span>Geser Mouse</span>
+                </label>
+              </>
+            )}
+          </div>
+
+          {isWidget3DSlider && (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[10.5px] font-semibold text-[#51637D] block mb-0.5">
+                  Jarak Card (px)
+                </label>
+                <input
+                  type="number"
+                  min={4}
+                  max={96}
+                  value={c.sliderGap ?? 54}
+                  onChange={(e) =>
+                    patchContent({
+                      sliderGap: Math.max(4, Math.min(96, Number(e.target.value) || 54)),
+                    })
+                  }
+                  className="w-full px-2 py-1 text-[11px] bg-white border border-[#DCE5EF] rounded-md"
+                />
+              </div>
+              <div>
+                <label className="text-[10.5px] font-semibold text-[#51637D] block mb-0.5">
+                  Transisi (ms)
+                </label>
+                <input
+                  type="number"
+                  min={150}
+                  max={1200}
+                  step={30}
+                  value={c.sliderSpeedMs ?? 420}
+                  onChange={(e) =>
+                    patchContent({
+                      sliderSpeedMs: Math.max(150, Math.min(1200, Number(e.target.value) || 420)),
+                    })
+                  }
+                  className="w-full px-2 py-1 text-[11px] bg-white border border-[#DCE5EF] rounded-md"
+                />
+              </div>
+            </div>
+          )}
+
+          {isWidget3DSlider && c.sliderAutoplay && (
+            <div>
+              <label className="text-[10.5px] font-semibold text-[#51637D] block mb-0.5">
+                Interval Geser Otomatis (ms)
+              </label>
+              <input
+                type="number"
+                min={1500}
+                max={15000}
+                step={500}
+                value={c.sliderAutoplayIntervalMs ?? 4000}
+                onChange={(e) =>
+                  patchContent({
+                    sliderAutoplayIntervalMs: Math.max(
+                      1500,
+                      Math.min(15000, Number(e.target.value) || 4000)
+                    ),
+                  })
+                }
+                className="w-full px-2 py-1 text-[11px] bg-white border border-[#DCE5EF] rounded-md"
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Classic Horizontal / Vertical Slider Settings */}
+      {isClassicSlider && (
         <div className="space-y-2 pt-1.5 border-t border-[#DCE5EF]">
           {(isVisible('konten.field.sliderJumlahItem') ||
             isVisible('konten.field.sliderJarakItem')) && (
@@ -315,9 +1005,7 @@ export function ContainerSliderControls({
                   onChange={(e) => patchContent({ sliderSnap: e.target.checked })}
                   className="accent-[#00C98A]"
                 />
-                <span>
-                  {label('konten.field.sliderSnap', 'Pas Item')}
-                </span>
+                <span>{label('konten.field.sliderSnap', 'Pas Item')}</span>
               </label>
             )}
           </div>

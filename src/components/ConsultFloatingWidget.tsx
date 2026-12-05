@@ -34,6 +34,7 @@ import {
   resolveShippingOptionNotes,
   validateCheckoutSubmission,
 } from '../utils/cartHelpers.ts';
+import { MULTI_ITEM_CONTENT_KEYS } from '../utils/treeHelpers.ts';
 
 function formatIdrNumber(value: number): string {
   return Math.max(0, Math.round(Number.isFinite(value) ? value : 0)).toLocaleString('id-ID');
@@ -99,8 +100,23 @@ export function resolveProjectFloatingConsultConfig(
         return;
       }
       if (blk.children?.length) walk(blk.children);
-      if (blk.content.cardFooterBlocks?.length) walk(blk.content.cardFooterBlocks);
-      if (blk.content.actionSheetBlocks?.length) walk(blk.content.actionSheetBlocks);
+      if (blk.content?.topSlotBlocks?.length) walk(blk.content.topSlotBlocks);
+      if (blk.content?.cardFooterBlocks?.length) walk(blk.content.cardFooterBlocks);
+      if (blk.content?.actionSheetBlocks?.length) walk(blk.content.actionSheetBlocks);
+      const contentRec = blk.content as Record<string, unknown> | undefined;
+      if (contentRec && !found) {
+        for (const key of MULTI_ITEM_CONTENT_KEYS) {
+          const arr = contentRec[key];
+          if (!Array.isArray(arr)) continue;
+          for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+            if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+              walk(item.extraBlocks);
+              if (found) break;
+            }
+          }
+          if (found) break;
+        }
+      }
     }
   };
   walk(blocks);
@@ -865,12 +881,21 @@ export function CombinedFullPageView({
     if (hasCart) {
       const optChecklists = activeShipOpt ? resolveShippingOptionChecklistItems(activeShipOpt) : [];
       const checkedItems = optChecklists.filter((_, idx) => Boolean(checklistCheckedMap[idx]));
+      const fmt = cartCheckout?.whatsappFormat;
+      const closingText = (fmt?.closingText ?? '').trim();
       const baseOrderMsg = buildWhatsappOrderMessage({
         storeName: cartCheckout?.storeName?.trim() || businessName,
         intro:
           shopIntro?.trim() ||
           cartCheckout?.whatsappIntro?.trim() ||
           `Halo ${businessName || 'Admin'}, saya ingin memesan produk berikut:`,
+        formatOptions: fmt
+          ? {
+              ...fmt,
+              // If consultation questions will be appended below, place closingText at the very end
+              closingText: pickedQuestions.length > 0 ? '' : fmt.closingText,
+            }
+          : undefined,
         items: cartItems.map((it) => ({
           title: it.title,
           variant: it.variant,
@@ -925,6 +950,13 @@ export function CombinedFullPageView({
         '*Topik Pertanyaan / Konsultasi:*',
         ...pickedQuestions.map((q, idx) => `${idx + 1}. ${q.text}`),
       ];
+      if (closingText) {
+        const storeLabel = cartCheckout?.storeName?.trim() || businessName || 'Admin';
+        qLines.push(
+          '',
+          closingText.replace(/\{\{\s*nama_usaha\s*\}\}|\{usaha\}/gi, storeLabel)
+        );
+      }
       return qLines.join('\n');
     }
 

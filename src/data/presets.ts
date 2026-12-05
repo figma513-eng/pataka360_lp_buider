@@ -3442,6 +3442,7 @@ export const PREBUILT_SECTION_CATEGORIES: Array<{
   label: string;
 }> = [
   { id: 'semua', label: 'Semua' },
+  { id: 'animasi_card', label: 'Animasi Card' },
   { id: 'kartu_info', label: 'Kartu & Info' },
   { id: 'katalog_store', label: 'Katalog & Toko' },
   { id: 'event_kegiatan', label: 'Acara & Promo' },
@@ -3651,7 +3652,340 @@ function makeDynamicCardContainer(
   };
 }
 
+function makeSquircle3DCard(
+  label: string,
+  eyebrow: string,
+  headline: string,
+  caption: string,
+  bgColor: string,
+  textColor: string,
+  mutedColor: string,
+  borderColor = 'transparent'
+): BuilderBlock {
+  return {
+    id: createId('sq3d'),
+    type: 'container',
+    label,
+    style: {
+      ...DEFAULT_STYLE,
+      backgroundColor: bgColor,
+      borderColor,
+      borderWidth: borderColor === 'transparent' ? 0 : 1,
+      borderRadius: 26,
+      padding: 18,
+      marginBottom: 0,
+      shadow: 'none',
+      minHeight: 192,
+    },
+    content: {
+      containerLayoutMode: 'normal',
+    },
+    children: [
+      {
+        id: createId('txt'),
+        type: 'text',
+        label: 'Label Kecil',
+        style: {
+          ...DEFAULT_STYLE,
+          backgroundColor: 'transparent',
+          borderColor: 'transparent',
+          borderWidth: 0,
+          borderRadius: 0,
+          padding: 0,
+          marginBottom: 4,
+          shadow: 'none',
+          minHeight: 0,
+          textColor: mutedColor,
+          useThemeTextColor: false,
+          fontSize: 12,
+          align: 'left',
+        },
+        content: {
+          text: eyebrow,
+          variant: 'body',
+          fontWeight: 'semibold',
+        },
+      },
+      {
+        id: createId('txt'),
+        type: 'text',
+        label: 'Judul Utama',
+        style: {
+          ...DEFAULT_STYLE,
+          backgroundColor: 'transparent',
+          borderColor: 'transparent',
+          borderWidth: 0,
+          borderRadius: 0,
+          padding: 0,
+          marginBottom: 14,
+          shadow: 'none',
+          minHeight: 0,
+          textColor,
+          useThemeTextColor: false,
+          fontSize: 24,
+          align: 'left',
+        },
+        content: {
+          text: headline,
+          variant: 'h2',
+          fontWeight: 'bold',
+        },
+      },
+      {
+        id: createId('txt'),
+        type: 'text',
+        label: 'Keterangan',
+        style: {
+          ...DEFAULT_STYLE,
+          backgroundColor: 'transparent',
+          borderColor: 'transparent',
+          borderWidth: 0,
+          borderRadius: 0,
+          padding: 0,
+          marginBottom: 0,
+          shadow: 'none',
+          minHeight: 0,
+          textColor: mutedColor,
+          useThemeTextColor: false,
+          fontSize: 12,
+          align: 'left',
+        },
+        content: {
+          text: caption,
+          variant: 'body',
+          fontWeight: 'normal',
+        },
+      },
+    ],
+  };
+}
+
 export const PREBUILT_SECTIONS: PrebuiltSection[] = [
+  // === ANIMASI CARD (TUMPUKAN CARD 3D VERTIKAL & WADAH 3D) ===
+  {
+    id: 'animasi-tumpukan-card-3d',
+    category: 'animasi_card',
+    title: 'Tumpukan Card 3D',
+    description:
+      'Card bertumpuk 3D ke belakang yang bisa digeser ke bawah maupun ke atas dengan jarak antar kotak rapat dan bisa diatur bebas. Cocok membungkus blok produk, katalog, slider, maupun alat apa saja.',
+    createBlocks: () => [
+      {
+        id: createId('stk3d'),
+        type: 'container',
+        label: 'Tumpukan Card 3D',
+        style: {
+          ...DEFAULT_STYLE,
+          backgroundColor: '#F3F4F6',
+          borderColor: '#E5E7EB',
+          borderWidth: 1,
+          borderRadius: 28,
+          padding: 10,
+          marginBottom: 14,
+          shadow: 'none',
+          minHeight: 0,
+        },
+        content: {
+          containerLayoutMode: 'card_stack_3d',
+          cardStackPeekGap: 16,
+          cardStackScaleStep: 6,
+          cardStackVisibleCount: 4,
+          cardStackDirection: 'top',
+          cardAnimCardWidthPct: 94,
+          cardAnimHeightMode: 'manual',
+          cardAnimHeightPx: 360,
+          cardAnimFloatingShadow: true,
+          cardAnimInnerScroll: true,
+          sliderSpeedMs: 420,
+          sliderLoop: true,
+          sliderShowArrows: true,
+          sliderShowDots: true,
+          sliderTouchSwipe: true,
+          sliderMouseDrag: true,
+          sliderAutoplay: false,
+          sliderAutoplayIntervalMs: 4200,
+        },
+        children: [
+          makeSquircle3DCard(
+            'Card Tumpuk 1',
+            'CARD 01 · GESER BAWAH / ATAS',
+            'Koleksi Utama',
+            'Geser ke bawah untuk membuka card di belakangnya, atau geser ke atas untuk kembali. Tarik & lepas blok atau alat apa saja ke dalam card ini.',
+            '#FFFFFF',
+            '#17243D',
+            '#51637D',
+            'rgba(15, 23, 42, 0.09)'
+          ),
+          makeSquircle3DCard(
+            'Card Tumpuk 2',
+            'CARD 02 · TUMPUKAN 3D',
+            'Produk Pilihan',
+            'Klik puncak card belakang atau geser atas/bawah. Jarak antar kotak bisa didekatkan atau direnggangkan lewat Inspector.',
+            '#FBF8F3',
+            '#17243D',
+            '#51637D',
+            'rgba(15, 23, 42, 0.09)'
+          ),
+          makeSquircle3DCard(
+            'Card Tumpuk 3',
+            'CARD 03 · AMAN UNTUK ALAT',
+            'Promo Spesial',
+            'Aman diisi tombol beli, slider horizontal, katalog produk, maupun alat toko lainnya tanpa bentrok.',
+            '#FFFFFF',
+            '#17243D',
+            '#51637D',
+            'rgba(15, 23, 42, 0.09)'
+          ),
+          makeSquircle3DCard(
+            'Card Tumpuk 4',
+            'CARD 04 · TINGGI FLEKSIBEL',
+            'Info & Testimoni',
+            'Tinggi card, lebar, dan jumlah lapisan yang menyembul di belakang bisa disesuaikan kapan saja.',
+            '#F8FAFC',
+            '#17243D',
+            '#51637D',
+            'rgba(15, 23, 42, 0.09)'
+          ),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'animasi-slider-3d-widget',
+    category: 'animasi_card',
+    title: 'Slider 3D Melayang',
+    description:
+      'Panggung animasi card 3D gaya iOS: satu card fokus di tengah dengan ayunan perspektif 3D halus, bayangan lembut melayang, intipan card samping, dan 4 titik indikator. Bebas diisi blok atau alat apa saja.',
+    createBlocks: () => [
+      {
+        id: createId('anim3d'),
+        type: 'container',
+        label: 'Slider 3D Melayang',
+        style: {
+          ...DEFAULT_STYLE,
+          backgroundColor: '#F3F4F6',
+          borderColor: '#E5E7EB',
+          borderWidth: 1,
+          borderRadius: 28,
+          padding: 12,
+          marginBottom: 14,
+          shadow: 'none',
+          minHeight: 0,
+        },
+        content: {
+          containerLayoutMode: 'widget_3d_slider',
+          sliderGap: 54,
+          sliderSpeedMs: 420,
+          sliderShowDots: true,
+          sliderDotsPosition: 'below',
+          sliderShowArrows: false,
+          sliderLoop: false,
+          sliderAutoplay: false,
+          sliderAutoplayIntervalMs: 4000,
+          sliderTouchSwipe: true,
+          sliderMouseDrag: true,
+          sliderSnap: true,
+          cardAnimTrigger: 'auto_interactive',
+          cardAnimIntensity: 'medium',
+          cardAnimSpeed: 'normal',
+          cardAnimCardWidthPct: 56,
+          cardAnimFloatingShadow: true,
+          cardAnimSheen: true,
+          cardAnimHeightMode: 'manual',
+          cardAnimHeightPx: 340,
+          cardAnimAlignY: 'center',
+          cardAnimInnerScroll: true,
+        },
+        children: [
+          makeSquircle3DCard(
+            'Card 3D 1',
+            'Unggulan',
+            'Card 01',
+            'Tarik & lepas blok atau alat apa saja ke dalam card ini',
+            '#EA6A21',
+            '#FFFFFF',
+            'rgba(255, 255, 255, 0.84)'
+          ),
+          makeSquircle3DCard(
+            'Card 3D 2',
+            'Pilihan',
+            'Card 02',
+            'Geser ke samping untuk melihat card berikutnya',
+            '#F4EFE6',
+            '#17243D',
+            '#51637D',
+            'rgba(15, 23, 42, 0.08)'
+          ),
+          makeSquircle3DCard(
+            'Card 3D 3',
+            'Promo',
+            'Card 03',
+            'Aman untuk tombol beli, slider vertikal, dan alat toko',
+            '#17243D',
+            '#FFFFFF',
+            'rgba(255, 255, 255, 0.78)'
+          ),
+          makeSquircle3DCard(
+            'Card 3D 4',
+            'Terbaru',
+            'Card 04',
+            'Tinggi wadah dan lebar card bisa diatur bebas di Inspector',
+            '#0B9F6E',
+            '#FFFFFF',
+            'rgba(255, 255, 255, 0.84)'
+          ),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'animasi-wadah-3d-tunggal',
+    category: 'animasi_card',
+    title: 'Bingkai 3D Melayang',
+    description:
+      'Satu bingkai card 3D melayang terpusat gaya iOS. Semua blok atau alat yang dimasukkan akan menyatu di dalam 1 bingkai 3D yang sama tanpa tumpuk.',
+    createBlocks: () => [
+      {
+        id: createId('anim3s'),
+        type: 'container',
+        label: 'Bingkai 3D Melayang',
+        style: {
+          ...DEFAULT_STYLE,
+          backgroundColor: '#F3F4F6',
+          borderColor: '#E5E7EB',
+          borderWidth: 1,
+          borderRadius: 28,
+          padding: 12,
+          marginBottom: 14,
+          shadow: 'none',
+          minHeight: 0,
+        },
+        content: {
+          containerLayoutMode: 'widget_3d_single',
+          cardAnimTrigger: 'auto_interactive',
+          cardAnimIntensity: 'medium',
+          cardAnimSpeed: 'normal',
+          cardAnimCardWidthPct: 58,
+          cardAnimFloatingShadow: true,
+          cardAnimSheen: true,
+          cardAnimHeightMode: 'manual',
+          cardAnimHeightPx: 310,
+          cardAnimAlignY: 'center',
+          cardAnimInnerScroll: true,
+        },
+        children: [
+          makeSquircle3DCard(
+            'Isi Bingkai 3D',
+            'Fokus 3D',
+            'Bingkai 3D',
+            'Ganti atau tambahkan blok & alat apa saja di dalam bingkai ini',
+            '#EA6A21',
+            '#FFFFFF',
+            'rgba(255, 255, 255, 0.84)'
+          ),
+        ],
+      },
+    ],
+  },
   // === KARTU SERBAGUNA ===
   {
     id: 'kartu-kutipan-tokoh',

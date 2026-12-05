@@ -1920,11 +1920,14 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
         typeof c.backTargetPageId === 'string'
           ? c.backTargetPageId.replace(/[^\w-]/g, '').slice(0, 80)
           : c.backTargetPageId,
-      // Container Slider (Section G)
+      // Container Slider (Section G) & Pembungkus Animasi Card 3D
       containerLayoutMode:
         c.containerLayoutMode === 'normal' ||
         c.containerLayoutMode === 'slider_horizontal' ||
-        c.containerLayoutMode === 'slider_vertical'
+        c.containerLayoutMode === 'slider_vertical' ||
+        c.containerLayoutMode === 'card_stack_3d' ||
+        c.containerLayoutMode === 'widget_3d_slider' ||
+        c.containerLayoutMode === 'widget_3d_single'
           ? c.containerLayoutMode
           : c.containerLayoutMode,
       sliderVisibleItems:
@@ -1933,7 +1936,7 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
           : c.sliderVisibleItems,
       sliderGap:
         typeof c.sliderGap === 'number' && Number.isFinite(c.sliderGap)
-          ? Math.max(0, Math.min(48, Math.round(c.sliderGap)))
+          ? Math.max(0, Math.min(96, Math.round(c.sliderGap)))
           : c.sliderGap,
       sliderSpeedMs:
         typeof c.sliderSpeedMs === 'number' && Number.isFinite(c.sliderSpeedMs)
@@ -1947,6 +1950,64 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
         typeof c.sliderShowScrollbar === 'boolean'
           ? c.sliderShowScrollbar
           : c.sliderShowScrollbar,
+      cardAnimTrigger:
+        c.cardAnimTrigger === 'auto_interactive' ||
+        c.cardAnimTrigger === 'auto_only' ||
+        c.cardAnimTrigger === 'interactive_only'
+          ? c.cardAnimTrigger
+          : undefined,
+      cardAnimIntensity:
+        c.cardAnimIntensity === 'subtle' ||
+        c.cardAnimIntensity === 'medium' ||
+        c.cardAnimIntensity === 'strong'
+          ? c.cardAnimIntensity
+          : undefined,
+      cardAnimSpeed:
+        c.cardAnimSpeed === 'slow' ||
+        c.cardAnimSpeed === 'normal' ||
+        c.cardAnimSpeed === 'fast'
+          ? c.cardAnimSpeed
+          : undefined,
+      cardAnimCardWidthPct:
+        typeof c.cardAnimCardWidthPct === 'number' && Number.isFinite(c.cardAnimCardWidthPct)
+          ? Math.max(40, Math.min(100, Math.round(c.cardAnimCardWidthPct)))
+          : undefined,
+      cardAnimFloatingShadow:
+        typeof c.cardAnimFloatingShadow === 'boolean' ? c.cardAnimFloatingShadow : undefined,
+      cardAnimSheen:
+        typeof c.cardAnimSheen === 'boolean' ? c.cardAnimSheen : undefined,
+      cardAnimHeightMode:
+        c.cardAnimHeightMode === 'auto' || c.cardAnimHeightMode === 'manual'
+          ? c.cardAnimHeightMode
+          : undefined,
+      cardAnimHeightPx:
+        typeof c.cardAnimHeightPx === 'number' && Number.isFinite(c.cardAnimHeightPx)
+          ? Math.max(200, Math.min(760, Math.round(c.cardAnimHeightPx)))
+          : undefined,
+      cardAnimAlignY:
+        c.cardAnimAlignY === 'top' ||
+        c.cardAnimAlignY === 'center' ||
+        c.cardAnimAlignY === 'stretch'
+          ? c.cardAnimAlignY
+          : undefined,
+      cardAnimInnerScroll:
+        typeof c.cardAnimInnerScroll === 'boolean' ? c.cardAnimInnerScroll : undefined,
+      cardStackPeekGap:
+        typeof c.cardStackPeekGap === 'number' && Number.isFinite(c.cardStackPeekGap)
+          ? Math.max(4, Math.min(64, Math.round(c.cardStackPeekGap)))
+          : undefined,
+      cardStackScaleStep:
+        typeof c.cardStackScaleStep === 'number' && Number.isFinite(c.cardStackScaleStep)
+          ? Math.max(3, Math.min(12, Math.round(c.cardStackScaleStep)))
+          : undefined,
+      cardStackVisibleCount:
+        typeof c.cardStackVisibleCount === 'number' && Number.isFinite(c.cardStackVisibleCount)
+          ? Math.max(2, Math.min(5, Math.round(c.cardStackVisibleCount)))
+          : undefined,
+      cardStackDirection:
+        c.cardStackDirection === 'top' || c.cardStackDirection === 'bottom'
+          ? c.cardStackDirection
+          : undefined,
       whatsappTemplateId:
         typeof c.whatsappTemplateId === 'string'
           ? c.whatsappTemplateId.replace(/[^\w-]/g, '').slice(0, 80)
@@ -2181,6 +2242,41 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
           rawCheckout.businessCategory === 'produk_layanan'
             ? rawCheckout.businessCategory
             : undefined,
+        storeLocation:
+          rawCheckout.storeLocation && typeof rawCheckout.storeLocation === 'object'
+            ? {
+                lat:
+                  typeof rawCheckout.storeLocation.lat === 'number' &&
+                  Number.isFinite(rawCheckout.storeLocation.lat)
+                    ? Math.max(-90, Math.min(90, rawCheckout.storeLocation.lat))
+                    : undefined,
+                lng:
+                  typeof rawCheckout.storeLocation.lng === 'number' &&
+                  Number.isFinite(rawCheckout.storeLocation.lng)
+                    ? Math.max(-180, Math.min(180, rawCheckout.storeLocation.lng))
+                    : undefined,
+                address:
+                  typeof rawCheckout.storeLocation.address === 'string'
+                    ? rawCheckout.storeLocation.address.replace(/<[^>]+>/g, '').slice(0, 260)
+                    : undefined,
+                label:
+                  typeof rawCheckout.storeLocation.label === 'string'
+                    ? rawCheckout.storeLocation.label.replace(/<[^>]+>/g, '').slice(0, 80)
+                    : undefined,
+                mapsUrl:
+                  typeof rawCheckout.storeLocation.mapsUrl === 'string'
+                    ? rawCheckout.storeLocation.mapsUrl.replace(/<[^>]+>/g, '').slice(0, 300)
+                    : undefined,
+                localCourierPhone:
+                  typeof rawCheckout.storeLocation.localCourierPhone === 'string'
+                    ? rawCheckout.storeLocation.localCourierPhone.replace(/[^\d+\s-]/g, '').slice(0, 24)
+                    : undefined,
+                localCourierName:
+                  typeof rawCheckout.storeLocation.localCourierName === 'string'
+                    ? rawCheckout.storeLocation.localCourierName.replace(/<[^>]+>/g, '').slice(0, 60)
+                    : undefined,
+              }
+            : undefined,
         orderButtons: Array.isArray(rawCheckout.orderButtons)
           ? rawCheckout.orderButtons.slice(0, 24).map((btn, idx) => ({
               id: String(btn?.id || `ob_${idx + 1}`).replace(/[^\w-]/g, '').slice(0, 64),
@@ -2396,6 +2492,85 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                                     : [],
                                 }))
                               : undefined,
+                            courierEstimator:
+                              opt?.courierEstimator && typeof opt.courierEstimator === 'object'
+                                ? {
+                                    enabled: Boolean(opt.courierEstimator.enabled),
+                                    feeLabelMode:
+                                      opt.courierEstimator.feeLabelMode === 'ongkir' ||
+                                      opt.courierEstimator.feeLabelMode === 'biaya_transport' ||
+                                      opt.courierEstimator.feeLabelMode === 'auto'
+                                        ? opt.courierEstimator.feeLabelMode
+                                        : 'auto',
+                                    bufferPercent:
+                                      typeof opt.courierEstimator.bufferPercent === 'number' &&
+                                      Number.isFinite(opt.courierEstimator.bufferPercent)
+                                        ? Math.max(0, Math.min(50, Math.round(opt.courierEstimator.bufferPercent)))
+                                        : 10,
+                                    billingPolicy:
+                                      opt.courierEstimator.billingPolicy === 'seller_billed' ||
+                                      opt.courierEstimator.billingPolicy === 'seller_cod' ||
+                                      opt.courierEstimator.billingPolicy === 'buyer_self' ||
+                                      opt.courierEstimator.billingPolicy === 'buyer_choice'
+                                        ? opt.courierEstimator.billingPolicy
+                                        : 'buyer_choice',
+                                    allowedBuyerBillingModes: Array.isArray(
+                                      opt.courierEstimator.allowedBuyerBillingModes
+                                    )
+                                      ? opt.courierEstimator.allowedBuyerBillingModes.filter(
+                                          (m: any) =>
+                                            m === 'seller_billed' ||
+                                            m === 'seller_cod' ||
+                                            m === 'buyer_self'
+                                        )
+                                      : ['seller_billed', 'seller_cod', 'buyer_self'],
+                                    services: Array.isArray(opt.courierEstimator.services)
+                                      ? opt.courierEstimator.services.slice(0, 6).map((s: any) => ({
+                                          id:
+                                            s?.id === 'kurir_toko' ||
+                                            s?.id === 'maxim' ||
+                                            s?.id === 'grab' ||
+                                            s?.id === 'gosend'
+                                              ? s.id
+                                              : 'kurir_toko',
+                                          enabled: s?.enabled !== false,
+                                          label: String(s?.label || 'Kurir')
+                                            .replace(/<[^>]+>/g, '')
+                                            .slice(0, 60),
+                                          subtitle:
+                                            typeof s?.subtitle === 'string'
+                                              ? s.subtitle.replace(/<[^>]+>/g, '').slice(0, 90)
+                                              : undefined,
+                                          baseFare:
+                                            typeof s?.baseFare === 'number' && Number.isFinite(s.baseFare)
+                                              ? Math.max(0, Math.round(s.baseFare))
+                                              : 10000,
+                                          baseKm:
+                                            typeof s?.baseKm === 'number' && Number.isFinite(s.baseKm)
+                                              ? Math.max(0, Math.min(50, s.baseKm))
+                                              : 2,
+                                          perKmFare:
+                                            typeof s?.perKmFare === 'number' && Number.isFinite(s.perKmFare)
+                                              ? Math.max(0, Math.round(s.perKmFare))
+                                              : 2500,
+                                          maxDistanceKm:
+                                            typeof s?.maxDistanceKm === 'number' &&
+                                            Number.isFinite(s.maxDistanceKm)
+                                              ? Math.max(0, Math.round(s.maxDistanceKm))
+                                              : undefined,
+                                          freeShippingMinSubtotal:
+                                            typeof s?.freeShippingMinSubtotal === 'number' &&
+                                            Number.isFinite(s.freeShippingMinSubtotal)
+                                              ? Math.max(0, Math.round(s.freeShippingMinSubtotal))
+                                              : undefined,
+                                          localWhatsappPhone:
+                                            typeof s?.localWhatsappPhone === 'string'
+                                              ? s.localWhatsappPhone.replace(/[^\d+\s-]/g, '').slice(0, 24)
+                                              : undefined,
+                                        }))
+                                      : [],
+                                  }
+                                : undefined,
                           }))
                         : undefined,
                       itemNoteEnabled: typeof v.itemNoteEnabled === 'boolean' ? v.itemNoteEnabled : undefined,

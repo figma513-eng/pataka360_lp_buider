@@ -30,6 +30,7 @@ import {
   resolveCatalogShippingOptions,
 } from './cartHelpers.ts';
 import { resolveWhatsappCenter } from './whatsappBuilder.ts';
+import { MULTI_ITEM_CONTENT_KEYS } from './treeHelpers.ts';
 
 export type CanvasWaKind =
   | 'admin_cta'
@@ -305,6 +306,7 @@ export function resolveGlobalCartCheckout(
       typeof existing.storeName === 'string' && existing.storeName.trim()
         ? existing.storeName
         : defaults.storeName,
+    storeLocation: existing.storeLocation,
     whatsappNumber:
       typeof existing.whatsappNumber === 'string' ? existing.whatsappNumber : defaults.whatsappNumber,
     whatsappIntro:
@@ -383,8 +385,23 @@ function findFirstConsultBlock(project?: Partial<BuilderProject>): BuilderBlock 
         return;
       }
       if (blk.children?.length) walk(blk.children);
+      if (blk.content?.topSlotBlocks?.length) walk(blk.content.topSlotBlocks);
       if (blk.content?.cardFooterBlocks?.length) walk(blk.content.cardFooterBlocks);
       if (blk.content?.actionSheetBlocks?.length) walk(blk.content.actionSheetBlocks);
+      const contentRec = blk.content as Record<string, unknown> | undefined;
+      if (contentRec && !found) {
+        for (const key of MULTI_ITEM_CONTENT_KEYS) {
+          const arr = contentRec[key];
+          if (!Array.isArray(arr)) continue;
+          for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+            if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+              walk(item.extraBlocks);
+              if (found) break;
+            }
+          }
+          if (found) break;
+        }
+      }
     }
   };
   walk(project?.blocks);
@@ -1123,6 +1140,23 @@ export function extractSampleCartItems(project: BuilderProject): SampleCartPrevi
         );
       }
       if (blk.children?.length) scan(blk.children);
+      if (blk.content?.topSlotBlocks?.length) scan(blk.content.topSlotBlocks);
+      if (blk.content?.cardFooterBlocks?.length) scan(blk.content.cardFooterBlocks);
+      if (blk.content?.actionSheetBlocks?.length) scan(blk.content.actionSheetBlocks);
+      const contentRec = blk.content as Record<string, unknown> | undefined;
+      if (contentRec && found.length < 2) {
+        for (const key of MULTI_ITEM_CONTENT_KEYS) {
+          const arr = contentRec[key];
+          if (!Array.isArray(arr)) continue;
+          for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+            if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+              scan(item.extraBlocks);
+              if (found.length >= 2) break;
+            }
+          }
+          if (found.length >= 2) break;
+        }
+      }
       if (found.length >= 2) return;
     }
   };
@@ -1147,6 +1181,9 @@ function mapBlocksDeep(
     const nextChildren = nextBlk.children
       ? mapBlocksDeep(nextBlk.children, updater)
       : nextBlk.children;
+    const nextTopSlot = nextBlk.content.topSlotBlocks
+      ? mapBlocksDeep(nextBlk.content.topSlotBlocks, updater)
+      : nextBlk.content.topSlotBlocks;
     const nextFooter = nextBlk.content.cardFooterBlocks
       ? mapBlocksDeep(nextBlk.content.cardFooterBlocks, updater)
       : nextBlk.content.cardFooterBlocks;
@@ -1154,11 +1191,64 @@ function mapBlocksDeep(
       ? mapBlocksDeep(nextBlk.content.actionSheetBlocks, updater)
       : nextBlk.content.actionSheetBlocks;
 
+    let itemExtraChanged = false;
+    const nextContentRec: Record<string, unknown> = { ...nextBlk.content };
+    for (const key of MULTI_ITEM_CONTENT_KEYS) {
+      const arr = nextContentRec[key];
+      if (!Array.isArray(arr)) continue;
+      let arrChanged = false;
+      const mappedArr = (arr as Array<{ extraBlocks?: BuilderBlock[]; [k: string]: unknown }>).map(
+        (item) => {
+          if (!Array.isArray(item?.extraBlocks) || item.extraBlocks.length === 0) return item;
+          const mappedExtra = mapBlocksDeep(item.extraBlocks, updater);
+          const extraModified =
+            mappedExtra.length !== item.extraBlocks.length ||
+            mappedExtra.some((m, i) => m !== item.extraBlocks![i]);
+          if (extraModified) {
+            arrChanged = true;
+            return { ...item, extraBlocks: mappedExtra };
+          }
+          return item;
+        }
+      );
+      if (arrChanged) {
+        itemExtraChanged = true;
+        nextContentRec[key] = mappedArr;
+      }
+    }
+
+    const childrenChanged =
+      nextChildren !== blk.children &&
+      (!nextChildren ||
+        !blk.children ||
+        nextChildren.length !== blk.children.length ||
+        nextChildren.some((c, i) => c !== blk.children![i]));
+    const topSlotChanged =
+      nextTopSlot !== blk.content.topSlotBlocks &&
+      (!nextTopSlot ||
+        !blk.content.topSlotBlocks ||
+        nextTopSlot.length !== blk.content.topSlotBlocks.length ||
+        nextTopSlot.some((c, i) => c !== blk.content.topSlotBlocks![i]));
+    const footerChanged =
+      nextFooter !== blk.content.cardFooterBlocks &&
+      (!nextFooter ||
+        !blk.content.cardFooterBlocks ||
+        nextFooter.length !== blk.content.cardFooterBlocks.length ||
+        nextFooter.some((c, i) => c !== blk.content.cardFooterBlocks![i]));
+    const sheetChanged =
+      nextSheet !== blk.content.actionSheetBlocks &&
+      (!nextSheet ||
+        !blk.content.actionSheetBlocks ||
+        nextSheet.length !== blk.content.actionSheetBlocks.length ||
+        nextSheet.some((c, i) => c !== blk.content.actionSheetBlocks![i]));
+
     if (
       nextBlk === blk &&
-      nextChildren === blk.children &&
-      nextFooter === blk.content.cardFooterBlocks &&
-      nextSheet === blk.content.actionSheetBlocks
+      !childrenChanged &&
+      !topSlotChanged &&
+      !footerChanged &&
+      !sheetChanged &&
+      !itemExtraChanged
     ) {
       return blk;
     }
@@ -1166,7 +1256,8 @@ function mapBlocksDeep(
       ...nextBlk,
       children: nextChildren,
       content: {
-        ...nextBlk.content,
+        ...(itemExtraChanged ? (nextContentRec as BlockContent) : nextBlk.content),
+        ...(nextTopSlot ? { topSlotBlocks: nextTopSlot } : {}),
         ...(nextFooter ? { cardFooterBlocks: nextFooter } : {}),
         ...(nextSheet ? { actionSheetBlocks: nextSheet } : {}),
       },
@@ -2510,32 +2601,49 @@ export function formatOrderButtonWaMessage(
     variant?: string;
     schedule?: string;
     shippingMethod?: string;
+    isPreview?: boolean;
   }
 ): string {
   const tpl =
     btn.waMessageTemplate?.trim() ||
     `Halo {usaha}, saya ingin *${btn.label}* untuk:\n• Produk: *{produk}*\n• Harga: {harga}\nMohon informasinya ya.`;
-  const productVal = vars.product?.trim() || 'Produk Pilihan';
-  const priceVal = vars.price?.trim() || 'Konfirmasi Admin';
+  const productVal = vars.product?.trim() || (vars.isPreview ? 'Produk Pilihan' : '');
+  const priceVal = vars.price?.trim() || (vars.isPreview ? 'Konfirmasi Admin' : '');
   const storeVal = vars.storeName?.trim() || 'Admin';
   const qtyNum = Math.max(1, vars.qty ?? 1);
   const qtyVal = String(qtyNum);
-  const noteVal = vars.note?.trim() || '-';
-  const customerNameVal = vars.customerName?.trim() || 'Pelanggan';
-  const customerPhoneVal = vars.customerPhone?.trim() || '-';
-  const customerEmailVal = vars.customerEmail?.trim() || '-';
-  const customerAddressVal = vars.customerAddress?.trim() || '-';
-  const variantVal = vars.variant?.trim() || '-';
-  const scheduleVal = vars.schedule?.trim() || '-';
-  const shippingVal = vars.shippingMethod?.trim() || btn.label;
-  const cartListVal = `1. ${productVal} (${qtyVal}x) - ${priceVal}`;
+  const EMPTY_SENTINEL = '__WA_EMPTY_VAR__';
 
-  return tpl
-    .replace(/\{\{\s*nama_produk\s*\}\}|\{\{\s*nama_program\s*\}\}|\{produk\}|\{nama\}/gi, productVal)
-    .replace(/\{\{\s*harga_produk\s*\}\}|\{\{\s*total_harga\s*\}\}|\{\{\s*subtotal\s*\}\}|\{harga\}/gi, priceVal)
+  const noteVal = vars.note?.trim() || EMPTY_SENTINEL;
+  const customerNameVal = vars.customerName?.trim() || EMPTY_SENTINEL;
+  const customerPhoneVal = vars.customerPhone?.trim() || EMPTY_SENTINEL;
+  const customerEmailVal = vars.customerEmail?.trim() || EMPTY_SENTINEL;
+  const customerAddressVal = vars.customerAddress?.trim() || EMPTY_SENTINEL;
+  const variantVal = vars.variant?.trim() || EMPTY_SENTINEL;
+  const scheduleVal = vars.schedule?.trim() || EMPTY_SENTINEL;
+  const shippingVal = vars.shippingMethod?.trim() || btn.label;
+  const cartListVal = productVal
+    ? `1. ${productVal} (${qtyVal}x)${priceVal ? ` - ${priceVal}` : ''}`
+    : EMPTY_SENTINEL;
+
+  const replaced = tpl
+    .replace(
+      /\{\{\s*nama_produk\s*\}\}|\{\{\s*nama_program\s*\}\}|\{produk\}|\{nama\}/gi,
+      productVal || EMPTY_SENTINEL
+    )
+    .replace(
+      /\{\{\s*harga_produk\s*\}\}|\{\{\s*total_harga\s*\}\}|\{\{\s*subtotal\s*\}\}|\{harga\}/gi,
+      priceVal || EMPTY_SENTINEL
+    )
     .replace(/\{\{\s*nama_usaha\s*\}\}|\{usaha\}/gi, storeVal)
-    .replace(/\{\{\s*tipe_order\s*\}\}|\{\{\s*jenis_layanan\s*\}\}|\{tipe_order\}|\{tipe\}/gi, btn.label)
-    .replace(/\{\{\s*jumlah_produk\s*\}\}|\{\{\s*total_item\s*\}\}|\{\{\s*jumlah\s*\}\}|\{qty\}|\{jumlah\}/gi, qtyVal)
+    .replace(
+      /\{\{\s*tipe_order\s*\}\}|\{\{\s*jenis_layanan\s*\}\}|\{tipe_order\}|\{tipe\}/gi,
+      btn.label
+    )
+    .replace(
+      /\{\{\s*jumlah_produk\s*\}\}|\{\{\s*total_item\s*\}\}|\{\{\s*jumlah\s*\}\}|\{qty\}|\{jumlah\}/gi,
+      qtyVal
+    )
     .replace(/\{\{\s*catatan_pesanan\s*\}\}|\{\{\s*catatan\s*\}\}|\{catatan\}/gi, noteVal)
     .replace(/\{\{\s*nama_pelanggan\s*\}\}|\{nama_pelanggan\}/gi, customerNameVal)
     .replace(/\{\{\s*nomor_hp\s*\}\}|\{nomor_hp\}/gi, customerPhoneVal)
@@ -2545,8 +2653,44 @@ export function formatOrderButtonWaMessage(
     .replace(/\{\{\s*jadwal_pendaftaran\s*\}\}|\{jadwal\}/gi, scheduleVal)
     .replace(/\{\{\s*metode_pengiriman\s*\}\}|\{pengiriman\}/gi, shippingVal)
     .replace(/\{\{\s*daftar_keranjang\s*\}\}/gi, cartListVal)
-    .replace(/\{\{\s*ringkasan_formulir\s*\}\}/gi, `Nama: ${customerNameVal}\nKebutuhan: ${productVal}`)
-    .replace(/\{\{\s*[a-zA-Z0-9_]+\s*\}\}/g, '-')
+    .replace(
+      /\{\{\s*ringkasan_formulir\s*\}\}/gi,
+      [
+        vars.customerName?.trim() ? `Nama: ${vars.customerName.trim()}` : '',
+        productVal ? `Kebutuhan: ${productVal}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n') || EMPTY_SENTINEL
+    )
+    .replace(/\{\{\s*[a-zA-Z0-9_]+\s*\}\}/g, EMPTY_SENTINEL);
+
+  // Drop entire label/bullet lines whose only value was an empty optional variable,
+  // and strip inline sentinel tokens cleanly if they appeared inside a longer sentence.
+  const cleanedLines = replaced
+    .split('\n')
+    .map((line) => {
+      if (!line.includes(EMPTY_SENTINEL)) return line;
+      // Check if the line is a bullet/key-value line like "• Catatan: __WA_EMPTY_VAR__" or "Alamat: *__WA_EMPTY_VAR__*"
+      const stripped = line
+        .replace(new RegExp(`[\\*_~\\\`]*${EMPTY_SENTINEL}[\\*_~\\\`]*`, 'g'), '')
+        .trim();
+      if (
+        !stripped ||
+        /^[•\-–—*]?\s*[\w\s./()&]+:\s*$/u.test(stripped) ||
+        /^[•\-–—*]\s*$/.test(stripped)
+      ) {
+        return null;
+      }
+      return line
+        .replace(new RegExp(`\\s*[\\*_~\\\`]*${EMPTY_SENTINEL}[\\*_~\\\`]*`, 'g'), '')
+        .replace(/\(\s*\)/g, '')
+        .replace(/\s+([,.;!?])/g, '$1')
+        .trimEnd();
+    })
+    .filter((l): l is string => l !== null);
+
+  return cleanedLines
+    .join('\n')
     .replace(/\(\s*\)/g, '')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')

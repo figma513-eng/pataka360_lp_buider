@@ -31,6 +31,8 @@ import {
   resolveGlobalConsultCenter,
 } from './cartCheckoutCenter.ts';
 import { buildResponsiveBlockCssRules } from './responsiveStyle.ts';
+import { MULTI_ITEM_CONTENT_KEYS } from './treeHelpers.ts';
+import { upgradeProjectToLatest } from './projectUpgrade.ts';
 
 export { extractYouTubeId, resolveBlockTextColor, resolveShadowSizePx, shadowToCss };
 
@@ -57,9 +59,10 @@ function inferImageMimeType(url: string): string {
 }
 
 export function generateProjectHtml(
-  project: BuilderProject,
+  rawProject: BuilderProject,
   exportOpts?: { projectId?: string; publicOrigin?: string; canonicalUrl?: string }
 ): string {
+  const project = upgradeProjectToLatest(rawProject);
   const adv = project.advanceOptions;
   const pub = resolveProjectPublishing(project);
   const ads = resolveProjectAds(project);
@@ -253,6 +256,7 @@ export function generateProjectHtml(
         shippingSectionTitle: unifiedShipTitle,
         shippingOptions: unifiedShipOpts.length > 0 ? unifiedShipOpts : existing.shippingOptions,
         shippingNote: unifiedShipNote,
+        whatsappFormat: globalCartCheckout.whatsappFormat,
       };
     });
   }
@@ -476,6 +480,10 @@ ${enabledNavItems
           const hit = walk(blk.children);
           if (hit) return hit;
         }
+        if (blk.content.topSlotBlocks && blk.content.topSlotBlocks.length > 0) {
+          const hit = walk(blk.content.topSlotBlocks);
+          if (hit) return hit;
+        }
         if (blk.content.cardFooterBlocks && blk.content.cardFooterBlocks.length > 0) {
           const hit = walk(blk.content.cardFooterBlocks);
           if (hit) return hit;
@@ -483,6 +491,19 @@ ${enabledNavItems
         if (blk.content.actionSheetBlocks && blk.content.actionSheetBlocks.length > 0) {
           const hit = walk(blk.content.actionSheetBlocks);
           if (hit) return hit;
+        }
+        const contentRec = blk.content as Record<string, unknown> | undefined;
+        if (contentRec) {
+          for (const key of MULTI_ITEM_CONTENT_KEYS) {
+            const arr = contentRec[key];
+            if (!Array.isArray(arr)) continue;
+            for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+              if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+                const hit = walk(item.extraBlocks);
+                if (hit) return hit;
+              }
+            }
+          }
         }
       }
       return null;
@@ -703,6 +724,20 @@ ${enabledNavItems
     resolveCssFontFamily(project.theme.fontFamily) ||
     "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
 
+  const hasAnyCourierEstimator =
+    Boolean(
+      globalCartCheckout.shippingOptions?.some((o) => o.enabled && o.courierEstimator?.enabled)
+    ) ||
+    Boolean(
+      globalCartCheckout.orderTypeCheckoutConfigs &&
+        Object.values(globalCartCheckout.orderTypeCheckoutConfigs).some((c) =>
+          c?.shippingOptions?.some((o) => o.enabled && o.courierEstimator?.enabled)
+        )
+    ) ||
+    Object.values(catalogMap).some((c) =>
+      c?.shippingOptions?.some((o) => o.enabled && o.courierEstimator?.enabled)
+    );
+
   const serializedStore = JSON.stringify({
     projectId: exportOpts?.projectId || '',
     projectTitle: project.title,
@@ -710,6 +745,8 @@ ${enabledNavItems
     showUnitSold: adv.showUnitSold,
     navReservedHeight: showBottomNavbar ? navReservedHeight : 0,
     fnbFloatConfig,
+    businessCategory: globalCartCheckout.businessCategory || 'belanja_fisik',
+    storeLocation: globalCartCheckout.storeLocation || null,
     checkoutUi: globalCartCheckout.enabled
       ? {
           accentColor: globalCartCheckout.checkoutAccentColor || '#059669',
@@ -1010,6 +1047,33 @@ ${backBarHtml}${
       transform: translate(var(--png-x, 0px), calc(var(--png-y, 0px) - 8px)) rotate(calc(var(--png-rot, 0deg) - 5deg)) scale(calc(var(--png-scale, 1) * 1.06));
       filter: var(--png-shadow-hover, drop-shadow(8px 24px 24px rgba(15, 23, 42, 0.36)));
     }
+    @keyframes lynk-widget3d-gyro {
+      0% { transform: rotateX(var(--w3d-rx-pos, 5deg)) rotateY(var(--w3d-ry-neg, -11deg)) translateY(0px); }
+      25% { transform: rotateX(var(--w3d-rx-neg, -3.5deg)) rotateY(0deg) translateY(var(--w3d-float-up, -4px)); }
+      50% { transform: rotateX(var(--w3d-rx-pos, 4.5deg)) rotateY(var(--w3d-ry-pos, 11deg)) translateY(-1px); }
+      75% { transform: rotateX(var(--w3d-rx-neg, -4deg)) rotateY(0deg) translateY(var(--w3d-float-dn, 2px)); }
+      100% { transform: rotateX(var(--w3d-rx-pos, 5deg)) rotateY(var(--w3d-ry-neg, -11deg)) translateY(0px); }
+    }
+    @keyframes lynk-widget3d-cardshadow {
+      0% { box-shadow: var(--w3d-sh-pos, 10px) 22px 38px -8px rgba(15,23,42,0.24), 0 8px 18px -6px rgba(15,23,42,0.12); }
+      25% { box-shadow: 0px 28px 44px -10px rgba(15,23,42,0.20), 0 10px 20px -6px rgba(15,23,42,0.10); }
+      50% { box-shadow: var(--w3d-sh-neg, -10px) 22px 38px -8px rgba(15,23,42,0.24), 0 8px 18px -6px rgba(15,23,42,0.12); }
+      75% { box-shadow: 0px 18px 32px -8px rgba(15,23,42,0.26), 0 6px 14px -4px rgba(15,23,42,0.14); }
+      100% { box-shadow: var(--w3d-sh-pos, 10px) 22px 38px -8px rgba(15,23,42,0.24), 0 8px 18px -6px rgba(15,23,42,0.12); }
+    }
+    @keyframes lynk-widget3d-sheen {
+      0% { transform: translateX(-115%) rotate(18deg); opacity: 0; }
+      30% { opacity: 0.18; }
+      55% { transform: translateX(115%) rotate(18deg); opacity: 0; }
+      100% { transform: translateX(115%) rotate(18deg); opacity: 0; }
+    }
+    .lynk-w3d-scene { perspective: 840px; transform-style: preserve-3d; }
+    .lynk-w3d-tilt-ambient { transform-style: preserve-3d; will-change: transform; animation: lynk-widget3d-gyro var(--w3d-dur, 5.2s) cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+    .lynk-w3d-shadow-ambient { animation: lynk-widget3d-cardshadow var(--w3d-dur, 5.2s) cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+    .lynk-w3d-sheen-bar { position: absolute; inset: -30% -40%; background: linear-gradient(105deg, rgba(255,255,255,0) 32%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0) 68%); pointer-events: none; z-index: 25; animation: lynk-widget3d-sheen var(--w3d-dur, 5.2s) ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .lynk-w3d-tilt-ambient, .lynk-w3d-shadow-ambient, .lynk-w3d-sheen-bar { animation: none !important; }
+    }
     .page-shell {
       width: 100%;
       box-sizing: border-box;
@@ -1303,7 +1367,11 @@ ${backBarHtml}${
       0%, 100% { transform: scaleX(1) scaleY(1); opacity: 0.92; }
       50% { transform: scaleX(0.82) scaleY(0.86); opacity: 0.54; }
     }${responsiveCssRules ? '\n' + responsiveCssRules : ''}
-  </style>
+  </style>${
+    hasAnyCourierEstimator
+      ? '\n  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />\n  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>'
+      : ''
+  }
 </head>
 <body>
   <button type="button" id="lynk-fullscreen-btn" data-fs-pos="${fsBtnPos}" hidden style="display: none;" aria-label="Lihat Penuh">
@@ -2864,6 +2932,281 @@ ${bodyBlocks}
             checklistConfirmed: false,
             checklistChecked: {}
           };
+          var shipPickerOpen = false;
+          var courierState = {
+            buyerLat: null,
+            buyerLng: null,
+            buyerAddress: '',
+            rawKm: 0,
+            bufferedKm: 0,
+            billedKm: 0,
+            routeSource: 'osrm',
+            durationMin: 0,
+            polylineCoords: null,
+            serviceId: '',
+            billingMode: '',
+            showSearch: false,
+            searchQuery: '',
+            searchResults: [],
+            gmapLink: '',
+            gmapLoading: false,
+            gpsLoading: false,
+            routeLoading: false,
+            errorMsg: ''
+          };
+          function parseGmapsCoordsExp(raw) {
+            if (!raw || typeof raw !== 'string') return null;
+            var cleaned = raw.trim();
+            if (!cleaned) return null;
+            var normalized = cleaned;
+            try { normalized = decodeURIComponent(cleaned); } catch (e) {}
+            var patterns = [
+              /!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/,
+              /[?&](?:q|ll|query|destination|origin|center)=(-?\d{1,2}\.\d{3,})[,\s]+(-?\d{1,3}\.\d{3,})/,
+              /\/maps\/(?:search|place|dir)\/[^/?#]*?(-?\d{1,2}\.\d{3,})[,\s]+(-?\d{1,3}\.\d{3,})/,
+              /@(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/,
+              /(?:^|[\s(,])(-?\d{1,2}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})(?:$|[\s),])/
+            ];
+            for (var pi = 0; pi < patterns.length; pi++) {
+              var m = normalized.match(patterns[pi]);
+              if (m) {
+                var lat = parseFloat(m[1]);
+                var lng = parseFloat(m[2]);
+                if (isFinite(lat) && isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 && !(lat === 0 && lng === 0)) {
+                  return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+                }
+              }
+            }
+            return null;
+          }
+          function extractGmapsUrlExp(raw) {
+            if (!raw || typeof raw !== 'string') return null;
+            var m1 = raw.match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.page|share\.google|(?:www\.|maps\.)?google\.(?:com|co\.id)(?:\/maps)?)\S*/i);
+            if (m1) return m1[0].replace(/[),.;]+$/, '');
+            var m2 = raw.match(/\b(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.page|share\.google|(?:www\.|maps\.)?google\.(?:com|co\.id)\/maps)\/\S+/i);
+            return m2 ? ('https://' + m2[0].replace(/[),.;]+$/, '')) : null;
+          }
+          function resolveGmapsLinkExp(raw, bufPct, onDone) {
+            var trimmed = String(raw || '').trim();
+            if (!trimmed) {
+              courierState.errorMsg = 'Tempel link Google Maps (maps.app.goo.gl) atau koordinat lokasi Anda.';
+              onDone();
+              return;
+            }
+            var direct = parseGmapsCoordsExp(trimmed);
+            if (direct) {
+              courierState.gmapLink = '';
+              courierState.errorMsg = '';
+              fetchCourierRouteExp(direct.lat, direct.lng, bufPct, onDone);
+              return;
+            }
+            var url = extractGmapsUrlExp(trimmed);
+            if (!url) {
+              courierState.errorMsg = 'Format tidak terbaca. Tempel link Google Maps atau koordinat (contoh: -2.935985, 104.746559).';
+              onDone();
+              return;
+            }
+            courierState.gmapLoading = true;
+            courierState.errorMsg = '';
+            onDone();
+            fetch('/api/resolve-gmaps-link', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ input: url })
+            })
+              .then(function (r) { return r.json(); })
+              .then(function (data) {
+                courierState.gmapLoading = false;
+                if (data && data.ok && typeof data.lat === 'number' && typeof data.lng === 'number' && isFinite(data.lat) && isFinite(data.lng)) {
+                  courierState.gmapLink = '';
+                  courierState.errorMsg = '';
+                  if (typeof data.placeName === 'string' && data.placeName.trim()) {
+                    courierState.buyerAddress = data.placeName.trim();
+                  }
+                  fetchCourierRouteExp(data.lat, data.lng, bufPct, onDone);
+                } else {
+                  courierState.errorMsg = (data && data.error) || 'Link pendek tidak dapat dibaca. Buka link di Google Maps lalu salin koordinatnya.';
+                  onDone();
+                }
+              })
+              .catch(function () {
+                courierState.gmapLoading = false;
+                courierState.errorMsg = 'Link pendek butuh server aktif. Buka link di Google Maps, lalu salin angka koordinatnya (contoh: -2.935985, 104.746559) atau pakai GPS.';
+                onDone();
+              });
+          }
+          var courierLeafletMap = null;
+          function getStoreLatLng() {
+            var loc = storeData && storeData.storeLocation;
+            if (loc && typeof loc.lat === 'number' && typeof loc.lng === 'number' && isFinite(loc.lat) && isFinite(loc.lng)) {
+              return { lat: loc.lat, lng: loc.lng, label: loc.label || 'Lokasi Toko' };
+            }
+            return { lat: -6.2088, lng: 106.8456, label: 'Lokasi Usaha' };
+          }
+          function getCourierFeeLabelExp(est) {
+            if (est && est.feeLabelMode === 'ongkir') return 'Ongkir';
+            if (est && est.feeLabelMode === 'biaya_transport') return 'Biaya Transport';
+            var cat = (storeData && storeData.businessCategory) || 'belanja_fisik';
+            return (cat === 'produk_jasa' || cat === 'produk_layanan' || cat === 'produk_pelatihan') ? 'Biaya Transport' : 'Ongkir';
+          }
+          function getCourierBillingInfoExp(mode, feeLabel) {
+            var low = feeLabel.toLowerCase();
+            if (mode === 'seller_billed') {
+              return {
+                title: 'Dipesankan penjual (masuk tagihan)',
+                desc: 'Estimasi ' + low + ' dijumlahkan ke Total Estimasi & dikonfirmasi admin.',
+                wa: 'Dipesankan penjual (masuk tagihan, konfirmasi admin)',
+                includeInTotal: true
+              };
+            }
+            if (mode === 'seller_cod') {
+              return {
+                title: 'Dipesankan penjual (bayar ke kurir/petugas)',
+                desc: 'Estimasi ' + low + ' tidak masuk tagihan produk, dibayar langsung di tempat.',
+                wa: 'Dipesankan penjual (bayar langsung ke kurir/petugas)',
+                includeInTotal: false
+              };
+            }
+            return {
+              title: 'Saya pesan kurir sendiri',
+              desc: 'Estimasi ' + low + ' hanya sebagai panduan biaya, tidak masuk tagihan produk.',
+              wa: 'Pembeli pesan kurir sendiri (tidak masuk tagihan)',
+              includeInTotal: false
+            };
+          }
+          function getAllowedBillingModesExp(est) {
+            var pol = (est && est.billingPolicy) || 'buyer_choice';
+            if (pol !== 'buyer_choice') return [pol];
+            var arr = (est && Array.isArray(est.allowedBuyerBillingModes) && est.allowedBuyerBillingModes.length)
+              ? est.allowedBuyerBillingModes
+              : ['seller_billed', 'seller_cod', 'buyer_self'];
+            return arr;
+          }
+          function getEffectiveBillingModeExp(est) {
+            var allowed = getAllowedBillingModesExp(est);
+            if (courierState.billingMode && allowed.indexOf(courierState.billingMode) >= 0) return courierState.billingMode;
+            return allowed[0];
+          }
+          function calcCourierQuotesExp(est, billedKm, subtotal) {
+            var svcs = (est && Array.isArray(est.services)) ? est.services.filter(function (s) { return s && s.enabled !== false; }) : [];
+            return svcs.map(function (s) {
+              var extraKm = Math.max(0, billedKm - (Number(s.baseKm) || 0));
+              var rawFee = Math.max(0, Math.round(((Number(s.baseFare) || 0) + extraKm * (Number(s.perKmFare) || 0)) / 100) * 100);
+              var maxKm = Number(s.maxDistanceKm) || 0;
+              var exceeds = maxKm > 0 && billedKm > maxKm;
+              var freeMin = (s.id === 'kurir_toko' && (Number(s.freeShippingMinSubtotal) || 0) > 0) ? Number(s.freeShippingMinSubtotal) : 0;
+              var isFree = freeMin > 0 && subtotal >= freeMin && !exceeds;
+              var remain = freeMin > 0 && subtotal < freeMin ? Math.max(0, freeMin - subtotal) : 0;
+              return {
+                service: s,
+                rawFee: rawFee,
+                fee: isFree ? 0 : rawFee,
+                isFree: isFree,
+                freeMin: freeMin,
+                remain: remain,
+                exceeds: exceeds,
+                maxKm: maxKm
+              };
+            });
+          }
+          function getActiveCourierSelectionExp(activeOpt, subtotal) {
+            if (!activeOpt || !activeOpt.courierEstimator || !activeOpt.courierEstimator.enabled) return null;
+            if (courierState.buyerLat === null || courierState.buyerLng === null || courierState.billedKm <= 0) return null;
+            var est = activeOpt.courierEstimator;
+            var quotes = calcCourierQuotesExp(est, courierState.billedKm, subtotal);
+            if (!quotes.length) return null;
+            var valid = quotes.filter(function (q) { return !q.exceeds; });
+            var chosen = null;
+            for (var qi = 0; qi < valid.length; qi++) {
+              if (valid[qi].service.id === courierState.serviceId) { chosen = valid[qi]; break; }
+            }
+            if (!chosen) chosen = valid[0] || quotes[0];
+            if (!chosen) return null;
+            var feeLabel = getCourierFeeLabelExp(est);
+            var bMode = getEffectiveBillingModeExp(est);
+            var bInfo = getCourierBillingInfoExp(bMode, feeLabel);
+            var sLoc = getStoreLatLng();
+            return {
+              serviceId: chosen.service.id,
+              serviceLabel: chosen.service.label,
+              feeLabel: feeLabel,
+              billingMode: bMode,
+              includeInTotal: bInfo.includeInTotal,
+              billingWa: bInfo.wa,
+              fee: chosen.fee,
+              rawFee: chosen.rawFee,
+              isFree: chosen.isFree,
+              bufferedKm: courierState.bufferedKm,
+              billedKm: courierState.billedKm,
+              buyerLat: courierState.buyerLat,
+              buyerLng: courierState.buyerLng,
+              buyerAddress: courierState.buyerAddress,
+              storeLat: sLoc.lat,
+              storeLng: sLoc.lng
+            };
+          }
+          function haversineKmExp(lat1, lng1, lat2, lng2) {
+            var rad = function (d) { return d * Math.PI / 180; };
+            var R = 6371;
+            var dLat = rad(lat2 - lat1);
+            var dLng = rad(lng2 - lng1);
+            var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          }
+          function fetchCourierRouteExp(buyerLat, buyerLng, bufferPct, onDone) {
+            var sLoc = getStoreLatLng();
+            var factor = 1 + Math.max(0, Number(bufferPct) || 10) / 100;
+            courierState.buyerLat = Number(buyerLat.toFixed(6));
+            courierState.buyerLng = Number(buyerLng.toFixed(6));
+            courierState.routeLoading = true;
+            courierState.buyerAddress = 'Mencari nama jalan...';
+            onDone();
+            fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + encodeURIComponent(String(courierState.buyerLat)) + '&lon=' + encodeURIComponent(String(courierState.buyerLng)) + '&accept-language=id')
+              .then(function (r) { return r.json(); })
+              .then(function (d) {
+                courierState.buyerAddress = (d && d.display_name) ? d.display_name : (courierState.buyerLat.toFixed(5) + ', ' + courierState.buyerLng.toFixed(5));
+                onDone();
+              })
+              .catch(function () {
+                courierState.buyerAddress = courierState.buyerLat.toFixed(5) + ', ' + courierState.buyerLng.toFixed(5);
+                onDone();
+              });
+            var osrmUrl = 'https://router.project-osrm.org/route/v1/driving/' + sLoc.lng + ',' + sLoc.lat + ';' + courierState.buyerLng + ',' + courierState.buyerLat + '?overview=full&geometries=geojson';
+            fetch(osrmUrl)
+              .then(function (r) { return r.json(); })
+              .then(function (data) {
+                if (data && data.routes && data.routes.length > 0) {
+                  var rt = data.routes[0];
+                  var rawKm = Math.max(0.1, (rt.distance || 0) / 1000);
+                  var bufKm = rawKm * factor;
+                  courierState.rawKm = rawKm;
+                  courierState.bufferedKm = bufKm;
+                  courierState.billedKm = Math.max(1, Math.ceil(bufKm));
+                  courierState.durationMin = rt.duration ? Math.max(3, Math.round(rt.duration / 60)) : 0;
+                  courierState.routeSource = 'osrm';
+                  courierState.polylineCoords = (rt.geometry && Array.isArray(rt.geometry.coordinates))
+                    ? rt.geometry.coordinates.map(function (c) { return [c[1], c[0]]; })
+                    : [[sLoc.lat, sLoc.lng], [courierState.buyerLat, courierState.buyerLng]];
+                  courierState.routeLoading = false;
+                  onDone();
+                  return;
+                }
+                throw new Error('no_route');
+              })
+              .catch(function () {
+                var straight = haversineKmExp(sLoc.lat, sLoc.lng, courierState.buyerLat, courierState.buyerLng);
+                var rawKm = Math.max(0.2, straight * 1.35);
+                var bufKm = rawKm * factor;
+                courierState.rawKm = rawKm;
+                courierState.bufferedKm = bufKm;
+                courierState.billedKm = Math.max(1, Math.ceil(bufKm));
+                courierState.durationMin = 0;
+                courierState.routeSource = 'haversine_fallback';
+                courierState.polylineCoords = [[sLoc.lat, sLoc.lng], [courierState.buyerLat, courierState.buyerLng]];
+                courierState.routeLoading = false;
+                onDone();
+              });
+          }
           var shippingOptions = [
             {
               id: 'makan_ditempat',
@@ -3047,10 +3390,21 @@ ${bodyBlocks}
           }
           function buildWaUrl(cfg, items, cust) {
             var phone = normalizeWa(cfg && cfg.whatsappNumber);
+            var fmt = (cfg && cfg.whatsappFormat) || {};
+            var showStoreName = fmt.showStoreName !== false;
+            var showItemPrice = fmt.showItemPrice !== false;
+            var showShippingDetails = fmt.showShippingDetails !== false;
+            var showSummary = fmt.showSummary !== false;
+            var showCustomerInfo = fmt.showCustomerInfo !== false;
             var sName = ((cfg && cfg.storeName) || storeData.projectTitle || '').trim();
-            var intro = ((cfg && cfg.whatsappIntro) || '').trim() || 'Halo, saya ingin memesan produk berikut:';
+            var replaceStore = function (txt) {
+              return String(txt || '').replace(/\\{\\{\\s*nama_usaha\\s*\\}\\}|\\{usaha\\}/gi, sName || 'Admin');
+            };
+            var intro = replaceStore(((cfg && cfg.whatsappIntro) || '').trim() || 'Halo, saya ingin memesan produk berikut:');
+            var closingText = replaceStore((fmt.closingText || '').trim());
             var lines = [];
-            if (sName) lines.push('*' + sName + '*');
+            var introStartsStore = Boolean(sName) && intro.replace(/^\\*+/, '').trim().toLowerCase().indexOf(sName.toLowerCase()) === 0;
+            if (showStoreName && sName && !introStartsStore) lines.push('*' + sName + '*');
             lines.push(intro);
             lines.push('');
             var total = 0;
@@ -3064,54 +3418,68 @@ ${bodyBlocks}
               if (it.unitPrice > 0) {
                 hasNum = true;
                 total += sub;
-                lines.push((idx + 1) + '. ' + it.title + vText + ' — Jumlah: ' + it.qty + ' (' + formatRp(sub) + ')');
+                lines.push((idx + 1) + '. ' + it.title + vText + ' — Jumlah: ' + it.qty + (showItemPrice ? ' (' + formatRp(sub) + ')' : ''));
               } else {
-                lines.push((idx + 1) + '. ' + it.title + vText + ' — Jumlah: ' + it.qty + (it.priceText ? ' (' + it.priceText + ')' : ''));
+                lines.push((idx + 1) + '. ' + it.title + vText + ' — Jumlah: ' + it.qty + (showItemPrice && it.priceText ? ' (' + it.priceText + ')' : ''));
               }
             });
-            lines.push('');
-            lines.push('*Total Jumlah Pesanan: ' + totalQty + ' pcs*');
-            if (hasNum) {
-              lines.push('*Total Estimasi: ' + formatRp(total) + '*');
+            if (showSummary) {
+              lines.push('');
+              lines.push('*Total Jumlah Pesanan: ' + totalQty + ' pcs*');
+              if (cust && cust.courierSummaryLine) {
+                lines.push(cust.courierSummaryLine);
+              }
+              var billedCourier = (cust && typeof cust.courierBilledFee === 'number' && cust.courierBilledFee > 0) ? cust.courierBilledFee : 0;
+              if (hasNum || billedCourier > 0) {
+                lines.push('*Total Estimasi: ' + formatRp(total + billedCourier) + '*');
+              }
             }
             var hasPhysical = items.some(function (it) { return isPhysicalType(it.productType); });
             if (cust) {
               var cLines = [];
-              if (Array.isArray(cust.customFields) && cust.customFields.length) {
-                cust.customFields.forEach(function (cf) {
-                  if (cf && cf.value && cf.value.trim()) {
-                    cLines.push(String(cf.label || '').trim() + ': ' + cf.value.trim());
-                  }
-                });
-              } else {
-                if (cust.name && cust.name.trim()) cLines.push('Nama: ' + cust.name.trim());
-                if (cust.phone && cust.phone.trim()) cLines.push('No. WA: ' + cust.phone.trim());
-                if (cust.address && cust.address.trim()) cLines.push('Alamat: ' + cust.address.trim());
-                if (cust.notes && cust.notes.trim()) cLines.push('Catatan: ' + cust.notes.trim());
+              if (showCustomerInfo) {
+                if (Array.isArray(cust.customFields) && cust.customFields.length) {
+                  cust.customFields.forEach(function (cf) {
+                    if (cf && cf.value && cf.value.trim()) {
+                      cLines.push(String(cf.label || '').trim() + ': ' + cf.value.trim());
+                    }
+                  });
+                } else {
+                  if (cust.name && cust.name.trim()) cLines.push('Nama: ' + cust.name.trim());
+                  if (cust.phone && cust.phone.trim()) cLines.push('No. WA: ' + cust.phone.trim());
+                  if (cust.address && cust.address.trim()) cLines.push('Alamat: ' + cust.address.trim());
+                  if (cust.notes && cust.notes.trim()) cLines.push('Catatan: ' + cust.notes.trim());
+                }
               }
+              var shipLines = [];
               var selectedLabel = '';
-              if (hasPhysical && cust.shippingMethod) {
+              if (showShippingDetails && hasPhysical && cust.shippingMethod) {
                 var displayTitle = (cust.shippingOptionLabel && cust.shippingOptionLabel.trim()) || '';
                 var displayNum = cust.shippingOptionNumber || 1;
                 if (displayTitle) {
                   selectedLabel = displayNum + '. ' + displayTitle;
-                  cLines.push('Pilihan: ' + selectedLabel);
+                  shipLines.push('Pilihan: ' + selectedLabel);
                   if (cust.arrivalTime && cust.arrivalTime.trim()) {
-                    cLines.push(((cust.arrivalTimeLabel && cust.arrivalTimeLabel.trim()) || 'Waktu') + ': ' + cust.arrivalTime.trim());
+                    shipLines.push(((cust.arrivalTimeLabel && cust.arrivalTimeLabel.trim()) || 'Waktu') + ': ' + cust.arrivalTime.trim());
                   }
                   if (cust.guestCount && cust.guestCount.trim()) {
-                    cLines.push(((cust.guestCountLabel && cust.guestCountLabel.trim()) || 'Jumlah Orang') + ': ' + cust.guestCount.trim());
+                    shipLines.push(((cust.guestCountLabel && cust.guestCountLabel.trim()) || 'Jumlah Orang') + ': ' + cust.guestCount.trim());
                   }
                   if (Array.isArray(cust.checklistCheckedItems) && cust.checklistCheckedItems.length) {
-                    cLines.push('Konfirmasi Checklist:');
+                    shipLines.push('Konfirmasi Checklist:');
                     cust.checklistCheckedItems.forEach(function (txt) {
-                      if (txt && txt.trim()) cLines.push('- [✓] ' + txt.trim());
+                      if (txt && txt.trim()) shipLines.push('- [✓] ' + txt.trim());
                     });
                   } else if (cust.checklistConfirmed && cust.checklistText && cust.checklistText.trim()) {
-                    cLines.push('Konfirmasi: [✓] ' + cust.checklistText.trim());
+                    shipLines.push('Konfirmasi: [✓] ' + cust.checklistText.trim());
                   }
                   if (cust.pickupNote && cust.pickupNote.trim()) {
-                    cLines.push('Info Produk: ' + cust.pickupNote.trim());
+                    shipLines.push('Info Produk: ' + cust.pickupNote.trim());
+                  }
+                  if (Array.isArray(cust.courierLines) && cust.courierLines.length) {
+                    cust.courierLines.forEach(function (cl) {
+                      if (cl && String(cl).trim()) shipLines.push(String(cl).trim());
+                    });
                   }
                   if (Array.isArray(cust.shippingNotes) && cust.shippingNotes.length) {
                     cust.shippingNotes.forEach(function (grp) {
@@ -3121,23 +3489,33 @@ ${bodyBlocks}
                       if (!cleanItems.length) return;
                       var gHead = ((grp.title && String(grp.title).trim()) || 'Catatan').replace(/:+$/, '');
                       if (cleanItems.length === 1) {
-                        cLines.push(gHead + ': ' + cleanItems[0]);
+                        shipLines.push(gHead + ': ' + cleanItems[0]);
                       } else {
-                        cLines.push(gHead + ':');
-                        cleanItems.forEach(function (it) { cLines.push('- ' + it); });
+                        shipLines.push(gHead + ':');
+                        cleanItems.forEach(function (it) { shipLines.push('- ' + it); });
                       }
                     });
                   } else if (cust.shippingNote && cust.shippingNote.trim()) {
                     var nHead = ((cust.shippingNoteTitle && cust.shippingNoteTitle.trim()) || 'Catatan:').replace(/:+$/, '');
-                    cLines.push(nHead + ': ' + cust.shippingNote.trim());
+                    shipLines.push(nHead + ': ' + cust.shippingNote.trim());
                   }
                 }
               }
-              if (cLines.length) {
+              if (cLines.length || shipLines.length) {
                 lines.push('');
-                lines.push(selectedLabel ? '*Data Pemesan & Pilihan:*' : '*Data Pemesan:*');
+                var secHead = cLines.length && selectedLabel
+                  ? '*Data Pemesan & Pilihan:*'
+                  : cLines.length
+                    ? '*Data Pemesan:*'
+                    : '*Pilihan Layanan / Pengiriman:*';
+                lines.push(secHead);
                 cLines.forEach(function (cl) { lines.push(cl); });
+                shipLines.forEach(function (sl) { lines.push(sl); });
               }
+            }
+            if (closingText) {
+              lines.push('');
+              lines.push(closingText);
             }
             return 'https://wa.me/' + phone + '?text=' + encodeURIComponent(lines.join('\\n'));
           }
@@ -3552,61 +3930,6 @@ ${bodyBlocks}
               : '';
 
             var fieldInputStyle = 'width:100%; box-sizing:border-box; padding:7px 10px; border-radius:8px; border:1px solid ' + esc(theme.borderColor) + '; background:' + esc(theme.cardBg) + '; color:' + esc(theme.textColor) + '; font-size:12px; font-family:inherit; outline:none;';
-            var shipCardsHtml = enabledOpts.map(function (opt, idx) {
-              var on = activeOpt && activeOpt.id === opt.id;
-              var optChks = getOptionChecklists(opt);
-              var subFieldsHtml = '';
-              if (on) {
-                var inputsParts = [];
-                if (opt.askArrivalTime) {
-                  inputsParts.push(
-                    '<div style="flex:1; min-width:0;">' +
-                      '<label style="display:block; font-size:11px; font-weight:600; opacity:0.8; margin-bottom:4px;">' + esc((opt.arrivalTimeLabel || 'Waktu') + (opt.arrivalTimeRequired ? ' *' : '')) + '</label>' +
-                      '<input id="lynk-ship-time" type="text" value="' + esc(customer.arrivalTime) + '" placeholder="' + esc(opt.arrivalTimePlaceholder || 'Contoh: 18:30 WIB') + '" style="' + fieldInputStyle + '" />' +
-                    '</div>'
-                  );
-                }
-                if (opt.askGuestCount) {
-                  inputsParts.push(
-                    '<div style="flex:1; min-width:0;">' +
-                      '<label style="display:block; font-size:11px; font-weight:600; opacity:0.8; margin-bottom:4px;">' + esc((opt.guestCountLabel || 'Jumlah Orang') + (opt.guestCountRequired ? ' *' : '')) + '</label>' +
-                      '<input id="lynk-ship-guests" type="text" value="' + esc(customer.guestCount) + '" placeholder="' + esc(opt.guestCountPlaceholder || 'Contoh: 4 orang') + '" style="' + fieldInputStyle + '" />' +
-                    '</div>'
-                  );
-                }
-                var gridInputsHtml = inputsParts.length
-                  ? '<div style="display:flex; gap:8px;">' + inputsParts.join('') + '</div>'
-                  : '';
-                var checkHtml = (opt.checklistEnabled && optChks.length > 0)
-                  ? '<div style="display:flex; flex-direction:column; gap:6px;">' +
-                      (opt.checklistRequired ? '<div style="font-size:11px; font-weight:700; opacity:0.85;">Checklist Wajib Dicentang <span style="color:#DC2626;">*</span></div>' : '') +
-                      optChks.map(function (chkText, cIdx) {
-                        var isChk = Boolean(customer.checklistChecked[cIdx]);
-                        return '<label style="display:flex; align-items:flex-start; gap:8px; padding:8px 10px; border-radius:8px; border:1px solid ' + (isChk ? '#10B981' : esc(theme.borderColor)) + '; background:' + esc(theme.cardBg) + '; cursor:pointer;">' +
-                          '<input type="checkbox" data-ship-chk="' + cIdx + '" ' + (isChk ? 'checked' : '') + ' style="margin-top:2px; cursor:pointer; accent-color:#059669;" />' +
-                          '<span style="font-size:11px; font-weight:500; line-height:1.45;">' + esc(chkText) + '</span>' +
-                        '</label>';
-                      }).join('') +
-                    '</div>'
-                  : '';
-                var pickupItemHtml = (opt.id === 'ambil_sendiri' && pickupNoteText)
-                  ? '<div style="font-size:11px; font-weight:600; color:#78350F; background:#FFFBEB; border:1px solid #FDE68A; border-radius:8px; padding:6px 10px; line-height:1.4;">Info Produk: ' + esc(pickupNoteText) + '</div>'
-                  : '';
-                if (gridInputsHtml || checkHtml || pickupItemHtml) {
-                  subFieldsHtml = '<div style="padding:0 12px 12px 12px; display:flex; flex-direction:column; gap:8px;">' + gridInputsHtml + checkHtml + pickupItemHtml + '</div>';
-                }
-              }
-              return (
-                '<div style="border-radius:12px; border:1px solid ' + (on ? esc(theme.accentColor) : esc(theme.borderColor)) + '; background:' + (on ? esc(theme.accentColor) + '14' : 'transparent') + '; overflow:hidden;">' +
-                  '<label data-ship-opt="' + esc(opt.id) + '" style="display:flex; align-items:flex-start; gap:10px; padding:10px 12px; cursor:pointer;">' +
-                    '<input type="radio" name="lynk_ship" ' + (on ? 'checked' : '') + ' style="margin-top:2px; cursor:pointer;" />' +
-                    '<div style="min-width:0; flex:1; font-size:12px; font-weight:600; line-height:1.35;">' + (idx + 1) + '. ' + esc(opt.label) + '</div>' +
-                  '</label>' +
-                  subFieldsHtml +
-                '</div>'
-              );
-            }).join('');
-
             var activeNoteGroups = activeOpt ? getOptionNotes(activeOpt) : [];
             var activeNoteBoxHtml = activeNoteGroups.length
               ? '<div style="display:flex; flex-direction:column; gap:8px;">' +
@@ -3624,12 +3947,184 @@ ${bodyBlocks}
                 '</div>'
               : '';
 
+            var activeDetailsHtml = '';
+            if (activeOpt && !shipPickerOpen) {
+              var optChks = getOptionChecklists(activeOpt);
+              var inputsParts = [];
+              if (activeOpt.askArrivalTime) {
+                inputsParts.push(
+                  '<div style="flex:1; min-width:0;">' +
+                    '<label style="display:block; font-size:11px; font-weight:600; opacity:0.8; margin-bottom:4px;">' + esc((activeOpt.arrivalTimeLabel || 'Waktu') + (activeOpt.arrivalTimeRequired ? ' *' : '')) + '</label>' +
+                    '<input id="lynk-ship-time" type="text" value="' + esc(customer.arrivalTime) + '" placeholder="' + esc(activeOpt.arrivalTimePlaceholder || 'Contoh: 18:30 WIB') + '" style="' + fieldInputStyle + '" />' +
+                  '</div>'
+                );
+              }
+              if (activeOpt.askGuestCount) {
+                inputsParts.push(
+                  '<div style="flex:1; min-width:0;">' +
+                    '<label style="display:block; font-size:11px; font-weight:600; opacity:0.8; margin-bottom:4px;">' + esc((activeOpt.guestCountLabel || 'Jumlah Orang') + (activeOpt.guestCountRequired ? ' *' : '')) + '</label>' +
+                    '<input id="lynk-ship-guests" type="text" value="' + esc(customer.guestCount) + '" placeholder="' + esc(activeOpt.guestCountPlaceholder || 'Contoh: 4 orang') + '" style="' + fieldInputStyle + '" />' +
+                  '</div>'
+                );
+              }
+              var gridInputsHtml = inputsParts.length
+                ? '<div style="display:flex; gap:8px;">' + inputsParts.join('') + '</div>'
+                : '';
+              var checkHtml = (activeOpt.checklistEnabled && optChks.length > 0)
+                ? '<div style="display:flex; flex-direction:column; gap:6px;">' +
+                    (activeOpt.checklistRequired ? '<div style="font-size:11px; font-weight:700; opacity:0.85;">Checklist Wajib Dicentang <span style="color:#DC2626;">*</span></div>' : '') +
+                    optChks.map(function (chkText, cIdx) {
+                      var isChk = Boolean(customer.checklistChecked[cIdx]);
+                      return '<label style="display:flex; align-items:flex-start; gap:8px; padding:8px 10px; border-radius:8px; border:1px solid ' + (isChk ? '#10B981' : esc(theme.borderColor)) + '; background:' + esc(theme.cardBg) + '; cursor:pointer;">' +
+                        '<input type="checkbox" data-ship-chk="' + cIdx + '" ' + (isChk ? 'checked' : '') + ' style="margin-top:2px; cursor:pointer; accent-color:#059669;" />' +
+                        '<span style="font-size:11px; font-weight:500; line-height:1.45;">' + esc(chkText) + '</span>' +
+                      '</label>';
+                    }).join('') +
+                  '</div>'
+                : '';
+              var pickupItemHtml = (activeOpt.id === 'ambil_sendiri' && pickupNoteText)
+                ? '<div style="font-size:11px; font-weight:600; color:#78350F; background:#FFFBEB; border:1px solid #FDE68A; border-radius:8px; padding:6px 10px; line-height:1.4;">Info Produk: ' + esc(pickupNoteText) + '</div>'
+                : '';
+
+              var courierWidgetHtml = '';
+              if (activeOpt.courierEstimator && activeOpt.courierEstimator.enabled) {
+                var est = activeOpt.courierEstimator;
+                var cFeeLabel = getCourierFeeLabelExp(est);
+                var cBufPct = (typeof est.bufferPercent === 'number' ? est.bufferPercent : 10);
+                var cQuotes = courierState.billedKm > 0 ? calcCourierQuotesExp(est, courierState.billedKm, totals.sum) : [];
+                var cSel = getActiveCourierSelectionExp(activeOpt, totals.sum);
+                var cAllowedModes = getAllowedBillingModesExp(est);
+                var cEffMode = getEffectiveBillingModeExp(est);
+                var cEffInfo = getCourierBillingInfoExp(cEffMode, cFeeLabel);
+                var sLocInfo = getStoreLatLng();
+
+                var searchBoxHtml = courierState.showSearch
+                  ? '<div style="display:flex; flex-direction:column; gap:6px;">' +
+                      '<div style="display:flex; gap:6px;">' +
+                        '<input id="lynk-courier-search-input" type="text" value="' + esc(courierState.searchQuery) + '" placeholder="Ketik nama jalan / kelurahan..." style="' + fieldInputStyle + ' flex:1;" />' +
+                        '<button type="button" id="lynk-courier-search-btn" style="padding:7px 12px; border-radius:8px; border:0; background:#17243D; color:#fff; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;">Cari</button>' +
+                      '</div>' +
+                      (courierState.searchResults.length
+                        ? '<div style="border:1px solid ' + esc(theme.borderColor) + '; border-radius:8px; background:' + esc(theme.cardBg) + '; overflow:hidden;">' +
+                            courierState.searchResults.map(function (sr, si) {
+                              return '<button type="button" data-courier-place="' + si + '" style="display:block; width:100%; text-align:left; padding:7px 10px; border:0; border-bottom:1px solid ' + esc(theme.borderColor) + '; background:transparent; color:' + esc(theme.textColor) + '; font-size:11px; cursor:pointer;">' + esc(sr.displayName) + '</button>';
+                            }).join('') +
+                          '</div>'
+                        : '') +
+                    '</div>'
+                  : '';
+
+                var quotesHtml = '';
+                if (courierState.buyerLat !== null && courierState.buyerLng !== null) {
+                  var qCards = cQuotes.map(function (q) {
+                    var on = cSel && cSel.serviceId === q.service.id && !q.exceeds;
+                    var sub = q.exceeds
+                      ? '<div style="font-size:10px; color:#DC2626; font-weight:600;">Di luar jangkauan maks ' + q.maxKm + ' km</div>'
+                      : q.isFree
+                        ? '<div style="font-size:10px; color:#059669; font-weight:600;">Gratis ' + esc(cFeeLabel.toLowerCase()) + ' (min. ' + esc(formatRp(q.freeMin)) + ' tercapai)</div>'
+                        : q.remain > 0
+                          ? '<div style="font-size:10px; color:#059669; font-weight:600;">Tambah ' + esc(formatRp(q.remain)) + ' lagi untuk Gratis ' + esc(cFeeLabel) + '!</div>'
+                          : (q.service.subtitle ? '<div style="font-size:10px; opacity:0.7;">' + esc(q.service.subtitle) + '</div>' : '');
+                    var priceHtml = q.isFree
+                      ? '<div style="text-align:right;"><div style="font-size:12px; font-weight:800; color:#059669;">GRATIS</div><div style="font-size:10px; opacity:0.55; text-decoration:line-through;">' + esc(formatRp(q.rawFee)) + '</div></div>'
+                      : '<div style="font-size:13px; font-weight:800; color:' + (q.exceeds ? '#94A3B8' : esc(theme.accentColor)) + ';">' + esc(formatRp(q.fee)) + '</div>';
+                    return '<button type="button" data-courier-svc="' + esc(q.service.id) + '" ' + (q.exceeds ? 'disabled' : '') + ' style="width:100%; text-align:left; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 11px; border-radius:10px; border:1px solid ' + (on ? esc(theme.accentColor) : esc(theme.borderColor)) + '; background:' + (on ? esc(theme.accentColor) + '14' : esc(theme.cardBg)) + '; color:' + esc(theme.textColor) + '; cursor:' + (q.exceeds ? 'not-allowed' : 'pointer') + '; opacity:' + (q.exceeds ? '0.6' : '1') + '; font-family:inherit;">' +
+                      '<div style="min-width:0; flex:1;"><div style="font-size:12px; font-weight:700;">' + (on ? '&#10003; ' : '') + esc(q.service.label) + '</div>' + sub + '</div>' +
+                      priceHtml +
+                    '</button>';
+                  }).join('');
+
+                  var billingHtml = '';
+                  if (est.billingPolicy === 'buyer_choice' && cAllowedModes.length > 1) {
+                    billingHtml = '<div style="border-radius:10px; border:1px solid ' + esc(theme.borderColor) + '; background:' + esc(theme.cardBg) + '; padding:10px; display:flex; flex-direction:column; gap:6px;">' +
+                      '<div style="font-size:11px; font-weight:700;">Cara Pemesanan &amp; Bayar ' + esc(cFeeLabel) + ':</div>' +
+                      cAllowedModes.map(function (m) {
+                        var mi = getCourierBillingInfoExp(m, cFeeLabel);
+                        var activeM = cEffMode === m;
+                        return '<button type="button" data-courier-bill="' + esc(m) + '" style="width:100%; text-align:left; padding:7px 9px; border-radius:8px; border:1px solid ' + (activeM ? esc(theme.accentColor) : esc(theme.borderColor)) + '; background:' + (activeM ? esc(theme.accentColor) + '12' : 'transparent') + '; color:' + esc(theme.textColor) + '; cursor:pointer; font-family:inherit;">' +
+                          '<div style="font-size:11px; font-weight:700;">' + (activeM ? '&#10003; ' : '') + esc(mi.title) + '</div>' +
+                          '<div style="font-size:10px; opacity:0.72; margin-top:2px;">' + esc(mi.desc) + '</div>' +
+                        '</button>';
+                      }).join('') +
+                    '</div>';
+                  } else {
+                    billingHtml = '<div style="border-radius:10px; border:1px solid ' + esc(theme.borderColor) + '; background:' + esc(theme.cardBg) + '; padding:9px 10px;">' +
+                      '<div style="font-size:11px; font-weight:700;">Info ' + esc(cFeeLabel) + ': ' + esc(cEffInfo.title) + '</div>' +
+                      '<div style="font-size:10px; opacity:0.75; margin-top:2px;">' + esc(cEffInfo.desc) + '</div>' +
+                      (cEffMode === 'buyer_self'
+                        ? '<a href="https://maps.google.com/?q=' + sLocInfo.lat.toFixed(6) + ',' + sLocInfo.lng.toFixed(6) + '" target="_blank" rel="noopener noreferrer" style="display:inline-block; margin-top:5px; font-size:10px; font-weight:700; color:#1D4ED8; text-decoration:underline;">Lihat Titik Jemput Toko di Google Maps</a>'
+                        : '') +
+                    '</div>';
+                  }
+
+                  quotesHtml =
+                    '<div id="lynk-courier-map" style="height:210px; width:100%; border-radius:10px; border:1px solid ' + esc(theme.borderColor) + '; overflow:hidden; z-index:0;"></div>' +
+                    '<div style="font-size:10px; opacity:0.7; text-align:center;">Geser Pin Biru (Lokasi Anda) atau klik peta jika kurang pas.</div>' +
+                    '<div style="border-radius:10px; border:1px solid ' + esc(theme.borderColor) + '; background:' + esc(theme.cardBg) + '; padding:8px 10px; font-size:11px; display:flex; flex-direction:column; gap:4px;">' +
+                      '<div><strong>Alamat:</strong> ' + esc(courierState.buyerAddress || 'Mencari nama jalan...') + '</div>' +
+                      '<div><strong>Jarak Rute:</strong> ' + (courierState.routeLoading ? 'Menghitung rute...' : (courierState.bufferedKm.toFixed(1) + ' km (dihitung ' + courierState.billedKm + ' km · +' + cBufPct + '%)' + (courierState.durationMin ? ' · ±' + courierState.durationMin + ' mnt' : ''))) + '</div>' +
+                    '</div>' +
+                    (cQuotes.length ? '<div style="display:flex; flex-direction:column; gap:6px;">' + qCards + '</div>' + billingHtml : '');
+                }
+
+                courierWidgetHtml =
+                  '<div style="border-radius:12px; border:1px solid ' + esc(theme.borderColor) + '; background:' + esc(theme.canvasBg || '#F8FBFE') + '; padding:11px; display:flex; flex-direction:column; gap:8px;">' +
+                    '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">' +
+                      '<span style="font-size:12px; font-weight:700;">Cek Estimasi ' + esc(cFeeLabel) + '</span>' +
+                      '<button type="button" id="lynk-courier-toggle-search" style="border:0; background:transparent; color:' + esc(theme.accentColor) + '; font-size:11px; font-weight:700; text-decoration:underline; cursor:pointer;">' + (courierState.showSearch ? 'Tutup Cari' : 'Cari Alamat / Peta') + '</button>' +
+                    '</div>' +
+                    '<button type="button" id="lynk-courier-gps-btn" ' + (courierState.gpsLoading ? 'disabled' : '') + ' style="width:100%; padding:10px 12px; border-radius:10px; border:0; background:' + esc(theme.accentColor) + '; color:#fff; font-size:12px; font-weight:700; cursor:pointer;">' +
+                      (courierState.gpsLoading ? 'Mendeteksi titik GPS...' : (courierState.buyerLat !== null ? 'Perbarui Lokasi GPS Saya' : 'Aktifkan GPS & Lihat Lokasi Saya')) +
+                    '</button>' +
+                    '<div style="display:flex; flex-direction:column; gap:4px;">' +
+                      '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">' +
+                        '<span style="font-size:10.5px; font-weight:600; opacity:0.8;">Atau tempel link lokasi Google Maps</span>' +
+                        '<a href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" style="font-size:10px; font-weight:700; color:#2563EB; text-decoration:underline; white-space:nowrap;">Buka Google Maps &#8599;</a>' +
+                      '</div>' +
+                      '<div style="display:flex; gap:6px;">' +
+                        '<input id="lynk-courier-gmap-input" type="text" value="' + esc(courierState.gmapLink || '') + '" placeholder="Tempel link share Maps (maps.app.goo.gl)..." style="flex:1; min-width:0; padding:7px 9px; border-radius:8px; border:1px solid ' + esc(theme.borderColor) + '; font-size:11px; background:' + esc(theme.cardBg) + '; color:' + esc(theme.textColor) + ';" />' +
+                        '<button type="button" id="lynk-courier-gmap-btn" ' + (courierState.gmapLoading ? 'disabled' : '') + ' style="padding:7px 10px; border-radius:8px; border:0; background:#17243D; color:#fff; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;">' + (courierState.gmapLoading ? 'Membaca...' : 'Pakai Link') + '</button>' +
+                      '</div>' +
+                    '</div>' +
+                    (courierState.errorMsg ? '<div style="font-size:10.5px; color:#92400E; background:#FFFBEB; border:1px solid #FDE68A; border-radius:8px; padding:6px 8px;">' + esc(courierState.errorMsg) + '</div>' : '') +
+                    searchBoxHtml +
+                    quotesHtml +
+                  '</div>';
+              }
+
+              if (activeNoteBoxHtml || pickupItemHtml || gridInputsHtml || checkHtml || courierWidgetHtml) {
+                activeDetailsHtml = '<div style="display:flex; flex-direction:column; gap:10px;">' + activeNoteBoxHtml + pickupItemHtml + gridInputsHtml + checkHtml + courierWidgetHtml + '</div>';
+              }
+            }
+
+            var shipPickerListHtml = (shipPickerOpen && enabledOpts.length > 1)
+              ? '<div style="border-radius:12px; border:1px solid ' + esc(theme.borderColor) + '; padding:8px; display:flex; flex-direction:column; gap:6px;">' +
+                  '<div style="font-size:11px; font-weight:600; opacity:0.65; padding:0 4px;">Pilih salah satu layanan:</div>' +
+                  enabledOpts.map(function (opt, idx) {
+                    var on = activeOpt && activeOpt.id === opt.id;
+                    return '<button type="button" data-ship-opt="' + esc(opt.id) + '" style="width:100%; text-align:left; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 11px; border-radius:10px; border:1px solid ' + (on ? esc(theme.accentColor) : esc(theme.borderColor)) + '; background:' + (on ? esc(theme.accentColor) + '14' : 'transparent') + '; color:' + esc(theme.textColor) + '; cursor:pointer; font-family:inherit;">' +
+                      '<span style="font-size:12px; font-weight:600;">' + (idx + 1) + '. ' + esc(opt.label) + '</span>' +
+                      (on ? '<span style="font-size:10px; font-weight:700; color:' + esc(theme.accentColor) + ';">Terpilih</span>' : '') +
+                    '</button>';
+                  }).join('') +
+                '</div>'
+              : '';
+
             var shipSecHeading = (cfg && cfg.shippingSectionTitle && String(cfg.shippingSectionTitle).trim()) || 'Pilihan';
-            var shippingSectionHtml = showChoices
+            var shippingSectionHtml = (showChoices && activeOpt)
               ? '<div style="background:' + esc(theme.cardBg) + '; border:1px solid ' + esc(theme.borderColor) + '; border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:10px;">' +
                   '<div style="font-size:13px; font-weight:700;">' + esc(shipSecHeading) + '</div>' +
-                  '<div style="display:flex; flex-direction:column; gap:8px;">' + shipCardsHtml + '</div>' +
-                  activeNoteBoxHtml +
+                  '<div style="border-radius:12px; border:1px solid ' + esc(theme.accentColor) + '; background:' + esc(theme.accentColor) + '14; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:10px;">' +
+                    '<div style="min-width:0; flex:1;">' +
+                      '<div style="font-size:12px; font-weight:700; line-height:1.35;">&#10003; ' + esc(activeOpt.label) + '</div>' +
+                      (enabledOpts.length > 1 ? '<div style="font-size:10px; opacity:0.7; margin-top:2px;">Pilihan aktif &middot; ' + enabledOpts.length + ' opsi tersedia</div>' : '') +
+                    '</div>' +
+                    (enabledOpts.length > 1
+                      ? '<button type="button" data-ship-picker-toggle style="padding:5px 10px; border-radius:8px; border:1px solid ' + esc(theme.accentColor) + '; background:' + esc(theme.cardBg) + '; color:' + esc(theme.accentColor) + '; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;">' + (shipPickerOpen ? 'Tutup &#9652;' : 'Ganti &#9662;') + '</button>'
+                      : '') +
+                  '</div>' +
+                  shipPickerListHtml +
+                  activeDetailsHtml +
                 '</div>'
               : '';
 
@@ -3666,6 +4161,21 @@ ${bodyBlocks}
                   }).join('') +
                 '</div>';
 
+            var activeCourierSummarySel = (showChoices && activeOpt) ? getActiveCourierSelectionExp(activeOpt, totals.sum) : null;
+            var courierSummaryRowHtml = '';
+            var finalSummarySum = totals.sum;
+            if (activeCourierSummarySel) {
+              if (activeCourierSummarySel.isFree) {
+                courierSummaryRowHtml = '<div style="display:flex; justify-content:space-between; font-size:12px;"><span>' + esc(activeCourierSummarySel.feeLabel + ' (' + activeCourierSummarySel.serviceLabel + ')') + '</span><span style="font-weight:700; color:#059669;">GRATIS</span></div>';
+              } else if (activeCourierSummarySel.includeInTotal) {
+                finalSummarySum += activeCourierSummarySel.fee;
+                courierSummaryRowHtml = '<div style="display:flex; justify-content:space-between; font-size:12px;"><span>Est. ' + esc(activeCourierSummarySel.feeLabel + ' (' + activeCourierSummarySel.serviceLabel + ')') + '</span><span style="font-weight:700; color:' + esc(theme.accentColor) + ';">' + esc(formatRp(activeCourierSummarySel.fee)) + '</span></div>';
+              } else {
+                var cTag = activeCourierSummarySel.billingMode === 'seller_cod' ? 'Bayar ke Kurir' : 'Pesan Sendiri';
+                courierSummaryRowHtml = '<div style="display:flex; justify-content:space-between; font-size:12px; opacity:0.85;"><span>Est. ' + esc(activeCourierSummarySel.feeLabel + ' (' + activeCourierSummarySel.serviceLabel + ')') + '</span><span style="font-weight:600;">' + esc(formatRp(activeCourierSummarySel.fee)) + ' (' + cTag + ')</span></div>';
+              }
+            }
+
             cartView.innerHTML =
               '<div style="display:flex; flex-direction:column; gap:14px;">' +
                 '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">' +
@@ -3675,11 +4185,12 @@ ${bodyBlocks}
                 '<div style="background:' + esc(theme.cardBg) + '; border:1px solid ' + esc(theme.borderColor) + '; border-radius:16px; overflow:hidden;">' +
                   itemsHtml +
                 '</div>' +
-                customerFormHtml +
                 shippingSectionHtml +
+                customerFormHtml +
                 '<div style="background:' + esc(theme.cardBg) + '; border:1px solid ' + esc(theme.borderColor) + '; border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:10px;">' +
                   '<div style="display:flex; justify-content:space-between; font-size:12px; opacity:0.75;"><span>Total Item</span><span style="font-weight:600;">' + totals.count + ' produk</span></div>' +
-                  '<div style="display:flex; justify-content:space-between; align-items:center;"><span style="font-size:13px; font-weight:700;">Total Estimasi</span><span style="font-size:16px; font-weight:700; color:' + esc(theme.accentColor) + ';">' + (totals.sum > 0 ? formatRp(totals.sum) : 'Sesuai konfirmasi WA') + '</span></div>' +
+                  courierSummaryRowHtml +
+                  '<div style="display:flex; justify-content:space-between; align-items:center;"><span style="font-size:13px; font-weight:700;">Total Estimasi</span><span style="font-size:16px; font-weight:700; color:' + esc(theme.accentColor) + ';">' + (finalSummarySum > 0 ? formatRp(finalSummarySum) : 'Sesuai konfirmasi WA') + '</span></div>' +
                   '<div id="lynk-cart-error" style="display:none; font-size:12px; font-weight:600; color:#B91C1C; background:#FEF2F2; border:1px solid #FECACA; border-radius:10px; padding:8px 12px; line-height:1.45;"></div>' +
                   waSectionHtml +
                 '</div>' +
@@ -3702,6 +4213,31 @@ ${bodyBlocks}
               var gCustomFields = getCustomerFields(gCfg).map(function (cf) {
                 return { label: cf.label, value: customer.customValues[cf.id] || '' };
               });
+              var gSubtotal = gItems.reduce(function (s, it) { return s + (it.unitPrice || 0) * (it.qty || 1); }, 0);
+              var gCourierSel = (gShowChoices && gSelOpt) ? getActiveCourierSelectionExp(gSelOpt, gSubtotal) : null;
+              var gCourierLines = [];
+              var gCourierSummaryLine = '';
+              var gCourierBilledFee = 0;
+              if (gCourierSel) {
+                var cFeeTxt = gCourierSel.isFree ? 'GRATIS (Min. belanja terpenuhi)' : (formatRp(gCourierSel.fee) + ' (Estimasi)');
+                gCourierLines.push('Kurir / Armada: ' + gCourierSel.serviceLabel);
+                gCourierLines.push('Jarak Rute: ' + gCourierSel.bufferedKm.toFixed(1) + ' km (dihitung ' + gCourierSel.billedKm + ' km)');
+                gCourierLines.push('Estimasi ' + gCourierSel.feeLabel + ': ' + cFeeTxt);
+                gCourierLines.push('Skema ' + gCourierSel.feeLabel + ': ' + gCourierSel.billingWa);
+                if (gCourierSel.buyerAddress && gCourierSel.buyerAddress !== 'Mencari nama jalan...') {
+                  gCourierLines.push('Titik Alamat: ' + gCourierSel.buyerAddress);
+                }
+                gCourierLines.push('Pin Pembeli: https://maps.google.com/?q=' + gCourierSel.buyerLat.toFixed(6) + ',' + gCourierSel.buyerLng.toFixed(6));
+                gCourierLines.push('Cek Rute: https://www.google.com/maps/dir/?api=1&origin=' + gCourierSel.storeLat.toFixed(6) + ',' + gCourierSel.storeLng.toFixed(6) + '&destination=' + gCourierSel.buyerLat.toFixed(6) + ',' + gCourierSel.buyerLng.toFixed(6) + '&travelmode=two-wheeler');
+                if (gCourierSel.isFree) {
+                  gCourierSummaryLine = gCourierSel.feeLabel + ' (' + gCourierSel.serviceLabel + '): GRATIS';
+                } else if (gCourierSel.includeInTotal) {
+                  gCourierBilledFee = gCourierSel.fee;
+                  gCourierSummaryLine = 'Estimasi ' + gCourierSel.feeLabel + ' (' + gCourierSel.serviceLabel + '): ' + formatRp(gCourierSel.fee);
+                } else {
+                  gCourierSummaryLine = 'Estimasi ' + gCourierSel.feeLabel + ' (' + gCourierSel.serviceLabel + '): ' + formatRp(gCourierSel.fee) + ' (' + (gCourierSel.billingMode === 'seller_cod' ? 'Bayar ke Kurir' : 'Pesan Sendiri') + ')';
+                }
+              }
               return {
                 name: gCfg.askCustomerInfo !== false ? customer.name : '',
                 phone: gCfg.askCustomerInfo !== false ? customer.phone : '',
@@ -3721,7 +4257,10 @@ ${bodyBlocks}
                 pickupNote: gShowChoices && gSelOpt && gSelOpt.id === 'ambil_sendiri' ? gPickupNote : '',
                 shippingNoteTitle: gShowChoices && gSelOpt ? (gSelOpt.noteTitle || 'Catatan:') : '',
                 shippingNote: gShowChoices && gSelOpt && gSelOpt.noteText ? gSelOpt.noteText.trim() : '',
-                shippingNotes: gShowChoices && gSelOpt ? getOptionNotes(gSelOpt) : []
+                shippingNotes: gShowChoices && gSelOpt ? getOptionNotes(gSelOpt) : [],
+                courierLines: gCourierLines,
+                courierSummaryLine: gCourierSummaryLine,
+                courierBilledFee: gCourierBilledFee
               };
             }
 
@@ -3851,6 +4390,14 @@ ${bodyBlocks}
               });
             });
 
+            var shipPickerBtn = cartView.querySelector('[data-ship-picker-toggle]');
+            if (shipPickerBtn) {
+              shipPickerBtn.addEventListener('click', function () {
+                shipPickerOpen = !shipPickerOpen;
+                renderCartPage();
+              });
+            }
+
             cartView.querySelectorAll('[data-ship-opt]').forEach(function (lbl) {
               lbl.addEventListener('click', function () {
                 var nextMethod = lbl.getAttribute('data-ship-opt') || 'makan_ditempat';
@@ -3858,10 +4405,173 @@ ${bodyBlocks}
                   customer.shippingMethod = nextMethod;
                   customer.checklistConfirmed = false;
                   customer.checklistChecked = {};
+                }
+                shipPickerOpen = false;
+                renderCartPage();
+              });
+            });
+
+            // Courier estimator interactive listeners + Leaflet map mount
+            var cGpsBtn = document.getElementById('lynk-courier-gps-btn');
+            if (cGpsBtn && activeOpt && activeOpt.courierEstimator && activeOpt.courierEstimator.enabled) {
+              var cBufVal = typeof activeOpt.courierEstimator.bufferPercent === 'number' ? activeOpt.courierEstimator.bufferPercent : 10;
+              cGpsBtn.addEventListener('click', function () {
+                if (!navigator.geolocation) {
+                  courierState.errorMsg = 'Browser tidak mendukung GPS. Gunakan pencarian alamat atau pilih titik di peta.';
+                  courierState.showSearch = true;
+                  renderCartPage();
+                  return;
+                }
+                courierState.gpsLoading = true;
+                courierState.errorMsg = '';
+                renderCartPage();
+                navigator.geolocation.getCurrentPosition(
+                  function (pos) {
+                    courierState.gpsLoading = false;
+                    fetchCourierRouteExp(pos.coords.latitude, pos.coords.longitude, cBufVal, renderCartPage);
+                  },
+                  function () {
+                    courierState.gpsLoading = false;
+                    courierState.errorMsg = 'Izin GPS belum aktif. Anda bisa cari nama jalan atau geser pin di peta.';
+                    courierState.showSearch = true;
+                    var sLoc = getStoreLatLng();
+                    if (courierState.buyerLat === null) {
+                      fetchCourierRouteExp(sLoc.lat + 0.015, sLoc.lng + 0.012, cBufVal, renderCartPage);
+                    } else {
+                      renderCartPage();
+                    }
+                  },
+                  { enableHighAccuracy: true, timeout: 10000 }
+                );
+              });
+            }
+            var cGmapInput = document.getElementById('lynk-courier-gmap-input');
+            var cGmapBtn = document.getElementById('lynk-courier-gmap-btn');
+            if (cGmapInput) {
+              cGmapInput.addEventListener('input', function () { courierState.gmapLink = cGmapInput.value; });
+              cGmapInput.addEventListener('paste', function (ev) {
+                if (!activeOpt || !activeOpt.courierEstimator) return;
+                var pasted = (ev.clipboardData && ev.clipboardData.getData('text')) || '';
+                if (pasted && (extractGmapsUrlExp(pasted) || parseGmapsCoordsExp(pasted))) {
+                  ev.preventDefault();
+                  courierState.gmapLink = pasted;
+                  var cBufGP = typeof activeOpt.courierEstimator.bufferPercent === 'number' ? activeOpt.courierEstimator.bufferPercent : 10;
+                  resolveGmapsLinkExp(pasted, cBufGP, renderCartPage);
+                }
+              });
+              cGmapInput.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter' && activeOpt && activeOpt.courierEstimator) {
+                  ev.preventDefault();
+                  var cBufG = typeof activeOpt.courierEstimator.bufferPercent === 'number' ? activeOpt.courierEstimator.bufferPercent : 10;
+                  resolveGmapsLinkExp(cGmapInput.value, cBufG, renderCartPage);
+                }
+              });
+            }
+            if (cGmapBtn && activeOpt && activeOpt.courierEstimator) {
+              var cBufG2 = typeof activeOpt.courierEstimator.bufferPercent === 'number' ? activeOpt.courierEstimator.bufferPercent : 10;
+              cGmapBtn.addEventListener('click', function () {
+                resolveGmapsLinkExp(courierState.gmapLink, cBufG2, renderCartPage);
+              });
+            }
+            var cToggleSearch = document.getElementById('lynk-courier-toggle-search');
+            if (cToggleSearch && activeOpt && activeOpt.courierEstimator) {
+              var cBufSearch = typeof activeOpt.courierEstimator.bufferPercent === 'number' ? activeOpt.courierEstimator.bufferPercent : 10;
+              cToggleSearch.addEventListener('click', function () {
+                courierState.showSearch = !courierState.showSearch;
+                if (courierState.showSearch && courierState.buyerLat === null) {
+                  var sLoc = getStoreLatLng();
+                  fetchCourierRouteExp(sLoc.lat + 0.015, sLoc.lng + 0.012, cBufSearch, renderCartPage);
+                } else {
                   renderCartPage();
                 }
               });
+            }
+            var cSearchInput = document.getElementById('lynk-courier-search-input');
+            if (cSearchInput) {
+              cSearchInput.addEventListener('input', function () { courierState.searchQuery = cSearchInput.value; });
+            }
+            var cSearchBtn = document.getElementById('lynk-courier-search-btn');
+            if (cSearchBtn) {
+              cSearchBtn.addEventListener('click', function () {
+                var q = (courierState.searchQuery || '').trim();
+                if (q.length < 3) return;
+                if ((extractGmapsUrlExp(q) || parseGmapsCoordsExp(q)) && activeOpt && activeOpt.courierEstimator) {
+                  var cBufQS = typeof activeOpt.courierEstimator.bufferPercent === 'number' ? activeOpt.courierEstimator.bufferPercent : 10;
+                  courierState.searchQuery = '';
+                  resolveGmapsLinkExp(q, cBufQS, renderCartPage);
+                  return;
+                }
+                fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&q=' + encodeURIComponent(q) + '&countrycodes=id&limit=4&accept-language=id')
+                  .then(function (r) { return r.json(); })
+                  .then(function (arr) {
+                    courierState.searchResults = Array.isArray(arr)
+                      ? arr.map(function (it) { return { displayName: String(it.display_name || ''), lat: parseFloat(it.lat), lng: parseFloat(it.lon) }; }).filter(function (x) { return x.displayName && isFinite(x.lat) && isFinite(x.lng); })
+                      : [];
+                    renderCartPage();
+                  })
+                  .catch(function () {});
+              });
+            }
+            cartView.querySelectorAll('[data-courier-place]').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                var idx = Number(btn.getAttribute('data-courier-place'));
+                var picked = courierState.searchResults[idx];
+                if (picked && activeOpt && activeOpt.courierEstimator) {
+                  courierState.searchResults = [];
+                  courierState.searchQuery = '';
+                  var cBufP = typeof activeOpt.courierEstimator.bufferPercent === 'number' ? activeOpt.courierEstimator.bufferPercent : 10;
+                  fetchCourierRouteExp(picked.lat, picked.lng, cBufP, renderCartPage);
+                }
+              });
             });
+            cartView.querySelectorAll('[data-courier-svc]').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                courierState.serviceId = btn.getAttribute('data-courier-svc') || '';
+                renderCartPage();
+              });
+            });
+            cartView.querySelectorAll('[data-courier-bill]').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                courierState.billingMode = btn.getAttribute('data-courier-bill') || '';
+                renderCartPage();
+              });
+            });
+            var cMapEl = document.getElementById('lynk-courier-map');
+            if (cMapEl && typeof window.L !== 'undefined' && courierState.buyerLat !== null && courierState.buyerLng !== null && activeOpt && activeOpt.courierEstimator) {
+              if (courierLeafletMap) {
+                try { courierLeafletMap.remove(); } catch (e) {}
+                courierLeafletMap = null;
+              }
+              var sLocM = getStoreLatLng();
+              var cBufM = typeof activeOpt.courierEstimator.bufferPercent === 'number' ? activeOpt.courierEstimator.bufferPercent : 10;
+              var mInst = window.L.map(cMapEl).setView([courierState.buyerLat, courierState.buyerLng], 14);
+              window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(mInst);
+              var makePin = function (col, txt) {
+                return window.L.divIcon({
+                  className: 'lb-exp-pin',
+                  html: '<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);"><div style="background:' + col + ';color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:999px;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,0.25);">' + txt + '</div><div style="width:12px;height:12px;border-radius:999px;background:' + col + ';border:2px solid #fff;margin-top:2px;"></div></div>',
+                  iconSize: [0, 0],
+                  iconAnchor: [0, 0]
+                });
+              };
+              window.L.marker([sLocM.lat, sLocM.lng], { draggable: false, icon: makePin('#DC2626', esc(sLocM.label)) }).addTo(mInst);
+              var bPin = window.L.marker([courierState.buyerLat, courierState.buyerLng], { draggable: true, icon: makePin('#2563EB', 'Lokasi Anda') }).addTo(mInst);
+              bPin.on('dragend', function () {
+                var p = bPin.getLatLng();
+                fetchCourierRouteExp(p.lat, p.lng, cBufM, renderCartPage);
+              });
+              mInst.on('click', function (ev) {
+                fetchCourierRouteExp(ev.latlng.lat, ev.latlng.lng, cBufM, renderCartPage);
+              });
+              if (Array.isArray(courierState.polylineCoords) && courierState.polylineCoords.length > 1) {
+                var line = window.L.polyline(courierState.polylineCoords, { color: theme.accentColor || '#059669', weight: 4, opacity: 0.85 }).addTo(mInst);
+                mInst.fitBounds(line.getBounds(), { padding: [30, 30], maxZoom: 15 });
+              } else {
+                mInst.fitBounds(window.L.latLngBounds([[sLocM.lat, sLocM.lng], [courierState.buyerLat, courierState.buyerLng]]), { padding: [30, 30], maxZoom: 15 });
+              }
+              courierLeafletMap = mInst;
+              setTimeout(function () { try { mInst.invalidateSize(); } catch (e) {} }, 180);
+            }
 
             var sTime = document.getElementById('lynk-ship-time');
             var sGuests = document.getElementById('lynk-ship-guests');
@@ -4552,6 +5262,589 @@ ${bodyBlocks}
           var timer = setInterval(function () { goTo(activeIdx + 1); }, intervalMs);
           sliderEl.addEventListener('mouseenter', function () { clearInterval(timer); });
         }
+      });
+
+      // Pembungkus Animasi Card 3D Runtime (Slider 3D Melayang & Wadah 3D Tunggal)
+      document.querySelectorAll('[data-lb-widget3d]').forEach(function (rootEl) {
+        var mode = rootEl.getAttribute('data-w3d-mode') || 'widget_3d_slider';
+        var isSlider3D = mode === 'widget_3d_slider';
+        var stage = rootEl.querySelector(':scope > .lynk-w3d-stage');
+        var track = stage ? stage.querySelector(':scope > .lynk-w3d-track') : null;
+        var scenes = Array.prototype.slice.call(rootEl.querySelectorAll(':scope > .lynk-w3d-stage > .lynk-w3d-track > .lynk-w3d-slot > .lynk-w3d-scene, :scope > .lynk-w3d-stage > .lynk-w3d-single > .lynk-w3d-slot > .lynk-w3d-scene'));
+        if (!stage || scenes.length === 0) return;
+
+        var cardW = Math.max(40, Math.min(96, Number(rootEl.getAttribute('data-w3d-width') || 56)));
+        var gap = Math.max(4, Math.min(96, Number(rootEl.getAttribute('data-w3d-gap') || 54)));
+        var speedMs = Math.max(150, Math.min(1200, Number(rootEl.getAttribute('data-w3d-speed') || 420)));
+        var loop = rootEl.getAttribute('data-w3d-loop') === '1';
+        var autoplay = rootEl.getAttribute('data-w3d-autoplay') === '1';
+        var intervalMs = Math.max(1500, Number(rootEl.getAttribute('data-w3d-autoplay-interval') || 4000));
+        var touchSwipe = rootEl.getAttribute('data-w3d-touch') !== '0';
+        var mouseDrag = rootEl.getAttribute('data-w3d-mouse') !== '0';
+        var ambientOn = rootEl.getAttribute('data-w3d-ambient') === '1';
+        var interactiveOn = rootEl.getAttribute('data-w3d-interactive') === '1';
+        var rxMax = Number(rootEl.getAttribute('data-w3d-rx') || 5) * 1.45;
+        var ryMax = Number(rootEl.getAttribute('data-w3d-ry') || 11) * 1.25;
+        var shMax = Number(rootEl.getAttribute('data-w3d-sh') || 10) * 1.8;
+        var floatingShadow = rootEl.getAttribute('data-w3d-shadow') === '1';
+
+        var dots = Array.prototype.slice.call(rootEl.querySelectorAll(':scope > .lynk-w3d-dots .lynk-w3d-dot'));
+        var prevBtn = stage.querySelector(':scope > .lynk-w3d-prev');
+        var nextBtn = stage.querySelector(':scope > .lynk-w3d-next');
+        var activeIdx = 0;
+        var dragging = false;
+        var dragOffset = 0;
+        var suppressClickUntil = 0;
+
+        function isInteractiveNode(t) {
+          return !!(t && t.closest && t.closest('button, a, input, textarea, select, option, label, [role="button"], [data-no-card-swipe="true"]'));
+        }
+        function hasInnerHorizScroll(t) {
+          var el = t;
+          while (el && el !== stage) {
+            if (el.getAttribute && el.getAttribute('data-w3d-outer-track') === 'true') break;
+            var cs = window.getComputedStyle(el);
+            if ((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 4) {
+              return true;
+            }
+            el = el.parentElement;
+          }
+          return false;
+        }
+
+        function applyTrackTransform(animated) {
+          if (!track || !isSlider3D) return;
+          var padPct = (100 - cardW) / 2;
+          track.style.transition = animated ? ('transform ' + speedMs + 'ms cubic-bezier(0.22,1,0.36,1)') : 'none';
+          track.style.transform = 'translate3d(calc(' + padPct + '% - ' + (activeIdx * cardW) + '% - ' + (activeIdx * gap) + 'px + ' + dragOffset + 'px), 0, 0)';
+        }
+
+        function syncScenes() {
+          scenes.forEach(function (sc, idx) {
+            var isAct = !isSlider3D || idx === activeIdx;
+            sc.style.zIndex = isAct ? '5' : '2';
+            sc.style.opacity = isAct ? '1' : '0.88';
+            sc.style.cursor = (!isAct && isSlider3D) ? 'pointer' : '';
+            if (isSlider3D) {
+              if (idx < activeIdx) sc.style.transform = 'perspective(840px) rotateY(7deg) scale(0.92)';
+              else if (idx > activeIdx) sc.style.transform = 'perspective(840px) rotateY(-7deg) scale(0.92)';
+              else sc.style.transform = '';
+            }
+            var tiltEl = sc.querySelector(':scope > .lynk-w3d-tilt');
+            var cardBox = tiltEl ? tiltEl.querySelector(':scope > .lynk-w3d-cardbox') : null;
+            var sheenWrap = cardBox ? cardBox.querySelector(':scope > .lynk-w3d-sheen-wrap') : null;
+            if (tiltEl) {
+              if (isAct && ambientOn) tiltEl.classList.add('lynk-w3d-tilt-ambient');
+              else tiltEl.classList.remove('lynk-w3d-tilt-ambient');
+              tiltEl.style.transform = '';
+            }
+            if (cardBox) {
+              if (isAct && floatingShadow && ambientOn) cardBox.classList.add('lynk-w3d-shadow-ambient');
+              else cardBox.classList.remove('lynk-w3d-shadow-ambient');
+              cardBox.style.boxShadow = !floatingShadow
+                ? ''
+                : isAct
+                ? '0 22px 38px -8px rgba(15,23,42,0.22),0 8px 18px -6px rgba(15,23,42,0.10)'
+                : '0 10px 24px -10px rgba(15,23,42,0.14)';
+            }
+            if (sheenWrap) {
+              sheenWrap.style.display = (isAct && ambientOn) ? '' : 'none';
+            }
+          });
+          dots.forEach(function (dot, idx) {
+            var isOv = dot.getAttribute('data-dot-overlay') === '1';
+            var sz = idx === activeIdx ? '7px' : '6px';
+            dot.style.width = sz;
+            dot.style.height = sz;
+            dot.style.background = idx === activeIdx ? (isOv ? '#FFFFFF' : '#17243D') : (isOv ? 'rgba(255,255,255,0.45)' : '#CBD5E1');
+          });
+          if (prevBtn) prevBtn.style.opacity = (!loop && activeIdx === 0) ? '0.3' : '1';
+          if (nextBtn) nextBtn.style.opacity = (!loop && activeIdx >= scenes.length - 1) ? '0.3' : '1';
+        }
+
+        function goTo(next) {
+          if (!isSlider3D || scenes.length <= 1) return;
+          var target = next;
+          if (target < 0) target = loop ? scenes.length - 1 : 0;
+          if (target >= scenes.length) target = loop ? 0 : scenes.length - 1;
+          activeIdx = target;
+          dragOffset = 0;
+          applyTrackTransform(true);
+          syncScenes();
+        }
+
+        if (prevBtn) prevBtn.addEventListener('click', function (e) { e.stopPropagation(); goTo(activeIdx - 1); });
+        if (nextBtn) nextBtn.addEventListener('click', function (e) { e.stopPropagation(); goTo(activeIdx + 1); });
+        dots.forEach(function (dot, i) {
+          dot.addEventListener('click', function (e) { e.stopPropagation(); goTo(i); });
+        });
+
+        scenes.forEach(function (sc, idx) {
+          sc.addEventListener('click', function (e) {
+            if (Date.now() < suppressClickUntil) {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
+            if (isSlider3D && idx !== activeIdx) {
+              e.stopPropagation();
+              goTo(idx);
+            }
+          });
+          if (interactiveOn) {
+            sc.addEventListener('pointermove', function (e) {
+              if (dragging || e.pointerType === 'touch') return;
+              if (isSlider3D && idx !== activeIdx) return;
+              var rect = sc.getBoundingClientRect();
+              if (!rect.width || !rect.height) return;
+              var nx = (e.clientX - rect.left) / rect.width - 0.5;
+              var ny = (e.clientY - rect.top) / rect.height - 0.5;
+              var tiltEl = sc.querySelector(':scope > .lynk-w3d-tilt');
+              var cardBox = tiltEl ? tiltEl.querySelector(':scope > .lynk-w3d-cardbox') : null;
+              if (tiltEl) {
+                tiltEl.classList.remove('lynk-w3d-tilt-ambient');
+                tiltEl.style.transition = 'transform 110ms ease-out';
+                tiltEl.style.transform = 'rotateX(' + (-ny * rxMax * 2).toFixed(2) + 'deg) rotateY(' + (nx * ryMax * 2).toFixed(2) + 'deg) translateY(-4px)';
+              }
+              if (cardBox && floatingShadow) {
+                cardBox.classList.remove('lynk-w3d-shadow-ambient');
+                cardBox.style.transition = 'box-shadow 120ms ease-out';
+                cardBox.style.boxShadow = (-nx * shMax).toFixed(1) + 'px ' + (20 - ny * 8).toFixed(1) + 'px 38px -8px rgba(15,23,42,0.25), 0 8px 18px -6px rgba(15,23,42,0.12)';
+              }
+            });
+            sc.addEventListener('pointerleave', function () {
+              var tiltEl = sc.querySelector(':scope > .lynk-w3d-tilt');
+              var cardBox = tiltEl ? tiltEl.querySelector(':scope > .lynk-w3d-cardbox') : null;
+              var isAct = !isSlider3D || idx === activeIdx;
+              if (tiltEl) {
+                tiltEl.style.transition = 'transform 380ms cubic-bezier(0.22,1,0.36,1)';
+                tiltEl.style.transform = '';
+                if (isAct && ambientOn) tiltEl.classList.add('lynk-w3d-tilt-ambient');
+              }
+              if (cardBox && floatingShadow) {
+                cardBox.style.transition = 'box-shadow 360ms ease';
+                cardBox.style.boxShadow = isAct
+                  ? '0 22px 38px -8px rgba(15,23,42,0.22),0 8px 18px -6px rgba(15,23,42,0.10)'
+                  : '0 10px 24px -10px rgba(15,23,42,0.14)';
+                if (isAct && ambientOn) cardBox.classList.add('lynk-w3d-shadow-ambient');
+              }
+            });
+          }
+        });
+
+        if (isSlider3D && scenes.length > 1) {
+          var pActive = false;
+          var pId = -1;
+          var startX = 0;
+          var startY = 0;
+          var startT = 0;
+          var axis = 'none';
+          stage.addEventListener('pointerdown', function (e) {
+            if (e.pointerType === 'mouse' && (!mouseDrag || e.button !== 0)) return;
+            if (e.pointerType === 'touch' && !touchSwipe) return;
+            if (isInteractiveNode(e.target) || hasInnerHorizScroll(e.target)) return;
+            pActive = true;
+            pId = e.pointerId;
+            startX = e.clientX;
+            startY = e.clientY;
+            startT = Date.now();
+            axis = 'none';
+          });
+          stage.addEventListener('pointermove', function (e) {
+            if (!pActive || e.pointerId !== pId) return;
+            var dx = e.clientX - startX;
+            var dy = e.clientY - startY;
+            if (axis === 'none') {
+              if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+              if (Math.abs(dy) > Math.abs(dx) * 1.05) {
+                axis = 'y';
+                pActive = false;
+                return;
+              }
+              axis = 'x';
+              dragging = true;
+              try { stage.setPointerCapture(pId); } catch (_) {}
+            }
+            if (axis === 'x') {
+              var atEdge = (activeIdx === 0 && dx > 0 && !loop) || (activeIdx === scenes.length - 1 && dx < 0 && !loop);
+              dragOffset = atEdge ? dx * 0.28 : dx;
+              applyTrackTransform(false);
+            }
+          });
+          function endDrag(e) {
+            if (!pActive || e.pointerId !== pId) return;
+            pActive = false;
+            if (axis === 'x') {
+              var dx = e.clientX - startX;
+              var vel = Math.abs(dx) / Math.max(1, Date.now() - startT);
+              var thr = Math.max(36, (stage.clientWidth || 340) * 0.14);
+              dragging = false;
+              dragOffset = 0;
+              if (dx <= -thr || (dx < -22 && vel > 0.35)) goTo(activeIdx + 1);
+              else if (dx >= thr || (dx > 22 && vel > 0.35)) goTo(activeIdx - 1);
+              else applyTrackTransform(true);
+              suppressClickUntil = Date.now() + 260;
+              try { stage.releasePointerCapture(pId); } catch (_) {}
+            }
+            axis = 'none';
+          }
+          stage.addEventListener('pointerup', endDrag);
+          stage.addEventListener('pointercancel', endDrag);
+
+          if (autoplay) {
+            var w3dTimer = setInterval(function () {
+              if (!dragging) goTo((activeIdx + 1) % scenes.length);
+            }, intervalMs);
+            rootEl.addEventListener('mouseenter', function () { clearInterval(w3dTimer); });
+          }
+        }
+
+        applyTrackTransform(false);
+        syncScenes();
+      });
+
+      // Tumpukan Card 3D Vertikal Runtime (Tak Terbatas Atas/Bawah + Jarak Antar Kotak)
+      document.querySelectorAll('[data-lb-stack3d]').forEach(function (rootEl) {
+        var stage = rootEl.querySelector(':scope > .lynk-stk3d-stage');
+        var cards = Array.prototype.slice.call(rootEl.querySelectorAll(':scope > .lynk-stk3d-stage > .lynk-stk3d-viewport > .lynk-stk3d-card'));
+        var N = cards.length;
+        if (!stage || N === 0) return;
+
+        var peekGap = Math.max(4, Math.min(64, Number(rootEl.getAttribute('data-stk-gap') || 16)));
+        var scaleStep = Math.max(3, Math.min(12, Number(rootEl.getAttribute('data-stk-scale') || 6))) / 100;
+        var visCount = Math.max(2, Math.min(5, Number(rootEl.getAttribute('data-stk-vis') || 4)));
+        var isTop = (rootEl.getAttribute('data-stk-dir') || 'top') !== 'bottom';
+        var cardH = Math.max(200, Math.min(760, Number(rootEl.getAttribute('data-stk-height') || 380)));
+        var speedMs = Math.max(180, Math.min(900, Number(rootEl.getAttribute('data-stk-speed') || 420)));
+        var innerScroll = rootEl.getAttribute('data-stk-scroll') !== '0';
+        var floatingShadow = rootEl.getAttribute('data-stk-shadow') !== '0';
+        var loop = rootEl.getAttribute('data-stk-loop') !== '0';
+        var isCircular = loop && N > 1;
+        var autoplay = rootEl.getAttribute('data-stk-autoplay') === '1';
+        var intervalMs = Math.max(1500, Number(rootEl.getAttribute('data-stk-autoplay-interval') || 4200));
+        var touchSwipe = rootEl.getAttribute('data-stk-touch') !== '0';
+        var mouseDrag = rootEl.getAttribute('data-stk-mouse') !== '0';
+
+        var dots = Array.prototype.slice.call(rootEl.querySelectorAll(':scope > .lynk-stk3d-dots .lynk-stk3d-dot'));
+        var prevBtn = stage.querySelector(':scope > .lynk-stk3d-arrows .lynk-stk3d-prev');
+        var nextBtn = stage.querySelector(':scope > .lynk-stk3d-arrows .lynk-stk3d-next');
+        var activeIdx = 0;
+        var dragging = false;
+        var dragY = 0;
+        var suppressClickUntil = 0;
+        var exitOffset = cardH + 56;
+        var exitSign = isTop ? 1 : -1;
+        var exitingIdx = -1;
+        var exitingPhase = '';
+        var enteringEdgeIdx = -1;
+        var animTimers = [];
+
+        function clearAnimTimers() {
+          animTimers.forEach(function (id) { clearTimeout(id); });
+          animTimers = [];
+        }
+        function computeOffY(depth) {
+          if (depth <= 0) return 0;
+          var comp = Math.max(0.74, 1 - Math.max(0, depth - 1) * 0.06);
+          var dist = peekGap * depth * comp;
+          return isTop ? -dist : dist;
+        }
+        function isInteractiveNode(t) {
+          return !!(t && t.closest && t.closest('button, a, input, textarea, select, option, label, [role="button"], [data-no-card-swipe="true"]'));
+        }
+        function canInnerVertScroll(t, dy) {
+          var el = t;
+          while (el && el !== stage) {
+            if (el.getAttribute && el.getAttribute('data-stack-deck-stage') === 'true') break;
+            var cs = window.getComputedStyle(el);
+            if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 4) {
+              if (dy > 0 && el.scrollTop > 2) return true;
+              if (dy < 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 2) return true;
+            }
+            el = el.parentElement;
+          }
+          return false;
+        }
+
+        function renderStack() {
+          var forwardRaw = isTop ? dragY : -dragY;
+          var dp = dragging ? Math.max(-1, Math.min(1, forwardRaw / 150)) : 0;
+          var prevCircIdx = (activeIdx - 1 + N) % N;
+          var baseTransCss = 'transform ' + speedMs + 'ms cubic-bezier(0.22,1,0.36,1), opacity ' + Math.round(speedMs * 0.85) + 'ms ease, filter ' + speedMs + 'ms ease';
+
+          cards.forEach(function (card, idx) {
+            var rel = isCircular ? ((idx - activeIdx + N) % N) : (idx - activeIdx);
+            var isFront = rel === 0;
+            var isExiting = exitingIdx === idx;
+            var isEntering = enteringEdgeIdx === idx;
+            var isPrevDrag = dp < 0 && (isCircular ? (idx === prevCircIdx && !isFront) : (rel === -1));
+
+            var y = 0;
+            var sc = 1;
+            var op = 1;
+            var z = 30;
+            var pe = 'auto';
+            var br = 1;
+            var noTrans = dragging;
+
+            if (isEntering) {
+              y = exitSign * exitOffset;
+              sc = 1.02;
+              op = 0;
+              z = 36;
+              pe = 'none';
+              noTrans = true;
+            } else if (isExiting && exitingPhase === 'exit') {
+              y = exitSign * exitOffset;
+              sc = 1.02;
+              op = 0;
+              z = 36;
+              pe = 'none';
+            } else if (isExiting && exitingPhase === 'reenter') {
+              var bd = Math.min(rel, visCount);
+              y = computeOffY(bd);
+              sc = Math.max(0.7, 1 - bd * scaleStep);
+              op = 0;
+              z = Math.max(1, 30 - rel);
+              pe = 'none';
+              noTrans = true;
+            } else if (isPrevDrag) {
+              var pPrev = -dp;
+              y = exitSign * (1 - pPrev) * Math.min(exitOffset, cardH * 0.72);
+              sc = 1.02 - pPrev * 0.02;
+              op = Math.min(1, pPrev * 1.45);
+              z = 36;
+              pe = 'none';
+            } else if (isFront) {
+              if (dp > 0) {
+                y = dragY;
+                sc = 1 + dp * 0.015;
+                op = Math.max(0.25, 1 - dp * 0.45);
+                z = 35;
+              } else if (dp < 0) {
+                var p = -dp;
+                y = computeOffY(p);
+                sc = 1 - p * scaleStep;
+                op = 1 - p * 0.04;
+                br = 1 - p * 0.04;
+                z = 29;
+              }
+            } else if (rel > 0) {
+              var eff = Math.max(0, rel - dp);
+              if (eff > visCount + 0.6) {
+                y = computeOffY(visCount + 1);
+                sc = Math.max(0.68, 1 - (visCount + 1) * scaleStep);
+                op = 0;
+                z = Math.max(1, 30 - rel);
+                pe = 'none';
+              } else {
+                y = computeOffY(eff);
+                sc = Math.max(0.7, 1 - eff * scaleStep);
+                op = Math.max(0.22, 1 - eff * 0.14);
+                br = Math.max(0.86, 1 - eff * 0.035);
+                z = Math.max(2, 30 - rel);
+                pe = eff <= visCount ? 'auto' : 'none';
+              }
+            } else {
+              y = exitSign * exitOffset;
+              sc = 1.02;
+              op = 0;
+              z = Math.max(32, 40 + rel);
+              pe = 'none';
+            }
+
+            card.style.transition = noTrans ? 'none' : baseTransCss;
+            card.style.transform = 'translate3d(0,' + y.toFixed(1) + 'px,0) scale(' + sc.toFixed(4) + ')';
+            card.style.opacity = String(op);
+            card.style.filter = br < 0.995 ? ('brightness(' + br.toFixed(3) + ')') : '';
+            card.style.zIndex = String(z);
+            card.style.pointerEvents = pe;
+            card.style.cursor = rel > 0 ? 'pointer' : '';
+
+            var shell = card.querySelector(':scope > .lynk-stk3d-shell');
+            var body = shell ? shell.querySelector(':scope > .lynk-stk3d-body') : null;
+            if (shell) {
+              shell.style.overflowY = (innerScroll && isFront) ? 'auto' : 'hidden';
+              if (floatingShadow) {
+                shell.style.boxShadow = isFront
+                  ? '0 20px 38px -12px rgba(15,23,42,0.24),0 4px 14px -4px rgba(15,23,42,0.10)'
+                  : '0 10px 24px -10px rgba(15,23,42,0.18),0 2px 6px -2px rgba(15,23,42,0.08)';
+              }
+            }
+            if (body) {
+              body.style.pointerEvents = isFront ? 'auto' : 'none';
+            }
+          });
+
+          dots.forEach(function (dot, idx) {
+            var sz = idx === activeIdx ? '7px' : '6px';
+            dot.style.width = sz;
+            dot.style.height = sz;
+            dot.style.background = idx === activeIdx ? '#17243D' : '#CBD5E1';
+          });
+          if (prevBtn) prevBtn.style.opacity = (!loop && activeIdx === 0) ? '0.3' : '1';
+          if (nextBtn) nextBtn.style.opacity = (!loop && activeIdx >= N - 1) ? '0.3' : '1';
+        }
+
+        function goTo(next, kind) {
+          if (N <= 1) return;
+          var target = loop ? (((next % N) + N) % N) : Math.max(0, Math.min(N - 1, next));
+          if (target === activeIdx) return;
+          clearAnimTimers();
+          dragging = false;
+          dragY = 0;
+
+          if (isCircular && kind === 'forward') {
+            var leaving = activeIdx;
+            enteringEdgeIdx = -1;
+            exitingIdx = leaving;
+            exitingPhase = 'exit';
+            activeIdx = target;
+            renderStack();
+            animTimers.push(setTimeout(function () {
+              exitingIdx = leaving;
+              exitingPhase = 'reenter';
+              renderStack();
+              requestAnimationFrame(function () {
+                requestAnimationFrame(function () {
+                  exitingIdx = -1;
+                  exitingPhase = '';
+                  renderStack();
+                });
+              });
+            }, speedMs));
+            return;
+          }
+
+          if (isCircular && kind === 'backward') {
+            exitingIdx = -1;
+            exitingPhase = '';
+            enteringEdgeIdx = target;
+            activeIdx = target;
+            renderStack();
+            requestAnimationFrame(function () {
+              requestAnimationFrame(function () {
+                enteringEdgeIdx = -1;
+                renderStack();
+              });
+            });
+            return;
+          }
+
+          exitingIdx = -1;
+          exitingPhase = '';
+          enteringEdgeIdx = -1;
+          activeIdx = target;
+          renderStack();
+        }
+
+        if (prevBtn) prevBtn.addEventListener('click', function (e) { e.stopPropagation(); goTo(activeIdx - 1, 'backward'); });
+        if (nextBtn) nextBtn.addEventListener('click', function (e) { e.stopPropagation(); goTo(activeIdx + 1, 'forward'); });
+        dots.forEach(function (dot, i) {
+          dot.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var diff = isCircular ? ((i - activeIdx + N) % N) : (i - activeIdx);
+            if (diff === 1) goTo(i, 'forward');
+            else if (isCircular && diff === N - 1) goTo(i, 'backward');
+            else goTo(i, 'jump');
+          });
+        });
+        cards.forEach(function (card, idx) {
+          card.addEventListener('click', function (e) {
+            if (Date.now() < suppressClickUntil) {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
+            var rel = isCircular ? ((idx - activeIdx + N) % N) : (idx - activeIdx);
+            if (rel > 0 && exitingIdx !== idx) {
+              e.stopPropagation();
+              goTo(idx, rel === 1 ? 'forward' : 'jump');
+            }
+          });
+        });
+
+        if (N > 1) {
+          var pActive = false;
+          var pId = -1;
+          var startX = 0;
+          var startY = 0;
+          var startT = 0;
+          var startTarget = null;
+          var axis = 'none';
+
+          stage.addEventListener('pointerdown', function (e) {
+            if (e.pointerType === 'mouse' && (!mouseDrag || e.button !== 0)) return;
+            if (e.pointerType === 'touch' && !touchSwipe) return;
+            if (isInteractiveNode(e.target)) return;
+            pActive = true;
+            pId = e.pointerId;
+            startX = e.clientX;
+            startY = e.clientY;
+            startT = Date.now();
+            startTarget = e.target;
+            axis = 'none';
+          });
+          stage.addEventListener('pointermove', function (e) {
+            if (!pActive || e.pointerId !== pId) return;
+            var dx = e.clientX - startX;
+            var dy = e.clientY - startY;
+            if (axis === 'none') {
+              if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+              if (Math.abs(dx) > Math.abs(dy) * 1.05 || canInnerVertScroll(startTarget, dy)) {
+                axis = 'x';
+                pActive = false;
+                return;
+              }
+              clearAnimTimers();
+              exitingIdx = -1;
+              exitingPhase = '';
+              enteringEdgeIdx = -1;
+              axis = 'y';
+              dragging = true;
+              try { stage.setPointerCapture(pId); } catch (_) {}
+            }
+            if (axis === 'y') {
+              var forwardDir = isTop ? dy > 0 : dy < 0;
+              var canNext = loop || activeIdx < N - 1;
+              var canPrev = loop || activeIdx > 0;
+              var blocked = forwardDir ? !canNext : !canPrev;
+              dragY = blocked ? dy * 0.22 : Math.max(-240, Math.min(240, dy));
+              renderStack();
+            }
+          });
+          function endStackDrag(e) {
+            if (!pActive || e.pointerId !== pId) return;
+            pActive = false;
+            if (axis === 'y') {
+              var dy = e.clientY - startY;
+              var vel = Math.abs(dy) / Math.max(1, Date.now() - startT);
+              var isForward = isTop ? (dy >= 44 || (dy > 20 && vel > 0.32)) : (dy <= -44 || (dy < -20 && vel > 0.32));
+              var isBackward = isTop ? (dy <= -44 || (dy < -20 && vel > 0.32)) : (dy >= 44 || (dy > 20 && vel > 0.32));
+              var canNext = loop || activeIdx < N - 1;
+              var canPrev = loop || activeIdx > 0;
+              dragging = false;
+              dragY = 0;
+              if (isForward && canNext) goTo(activeIdx + 1, 'forward');
+              else if (isBackward && canPrev) goTo(activeIdx - 1, 'drag-backward');
+              else renderStack();
+              suppressClickUntil = Date.now() + 260;
+              try { stage.releasePointerCapture(pId); } catch (_) {}
+            }
+            axis = 'none';
+          }
+          stage.addEventListener('pointerup', endStackDrag);
+          stage.addEventListener('pointercancel', endStackDrag);
+
+          if (autoplay) {
+            var stkTimer = setInterval(function () {
+              if (!dragging) goTo(activeIdx + 1, 'forward');
+            }, intervalMs);
+            rootEl.addEventListener('mouseenter', function () { clearInterval(stkTimer); });
+          }
+        }
+
+        renderStack();
       });
 
       // Helper render templat WhatsApp di sisi klien (tanpa token mentah)

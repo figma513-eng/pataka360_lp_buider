@@ -96,6 +96,10 @@ import { createDefaultWhatsappCenter } from './src/utils/whatsappBuilder.ts';
 import { validateDynamicFormSubmission } from './src/utils/formValidation.ts';
 import { findBlockById } from './src/utils/treeHelpers.ts';
 import {
+  upgradeProjectToLatest,
+  upgradeWebTemplateSnapshot,
+} from './src/utils/projectUpgrade.ts';
+import {
   applyBackupRestore,
   exportCompleteBackupBundle,
   previewBackupRestore,
@@ -1306,9 +1310,11 @@ export async function createApp(options?: {
       }
       const cleanPath = req.path.replace(/^\/+|\/+$/g, '');
       const isPreviewRequest = req.query.preview === '1';
+      const wantsStaticHtml = req.query.format === 'static';
+      const domainCachePathKey = wantsStaticHtml ? `${cleanPath}::static` : cleanPath;
 
       if (!isPreviewRequest) {
-        const cached = publicPageCache.getByDomainPath(reqHost, cleanPath);
+        const cached = publicPageCache.getByDomainPath(reqHost, domainCachePathKey);
         if (cached) {
           res.setHeader('Content-Security-Policy', PUBLIC_PAGE_CSP);
           res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
@@ -1341,11 +1347,30 @@ export async function createApp(options?: {
         const canonicalUrl = baseCanonicalPath
           ? `${publicOrigin}/${baseCanonicalPath}`
           : publicOrigin;
-        const freshHtml = generateProjectHtml(
-          sanitizeBuilderProject(matched.record.project),
-          { projectId: matched.record.id, publicOrigin, canonicalUrl }
+        const upgradedProject = upgradeProjectToLatest(
+          sanitizeBuilderProject(matched.record.project)
         );
-        const stored = publicPageCache.setByDomainPath(reqHost, cleanPath, {
+        let freshHtml: string;
+        if (wantsStaticHtml) {
+          freshHtml = generateProjectHtml(upgradedProject, {
+            projectId: matched.record.id,
+            publicOrigin,
+            canonicalUrl,
+          });
+        } else {
+          const baseHtml = await loadAppBaseHtml();
+          const shellHtml = buildLiveReactShellHtml({
+            baseHtml,
+            projectId: matched.record.id,
+            slug,
+            project: upgradedProject,
+            canonicalUrl,
+          });
+          freshHtml = viteDevServer
+            ? await viteDevServer.transformIndexHtml(req.originalUrl, shellHtml)
+            : shellHtml;
+        }
+        const stored = publicPageCache.setByDomainPath(reqHost, domainCachePathKey, {
           projectId: matched.record.id,
           slug,
           revision: matched.record.revision ?? 1,
@@ -1379,6 +1404,7 @@ export async function createApp(options?: {
         .filter((entry) => canUserAccessExistingProject(req.authUser, entry))
         .map((entry) => ({
           ...entry.record,
+          project: upgradeProjectToLatest(entry.record.project),
           revision: entry.record.revision ?? 1,
         }));
 
@@ -1436,7 +1462,9 @@ export async function createApp(options?: {
         resolvedOwnerUserId = actor.id;
       }
 
-      const sanitizedInputProject = sanitizeBuilderProject(body.record.project);
+      const sanitizedInputProject = upgradeProjectToLatest(
+        sanitizeBuilderProject(body.record.project)
+      );
       const requestedSlug = normalizeServerSlug(
         sanitizedInputProject.publishing?.slug || sanitizedInputProject.title || projectId,
         'unit-usaha'
@@ -1599,7 +1627,9 @@ export async function createApp(options?: {
         resolvedOwnerUserId = actor.id;
       }
 
-      const sanitizedInputProject = sanitizeBuilderProject(body.record.project);
+      const sanitizedInputProject = upgradeProjectToLatest(
+        sanitizeBuilderProject(body.record.project)
+      );
       const requestedSlug = normalizeServerSlug(
         sanitizedInputProject.publishing?.slug || sanitizedInputProject.title || projectId,
         'unit-usaha'
@@ -1759,7 +1789,11 @@ export async function createApp(options?: {
     '/api/web-templates',
     requireAuthenticatedAccess(),
     asyncHandler(async (req: AuthenticatedRequest, res) => {
-      const templates = await listWebTemplates(req.authUser);
+      const rawTemplates = await listWebTemplates(req.authUser);
+      const templates = rawTemplates.map((tpl) => ({
+        ...tpl,
+        snapshot: upgradeWebTemplateSnapshot(tpl.snapshot),
+      }));
       return res.json({ ok: true, templates });
     })
   );
@@ -3151,7 +3185,9 @@ export async function createApp(options?: {
           );
       }
 
-      const sanitizedProject = sanitizeBuilderProject(entry.record.project);
+      const sanitizedProject = upgradeProjectToLatest(
+        sanitizeBuilderProject(entry.record.project)
+      );
       const canonicalUrl = requestOrigin ? `${requestOrigin}/${slug}` : undefined;
 
       let freshHtml: string;
@@ -3235,6 +3271,305 @@ export async function createApp(options?: {
 
   app.get('/:slug', handleCleanRootSlugLandingPage);
   app.get('/:slug/full', handleCleanRootSlugLandingPage);
+
+  // ============================================================
+  // Google Maps Link Resolver (Allowlisted + Strict SSRF Guard)
+  // ============================================================
+  const ALLOWED_GMAPS_HOSTS = new Set([
+    'maps.app.goo.gl',
+    'goo.gl',
+    'g.page',
+    'share.google',
+    'maps.google.com',
+    'www.google.com',
+    'google.com',
+    'maps.google.co.id',
+    'www.google.co.id',
+    'google.co.id',
+  ]);
+
+  const extractGmapsPlaceName = (urlOrText: string): string | undefined => {
+    const match = urlOrText.match(/\/maps\/place\/([^/?#@]+)/i);
+    if (!match || !match[1]) return undefined;
+    try {
+      const cleaned = decodeURIComponent(match[1].replace(/\+/g, ' '))
+        .replace(/[<>\r\n\t]+/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+        .slice(0, 180);
+      if (!cleaned) return undefined;
+      // Ignore pure coordinates as place name
+      if (/^-?\d{1,2}\.\d+,\s*-?\d{1,3}\.\d+$/.test(cleaned)) return undefined;
+      return cleaned;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const isValidLatLngPair = (lat: number, lng: number): boolean =>
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180 &&
+    !(lat === 0 && lng === 0);
+
+  const extractGmapsCoordsFromText = (
+    text: string,
+    opts?: { allowLoosePair?: boolean }
+  ): { lat: number; lng: number } | null => {
+    const decoded = (() => {
+      try {
+        return decodeURIComponent(text);
+      } catch {
+        return text;
+      }
+    })();
+    // Prioritize exact place pin (!3d...!4d...) over viewport camera (@lat,lng)
+    const patterns: RegExp[] = [
+      /!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/,
+      /[?&](?:q|ll|query|destination|origin|center)=(-?\d{1,2}\.\d{3,})[,\s]+(-?\d{1,3}\.\d{3,})/,
+      /\/maps\/(?:search|place|dir)\/[^/?#]*?(-?\d{1,2}\.\d{3,})[,\s]+(-?\d{1,3}\.\d{3,})/,
+      /@(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/,
+      /\\?["']?lat\\?["']?\s*:\s*(-?\d{1,2}\.\d{3,})\s*,\s*\\?["']?lng\\?["']?\s*:\s*(-?\d{1,3}\.\d{3,})/,
+      /\[\s*null\s*,\s*null\s*,\s*(-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})\s*\]/,
+    ];
+    if (opts?.allowLoosePair) {
+      patterns.push(/(?:^|[\s(,])(-?\d{1,2}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})(?:$|[\s),])/);
+    }
+    for (const candidate of [decoded, text]) {
+      for (const re of patterns) {
+        const m = candidate.match(re);
+        if (m) {
+          const lat = parseFloat(m[1]);
+          const lng = parseFloat(m[2]);
+          if (isValidLatLngPair(lat, lng)) {
+            return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+          }
+        }
+      }
+    }
+    return null;
+  };
+
+  app.post(
+    '/api/resolve-gmaps-link',
+    asyncHandler(async (req, res) => {
+      const clientIp = getClientIp(req);
+      const limitCheck = apiRateLimiter.consume(`gmaps_resolve:${clientIp}`, 30, 60_000);
+      if (!limitCheck.allowed) {
+        res.setHeader('Retry-After', String(limitCheck.retryAfterSeconds));
+        return res.status(429).json({
+          ok: false,
+          error: 'Terlalu banyak permintaan. Coba lagi sebentar.',
+        });
+      }
+
+      const rawBodyVal =
+        typeof req.body?.input === 'string'
+          ? req.body.input
+          : typeof req.body?.url === 'string'
+            ? req.body.url
+            : '';
+      const rawInput = rawBodyVal.trim().slice(0, 1000);
+      if (!rawInput) {
+        return res.status(400).json({ ok: false, error: 'Link Google Maps atau koordinat wajib diisi.' });
+      }
+
+      // Fast path: coordinates already present in pasted string
+      const direct = extractGmapsCoordsFromText(rawInput, { allowLoosePair: true });
+      if (direct) {
+        const placeName = extractGmapsPlaceName(rawInput);
+        return res.json({
+          ok: true,
+          lat: direct.lat,
+          lng: direct.lng,
+          ...(placeName ? { placeName } : {}),
+        });
+      }
+
+      // Extract first http(s) URL OR bare Google Maps domain (e.g. maps.app.goo.gl/xxx)
+      const fullUrlMatch = rawInput.match(/https?:\/\/[^\s"'<>]+/i);
+      const bareUrlMatch = !fullUrlMatch
+        ? rawInput.match(
+            /\b(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.page|share\.google|(?:www\.|maps\.)?google\.(?:com|co\.id)(?:\/maps)?)\/[^\s"'<>]+/i
+          )
+        : null;
+      const candidateUrlStr = fullUrlMatch
+        ? fullUrlMatch[0].replace(/[),.;]+$/, '')
+        : bareUrlMatch
+          ? `https://${bareUrlMatch[0].replace(/[),.;]+$/, '')}`
+          : '';
+      if (!candidateUrlStr) {
+        return res
+          .status(400)
+          .json({ ok: false, error: 'Format link Google Maps atau koordinat tidak valid.' });
+      }
+
+      let parsedUrl: URL;
+      try {
+        parsedUrl = new URL(candidateUrlStr);
+      } catch {
+        return res.status(400).json({ ok: false, error: 'Format URL tidak valid.' });
+      }
+
+      if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+        return res.status(400).json({ ok: false, error: 'Hanya protokol HTTP/HTTPS yang diizinkan.' });
+      }
+
+      const hostLower = parsedUrl.hostname.toLowerCase();
+      if (!ALLOWED_GMAPS_HOSTS.has(hostLower)) {
+        return res.status(400).json({
+          ok: false,
+          error: 'Hanya link resmi Google Maps (maps.app.goo.gl / maps.google.com) yang didukung.',
+        });
+      }
+
+      try {
+        await assertSafeExternalUrl(parsedUrl.toString());
+        const reqHeaders = {
+          'User-Agent': USER_AGENT,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'id,en;q=0.8',
+        };
+
+        // Smart fast-path: inspect redirect chain hop-by-hop (validating every hop via assertSafeExternalUrl)
+        // and stop immediately as soon as exact pin coordinates appear in the Location header.
+        let hopUrl = parsedUrl.toString();
+        let bestPlaceName = extractGmapsPlaceName(hopUrl);
+        let fallbackUrlCoords: { lat: number; lng: number } | null = null;
+        let lastResp: Response | null = null;
+
+        for (let hop = 0; hop < 6; hop += 1) {
+          const safeHopUrl = await assertSafeExternalUrl(hopUrl);
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 7000);
+          let hopResp: Response;
+          try {
+            hopResp = await fetch(safeHopUrl.toString(), {
+              redirect: 'manual',
+              headers: reqHeaders,
+              signal: controller.signal,
+            });
+          } finally {
+            clearTimeout(timer);
+          }
+          lastResp = hopResp;
+
+          const checkedUrl = safeHopUrl.toString();
+          const checkedPlace = extractGmapsPlaceName(checkedUrl);
+          if (checkedPlace) bestPlaceName = checkedPlace;
+
+          if (hopResp.status >= 300 && hopResp.status < 400) {
+            const locHeader = hopResp.headers.get('location');
+            if (!locHeader) break;
+            const nextUrl = new URL(locHeader, checkedUrl).toString();
+            const nextPlace = extractGmapsPlaceName(nextUrl);
+            if (nextPlace) bestPlaceName = nextPlace;
+
+            const nextCoords = extractGmapsCoordsFromText(nextUrl);
+            if (nextCoords) {
+              // Exact pin (!3d...!4d...) or direct coords found in redirect URL -> return immediately!
+              if (
+                /!3d-?\d{1,2}\.\d+!4d-?\d{1,3}\.\d+/.test(nextUrl) ||
+                /[?&](?:q|ll|query|center)=/i.test(nextUrl)
+              ) {
+                return res.json({
+                  ok: true,
+                  lat: nextCoords.lat,
+                  lng: nextCoords.lng,
+                  ...(bestPlaceName ? { placeName: bestPlaceName } : {}),
+                });
+              }
+              fallbackUrlCoords = nextCoords;
+            }
+            hopUrl = nextUrl;
+            continue;
+          }
+
+          // Final non-redirect response reached
+          const finalCoords = extractGmapsCoordsFromText(checkedUrl);
+          if (finalCoords && /!3d-?\d{1,2}\.\d+!4d-?\d{1,3}\.\d+/.test(checkedUrl)) {
+            return res.json({
+              ok: true,
+              lat: finalCoords.lat,
+              lng: finalCoords.lng,
+              ...(bestPlaceName ? { placeName: bestPlaceName } : {}),
+            });
+          }
+          if (finalCoords) fallbackUrlCoords = finalCoords;
+          break;
+        }
+
+        if (fallbackUrlCoords) {
+          return res.json({
+            ok: true,
+            lat: fallbackUrlCoords.lat,
+            lng: fallbackUrlCoords.lng,
+            ...(bestPlaceName ? { placeName: bestPlaceName } : {}),
+          });
+        }
+
+        // Parse HTML body (for cid/ftid/g.page links where coords live in meta/script)
+        if (lastResp && lastResp.ok) {
+          const html = await readResponseTextWithCap(lastResp, 512 * 1024);
+          const htmlCoords = extractGmapsCoordsFromText(html);
+          if (htmlCoords) {
+            return res.json({
+              ok: true,
+              lat: htmlCoords.lat,
+              lng: htmlCoords.lng,
+              ...(bestPlaceName ? { placeName: bestPlaceName } : {}),
+            });
+          }
+        }
+
+        // Final smart fallback: if Google Maps URL only gave a place name, geocode via OSM Nominatim
+        if (bestPlaceName) {
+          try {
+            const nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(bestPlaceName)}&countrycodes=id&limit=1&accept-language=id`;
+            const { response: nomResp } = await safeFetch(nomUrl, {
+              timeoutMs: 5000,
+              maxRedirects: 2,
+              headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+            });
+            if (nomResp.ok) {
+              const nomText = await readResponseTextWithCap(nomResp, 64 * 1024);
+              const nomArr = JSON.parse(nomText);
+              if (Array.isArray(nomArr) && nomArr[0]) {
+                const nLat = parseFloat(nomArr[0].lat);
+                const nLng = parseFloat(nomArr[0].lon);
+                if (isValidLatLngPair(nLat, nLng)) {
+                  return res.json({
+                    ok: true,
+                    lat: Number(nLat.toFixed(6)),
+                    lng: Number(nLng.toFixed(6)),
+                    placeName: bestPlaceName,
+                  });
+                }
+              }
+            }
+          } catch {
+            // Fall through to friendly error below
+          }
+        }
+
+        return res.status(422).json({
+          ok: false,
+          error: 'Titik koordinat belum ditemukan di link tersebut. Coba salin link lokasi spesifik dari Google Maps.',
+        });
+      } catch (err) {
+        if (err instanceof SsrfBlockedError) {
+          return res.status(400).json({ ok: false, error: err.message });
+        }
+        return res.status(502).json({
+          ok: false,
+          error: 'Gagal membuka link Google Maps. Coba tempel koordinat atau gunakan pencarian alamat.',
+        });
+      }
+    })
+  );
 
   // ============================================================
   // Video Link Resolver (Strict SSRF Guard - F-03)

@@ -10,6 +10,7 @@ import type {
   PageTheme,
   ShadowPreset,
   WhatsappCenterConfig,
+  WhatsappCheckoutFormatConfig,
 } from '../types/builder.ts';
 import { renderButtonIconSvgString, resolveButtonIcon } from './buttonIcons.ts';
 import { SOCIAL_PLATFORMS, resolveSocialMetrics } from './socialIcons.ts';
@@ -82,6 +83,7 @@ import {
   resolveCardSurfaceStyle,
   resolveUnifiedCardSurface,
   resolveUnifiedDividerColor,
+  isMergedCardPassthroughWrapper,
   resolveUnifiedHeaderLinkColor,
   resolveUnifiedHeaderTextColor,
 } from './unifiedBlockCard.ts';
@@ -802,6 +804,314 @@ function renderBlockHtmlInner(
         : '';
       const mode = block.content.containerLayoutMode || 'normal';
 
+      if (mode === 'card_stack_3d') {
+        const peekGap = Math.max(4, Math.min(64, Number(block.content.cardStackPeekGap ?? 16) || 16));
+        const scaleStepPct = Math.max(
+          3,
+          Math.min(12, Number(block.content.cardStackScaleStep ?? 6) || 6)
+        );
+        const visibleCount = Math.max(
+          2,
+          Math.min(5, Math.round(Number(block.content.cardStackVisibleCount ?? 4) || 4))
+        );
+        const dir = block.content.cardStackDirection === 'bottom' ? 'bottom' : 'top';
+        const isTop = dir === 'top';
+        const cardWidthPct = Math.max(
+          60,
+          Math.min(100, Number(block.content.cardAnimCardWidthPct ?? 94) || 94)
+        );
+        const cardHeightPx = Math.max(
+          200,
+          Math.min(760, Number(block.content.cardAnimHeightPx ?? 380) || 380)
+        );
+        const innerScroll = block.content.cardAnimInnerScroll !== false;
+        const speedMs = Math.max(
+          180,
+          Math.min(900, Number(block.content.sliderSpeedMs ?? 420) || 420)
+        );
+        const floatingShadow = block.content.cardAnimFloatingShadow !== false;
+        const showDots = block.content.sliderShowDots !== false;
+        const showArrows = block.content.sliderShowArrows !== false;
+        const loop = block.content.sliderLoop !== false ? '1' : '0';
+        const autoplay = block.content.sliderAutoplay ? '1' : '0';
+        const autoplayMs = Math.max(
+          1500,
+          Math.min(15000, Number(block.content.sliderAutoplayIntervalMs ?? 4200) || 4200)
+        );
+        const touchSwipe = block.content.sliderTouchSwipe !== false ? '1' : '0';
+        const mouseDrag = block.content.sliderMouseDrag !== false ? '1' : '0';
+
+        const computeOffset = (d: number) => {
+          if (d <= 0) return 0;
+          const comp = Math.max(0.74, 1 - Math.max(0, d - 1) * 0.06);
+          const dist = peekGap * d * comp;
+          return isTop ? -dist : dist;
+        };
+        const behindLayers = Math.min(Math.max(1, children.length - 1), visibleCount);
+        const headroom = Math.ceil(Math.abs(computeOffset(behindLayers)) + 14);
+        const scaleStep = scaleStepPct / 100;
+
+        const cardsHtml = children
+          .map((child, idx) => {
+            const childHtml = renderBlockHtml(
+              child,
+              theme,
+              advance,
+              indent + '            ',
+              nextInheritedTextColor,
+              whatsappCenter
+            );
+            const isFront = idx === 0;
+            const y = isFront ? 0 : computeOffset(Math.min(idx, visibleCount + 1));
+            const sc = isFront ? 1 : Math.max(0.7, 1 - Math.min(idx, visibleCount + 1) * scaleStep);
+            const op = isFront
+              ? 1
+              : idx > visibleCount
+              ? 0
+              : Math.max(0.22, 1 - idx * 0.14);
+            const br = isFront ? 1 : Math.max(0.86, 1 - idx * 0.035);
+            const z = Math.max(1, 30 - idx);
+            const pe = idx <= visibleCount ? 'auto' : 'none';
+            const sh = !floatingShadow
+              ? ''
+              : isFront
+              ? 'box-shadow:0 20px 38px -12px rgba(15,23,42,0.24),0 4px 14px -4px rgba(15,23,42,0.10);'
+              : 'box-shadow:0 10px 24px -10px rgba(15,23,42,0.18),0 2px 6px -2px rgba(15,23,42,0.08);';
+
+            return `${indent}      <div class="lynk-stk3d-card" data-stk-idx="${idx}" style="position:absolute;inset:0;transform-origin:${
+              isTop ? 'center top' : 'center bottom'
+            };transform:translate3d(0,${y.toFixed(1)}px,0) scale(${sc.toFixed(
+              4
+            )});opacity:${op};${
+              br < 0.995 ? `filter:brightness(${br.toFixed(3)});` : ''
+            }z-index:${z};pointer-events:${pe};${
+              !isFront ? 'cursor:pointer;' : ''
+            }transition:transform ${speedMs}ms cubic-bezier(0.22,1,0.36,1),opacity ${Math.round(
+              speedMs * 0.85
+            )}ms ease,filter ${speedMs}ms ease;will-change:transform,opacity;">
+${indent}        <div class="lynk-stk3d-shell${
+              innerScroll ? ' lynk-hide-scrollbar' : ''
+            }" style="position:relative;width:100%;height:100%;border-radius:24px;${sh}overflow-y:${
+              innerScroll && isFront ? 'auto' : 'hidden'
+            };overflow-x:hidden;-webkit-overflow-scrolling:touch;">
+${indent}          <div class="lynk-stk3d-body" style="width:100%;min-height:100%;pointer-events:${
+              isFront ? 'auto' : 'none'
+            };">
+${childHtml}
+${indent}          </div>
+${indent}        </div>
+${indent}      </div>`;
+          })
+          .join('\n');
+
+        const arrowsHtml =
+          showArrows && children.length > 1
+            ? `\n${indent}    <div class="lynk-stk3d-arrows" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;gap:6px;">` +
+              `<button type="button" class="lynk-stk3d-prev" aria-label="Card sebelumnya (ke atas)" style="width:28px;height:28px;border-radius:9999px;border:1px solid rgba(15,23,42,0.14);background:rgba(255,255,255,0.92);color:#0F172A;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(15,23,42,0.14);">&#9650;</button>` +
+              `<button type="button" class="lynk-stk3d-next" aria-label="Card berikutnya (ke bawah)" style="width:28px;height:28px;border-radius:9999px;border:1px solid rgba(15,23,42,0.14);background:rgba(255,255,255,0.92);color:#0F172A;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(15,23,42,0.14);">&#9660;</button>` +
+              `</div>`
+            : '';
+
+        const dotsHtml =
+          showDots && children.length > 1
+            ? `\n${indent}  <div class="lynk-stk3d-dots" style="display:flex;align-items:center;justify-content:center;gap:8px;padding-bottom:8px;">` +
+              children
+                .map(
+                  (_, idx) =>
+                    `<button type="button" class="lynk-stk3d-dot" data-stk-dot="${idx}" aria-label="Card ${
+                      idx + 1
+                    }" style="width:${idx === 0 ? '7px' : '6px'};height:${
+                      idx === 0 ? '7px' : '6px'
+                    };border-radius:9999px;border:0;padding:0;background:${
+                      idx === 0 ? '#17243D' : '#CBD5E1'
+                    };cursor:pointer;transition:all 0.2s;"></button>`
+                )
+                .join('') +
+              `</div>`
+            : '';
+
+        return `${indent}<div${hoverCls}${jumpAttr} data-lb-stack3d="1" data-stk-gap="${peekGap}" data-stk-scale="${scaleStepPct}" data-stk-vis="${visibleCount}" data-stk-dir="${dir}" data-stk-height="${cardHeightPx}" data-stk-speed="${speedMs}" data-stk-scroll="${
+          innerScroll ? '1' : '0'
+        }" data-stk-shadow="${
+          floatingShadow ? '1' : '0'
+        }" data-stk-loop="${loop}" data-stk-autoplay="${autoplay}" data-stk-autoplay-interval="${autoplayMs}" data-stk-touch="${touchSwipe}" data-stk-mouse="${mouseDrag}" style="${css};position:relative;overflow:hidden;">
+${indent}  <div class="lynk-stk3d-stage" data-stack-deck-stage="true" style="position:relative;width:100%;padding-top:${
+          isTop ? headroom : 14
+        }px;padding-bottom:${isTop ? 22 : headroom + 8}px;touch-action:${
+          touchSwipe === '1' ? 'pan-x' : 'auto'
+        };overflow:hidden;">
+${indent}    <div class="lynk-stk3d-viewport" style="position:relative;margin:0 auto;width:${cardWidthPct}%;height:${cardHeightPx}px;perspective:1100px;">
+${cardsHtml}
+${indent}    </div>${arrowsHtml}
+${indent}  </div>${dotsHtml}
+${indent}</div>`;
+      }
+
+      if (mode === 'widget_3d_slider' || mode === 'widget_3d_single') {
+        const isSlider3D = mode === 'widget_3d_slider';
+        const trigger = block.content.cardAnimTrigger ?? 'auto_interactive';
+        const intensity = block.content.cardAnimIntensity ?? 'medium';
+        const speed = block.content.cardAnimSpeed ?? 'normal';
+        const defaultW = isSlider3D ? 56 : 58;
+        const cardWidthPct = Math.max(
+          40,
+          Math.min(96, Number(block.content.cardAnimCardWidthPct ?? defaultW) || defaultW)
+        );
+        const floatingShadow = block.content.cardAnimFloatingShadow !== false;
+        const sheen = block.content.cardAnimSheen !== false;
+        const heightMode = block.content.cardAnimHeightMode ?? 'manual';
+        const heightPx = Math.max(
+          200,
+          Math.min(760, Number(block.content.cardAnimHeightPx ?? 340) || 340)
+        );
+        const alignY = block.content.cardAnimAlignY ?? 'center';
+        const innerScroll = block.content.cardAnimInnerScroll !== false;
+        const gap = Math.max(4, Math.min(96, Number(block.content.sliderGap ?? 54)));
+        const speedMs = Math.max(150, Math.min(1200, Number(block.content.sliderSpeedMs ?? 420) || 420));
+        const loop = block.content.sliderLoop ? '1' : '0';
+        const autoplay = block.content.sliderAutoplay ? '1' : '0';
+        const autoplayMs = Math.max(
+          1500,
+          Math.min(15000, Number(block.content.sliderAutoplayIntervalMs ?? 4000) || 4000)
+        );
+        const showArrows = Boolean(block.content.sliderShowArrows);
+        const showDots = block.content.sliderShowDots !== false;
+        const dotsPos = block.content.sliderDotsPosition === 'overlay' ? 'overlay' : 'below';
+        const touchSwipe = block.content.sliderTouchSwipe !== false ? '1' : '0';
+        const mouseDrag = block.content.sliderMouseDrag !== false ? '1' : '0';
+
+        const rxDeg = intensity === 'subtle' ? 3 : intensity === 'strong' ? 8 : 5;
+        const ryDeg = intensity === 'subtle' ? 6.5 : intensity === 'strong' ? 15 : 11;
+        const floatPx = intensity === 'subtle' ? 2.5 : intensity === 'strong' ? 6 : 4;
+        const shadowShiftPx = intensity === 'subtle' ? 6 : intensity === 'strong' ? 15 : 10;
+        const durSec = speed === 'slow' ? 7.4 : speed === 'fast' ? 3.4 : 5.2;
+        const ambientOn = trigger === 'auto_interactive' || trigger === 'auto_only';
+        const interactiveOn = trigger === 'auto_interactive' || trigger === 'interactive_only';
+
+        const varsCss = `--w3d-rx-pos:${rxDeg}deg;--w3d-rx-neg:${-Math.round(rxDeg * 0.72 * 10) / 10}deg;--w3d-ry-pos:${ryDeg}deg;--w3d-ry-neg:${-ryDeg}deg;--w3d-float-up:${-floatPx}px;--w3d-float-dn:${Math.max(1, Math.round(floatPx * 0.5))}px;--w3d-sh-pos:${shadowShiftPx}px;--w3d-sh-neg:${-shadowShiftPx}px;--w3d-dur:${durSec}s;`;
+        const stageJustify =
+          alignY === 'top' ? 'flex-start' : alignY === 'stretch' ? 'stretch' : 'center';
+        const stageAlign = stageJustify;
+        const stageHeightCss =
+          heightMode === 'manual'
+            ? `min-height:${heightPx}px;display:flex;flex-direction:column;justify-content:${stageJustify};`
+            : '';
+        const innerMaxH =
+          heightMode === 'manual' && innerScroll ? Math.max(150, heightPx - 56) : 0;
+
+        const buildSceneSlot = (innerHtml: string, idx: number, isActive: boolean) => {
+          const sideInitTransform =
+            isSlider3D && !isActive ? 'perspective(840px) rotateY(-7deg) scale(0.92)' : '';
+          const sheenEl =
+            sheen && ambientOn
+              ? `\n${indent}          <div class="lynk-w3d-sheen-wrap" style="pointer-events:none;position:absolute;inset:0;border-radius:26px;overflow:hidden;z-index:20;${isActive ? '' : 'display:none;'}"><div class="lynk-w3d-sheen-bar"></div></div>`
+              : '';
+          const slotStyle = isSlider3D
+            ? `flex:0 0 ${cardWidthPct}%;width:${cardWidthPct}%;${idx < children.length - 1 ? `margin-right:${gap}px;` : ''}min-width:0;display:flex;align-items:${stageAlign};box-sizing:border-box;`
+            : `width:100%;box-sizing:border-box;`;
+          const baseShadow = !floatingShadow
+            ? ''
+            : isActive
+            ? 'box-shadow:0 22px 38px -8px rgba(15,23,42,0.22),0 8px 18px -6px rgba(15,23,42,0.10);'
+            : 'box-shadow:0 10px 24px -10px rgba(15,23,42,0.14);';
+          const cardBoxCss = `position:relative;width:100%;border-radius:26px;${
+            innerMaxH > 0 ? `max-height:${innerMaxH}px;overflow-y:auto;-webkit-overflow-scrolling:touch;` : ''
+          }${sheen ? 'overflow-x:clip;' : ''}${baseShadow}transition:box-shadow 360ms ease;`;
+          const shadowAnimCls = floatingShadow && isActive && ambientOn ? ' lynk-w3d-shadow-ambient' : '';
+
+          return `${indent}    <div class="lynk-w3d-slot" data-w3d-idx="${idx}" style="${slotStyle}">
+${indent}      <div class="lynk-w3d-scene" data-w3d-scene="${idx}" style="${varsCss}position:relative;width:100%;z-index:${isActive ? 5 : 2};opacity:${isActive ? 1 : 0.88};transition:transform ${speedMs}ms cubic-bezier(0.22,1,0.36,1),opacity ${speedMs}ms ease;${sideInitTransform ? `transform:${sideInitTransform};` : ''}">
+${indent}        <div class="lynk-w3d-tilt${isActive && ambientOn ? ' lynk-w3d-tilt-ambient' : ''}" style="position:relative;z-index:10;width:100%;transform-style:preserve-3d;transition:transform 380ms cubic-bezier(0.22,1,0.36,1);">
+${indent}          <div class="lynk-w3d-cardbox${shadowAnimCls}${innerMaxH > 0 ? ' lynk-hide-scrollbar' : ''}" style="${cardBoxCss}">
+${innerHtml}${sheenEl}
+${indent}          </div>
+${indent}        </div>
+${indent}      </div>
+${indent}    </div>`;
+        };
+
+        const trackWrapHtml = isSlider3D
+          ? `${indent}  <div class="lynk-w3d-track" style="display:flex;flex-direction:row;flex-wrap:nowrap;width:100%;align-items:${stageAlign};transform:translate3d(${(100 - cardWidthPct) / 2}%,0,0);transition:transform ${speedMs}ms cubic-bezier(0.22,1,0.36,1);will-change:transform;">
+${children
+  .map((child, idx) =>
+    buildSceneSlot(
+      renderBlockHtml(
+        child,
+        theme,
+        advance,
+        indent + '          ',
+        nextInheritedTextColor,
+        whatsappCenter
+      ),
+      idx,
+      idx === 0
+    )
+  )
+  .join('\n')}
+${indent}  </div>`
+          : `${indent}  <div class="lynk-w3d-single" style="width:${cardWidthPct}%;margin:0 auto;display:flex;flex-direction:column;">
+${buildSceneSlot(
+  `${indent}          <div style="width:100%;display:flex;flex-direction:column;gap:8px;">\n` +
+    children
+      .map((child) =>
+        renderBlockHtml(
+          child,
+          theme,
+          advance,
+          indent + '            ',
+          nextInheritedTextColor,
+          whatsappCenter
+        )
+      )
+      .join('\n') +
+    `\n${indent}          </div>`,
+  0,
+  true
+)}
+${indent}  </div>`;
+
+        const arrowsHtml =
+          isSlider3D && showArrows && children.length > 1
+            ? `\n${indent}  <button type="button" class="lynk-w3d-prev" aria-label="Card sebelumnya" style="position:absolute;left:6px;top:50%;transform:translateY(-50%);z-index:20;width:28px;height:28px;border-radius:9999px;border:1px solid rgba(15,23,42,0.14);background:rgba(255,255,255,0.92);color:#0F172A;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(15,23,42,0.14);">&lsaquo;</button>` +
+              `\n${indent}  <button type="button" class="lynk-w3d-next" aria-label="Card berikutnya" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);z-index:20;width:28px;height:28px;border-radius:9999px;border:1px solid rgba(15,23,42,0.14);background:rgba(255,255,255,0.92);color:#0F172A;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(15,23,42,0.14);">&rsaquo;</button>`
+            : '';
+
+        const isDotsOverlay = dotsPos === 'overlay';
+        const dotsHtml =
+          isSlider3D && showDots && children.length > 1
+            ? `\n${indent}  <div class="lynk-w3d-dots" style="${
+                isDotsOverlay
+                  ? 'position:absolute;bottom:10px;left:50%;transform:translateX(-50%);z-index:20;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:4px 10px;border-radius:9999px;background:rgba(2,6,23,0.45);backdrop-filter:blur(4px);'
+                  : 'display:flex;align-items:center;justify-content:center;gap:8px;padding-bottom:8px;'
+              }">` +
+              children
+                .map(
+                  (_, idx) =>
+                    `<button type="button" class="lynk-w3d-dot" data-w3d-dot="${idx}"${
+                      isDotsOverlay ? ' data-dot-overlay="1"' : ''
+                    } aria-label="Card ${idx + 1}" style="width:${idx === 0 ? '7px' : '6px'};height:${
+                      idx === 0 ? '7px' : '6px'
+                    };border-radius:9999px;border:0;padding:0;background:${
+                      idx === 0
+                        ? isDotsOverlay
+                          ? '#FFFFFF'
+                          : '#17243D'
+                        : isDotsOverlay
+                        ? 'rgba(255,255,255,0.45)'
+                        : '#CBD5E1'
+                    };cursor:pointer;transition:all 0.2s;"></button>`
+                )
+                .join('') +
+              `</div>`
+            : '';
+
+        return `${indent}<div${hoverCls}${jumpAttr} data-lb-widget3d="1" data-w3d-mode="${mode}" data-w3d-width="${cardWidthPct}" data-w3d-gap="${gap}" data-w3d-speed="${speedMs}" data-w3d-loop="${loop}" data-w3d-autoplay="${autoplay}" data-w3d-autoplay-interval="${autoplayMs}" data-w3d-touch="${touchSwipe}" data-w3d-mouse="${mouseDrag}" data-w3d-ambient="${ambientOn ? '1' : '0'}" data-w3d-interactive="${interactiveOn ? '1' : '0'}" data-w3d-rx="${rxDeg}" data-w3d-ry="${ryDeg}" data-w3d-sh="${shadowShiftPx}" data-w3d-shadow="${floatingShadow ? '1' : '0'}" style="${css};position:relative;overflow-x:clip;overflow-y:visible;">
+${indent}  <div class="lynk-w3d-stage" data-w3d-outer-track="true" style="position:relative;width:100%;padding:28px 0;${stageHeightCss}touch-action:${isSlider3D ? 'pan-y' : 'auto'};overflow-x:clip;overflow-y:visible;">
+${trackWrapHtml}${arrowsHtml}
+${indent}  </div>${dotsHtml}
+${indent}</div>`;
+      }
+
       if ((mode === 'slider_horizontal' || mode === 'slider_vertical') && children.length > 0) {
         const isHoriz = mode === 'slider_horizontal';
         const visibleItems = Math.max(
@@ -1004,6 +1314,35 @@ ${indent}</div>`;
           mergedSurface.cardBg,
           '#FFFFFF'
         )};${bgImgCss}${cssVarsStr}${outerPadCss} overflow:hidden;">\n${mergedInner}\n${indent}</div>`;
+      }
+
+      const isPassthroughMergedWrapper =
+        !inMergedContainerCard && isMergedCardPassthroughWrapper(block);
+      if (isPassthroughMergedWrapper) {
+        const innerFlush = children
+          .map((child) =>
+            renderBlockHtml(
+              {
+                ...child,
+                style: {
+                  ...child.style,
+                  marginTop: 0,
+                  marginBottom: 0,
+                  widthPercent: 100,
+                },
+              },
+              theme,
+              advance,
+              indent + '  ',
+              nextInheritedTextColor,
+              whatsappCenter,
+              false,
+              cartCheckout
+            )
+          )
+          .filter(Boolean)
+          .join('\n');
+        return `${indent}<div${hoverCls}${jumpAttr} style="${css}; padding:0; background:transparent; border:none; box-shadow:none; min-height:0; overflow:hidden;">\n${innerFlush}\n${indent}</div>`;
       }
 
       const isIntermediateMergedWrapper =
@@ -1617,15 +1956,15 @@ ${indent}</div>`;
       const rawIconSvg = isIconVisible
         ? renderButtonIconSvgString(leftIconId, iconSizePx, block.content.buttonIconUrl)
         : '';
-      const iconSt = block.content.buttonIconStyle;
+      const iconSt = block.content.buttonIconStyle ?? block.content.subLayerStyles?.button_icon;
       const iconWrapParts: string[] = ['display:inline-flex', 'align-items:center', 'justify-content:center'];
       if (block.content.buttonIconColor || iconSt?.textColor) {
         iconWrapParts.push(`color:${sanitizeCssColor(block.content.buttonIconColor || iconSt?.textColor, fg)}`);
       }
-      if (iconSt?.backgroundColor) {
+      if (iconSt?.backgroundColor && iconSt.backgroundColor !== 'transparent') {
         iconWrapParts.push(`background-color:${sanitizeCssColor(iconSt.backgroundColor, 'transparent')}`);
       }
-      if (iconSt?.padding !== undefined) iconWrapParts.push(`padding:${iconSt.padding}px`);
+      if (typeof iconSt?.padding === 'number' && iconSt.padding > 0) iconWrapParts.push(`padding:${iconSt.padding}px`);
       if (iconSt?.borderRadius !== undefined) iconWrapParts.push(`border-radius:${iconSt.borderRadius}px`);
       if (iconSt?.opacity !== undefined) iconWrapParts.push(`opacity:${(iconSt.opacity / 100).toFixed(2)}`);
       if (iconSt?.transformRotate) iconWrapParts.push(`transform:rotate(${iconSt.transformRotate}deg)`);
@@ -1633,7 +1972,7 @@ ${indent}</div>`;
         ? `<span style="${iconWrapParts.join(';')}">${rawIconSvg}</span>`
         : '';
 
-      const textSt = block.content.buttonTextStyle;
+      const textSt = block.content.buttonTextStyle ?? block.content.subLayerStyles?.button_text;
       const textStyleParts: string[] = [];
       if (textSt?.fontFamily) textStyleParts.push(`font-family:${resolveCssFontFamily(textSt.fontFamily)}`);
       if (textSt?.fontSize) textStyleParts.push(`font-size:${textSt.fontSize}px`);
@@ -1655,7 +1994,13 @@ ${indent}</div>`;
       const disabledCss = isDisabled
         ? ` opacity: ${disabledPatch?.opacity !== undefined ? (disabledPatch.opacity / 100).toFixed(2) : '0.55'}; cursor: not-allowed;`
         : '';
-      const commonStyle = `${css}; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; font-weight: ${weight}; font-size: ${fontSize}; background-color: ${bg};${
+      const btnJustifyCss =
+        block.style.align === 'left'
+          ? 'flex-start'
+          : block.style.align === 'right'
+          ? 'flex-end'
+          : 'center';
+      const commonStyle = `${css}; display: flex; align-items: center; justify-content: ${btnJustifyCss}; gap: 8px; text-decoration: none; font-weight: ${weight}; font-size: ${fontSize}; background-color: ${bg};${
         !disabledPatch?.bg && btnGrad ? ` background-image: ${btnGrad};` : ''
       } color: ${fg}; padding: 12px 18px;${disabledCss}`;
 
@@ -2468,9 +2813,6 @@ ${indent}  </div>`;
             titleHtml || captionHtml
               ? `<div style="padding: 10px 14px; text-align: ${align};">${titleHtml}${captionHtml}</div>`
               : '';
-          const linkBadge = cleanUrl
-            ? `<span style="position: absolute; bottom: 8px; right: 8px; padding: 2px 8px; border-radius: 9999px; background: rgba(15, 23, 42, 0.7); color: #FFFFFF; font-size: 10px; font-weight: 600;">Link &#8599;</span>`
-            : '';
           const carZoom =
             typeof block.content.imageZoom === 'number' && Number.isFinite(block.content.imageZoom)
               ? Math.max(50, Math.min(250, block.content.imageZoom))
@@ -2481,7 +2823,7 @@ ${indent}  </div>`;
               : '';
           const cardHtml = `<div style="background: ${theme.cardBg}; border: 1px solid ${theme.borderColor}; border-radius: ${radius}px; overflow: hidden; color: ${resolvedTextColor};">
 ${indent}        <div style="position: relative; width: 100%; ${mediaBoxCss} background: #F1F5F9; overflow: hidden;">
-${indent}          <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title || `Foto ${idx + 1}`)}" draggable="false" referrerpolicy="no-referrer" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${carZoomCss}" />${linkBadge}
+${indent}          <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title || `Foto ${idx + 1}`)}" draggable="false" referrerpolicy="no-referrer" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${carZoomCss}" />
 ${indent}        </div>${footerHtml}
 ${indent}      </div>`;
 
@@ -6412,6 +6754,7 @@ export interface ExportedCatalogConfig {
   shippingOptions: CatalogShippingOptionConfig[];
   pickupNote: string;
   shippingNote: string;
+  whatsappFormat?: WhatsappCheckoutFormatConfig;
   items: NonNullable<BuilderBlock['content']['catalogItems']>;
 }
 

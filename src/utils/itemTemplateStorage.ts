@@ -1,6 +1,7 @@
 import { BuilderBlock, SavedItemTemplate, SavedItemTemplateTarget } from '../types/builder';
 import { createId } from '../data/presets';
-import { cloneBlockDeep } from './treeHelpers';
+import { MULTI_ITEM_CONTENT_KEYS, cloneBlockDeep } from './treeHelpers';
+import { upgradeSingleBlock } from './projectUpgrade';
 
 const IDB_NAME = 'lynk_builder_item_templates_v1';
 const IDB_STORE = 'templates';
@@ -48,13 +49,14 @@ function sanitizeTemplatesList(raw: unknown): SavedItemTemplate[] {
     ) {
       continue;
     }
+    const upgradedBlock = upgradeSingleBlock(rec.block);
     valid.push({
       id: rec.id,
-      name: rec.name.trim() || rec.block.label || 'Item Template',
+      name: rec.name.trim() || upgradedBlock.label || 'Item Template',
       description: typeof rec.description === 'string' ? rec.description : '',
       target: rec.target === 'alat' ? 'alat' : 'blok',
-      blockType: rec.blockType ?? rec.block.type,
-      block: rec.block,
+      blockType: rec.blockType ?? upgradedBlock.type,
+      block: upgradedBlock,
       createdAt: typeof rec.createdAt === 'number' ? rec.createdAt : Date.now(),
       updatedAt: typeof rec.updatedAt === 'number' ? rec.updatedAt : Date.now(),
     });
@@ -152,11 +154,26 @@ export function countNestedBlocks(blocks: BuilderBlock[]): number {
   for (const blk of blocks) {
     count += 1;
     if (blk.children?.length) count += countNestedBlocks(blk.children);
+    if (blk.content?.topSlotBlocks?.length) {
+      count += countNestedBlocks(blk.content.topSlotBlocks);
+    }
     if (blk.content?.cardFooterBlocks?.length) {
       count += countNestedBlocks(blk.content.cardFooterBlocks);
     }
     if (blk.content?.actionSheetBlocks?.length) {
       count += countNestedBlocks(blk.content.actionSheetBlocks);
+    }
+    const contentRec = blk.content as Record<string, unknown> | undefined;
+    if (contentRec) {
+      for (const key of MULTI_ITEM_CONTENT_KEYS) {
+        const arr = contentRec[key];
+        if (!Array.isArray(arr)) continue;
+        for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+          if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+            count += countNestedBlocks(item.extraBlocks);
+          }
+        }
+      }
     }
   }
   return count;

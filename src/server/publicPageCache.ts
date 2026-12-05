@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { CURRENT_BLOCK_SCHEMA_VERSION } from '../utils/projectUpgrade.ts';
 
 export interface CachedPublicPage {
   key: string;
@@ -18,8 +19,12 @@ export interface CachePublicPageInput {
 }
 
 function buildPageEtag(projectId: string, revision: number, html: string): string {
-  const digest = crypto.createHash('sha1').update(html).digest('hex').slice(0, 12);
-  return `"p-${projectId.slice(0, 16)}-v${revision}-${digest}"`;
+  const digest = crypto
+    .createHash('sha1')
+    .update(`${CURRENT_BLOCK_SCHEMA_VERSION}:${html}`)
+    .digest('hex')
+    .slice(0, 12);
+  return `"p-${projectId.slice(0, 16)}-v${revision}-${CURRENT_BLOCK_SCHEMA_VERSION}-${digest}"`;
 }
 
 /**

@@ -14,6 +14,8 @@ import {
   sanitizeSlug,
 } from './publishingHelpers';
 import { createDefaultWhatsappCenter, resolveWhatsappCenter } from './whatsappBuilder';
+import { cloneBlockDeep } from './treeHelpers';
+import { upgradeProjectToLatest } from './projectUpgrade';
 
 const LEGACY_STORAGE_KEY = 'lynk_builder_project_v2';
 const IDB_NAME = 'lynk_builder_idb';
@@ -26,72 +28,7 @@ function getScopedIdbKey(userId?: string | null): string {
 }
 
 function cloneBlocksWithNewIds(blocks: BuilderBlock[]): BuilderBlock[] {
-  return blocks.map((blk) => ({
-    ...blk,
-    id: createId(blk.type.slice(0, 3)),
-    style: { ...blk.style },
-    content: {
-      ...blk.content,
-      catalogItems: blk.content.catalogItems?.map((it) => ({
-        ...it,
-        id: createId('item'),
-        gallery: it.gallery ? [...it.gallery] : undefined,
-      })),
-      socialItems: blk.content.socialItems?.map((it) => ({
-        ...it,
-        id: createId(`soc_${it.platform}`),
-      })),
-      carouselItems: blk.content.carouselItems?.map((it) => ({
-        ...it,
-        id: createId('slide'),
-      })),
-      socialFeedPosts: blk.content.socialFeedPosts?.map((it) => ({
-        ...it,
-        id: createId('sfp'),
-      })),
-      socialFollowerAccounts: blk.content.socialFollowerAccounts?.map((it) => ({
-        ...it,
-        id: createId('sfa'),
-      })),
-      catalogShippingOptions: blk.content.catalogShippingOptions?.map((it) => ({
-        ...it,
-        checklistItems: it.checklistItems ? [...it.checklistItems] : undefined,
-      })),
-      catalogCustomerFields: blk.content.catalogCustomerFields?.map((it) => ({
-        ...it,
-        id: createId('cf'),
-      })),
-      trainingPrograms: blk.content.trainingPrograms?.map((it) => ({
-        ...it,
-        id: createId('trp'),
-      })),
-      trainingCustomBoxes: blk.content.trainingCustomBoxes?.map((it) => ({
-        ...it,
-        id: createId('trb'),
-      })),
-      trainingMedia: blk.content.trainingMedia?.map((it) => ({
-        ...it,
-        id: createId('trm'),
-      })),
-      trainingChecklistItems: blk.content.trainingChecklistItems
-        ? [...blk.content.trainingChecklistItems]
-        : undefined,
-      trainingFormFields: blk.content.trainingFormFields?.map((it) => ({
-        ...it,
-        id: createId('tf'),
-      })),
-      fnbItems: blk.content.fnbItems?.map((it) => ({
-        ...it,
-        id: createId('fnb'),
-      })),
-      categoryButtons: blk.content.categoryButtons?.map((it) => ({
-        ...it,
-        id: createId('catbtn'),
-        targetIds: it.targetIds ? [...it.targetIds] : undefined,
-      })),
-    },
-    children: blk.children ? cloneBlocksWithNewIds(blk.children) : undefined,
-  }));
+  return blocks.map((blk) => cloneBlockDeep(blk));
 }
 
 export function normalizeProject(raw: BuilderProject): BuilderProject {
@@ -111,7 +48,7 @@ export function normalizeProject(raw: BuilderProject): BuilderProject {
     whatsappCenter: raw.whatsappCenter,
     cartCheckout: raw.cartCheckout,
   };
-  return {
+  const withGlobals: BuilderProject = {
     ...baseNormalized,
     bottomNavbar: resolveBottomNavbar(baseNormalized),
     publishing: resolveProjectPublishing(baseNormalized),
@@ -119,6 +56,7 @@ export function normalizeProject(raw: BuilderProject): BuilderProject {
     whatsappCenter: resolveWhatsappCenter(baseNormalized),
     ...(raw.cartCheckout ? { cartCheckout: raw.cartCheckout } : {}),
   };
+  return upgradeProjectToLatest(withGlobals);
 }
 
 export function cloneProjectForNewBusiness(

@@ -8,6 +8,7 @@ import type {
   PageTheme,
   UniversalActionType,
 } from '../types/builder.ts';
+import { MULTI_ITEM_CONTENT_KEYS } from './treeHelpers.ts';
 
 export interface ResolvedUniversalCartMeta {
   enabled: boolean;
@@ -285,11 +286,26 @@ export function walkAllBlocks(
     if (b.children?.length) {
       walkAllBlocks(b.children, visitor);
     }
+    if (b.content?.topSlotBlocks?.length) {
+      walkAllBlocks(b.content.topSlotBlocks, visitor);
+    }
     if (b.content?.actionSheetBlocks?.length) {
       walkAllBlocks(b.content.actionSheetBlocks, visitor);
     }
     if (b.content?.cardFooterBlocks?.length) {
       walkAllBlocks(b.content.cardFooterBlocks, visitor);
+    }
+    const contentRec = b.content as Record<string, unknown> | undefined;
+    if (contentRec) {
+      for (const key of MULTI_ITEM_CONTENT_KEYS) {
+        const arr = contentRec[key];
+        if (!Array.isArray(arr)) continue;
+        for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+          if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+            walkAllBlocks(item.extraBlocks, visitor);
+          }
+        }
+      }
     }
   }
 }

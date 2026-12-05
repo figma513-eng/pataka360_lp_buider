@@ -22,6 +22,8 @@ import {
   sanitizeSlug,
 } from './publishingHelpers.ts';
 import { createDefaultWhatsappCenter, resolveWhatsappCenter } from './whatsappBuilder.ts';
+import { MULTI_ITEM_CONTENT_KEYS } from './treeHelpers.ts';
+import { upgradeWebTemplateSnapshot } from './projectUpgrade.ts';
 
 export const WEB_TEMPLATE_CATEGORIES: Array<{
   id: WebTemplateCategory;
@@ -68,11 +70,26 @@ export function countBlocksRecursive(blocks: BuilderBlock[] | undefined): number
     if (Array.isArray(blk.children) && blk.children.length > 0) {
       total += countBlocksRecursive(blk.children);
     }
+    if (Array.isArray(blk.content?.topSlotBlocks) && blk.content.topSlotBlocks.length > 0) {
+      total += countBlocksRecursive(blk.content.topSlotBlocks);
+    }
     if (Array.isArray(blk.content?.actionSheetBlocks) && blk.content.actionSheetBlocks.length > 0) {
       total += countBlocksRecursive(blk.content.actionSheetBlocks);
     }
     if (Array.isArray(blk.content?.cardFooterBlocks) && blk.content.cardFooterBlocks.length > 0) {
       total += countBlocksRecursive(blk.content.cardFooterBlocks);
+    }
+    const contentRec = blk.content as Record<string, unknown> | undefined;
+    if (contentRec) {
+      for (const key of MULTI_ITEM_CONTENT_KEYS) {
+        const arr = contentRec[key];
+        if (!Array.isArray(arr)) continue;
+        for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+          if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+            total += countBlocksRecursive(item.extraBlocks);
+          }
+        }
+      }
     }
   }
   return total;
@@ -125,18 +142,19 @@ export function buildWebTemplateSnapshot(project: BuilderProject): WebTemplateSn
   });
   const safeNavbar = deepCloneJson(resolvedNav);
 
-  return {
+  return upgradeWebTemplateSnapshot({
     theme: safeTheme,
     blocks: safeBlocks,
     pages: safePages,
     advanceOptions: safeAdvance,
     bottomNavbar: safeNavbar,
-  };
+  });
 }
 
 /**
  * First pass collects every block ID in a block tree so cross-block references
- * (`actionTargetBlockId`) can be remapped consistently alongside `pageIdMap`.
+ * (`actionTargetBlockId`, `categoryButtons[].targetIds`, `fnbItemOrder`, `cardLayerOrder`)
+ * can be remapped consistently alongside `pageIdMap`.
  */
 function collectBlockIdRemap(
   blocks: BuilderBlock[] | undefined,
@@ -148,11 +166,26 @@ function collectBlockIdRemap(
       blockIdMap.set(blk.id, createId(blk.type.slice(0, 3) || 'blk'));
     }
     if (Array.isArray(blk.children)) collectBlockIdRemap(blk.children, blockIdMap);
+    if (Array.isArray(blk.content?.topSlotBlocks)) {
+      collectBlockIdRemap(blk.content.topSlotBlocks, blockIdMap);
+    }
     if (Array.isArray(blk.content?.actionSheetBlocks)) {
       collectBlockIdRemap(blk.content.actionSheetBlocks, blockIdMap);
     }
     if (Array.isArray(blk.content?.cardFooterBlocks)) {
       collectBlockIdRemap(blk.content.cardFooterBlocks, blockIdMap);
+    }
+    const contentRec = blk.content as Record<string, unknown> | undefined;
+    if (contentRec) {
+      for (const key of MULTI_ITEM_CONTENT_KEYS) {
+        const arr = contentRec[key];
+        if (!Array.isArray(arr)) continue;
+        for (const item of arr as Array<{ extraBlocks?: BuilderBlock[] }>) {
+          if (Array.isArray(item?.extraBlocks) && item.extraBlocks.length > 0) {
+            collectBlockIdRemap(item.extraBlocks, blockIdMap);
+          }
+        }
+      }
     }
   }
 }
@@ -177,20 +210,39 @@ function remapBlocksWithFreshIds(
     if (c.actionTargetBlockId && blockIdMap.has(c.actionTargetBlockId)) {
       c.actionTargetBlockId = blockIdMap.get(c.actionTargetBlockId);
     }
+    if (c.menuIconTargetBlockId && blockIdMap.has(c.menuIconTargetBlockId)) {
+      c.menuIconTargetBlockId = blockIdMap.get(c.menuIconTargetBlockId);
+    }
+    if (Array.isArray(c.topSlotBlocks)) {
+      c.topSlotBlocks = remapBlocksWithFreshIds(c.topSlotBlocks, pageIdMap, blockIdMap);
+    }
     if (Array.isArray(c.actionSheetBlocks)) {
       c.actionSheetBlocks = remapBlocksWithFreshIds(c.actionSheetBlocks, pageIdMap, blockIdMap);
     }
     if (Array.isArray(c.cardFooterBlocks)) {
       c.cardFooterBlocks = remapBlocksWithFreshIds(c.cardFooterBlocks, pageIdMap, blockIdMap);
     }
+
+    const remapExtra = <T extends { id: string; extraBlocks?: BuilderBlock[] }>(
+      item: T,
+      prefix: string
+    ): T => ({
+      ...item,
+      id: createId(prefix),
+      ...(Array.isArray(item.extraBlocks)
+        ? { extraBlocks: remapBlocksWithFreshIds(item.extraBlocks, pageIdMap, blockIdMap) }
+        : {}),
+    });
+
+    const fnbItemIdMap = new Map<string, string>();
     if (Array.isArray(c.catalogItems)) {
-      c.catalogItems = c.catalogItems.map((it) => ({ ...it, id: createId('item') }));
+      c.catalogItems = c.catalogItems.map((it) => remapExtra(it, 'item'));
     }
     if (Array.isArray(c.socialItems)) {
       c.socialItems = c.socialItems.map((it) => ({ ...it, id: createId(`soc_${it.platform}`) }));
     }
     if (Array.isArray(c.carouselItems)) {
-      c.carouselItems = c.carouselItems.map((it) => ({ ...it, id: createId('slide') }));
+      c.carouselItems = c.carouselItems.map((it) => remapExtra(it, 'slide'));
     }
     if (Array.isArray(c.socialFeedPosts)) {
       c.socialFeedPosts = c.socialFeedPosts.map((it) => ({ ...it, id: createId('sfp') }));
@@ -204,8 +256,11 @@ function remapBlocksWithFreshIds(
     if (Array.isArray(c.catalogCustomerFields)) {
       c.catalogCustomerFields = c.catalogCustomerFields.map((it) => ({ ...it, id: createId('cf') }));
     }
+    if (Array.isArray(c.formFields)) {
+      c.formFields = c.formFields.map((it) => ({ ...it, id: createId('ff') }));
+    }
     if (Array.isArray(c.trainingPrograms)) {
-      c.trainingPrograms = c.trainingPrograms.map((it) => ({ ...it, id: createId('trp') }));
+      c.trainingPrograms = c.trainingPrograms.map((it) => remapExtra(it, 'trp'));
     }
     if (Array.isArray(c.trainingCustomBoxes)) {
       c.trainingCustomBoxes = c.trainingCustomBoxes.map((it) => ({ ...it, id: createId('trb') }));
@@ -217,28 +272,72 @@ function remapBlocksWithFreshIds(
       c.trainingFormFields = c.trainingFormFields.map((it) => ({ ...it, id: createId('tf') }));
     }
     if (Array.isArray(c.fnbItems)) {
-      c.fnbItems = c.fnbItems.map((it) => ({ ...it, id: createId('fnb') }));
+      c.fnbItems = c.fnbItems.map((it) => {
+        const remapped = remapExtra(it, 'fnb');
+        if (it.id) fnbItemIdMap.set(it.id, remapped.id);
+        return remapped;
+      });
     }
     if (Array.isArray(c.fnbSliderItems)) {
-      c.fnbSliderItems = c.fnbSliderItems.map((it) => ({ ...it, id: createId('fnbs') }));
+      c.fnbSliderItems = c.fnbSliderItems.map((it) => remapExtra(it, 'fnbs'));
     }
     if (Array.isArray(c.culinarySpinItems)) {
-      c.culinarySpinItems = c.culinarySpinItems.map((it) => ({ ...it, id: createId('culs') }));
+      c.culinarySpinItems = c.culinarySpinItems.map((it) => remapExtra(it, 'culs'));
     }
     if (Array.isArray(c.floatingStudioItems)) {
-      c.floatingStudioItems = c.floatingStudioItems.map((it) => ({ ...it, id: createId('fstd') }));
+      c.floatingStudioItems = c.floatingStudioItems.map((it) => remapExtra(it, 'fstd'));
     }
     if (Array.isArray(c.boxShowcaseItems)) {
-      c.boxShowcaseItems = c.boxShowcaseItems.map((it) => ({ ...it, id: createId('ibs_it') }));
+      c.boxShowcaseItems = c.boxShowcaseItems.map((it) => remapExtra(it, 'ibs_it'));
     }
     if (Array.isArray(c.boxRevealItems)) {
-      c.boxRevealItems = c.boxRevealItems.map((it) => ({ ...it, id: createId('pbr_it') }));
+      c.boxRevealItems = c.boxRevealItems.map((it) => remapExtra(it, 'pbr_it'));
+    }
+    if (Array.isArray(c.mixRasaFlavors)) {
+      c.mixRasaFlavors = c.mixRasaFlavors.map((it) => remapExtra(it, 'mix'));
+    }
+    if (Array.isArray(c.slideMixFlavors)) {
+      c.slideMixFlavors = c.slideMixFlavors.map((it) => remapExtra(it, 'smix'));
     }
     if (Array.isArray(c.cardFeeItems)) {
       c.cardFeeItems = c.cardFeeItems.map((it) => ({ ...it, id: createId('fee') }));
     }
+    if (Array.isArray(c.consultQuestions)) {
+      c.consultQuestions = c.consultQuestions.map((it) => ({ ...it, id: createId('cq') }));
+    }
+    if (Array.isArray(c.consultFormFields)) {
+      c.consultFormFields = c.consultFormFields.map((it) => ({ ...it, id: createId('cff') }));
+    }
     if (Array.isArray(c.categoryButtons)) {
-      c.categoryButtons = c.categoryButtons.map((it) => ({ ...it, id: createId('catbtn') }));
+      c.categoryButtons = c.categoryButtons.map((it) => ({
+        ...it,
+        id: createId('catbtn'),
+        ...(Array.isArray(it.targetIds)
+          ? { targetIds: it.targetIds.map((tid) => blockIdMap.get(tid) || tid) }
+          : {}),
+      }));
+    }
+    if (Array.isArray(c.fnbItemOrder)) {
+      c.fnbItemOrder = c.fnbItemOrder.map((key) => {
+        if (key.startsWith('menu:')) {
+          const oldId = key.slice(5);
+          return `menu:${fnbItemIdMap.get(oldId) || oldId}`;
+        }
+        if (key.startsWith('block:')) {
+          const oldId = key.slice(6);
+          return `block:${blockIdMap.get(oldId) || oldId}`;
+        }
+        return key;
+      });
+    }
+    if (Array.isArray(c.cardLayerOrder)) {
+      c.cardLayerOrder = c.cardLayerOrder.map((key) => {
+        if (key.startsWith('child:')) {
+          const oldId = key.slice(6);
+          return `child:${blockIdMap.get(oldId) || oldId}`;
+        }
+        return key;
+      });
     }
 
     return {
@@ -257,13 +356,14 @@ function remapBlocksWithFreshIds(
  * while preserving every link between Beranda, Sub Halaman, Back Button, and Bottom Navbar.
  */
 export function instantiateWebTemplateSnapshot(
-  snapshot: WebTemplateSnapshot,
+  rawSnapshot: WebTemplateSnapshot,
   options: {
     mode: 'replace_current' | 'new_project';
     baseProject?: BuilderProject;
     nextTitle?: string;
   }
 ): BuilderProject {
+  const snapshot = upgradeWebTemplateSnapshot(rawSnapshot);
   const pageIdMap = new Map<string, string>();
   const blockIdMap = new Map<string, string>();
   const srcPages = Array.isArray(snapshot.pages) ? snapshot.pages : [];

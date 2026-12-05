@@ -10,11 +10,14 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Clock,
   Code,
   Copy,
   CornerDownLeft,
   ExternalLink,
+  Eye,
   FileText,
+  Home,
   Italic,
   Layers,
   LayoutTemplate,
@@ -24,6 +27,8 @@ import {
   ListOrdered,
   MessageCircle,
   Minus,
+  Monitor,
+  Navigation,
   Package,
   Pencil,
   Plus,
@@ -33,16 +38,17 @@ import {
   Search,
   ShoppingBag,
   ShoppingCart,
+  Smartphone,
   Smile,
   Star,
   StickyNote,
   Store,
   Strikethrough,
   Tag,
-  Tags,
   Trash2,
   Truck,
   UserCheck,
+  Users,
   X,
   Zap,
 } from 'lucide-react';
@@ -87,6 +93,19 @@ import {
   resolveShippingOptionChecklistItems,
   resolveShippingOptionNotes,
 } from '../utils/cartHelpers';
+import {
+  BuyerCourierSelection,
+  formatCourierSelectionWaLines,
+  formatRpCourier,
+  getBillingModeMeta,
+  resolveCourierEstimatorConfig,
+  resolveCourierFeeLabel,
+} from '../utils/courierEstimator';
+import {
+  BuyerCourierEstimatorWidget,
+  MerchantCourierOptionEditor,
+  StoreLocationPickerCard,
+} from './CourierMapComponents';
 import { copyTextToClipboard } from '../utils/clipboardHelpers';
 import {
   WHATSAPP_EMOJI_SHORTCUTS,
@@ -167,11 +186,6 @@ import {
   type FloatingOrderTypeSummaryItem,
 } from './DynamicBlocks';
 import {
-  insertDefaultCategoryTabsBlock,
-  inspectCategoryBlocksInProject,
-  toggleProductCategoriesInProject,
-} from '../utils/canvasProductEditor';
-import {
   TemplateWebHubLeft,
   TemplateWebHubPreview,
 } from './waCenter/TemplateWebHubPanel';
@@ -179,6 +193,11 @@ import {
   CanvasProductsHubLeft,
   CanvasProductsHubPreview,
 } from './waCenter/CanvasProductsHubPanel';
+import {
+  analyzeWhatsappMessageMetrics,
+  formatCurrentWaTime,
+  renderWhatsappFormattedText,
+} from '../utils/whatsappFormatRenderer';
 
 export type WaCheckoutHubTab =
   | 'usaha'
@@ -197,19 +216,19 @@ type CanonicalHubTab =
   | 'usaha'
   | 'template_web'
   | 'produk'
-  | 'item_tipe'
   | 'catatan_stok'
   | 'jalur'
   | 'kapsul'
   | 'checkout'
-  | 'template_wa'
   | 'terhubung';
-type HubSubTab = 'simulasi' | 'pengaturan' | 'tautan';
+type JalurSubTab = 'tipe' | 'tombol';
+type HubSubTab = 'format' | 'simulasi' | 'pengaturan' | 'tautan';
+type MerchantDisplayMode = 'web' | 'mobile';
+type MobileNavGroup = 'beranda' | 'produk' | 'order' | 'checkout' | 'pesan_wa';
 type LivePreviewMode =
   | 'bisnis'
   | 'template_web'
   | 'produk'
-  | 'item_tipe'
   | 'catatan_stok'
   | 'tombol'
   | 'capsule'
@@ -272,27 +291,28 @@ function normalizeHubTab(tab?: WaCheckoutHubTab): CanonicalHubTab {
   if (tab === 'usaha') return 'usaha';
   if (tab === 'template_web') return 'template_web';
   if (tab === 'produk') return 'produk';
-  if (tab === 'item_tipe') return 'item_tipe';
   if (tab === 'catatan_stok') return 'catatan_stok';
-  if (tab === 'jalur') return 'jalur';
+  if (tab === 'jalur' || tab === 'item_tipe') return 'jalur';
   if (tab === 'kapsul' || tab === 'kombinasi') return 'kapsul';
   if (tab === 'checkout') return 'checkout';
-  if (tab === 'template_wa') return 'template_wa';
-  if (tab === 'terhubung' || tab === 'wa') return 'terhubung';
+  if (tab === 'template_wa' || tab === 'terhubung' || tab === 'wa') return 'terhubung';
   return 'usaha';
 }
 
-function previewModeForTab(tab: CanonicalHubTab): LivePreviewMode {
+function defaultSubTabForInitialTab(tab?: WaCheckoutHubTab): HubSubTab {
+  if (tab === 'terhubung' || tab === 'wa') return 'simulasi';
+  return 'format';
+}
+
+function previewModeForTab(tab: CanonicalHubTab, sub: HubSubTab = 'format'): LivePreviewMode {
   if (tab === 'usaha') return 'bisnis';
   if (tab === 'template_web') return 'template_web';
   if (tab === 'produk') return 'produk';
-  if (tab === 'item_tipe') return 'item_tipe';
   if (tab === 'catatan_stok') return 'catatan_stok';
   if (tab === 'jalur') return 'tombol';
   if (tab === 'kapsul') return 'capsule';
   if (tab === 'checkout') return 'checkout';
-  if (tab === 'template_wa') return 'template_wa';
-  return 'wa';
+  return sub === 'format' ? 'template_wa' : 'wa';
 }
 
 function inferWaPurpose(
@@ -393,21 +413,37 @@ export function WaAndCheckoutPage({
   onRefreshWebTemplates,
 }: WaAndCheckoutPageProps) {
   const [activeTab, setActiveTab] = useState<CanonicalHubTab>(() => normalizeHubTab(initialTab));
-  const [subTab, setSubTab] = useState<HubSubTab>('simulasi');
+  const [jalurSubTab, setJalurSubTab] = useState<JalurSubTab>('tombol');
+  const [subTab, setSubTab] = useState<HubSubTab>(() => defaultSubTabForInitialTab(initialTab));
   const [previewMode, setPreviewMode] = useState<LivePreviewMode>(() =>
-    previewModeForTab(normalizeHubTab(initialTab))
+    previewModeForTab(normalizeHubTab(initialTab), defaultSubTabForInitialTab(initialTab))
   );
+  const [merchantViewMode, setMerchantViewMode] = useState<MerchantDisplayMode>('web');
+  const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 1023px)').matches : false
+  );
+  const [mobileBerandaPanel, setMobileBerandaPanel] = useState<'usaha' | 'wa'>('usaha');
+  const [mobileCatatanPanel, setMobileCatatanPanel] = useState<'catatan' | 'stok'>('catatan');
+  const [mobilePreviewSheetOpen, setMobilePreviewSheetOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const handleChange = () => setIsCompactViewport(mq.matches);
+    handleChange();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', handleChange);
+      return () => mq.removeEventListener('change', handleChange);
+    }
+    mq.addListener(handleChange);
+    return () => mq.removeListener(handleChange);
+  }, []);
+
+  const [formatSectionMode, setFormatSectionMode] = useState<'editor' | 'library'>('editor');
+  const [waPreviewRenderMode, setWaPreviewRenderMode] = useState<'formatted' | 'raw'>('formatted');
   const [selectedWebTemplateId, setSelectedWebTemplateId] = useState<string>('');
   const [selectedEditProductKey, setSelectedEditProductKey] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [itemGroupSearchQuery, setItemGroupSearchQuery] = useState('');
-  const [itemGroupFilterOrderBtnId, setItemGroupFilterOrderBtnId] = useState<string>('all');
-  const [expandedProductGroups, setExpandedProductGroups] = useState<Record<string, boolean>>({});
-  const [categoriPreviewFocus, setCategoriPreviewFocus] = useState<
-    | { type: 'all' }
-    | { type: 'group'; groupId: string }
-    | { type: 'item'; groupId: string; itemKey: string }
-  >({ type: 'all' });
   const [catatanStokSearchQuery, setCatatanStokSearchQuery] = useState('');
   const [expandedCatatanStokGroups, setExpandedCatatanStokGroups] = useState<Record<string, boolean>>({});
   const [catatanStokFocus, setCatatanStokFocus] = useState<
@@ -432,9 +468,14 @@ export function WaAndCheckoutPage({
   const [trackNotice, setTrackNotice] = useState<string | null>(null);
   const [previewShipIdx, setPreviewShipIdx] = useState(0);
   const [previewShipIdxByType, setPreviewShipIdxByType] = useState<Record<string, number>>({});
+  const [previewShipPickerOpenByType, setPreviewShipPickerOpenByType] = useState<Record<string, boolean>>({});
+  const [previewCourierByType, setPreviewCourierByType] = useState<
+    Record<string, BuyerCourierSelection | null>
+  >({});
   const [previewItemNotes, setPreviewItemNotes] = useState<Record<string, string>>({});
   const [expandedCheckoutCards, setExpandedCheckoutCards] = useState<Record<string, boolean>>({});
   const [editingShippingTitleId, setEditingShippingTitleId] = useState<string | null>(null);
+  const [confirmDeleteShipOptKey, setConfirmDeleteShipOptKey] = useState<string | null>(null);
   const [previewCheckedMap, setPreviewCheckedMap] = useState<Record<string, boolean>>({});
   const [sampleQtyMap, setSampleQtyMap] = useState<Record<string, number>>({});
   const [capsuleConditionMode, setCapsuleConditionMode] = useState<'single' | 'combined'>('combined');
@@ -460,8 +501,12 @@ export function WaAndCheckoutPage({
 
   useEffect(() => {
     const normalized = normalizeHubTab(initialTab);
+    const nextSub = defaultSubTabForInitialTab(initialTab);
     setActiveTab(normalized);
-    setPreviewMode(previewModeForTab(normalized));
+    if (normalized === 'terhubung') {
+      setSubTab(nextSub);
+    }
+    setPreviewMode(previewModeForTab(normalized, nextSub));
   }, [initialTab]);
 
   const waCenter = useMemo(() => resolveWhatsappCenter(project), [project]);
@@ -1349,6 +1394,26 @@ export function WaAndCheckoutPage({
     });
   };
 
+  const handleAssignItemWaContact = (itemKey: string, nextContactTarget: string) => {
+    onUpdateProject((prev) => {
+      const current = resolveGlobalCartCheckout(prev);
+      const nextMap = { ...(current.itemWaPhoneMap ?? {}) };
+      if (nextContactTarget.trim()) {
+        nextMap[itemKey] = nextContactTarget.trim();
+      } else {
+        delete nextMap[itemKey];
+      }
+      return {
+        ...prev,
+        cartCheckout: {
+          ...current,
+          itemWaPhoneMap: nextMap,
+          updatedAt: Date.now(),
+        },
+      };
+    });
+  };
+
   const handleSyncAllWaToCenter = () => {
     const target = (checkout.whatsappNumber || '').trim() || waCenter.mainPhone.trim();
     if (!target) {
@@ -1646,23 +1711,50 @@ export function WaAndCheckoutPage({
             : undefined,
         })),
         ...(activeOpt
-          ? {
-              shippingOptionNumber: safeIdx + 1,
-              shippingOptionLabel: activeOpt.label,
-              arrivalTimeLabel: activeOpt.askArrivalTime
-                ? activeOpt.arrivalTimeLabel || 'Waktu'
-                : undefined,
-              arrivalTime: activeOpt.askArrivalTime ? '18:30 WIB' : undefined,
-              guestCountLabel: activeOpt.askGuestCount
-                ? activeOpt.guestCountLabel || 'Jumlah Orang'
-                : undefined,
-              guestCount: activeOpt.askGuestCount ? '4 orang' : undefined,
-              checklistCheckedItems:
-                activeOpt.checklistEnabled && activeChecks.length > 0
-                  ? activeChecks
+          ? (() => {
+              const courierSel =
+                activeOpt.courierEstimator?.enabled
+                  ? previewCourierByType[btn.id] || null
+                  : null;
+              const billingMeta = courierSel
+                ? getBillingModeMeta(courierSel.billingMode, courierSel.feeLabel)
+                : null;
+              const courierSummaryLine = courierSel && billingMeta
+                ? courierSel.isFree
+                  ? `${courierSel.feeLabel} (${courierSel.serviceLabel}): GRATIS`
+                  : billingMeta.includeInTotal
+                  ? `Estimasi ${courierSel.feeLabel} (${courierSel.serviceLabel}): ${formatRpCourier(courierSel.fee)}`
+                  : `Estimasi ${courierSel.feeLabel} (${courierSel.serviceLabel}): ${formatRpCourier(courierSel.fee)} (${
+                      courierSel.billingMode === 'seller_cod' ? 'Bayar ke Kurir' : 'Pesan Sendiri'
+                    })`
+                : undefined;
+              return {
+                shippingOptionNumber: safeIdx + 1,
+                shippingOptionLabel: activeOpt.label,
+                arrivalTimeLabel: activeOpt.askArrivalTime
+                  ? activeOpt.arrivalTimeLabel || 'Waktu'
                   : undefined,
-              shippingNotes: activeNotes,
-            }
+                arrivalTime: activeOpt.askArrivalTime ? '18:30 WIB' : undefined,
+                guestCountLabel: activeOpt.askGuestCount
+                  ? activeOpt.guestCountLabel || 'Jumlah Orang'
+                  : undefined,
+                guestCount: activeOpt.askGuestCount ? '4 orang' : undefined,
+                checklistCheckedItems:
+                  activeOpt.checklistEnabled && activeChecks.length > 0
+                    ? activeChecks
+                    : undefined,
+                shippingNotes: activeNotes,
+                ...(courierSel
+                  ? {
+                      courierLines: formatCourierSelectionWaLines(courierSel),
+                      courierFeeLabel: courierSel.feeLabel,
+                      courierBilledFee:
+                        billingMeta?.includeInTotal && !courierSel.isFree ? courierSel.fee : 0,
+                      courierSummaryLine,
+                    }
+                  : {}),
+              };
+            })()
           : {}),
       });
     }
@@ -1698,6 +1790,7 @@ export function WaAndCheckoutPage({
     previewShipIdxByType,
     previewShipIdx,
     previewItemNotes,
+    previewCourierByType,
     project.title,
     previewCartLines,
     customerFields,
@@ -1785,66 +1878,6 @@ export function WaAndCheckoutPage({
       capsuleConditionMode === 'combined' && capsuleCombinedSummary.orderTypeSummary.length > 1;
     return useCombined ? capsuleCombinedSummary : capsuleSingleSummary;
   }, [capsuleConditionMode, capsuleCombinedSummary, capsuleSingleSummary]);
-
-  // --- Grouped products Per-Layer Card (matching Editor Layer tab) for Tab Item & Tipe Pesanan ---
-  const productGroupCards = useMemo(() => {
-    const q = itemGroupSearchQuery.trim().toLowerCase();
-    const map = new Map<
-      string,
-      {
-        groupId: string;
-        layerBlockId: string;
-        groupTitle: string;
-        groupTypeLabel: string;
-        locationLabel: string;
-        childBlockIds: string[];
-        allItems: typeof orderableItems;
-        items: typeof orderableItems;
-      }
-    >();
-
-    for (const item of orderableItems) {
-      const gid = item.layerGroupId || item.blockId;
-      let group = map.get(gid);
-      if (!group) {
-        group = {
-          groupId: gid,
-          layerBlockId: gid,
-          groupTitle: item.layerGroupTitle || item.groupTitle || item.blockTypeLabel,
-          groupTypeLabel: item.layerGroupTypeLabel || item.blockTypeLabel,
-          locationLabel: item.locationLabel,
-          childBlockIds: [],
-          allItems: [],
-          items: [],
-        };
-        map.set(gid, group);
-      }
-      if (!group.childBlockIds.includes(item.blockId)) {
-        group.childBlockIds.push(item.blockId);
-      }
-      group.allItems.push(item);
-
-      const resolved = resolveItemOrderButton(checkout, item.key, item.blockOrderButtonId);
-      if (itemGroupFilterOrderBtnId !== 'all' && resolved?.id !== itemGroupFilterOrderBtnId) {
-        continue;
-      }
-      if (q) {
-        const matches =
-          item.title.toLowerCase().includes(q) ||
-          (item.price || '').toLowerCase().includes(q) ||
-          (item.description || '').toLowerCase().includes(q) ||
-          (item.category || '').toLowerCase().includes(q) ||
-          (item.layerGroupTitle || '').toLowerCase().includes(q) ||
-          (item.layerGroupTypeLabel || '').toLowerCase().includes(q) ||
-          (item.groupTitle || '').toLowerCase().includes(q) ||
-          item.blockTypeLabel.toLowerCase().includes(q);
-        if (!matches) continue;
-      }
-      group.items.push(item);
-    }
-
-    return Array.from(map.values()).filter((g) => g.items.length > 0);
-  }, [orderableItems, itemGroupSearchQuery, itemGroupFilterOrderBtnId, checkout]);
 
   // --- Product Groups & Stock Types for Tab Catatan & Stok ---
   const stockTypes = useMemo(() => resolveProductStockTypes(checkout), [checkout]);
@@ -2035,85 +2068,7 @@ export function WaAndCheckoutPage({
     updateCheckout({ [mapKey]: currentMap });
   };
 
-  // --- Real Card Live Preview Projection for Categori Pesanan (All / Focused Group / Focused Item) ---
-  const categoriRealCardPreview = useMemo(() => {
-    const hasFilter =
-      itemGroupSearchQuery.trim().length > 0 || itemGroupFilterOrderBtnId !== 'all';
-
-    if (categoriPreviewFocus.type === 'item') {
-      const grp = productGroupCards.find((g) => g.groupId === categoriPreviewFocus.groupId);
-      const itm = grp?.items.find((it) => it.key === categoriPreviewFocus.itemKey);
-      if (grp && itm) {
-        return {
-          resolvedFocus: categoriPreviewFocus,
-          focusedGroup: grp,
-          focusedItem: itm,
-          focusKey: `item-${grp.groupId}-${itm.key}`,
-          previewProject: buildFocusedRealCardProject(project, {
-            type: 'item',
-            groupId: grp.layerBlockId,
-            item: itm,
-          }),
-        };
-      }
-      if (grp) {
-        const allowedKeys = hasFilter ? new Set(grp.items.map((it) => it.key)) : undefined;
-        return {
-          resolvedFocus: { type: 'group' as const, groupId: grp.groupId },
-          focusedGroup: grp,
-          focusedItem: null,
-          focusKey: `group-${grp.groupId}-${hasFilter ? grp.items.length : 'all'}`,
-          previewProject: buildFocusedRealCardProject(project, {
-            type: 'group',
-            groupId: grp.layerBlockId,
-            allowedItemKeys: allowedKeys,
-          }),
-        };
-      }
-    }
-
-    if (categoriPreviewFocus.type === 'group') {
-      const grp = productGroupCards.find((g) => g.groupId === categoriPreviewFocus.groupId);
-      if (grp) {
-        const allowedKeys = hasFilter ? new Set(grp.items.map((it) => it.key)) : undefined;
-        return {
-          resolvedFocus: categoriPreviewFocus,
-          focusedGroup: grp,
-          focusedItem: null,
-          focusKey: `group-${grp.groupId}-${hasFilter ? grp.items.length : 'all'}`,
-          previewProject: buildFocusedRealCardProject(project, {
-            type: 'group',
-            groupId: grp.layerBlockId,
-            allowedItemKeys: allowedKeys,
-          }),
-        };
-      }
-    }
-
-    const allowedKeys = hasFilter
-      ? new Set(productGroupCards.flatMap((g) => g.items.map((it) => it.key)))
-      : undefined;
-
-    return {
-      resolvedFocus: { type: 'all' as const },
-      focusedGroup: null,
-      focusedItem: null,
-      focusKey: `all-${productGroupCards.length}-${itemGroupFilterOrderBtnId}-${itemGroupSearchQuery.trim()}`,
-      previewProject: buildFocusedRealCardProject(project, {
-        type: 'all',
-        groupIds: productGroupCards.map((g) => g.layerBlockId),
-        allowedItemKeys: allowedKeys,
-      }),
-    };
-  }, [
-    project,
-    productGroupCards,
-    categoriPreviewFocus,
-    itemGroupSearchQuery,
-    itemGroupFilterOrderBtnId,
-  ]);
-
-  // --- Grouped products Per-Layer Card for Tab Tombol Pesan ---
+  // --- Grouped products Per-Layer Card for Tab Tipe & Tombol Pesan ---
   const tombolGroupCards = useMemo(() => {
     const q = tombolSearchQuery.trim().toLowerCase();
     const map = new Map<
@@ -2124,6 +2079,7 @@ export function WaAndCheckoutPage({
         groupTitle: string;
         groupTypeLabel: string;
         locationLabel: string;
+        childBlockIds: string[];
         allItems: typeof orderableItems;
         items: typeof orderableItems;
       }
@@ -2139,10 +2095,14 @@ export function WaAndCheckoutPage({
           groupTitle: item.layerGroupTitle || item.groupTitle || item.blockTypeLabel,
           groupTypeLabel: item.layerGroupTypeLabel || item.blockTypeLabel,
           locationLabel: item.locationLabel,
+          childBlockIds: [],
           allItems: [],
           items: [],
         };
         map.set(gid, group);
+      }
+      if (!group.childBlockIds.includes(item.blockId)) {
+        group.childBlockIds.push(item.blockId);
       }
       group.allItems.push(item);
 
@@ -2154,6 +2114,8 @@ export function WaAndCheckoutPage({
         const matches =
           item.title.toLowerCase().includes(q) ||
           (item.price || '').toLowerCase().includes(q) ||
+          (item.description || '').toLowerCase().includes(q) ||
+          (item.category || '').toLowerCase().includes(q) ||
           (item.layerGroupTitle || '').toLowerCase().includes(q) ||
           (item.groupTitle || '').toLowerCase().includes(q) ||
           item.blockTypeLabel.toLowerCase().includes(q);
@@ -2811,9 +2773,21 @@ export function WaAndCheckoutPage({
         };
       });
 
+      let combinedIntro = checkout.whatsappIntro;
+      if (orderedEntries.length === 1 && orderedEntries[0].btn.waMessageTemplate?.trim()) {
+        const singleBtn = orderedEntries[0].btn;
+        const firstIt = orderedEntries[0].items[0];
+        combinedIntro = formatOrderButtonWaMessage(singleBtn, {
+          product: firstIt?.title,
+          price: firstIt?.price,
+          storeName,
+          qty: flatItems.reduce((s, it) => s + it.qty, 0),
+        });
+      }
+
       const message = buildWhatsappOrderMessage({
         storeName,
-        intro: checkout.whatsappIntro,
+        intro: combinedIntro,
         formatOptions: checkout.whatsappFormat,
         items: flatItems,
         orderGroups,
@@ -2880,12 +2854,20 @@ export function WaAndCheckoutPage({
     }
   };
 
-  const handleTabSwitch = (next: CanonicalHubTab) => {
-    setActiveTab(next);
-    if (next === 'terhubung') {
-      setSubTab('simulasi');
+  const handleTabSwitch = (next: WaCheckoutHubTab, targetSubTab?: HubSubTab) => {
+    const canonical = normalizeHubTab(next);
+    setActiveTab(canonical);
+    if (next === 'item_tipe') {
+      setJalurSubTab('tombol');
     }
-    setPreviewMode(previewModeForTab(next));
+    if (canonical === 'terhubung') {
+      const nextSub: HubSubTab =
+        targetSubTab ?? (next === 'template_wa' ? 'format' : subTab || 'format');
+      setSubTab(nextSub);
+      setPreviewMode(previewModeForTab(canonical, nextSub));
+    } else {
+      setPreviewMode(previewModeForTab(canonical));
+    }
   };
 
   // Helpers to manage per-Tipe-Order shipping options cleanly
@@ -2926,19 +2908,42 @@ export function WaAndCheckoutPage({
       checklistEnabled: false,
       checklistItems: [],
       checklistText: '',
-      noteTitle: 'Catatan:',
+      noteTitle: '',
       noteText: '',
-      notes: [
-        {
-          id: makeLocalId('note'),
-          title: 'Catatan:',
-          items: [''],
-        },
-      ],
+      notes: [],
     };
+    const nextList = [...currentOptions, newOpt];
     updateOrderTypeCheckoutConfig(orderButtonId, {
-      shippingOptions: [...currentOptions, newOpt],
+      shippingOptions: nextList,
     });
+    const enabledCount = nextList.filter((o) => o.enabled !== false).length;
+    setPreviewShipIdxByType((prev) => ({
+      ...prev,
+      [orderButtonId]: Math.max(0, enabledCount - 1),
+    }));
+  };
+
+  const handleMoveOrderTypeShippingOption = (
+    orderButtonId: string,
+    currentOptions: CatalogShippingOptionConfig[],
+    optIdx: number,
+    direction: -1 | 1
+  ) => {
+    const targetIdx = optIdx + direction;
+    if (targetIdx < 0 || targetIdx >= currentOptions.length) return;
+    const next = [...currentOptions];
+    const [moved] = next.splice(optIdx, 1);
+    next.splice(targetIdx, 0, moved);
+    updateOrderTypeCheckoutConfig(orderButtonId, { shippingOptions: next });
+    const nextEnabledIdx = next
+      .filter((o) => o.enabled !== false)
+      .findIndex((o) => o.id === moved.id);
+    if (nextEnabledIdx >= 0) {
+      setPreviewShipIdxByType((prev) => ({
+        ...prev,
+        [orderButtonId]: nextEnabledIdx,
+      }));
+    }
   };
 
   const handleDeleteOrderTypeShippingOption = (
@@ -2948,22 +2953,13 @@ export function WaAndCheckoutPage({
   ) => {
     const next = currentOptions.filter((_, i) => i !== optIdx);
     updateOrderTypeCheckoutConfig(orderButtonId, { shippingOptions: next });
+    setConfirmDeleteShipOptKey(null);
     setPreviewShipIdxByType((prev) => ({
       ...prev,
       [orderButtonId]: Math.min(prev[orderButtonId] ?? 0, Math.max(0, next.length - 1)),
     }));
   };
 
-  const categoryBlocksSummary = useMemo(
-    () => inspectCategoryBlocksInProject(project),
-    [project]
-  );
-  const hasHiddenCategoryBlock = useMemo(
-    () =>
-      categoryBlocksSummary.categoryTabsBlocks.some((b) => b.hidden) ||
-      categoryBlocksSummary.fnbCatalogBlocks.some((b) => !b.showCategories),
-    [categoryBlocksSummary]
-  );
   const activeWebTemplate = useMemo(
     () =>
       webTemplates.find((tpl) => tpl.id === selectedWebTemplateId) ??
@@ -2977,127 +2973,69 @@ export function WaAndCheckoutPage({
     window.setTimeout(() => setSyncNotice(null), 3500);
   };
 
-  const handleEnsureCategoryBlocksVisible = () => {
-    onUpdateProject((prev) => toggleProductCategoriesInProject(prev, true));
-    showQuickSyncNotice('Seluruh alat dan blok Kategori Produk di kanvas telah ditampilkan.');
+  const isMobileShell = isCompactViewport || merchantViewMode === 'mobile';
+
+  const activeMobileGroup: MobileNavGroup =
+    activeTab === 'usaha' || activeTab === 'template_web'
+      ? 'beranda'
+      : activeTab === 'produk' || activeTab === 'catatan_stok'
+      ? 'produk'
+      : activeTab === 'jalur' || activeTab === 'kapsul'
+      ? 'order'
+      : activeTab === 'checkout'
+      ? 'checkout'
+      : 'pesan_wa';
+
+  const openWaAdminPanel = () => {
+    setMobileBerandaPanel('wa');
+    handleTabSwitch('usaha');
   };
 
-  const handleInsertCategoryBlockFromHub = () => {
-    onUpdateProject((prev) => insertDefaultCategoryTabsBlock(prev).project);
-    showQuickSyncNotice('Blok Tombol Kategori ditambahkan ke kanvas dan terhubung aktif.');
+  const handleMobileGroupSelect = (group: MobileNavGroup) => {
+    if (group === 'beranda') {
+      if (activeTab !== 'usaha' && activeTab !== 'template_web') {
+        setMobileBerandaPanel('usaha');
+        handleTabSwitch('usaha');
+      }
+      return;
+    }
+    if (group === 'produk') {
+      if (activeTab !== 'produk' && activeTab !== 'catatan_stok') {
+        handleTabSwitch('produk');
+      }
+      return;
+    }
+    if (group === 'order') {
+      if (activeTab !== 'jalur' && activeTab !== 'kapsul') {
+        handleTabSwitch('jalur');
+      }
+      return;
+    }
+    if (group === 'checkout') {
+      handleTabSwitch('checkout');
+      return;
+    }
+    handleTabSwitch('terhubung');
   };
 
-  return (
-    <div className="flex-1 flex flex-col bg-[#F0F5FA] overflow-hidden min-h-0">
-      {/* Horizontal Centered Sub-Tabs Bar — aktif: ikon + teks, nonaktif: ikon saja, dengan pemisah jelas */}
-      <div className="bg-white border-b border-[#DCE5EF] px-4 sm:px-6 py-2 shrink-0 overflow-x-auto sm:overflow-visible">
-        <div className="max-w-6xl mx-auto flex items-center justify-center gap-1 w-max sm:w-full">
-          {(
-            [
-              {
-                id: 'usaha' as CanonicalHubTab,
-                label: 'Usaha & WA',
-                icon: <Store className="w-4 h-4" />,
-              },
-              {
-                id: 'template_web' as CanonicalHubTab,
-                label: `Template (${webTemplates.length})`,
-                icon: <LayoutTemplate className="w-4 h-4" />,
-              },
-              {
-                id: 'produk' as CanonicalHubTab,
-                label: `Produk (${orderableItems.length})`,
-                icon: <Package className="w-4 h-4" />,
-              },
-              {
-                id: 'item_tipe' as CanonicalHubTab,
-                label: 'Kategori',
-                icon: <Layers className="w-4 h-4" />,
-              },
-              {
-                id: 'catatan_stok' as CanonicalHubTab,
-                label: 'Catatan & Stok',
-                icon: <StickyNote className="w-4 h-4" />,
-              },
-              {
-                id: 'jalur' as CanonicalHubTab,
-                label: `Tombol Pesan (${orderableItems.length})`,
-                icon: <Zap className="w-4 h-4" />,
-              },
-              {
-                id: 'kapsul' as CanonicalHubTab,
-                label: 'Pop-Up Pesanan',
-                icon: <ShoppingBag className="w-4 h-4" />,
-              },
-              {
-                id: 'checkout' as CanonicalHubTab,
-                label: 'Checkout',
-                icon: <ShoppingCart className="w-4 h-4" />,
-              },
-              {
-                id: 'template_wa' as CanonicalHubTab,
-                label: 'Format Pesan WA',
-                icon: <FileText className="w-4 h-4" />,
-              },
-              {
-                id: 'terhubung' as CanonicalHubTab,
-                label: 'Tampilan Wa Pesanan',
-                icon: <MessageCircle className="w-4 h-4" />,
-              },
-            ] as const
-          ).map((t, idx) => {
-            const isActive = activeTab === t.id;
-            return (
-              <Fragment key={t.id}>
-                {idx > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="h-4 w-[1.5px] bg-[#CBD5E1] rounded-full shrink-0 mx-0.5"
-                  />
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleTabSwitch(t.id)}
-                  title={t.label}
-                  aria-label={t.label}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`group relative h-8 rounded-lg inline-flex items-center justify-center transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                    isActive
-                      ? 'px-3 gap-1.5 bg-[#ECFDF6] border border-[#00C98A]/70 text-[#17243D] text-[11.5px] font-bold shadow-2xs'
-                      : 'w-8 text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA] border border-transparent'
-                  }`}
-                >
-                  <span
-                    className={
-                      isActive
-                        ? 'text-[#00A873] shrink-0'
-                        : 'text-[#8FA4BF] group-hover:text-[#17243D] shrink-0'
-                    }
-                  >
-                    {t.icon}
-                  </span>
-                  {isActive ? (
-                    <span>{t.label}</span>
-                  ) : (
-                    <span
-                      role="tooltip"
-                      className="pointer-events-none hidden sm:block absolute top-full mt-1.5 left-1/2 -translate-x-1/2 z-50 px-2 py-1 rounded-md bg-[#17243D] text-white text-[11px] font-semibold whitespace-nowrap shadow-md opacity-0 translate-y-0.5 group-hover:opacity-100 group-hover:translate-y-0 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 transition-all duration-150"
-                    >
-                      {t.label}
-                    </span>
-                  )}
-                </button>
-              </Fragment>
-            );
-          })}
-        </div>
-      </div>
+  const mobileBuyerPreviewMode: LivePreviewMode =
+    previewMode === 'bisnis' || previewMode === 'catatan_stok' ? 'produk' : previewMode;
 
-      {/* Centered 60% Left / 40% Right workspace — IDEA Style */}
-      <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden px-3 sm:px-5 py-4">
-        <div className="w-full max-w-[1140px] mx-auto h-full grid grid-cols-1 lg:grid-cols-5 gap-4 min-h-0">
-          {/* LEFT CARD — 60% (3 of 5 columns) */}
-          <div className="lg:col-span-3 min-h-0 lg:h-full flex flex-col gap-3 lg:overflow-hidden">
+  const mobilePreviewTitle =
+    mobileBuyerPreviewMode === 'template_web'
+      ? 'Template Web'
+      : mobileBuyerPreviewMode === 'produk'
+      ? 'Etalase Produk'
+      : mobileBuyerPreviewMode === 'tombol'
+      ? 'Tampilan Real Card'
+      : mobileBuyerPreviewMode === 'capsule'
+      ? 'Pop-Up Pesanan'
+      : mobileBuyerPreviewMode === 'checkout'
+      ? 'Checkout Pembeli'
+      : 'Chat WhatsApp';
+
+  const leftWorkspaceNode = (
+    <>
             {syncNotice && (
               <div className="shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl bg-[#ECFDF6] border border-[#00C98A]/40 text-[#17243D] text-[11px] font-medium">
                 <Check className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
@@ -3105,23 +3043,38 @@ export function WaAndCheckoutPage({
               </div>
             )}
 
-            {/* Sub-tab khusus Tab Tampilan Wa Pesanan: Simulasi Produk | Titik WA Kanvas | Daftar Tautan WA */}
+            {/* Sub-tab terpadu Pesan & Simulasi WA: Format Pesan | Simulasi Produk | Titik WA Kanvas | Tautan WA */}
             {activeTab === 'terhubung' && (
-              <div className="shrink-0 bg-white rounded-xl border border-[#DCE5EF] p-2 flex flex-wrap items-center gap-1.5">
+              <div className="shrink-0 bg-white rounded-xl border border-[#DCE5EF] p-1.5 flex items-center gap-1 overflow-x-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubTab('format');
+                    setPreviewMode('template_wa');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    subTab === 'format'
+                      ? 'bg-[#ECFDF6] text-[#059669] border border-[#00C98A]/50'
+                      : 'bg-transparent text-[#51637D] border border-transparent hover:bg-[#F8FBFE] hover:text-[#17243D]'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span>Format Pesan</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     setSubTab('simulasi');
                     setPreviewMode('wa');
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     subTab === 'simulasi'
-                      ? 'bg-[#ECFDF6] text-[#059669] border border-[#00C98A]/40'
-                      : 'bg-[#F8FBFE] text-[#51637D] border border-[#DCE5EF] hover:text-[#17243D]'
+                      ? 'bg-[#ECFDF6] text-[#059669] border border-[#00C98A]/50'
+                      : 'bg-transparent text-[#51637D] border border-transparent hover:bg-[#F8FBFE] hover:text-[#17243D]'
                   }`}
                 >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span>Simulasi Produk ke WA ({orderableItems.length})</span>
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Simulasi Produk ({orderableItems.length})</span>
                 </button>
                 <button
                   type="button"
@@ -3129,14 +3082,14 @@ export function WaAndCheckoutPage({
                     setSubTab('pengaturan');
                     setPreviewMode('wa');
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     subTab === 'pengaturan'
-                      ? 'bg-[#ECFDF6] text-[#059669] border border-[#00C98A]/40'
-                      : 'bg-[#F8FBFE] text-[#51637D] border border-[#DCE5EF] hover:text-[#17243D]'
+                      ? 'bg-[#ECFDF6] text-[#059669] border border-[#00C98A]/50'
+                      : 'bg-transparent text-[#51637D] border border-transparent hover:bg-[#F8FBFE] hover:text-[#17243D]'
                   }`}
                 >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Titik WA di Kanvas ({allWaEntries.length})</span>
+                  <Layers className="w-3.5 h-3.5 shrink-0" />
+                  <span>Titik WA Kanvas ({allWaEntries.length})</span>
                 </button>
                 <button
                   type="button"
@@ -3144,86 +3097,58 @@ export function WaAndCheckoutPage({
                     setSubTab('tautan');
                     setPreviewMode('wa');
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     subTab === 'tautan'
-                      ? 'bg-[#ECFDF6] text-[#059669] border border-[#00C98A]/40'
-                      : 'bg-[#F8FBFE] text-[#51637D] border border-[#DCE5EF] hover:text-[#17243D]'
+                      ? 'bg-[#ECFDF6] text-[#059669] border border-[#00C98A]/50'
+                      : 'bg-transparent text-[#51637D] border border-transparent hover:bg-[#F8FBFE] hover:text-[#17243D]'
                   }`}
                 >
-                  <Link2 className="w-3.5 h-3.5" />
-                  <span>Daftar Tautan WA ({scopedLinks.length})</span>
+                  <Link2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Tautan WA ({scopedLinks.length})</span>
                 </button>
               </div>
             )}
 
             {activeTab === 'usaha' ? (
               <section className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-1 min-h-0 overflow-hidden">
-                {/* Header Gabungan: Kategori Produk (Atas) + Usaha & Kategori + Bar Tipe dan Aksi Pesanan */}
-                <div className="p-3.5 border-b border-[#EEF3F8] shrink-0 space-y-3">
-                  {/* KATEGORI PRODUK (Selalu tampil & terhubung ke alat & blok kategori produk) */}
-                  <div className="rounded-lg border border-[#00C98A]/45 bg-[#ECFDF6]/45 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <span className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-[#00C98A] text-white">
-                        <Tags className="w-3.5 h-3.5" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[12px] font-bold text-[#17243D]">
-                            Kategori Produk
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#00C98A]/15 text-[#059669]">
-                            Tampil
-                          </span>
-                        </div>
-                        <p className="text-[10.5px] text-[#5B708B] truncate mt-0.5">
-                          {categoryBlocksSummary.totalConnected > 0
-                            ? `Terhubung ke ${categoryBlocksSummary.categoryTabsBlocks.length} blok Tombol Kategori & ${categoryBlocksSummary.fnbCatalogBlocks.length} Katalog F&B`
-                            : 'Terhubung ke alat & blok Tombol Kategori di kanvas (belum terpasang)'}
-                        </p>
-                      </div>
+                {/* Header Profil Usaha (Murni Profil Usaha & Kategori Bisnis) */}
+                <div className="px-4 py-3 border-b border-[#EEF3F8] shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="text-[13px] font-bold text-[#17243D] truncate">
+                        Profil Usaha
+                      </h2>
+                      <p className="text-[11px] text-[#5B708B] mt-0.5 truncate">
+                        Pilih unit usaha aktif dan kategori bisnis untuk menyesuaikan preset alur pesanan.
+                      </p>
                     </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {hasHiddenCategoryBlock && (
-                        <button
-                          type="button"
-                          onClick={handleEnsureCategoryBlocksVisible}
-                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[10.5px] font-semibold transition-colors cursor-pointer"
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>Tampilkan Semua</span>
-                        </button>
-                      )}
-                      {categoryBlocksSummary.firstBlockId ? (
-                        <button
-                          type="button"
-                          onClick={() => onJumpToBlock(categoryBlocksSummary.firstBlockId!)}
-                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer"
-                        >
-                          <ExternalLink className="w-3 h-3 text-[#00A873]" />
-                          <span>Atur Blok</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleInsertCategoryBlockFromHub}
-                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#00C98A]/50 bg-white hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#059669] transition-colors cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>Tambah Blok Kategori</span>
-                        </button>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowBusinessGuideModal(true)}
+                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#F8FBFE] border border-[#DCE5EF] hover:border-[#00C98A] hover:text-[#00A873] text-[10.5px] font-semibold text-[#51637D] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      <BookOpen className="w-3 h-3" />
+                      <span>Panduan Bisnis</span>
+                    </button>
                   </div>
+                </div>
 
-                  {/* 3 Menu Sejajar: 1. Pilih Usaha, 2. Pilih Kategori Usaha, 3. Pilih Tipe Order Utama */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                    <div className="rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] px-2.5 py-2">
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">
+                  {trackNotice && (
+                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/40 text-[#17243D] text-[11px] font-medium">
+                      <Check className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
+                      <span>{trackNotice}</span>
+                    </div>
+                  )}
+
+                  {/* 2 Pengaturan Inti Usaha: 1. Usaha Aktif & 2. Kategori Usaha */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] p-3 space-y-1.5">
                       <label
                         htmlFor="order-center-select-business"
-                        className="block text-[10.5px] font-semibold text-[#5B708B] mb-1"
+                        className="block text-[11px] font-semibold text-[#5B708B]"
                       >
-                        1. Pilih Usaha
+                        1. Unit Usaha Aktif
                       </label>
                       {projects.length > 0 && onSelectProject ? (
                         <select
@@ -3234,7 +3159,7 @@ export function WaAndCheckoutPage({
                               onSelectProject(e.target.value);
                             }
                           }}
-                          className="w-full h-7 px-2 rounded-md border border-[#DCE5EF] bg-white text-[11.5px] font-semibold text-[#17243D] focus:outline-none focus:border-[#00C98A] cursor-pointer"
+                          className="w-full h-8 px-2.5 rounded-md border border-[#DCE5EF] bg-white text-[12px] font-semibold text-[#17243D] focus:outline-none focus:border-[#00C98A] cursor-pointer"
                         >
                           {projects.map((rec) => (
                             <option key={rec.id} value={rec.id}>
@@ -3243,36 +3168,29 @@ export function WaAndCheckoutPage({
                           ))}
                         </select>
                       ) : (
-                        <div className="w-full h-7 px-2 flex items-center rounded-md border border-[#DCE5EF] bg-white text-[11.5px] font-semibold text-[#17243D] truncate">
+                        <div className="w-full h-8 px-2.5 flex items-center rounded-md border border-[#DCE5EF] bg-white text-[12px] font-semibold text-[#17243D] truncate">
                           {project.title || 'Unit Usaha'}
                         </div>
                       )}
+                      <p className="text-[10px] text-[#64748B]">
+                        Seluruh produk, nomor WA, dan format pesan tersimpan per unit usaha.
+                      </p>
                     </div>
 
-                    <div className="rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] px-2.5 py-2">
-                      <div className="flex items-center justify-between gap-1.5 mb-1">
-                        <label
-                          htmlFor="order-center-select-category"
-                          className="text-[10.5px] font-semibold text-[#5B708B]"
-                        >
-                          2. Pilih Kategori Usaha
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setShowBusinessGuideModal(true)}
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] hover:border-[#00C98A] hover:text-[#00A873] text-[10px] font-semibold text-[#51637D] transition-colors cursor-pointer"
-                        >
-                          <BookOpen className="w-2.5 h-2.5" />
-                          <span>Petunjuk</span>
-                        </button>
-                      </div>
+                    <div className="rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] p-3 space-y-1.5">
+                      <label
+                        htmlFor="order-center-select-category"
+                        className="block text-[11px] font-semibold text-[#5B708B]"
+                      >
+                        2. Kategori Usaha
+                      </label>
                       <select
                         id="order-center-select-category"
                         value={activeCategory}
                         onChange={(e) =>
                           handleSelectBusinessCategory(e.target.value as BusinessCategoryId)
                         }
-                        className="w-full h-7 px-2 rounded-md border border-[#DCE5EF] bg-white text-[11.5px] font-semibold text-[#17243D] focus:outline-none focus:border-[#00C98A] cursor-pointer"
+                        className="w-full h-8 px-2.5 rounded-md border border-[#DCE5EF] bg-white text-[12px] font-semibold text-[#17243D] focus:outline-none focus:border-[#00C98A] cursor-pointer"
                       >
                         {BUSINESS_CATEGORIES.map((cat) => (
                           <option key={cat.id} value={cat.id}>
@@ -3280,210 +3198,113 @@ export function WaAndCheckoutPage({
                           </option>
                         ))}
                       </select>
-                    </div>
-
-                    <div className="rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] px-2.5 py-2">
-                      <label
-                        htmlFor="order-center-select-order-type"
-                        className="block text-[10.5px] font-semibold text-[#5B708B] mb-1"
-                      >
-                        3. Tipe Pesanan Utama
-                      </label>
-                      <select
-                        id="order-center-select-order-type"
-                        value={primaryOrderButton?.id ?? orderButtons[0]?.id ?? ''}
-                        onChange={(e) => handleSelectPrimaryOrderButton(e.target.value)}
-                        className="w-full h-7 px-2 rounded-md border border-[#DCE5EF] bg-white text-[11.5px] font-semibold text-[#17243D] focus:outline-none focus:border-[#00C98A] cursor-pointer"
-                      >
-                        {orderButtons.map((btn) => (
-                          <option key={btn.id} value={btn.id}>
-                            {btn.label} · {btn.destination === 'loop_pesanan' ? 'Pop-Up Pesanan' : 'Langsung WA'}
-                          </option>
-                        ))}
-                      </select>
+                      <p className="text-[10px] text-[#64748B] truncate">
+                        {activeCategoryMeta.suitableFor}
+                      </p>
                     </div>
                   </div>
 
-                  {/* Bar Judul Tipe dan Aksi Pesanan */}
-                  <div className="pt-2.5 border-t border-[#EEF3F8] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <h2 className="text-[13px] font-bold text-[#17243D] truncate">
-                        Tipe dan Aksi Pesanan
-                      </h2>
-                      <span className="px-1.5 py-0.5 rounded bg-[#F0F5FA] border border-[#DCE5EF] text-[10.5px] font-semibold text-[#5B708B] tabular-nums shrink-0">
-                        {orderButtons.length} tipe
-                      </span>
+                  {/* 3. Titik Lokasi Usaha (Kontekstual per Jenis Usaha + Cek Ongkir Asli) */}
+                  <StoreLocationPickerCard
+                    businessCategory={activeCategory}
+                    storeName={checkout.storeName?.trim() || project.title}
+                    value={checkout.storeLocation}
+                    onChange={(nextLoc) => updateCheckout({ storeLocation: nextLoc })}
+                  />
+
+                  {/* Ringkasan Kesiapan Toko (Bersih, tanpa duplikasi editor tab lain) */}
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-bold text-[#5B708B] uppercase tracking-wide">
+                      Kesiapan Toko &amp; Pintasan Cepat
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleResetCategoryOrderButtons}
-                        title="Reset Preset Tipe Pesanan"
-                        aria-label="Reset Preset Tipe Pesanan"
-                        className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[#5B708B] hover:text-[#17243D] transition-colors cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleAddCustomOrderButton}
-                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[11px] font-semibold transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3" />
-                        <span>Tipe</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-2">
-                    {trackNotice && (
-                      <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/40 text-[#17243D] text-[11px] font-medium">
-                        <Check className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
-                        <span>{trackNotice}</span>
-                      </div>
-                    )}
-
-                    {/* Daftar Tipe Pesanan (selalu tampil tanpa toggle on/off) */}
-                    {orderButtons.map((btn) => {
-                      const isLoop = btn.destination === 'loop_pesanan';
-                      const isPrimary = Boolean(btn.isPrimary);
-                      const cleanDesc = (
-                        btn.description || 'Tipe pesanan untuk tombol produk di kanvas.'
-                      ).replace(/Bar Pesanan Melayang|Bar Pesanan/gi, 'Pop-Up Pesanan');
-                      return (
-                        <div
-                          key={btn.id}
-                          className={`rounded-lg border transition-all overflow-hidden ${
-                            isPrimary
-                              ? 'border-[#00C98A]/70 border-l-[3px] border-l-[#00C98A] bg-white'
-                              : 'border-[#DCE5EF] bg-white hover:border-[#BFD0E2]'
-                          }`}
-                        >
-                          {/* Row 1: Nama Tipe + Utama + Hapus */}
-                          <div className="px-2.5 py-2 flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={btn.label}
-                              onChange={(e) =>
-                                handleUpdateOrderButton(btn.id, { label: e.target.value })
-                              }
-                              placeholder="Nama tipe pesanan..."
-                              className="flex-1 min-w-0 h-7 px-2.5 text-[11.5px] font-semibold text-[#17243D] rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white outline-none focus:border-[#00C98A] transition-colors"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleSelectPrimaryOrderButton(btn.id)}
-                              title={isPrimary ? 'Tipe Pesanan Utama' : 'Jadikan Tipe Utama'}
-                              className={`inline-flex items-center justify-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer shrink-0 ${
-                                isPrimary
-                                  ? 'bg-[#17243D] text-[#00C98A] border-[#17243D]'
-                                  : 'bg-white text-[#5B708B] border-[#DCE5EF] hover:border-[#8FA4BF] hover:text-[#17243D]'
-                              }`}
-                            >
-                              <Star className="w-3 h-3" />
-                              <span>{isPrimary ? 'Utama' : 'Jadikan Utama'}</span>
-                            </button>
-                            {orderButtons.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteOrderButton(btn.id)}
-                                title="Hapus tipe pesanan"
-                                className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-[#DCE5EF] bg-white text-[#8FA4BF] hover:text-red-500 hover:border-red-200 transition-colors cursor-pointer shrink-0"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            )}
+                    <div className="rounded-lg border border-[#DCE5EF] bg-white divide-y divide-[#EEF3F8] overflow-hidden">
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <div className="text-[12px] font-bold text-[#17243D]">
+                            Katalog Produk &amp; Kategori
                           </div>
-
-                          {/* Row 2: Deskripsi Ringkas (kiri) + Aksi Segmented Control (kanan) */}
-                          <div className="px-2.5 py-1.5 bg-[#F8FBFE] border-t border-[#EEF3F8] flex items-center justify-between gap-2.5">
-                            <p className="text-[10.5px] text-[#64748B] truncate flex-1 min-w-0">
-                              {cleanDesc}
-                            </p>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="text-[10.5px] font-medium text-[#8FA4BF]">
-                                Aksi
-                              </span>
-                              <div className="inline-flex items-center p-0.5 rounded-md bg-white border border-[#DCE5EF] gap-0.5">
-                                {(
-                                  [
-                                    {
-                                      id: 'loop_pesanan' as OrderButtonDestination,
-                                      label: 'Pop-Up Pesanan',
-                                      hint: 'Kumpulkan pesanan di Pop-Up Pesanan lalu Checkout',
-                                    },
-                                    {
-                                      id: 'direct_wa' as OrderButtonDestination,
-                                      label: 'Langsung ke WA',
-                                      hint: 'Sekali klik langsung buka chat WhatsApp',
-                                    },
-                                  ] as const
-                                ).map((dest) => {
-                                  const selected = btn.destination === dest.id;
-                                  return (
-                                    <button
-                                      key={dest.id}
-                                      type="button"
-                                      title={dest.hint}
-                                      onClick={() =>
-                                        handleUpdateOrderButton(btn.id, { destination: dest.id })
-                                      }
-                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                                        selected
-                                          ? dest.id === 'loop_pesanan'
-                                            ? 'bg-[#00C98A] text-white'
-                                            : 'bg-[#17243D] text-white'
-                                          : 'text-[#5B708B] hover:text-[#17243D]'
-                                      }`}
-                                    >
-                                      {dest.id === 'loop_pesanan' ? (
-                                        <Repeat className="w-2.5 h-2.5" />
-                                      ) : (
-                                        <MessageCircle className="w-2.5 h-2.5" />
-                                      )}
-                                      <span>{dest.label}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
+                          <div className="text-[10.5px] text-[#64748B] tabular-nums">
+                            {orderableItems.length} produk di kanvas
+                            {(checkout.productCategories?.length ?? 0) > 0
+                              ? ` · ${checkout.productCategories!.length} kategori khusus`
+                              : ''}
                           </div>
-
-                          {/* Row 3 (Khusus Langsung ke WA): Template Pesan WA */}
-                          {!isLoop && (
-                            <div className="px-2.5 py-2 bg-white border-t border-[#EEF3F8] space-y-1">
-                              <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                                <label className="font-semibold text-[#5B708B]">
-                                  Pesan WA Otomatis
-                                </label>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedTemplateOrderBtnId(btn.id);
-                                    handleTabSwitch('template_wa');
-                                  }}
-                                  className="text-[10px] font-semibold text-[#00A873] hover:underline cursor-pointer"
-                                >
-                                  Atur di Format Pesan WA →
-                                </button>
-                              </div>
-                              <input
-                                type="text"
-                                value={btn.waMessageTemplate ?? ''}
-                                onChange={(e) =>
-                                  handleUpdateOrderButton(btn.id, {
-                                    waMessageTemplate: e.target.value,
-                                  })
-                                }
-                                placeholder={`Halo {usaha}, saya ingin ${btn.label} untuk {produk} ({harga}).`}
-                                className="w-full h-7 px-2.5 text-[11px] rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
-                              />
-                            </div>
-                          )}
                         </div>
-                      );
-                    })}
+                        <button
+                          type="button"
+                          onClick={() => handleTabSwitch('produk')}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                        >
+                          <span>Buka Produk</span>
+                          <ArrowRight className="w-3 h-3 text-[#00A873]" />
+                        </button>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <div className="text-[12px] font-bold text-[#17243D]">
+                            Tipe &amp; Tombol Pesan
+                          </div>
+                          <div className="text-[10.5px] text-[#64748B] tabular-nums truncate">
+                            {orderButtons.length} tipe aktif · Utama:{' '}
+                            <span className="font-semibold text-[#17243D]">
+                              {primaryOrderButton?.label || 'Belum diatur'}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setJalurSubTab('tipe');
+                            handleTabSwitch('jalur');
+                          }}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                        >
+                          <span>Kelola Tipe</span>
+                          <ArrowRight className="w-3 h-3 text-[#00A873]" />
+                        </button>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <div className="text-[12px] font-bold text-[#17243D]">
+                            Ringkasan Checkout &amp; Pengiriman
+                          </div>
+                          <div className="text-[10.5px] text-[#64748B] tabular-nums">
+                            {checkout.enabled !== false ? 'Checkout aktif' : 'Checkout nonaktif'} ·{' '}
+                            {loopOrderButtons.length} jalur Pop-Up Pesanan
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleTabSwitch('checkout')}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                        >
+                          <span>Atur Checkout</span>
+                          <ArrowRight className="w-3 h-3 text-[#00A873]" />
+                        </button>
+                      </div>
+
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <div className="text-[12px] font-bold text-[#17243D]">
+                            Pesan &amp; Simulasi WhatsApp
+                          </div>
+                          <div className="text-[10.5px] text-[#64748B] truncate">
+                            Uji format teks, variabel otomatis, dan hasil pesan sebelum dipublikasikan.
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleTabSwitch('terhubung', 'simulasi')}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                        >
+                          <span>Uji Pesan WA</span>
+                          <ArrowRight className="w-3 h-3 text-[#00A873]" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </section>
             ) : activeTab === 'template_web' ? (
@@ -3510,519 +3331,12 @@ export function WaAndCheckoutPage({
                 onUpdateProject={onUpdateProject}
                 onJumpToBlock={onJumpToBlock}
                 onNotify={showQuickSyncNotice}
+                onOpenOrderTypesTab={() => {
+                  setJalurSubTab('tipe');
+                  handleTabSwitch('jalur');
+                }}
+                onOpenWaContactsTab={openWaAdminPanel}
               />
-            ) : activeTab === 'item_tipe' ? (
-              /* TAB 2: ATUR KATEGORI — Header dengan filter Semua & Tipe Pesanan di kanan + daftar grup Layer; Kanan tampilan real card */
-              <section className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-1 min-h-0 overflow-hidden">
-                <div className="px-4 py-2.5 border-b border-[#EEF3F8] flex flex-wrap items-center justify-between gap-2 shrink-0">
-                  <h2 className="text-[13px] font-bold text-[#17243D] truncate">
-                    Atur Kategori
-                  </h2>
-
-                  {/* Tipe Pesanan Aktif di kanan Atur Kategori: hanya Semua & tipe pesanan */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setItemGroupFilterOrderBtnId('all')}
-                      className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        itemGroupFilterOrderBtnId === 'all'
-                          ? 'bg-[#17243D] text-white border-[#17243D]'
-                          : 'bg-[#F8FBFE] text-[#17243D] border-[#DCE5EF] hover:bg-white hover:border-[#BFD0E2]'
-                      }`}
-                    >
-                      <span>Semua</span>
-                      <span
-                        className={`px-1 py-0.5 rounded text-[10px] font-bold tabular-nums leading-none ${
-                          itemGroupFilterOrderBtnId === 'all'
-                            ? 'bg-white/15 text-[#00C98A]'
-                            : 'bg-white text-[#51637D] border border-[#DCE5EF]'
-                        }`}
-                      >
-                        {orderableItems.length}
-                      </span>
-                    </button>
-
-                    {activeOrderButtons.map((btn) => {
-                      const isLoop = btn.destination === 'loop_pesanan';
-                      const isFilterSelected = itemGroupFilterOrderBtnId === btn.id;
-                      const connectedCount = connectedProductCountByOrderBtnId[btn.id] ?? 0;
-
-                      return (
-                        <button
-                          key={btn.id}
-                          type="button"
-                          onClick={() =>
-                            setItemGroupFilterOrderBtnId((prev) =>
-                              prev === btn.id ? 'all' : btn.id
-                            )
-                          }
-                          title={`${btn.label} (${isLoop ? 'Pop-Up Pesanan' : 'Langsung ke WA'}) · ${connectedCount} produk terhubung`}
-                          className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                            isFilterSelected
-                              ? 'bg-[#ECFDF6] text-[#17243D] border-[#00C98A] ring-1 ring-[#00C98A]/25'
-                              : 'bg-white text-[#17243D] border-[#DCE5EF] hover:border-[#00C98A]/60 hover:bg-[#FAFBFD]'
-                          }`}
-                        >
-                          {isLoop ? (
-                            <Repeat
-                              className={`w-3 h-3 shrink-0 ${
-                                isFilterSelected ? 'text-[#00A873]' : 'text-[#5B708B]'
-                              }`}
-                            />
-                          ) : (
-                            <MessageCircle
-                              className={`w-3 h-3 shrink-0 ${
-                                isFilterSelected ? 'text-[#00A873]' : 'text-[#5B708B]'
-                              }`}
-                            />
-                          )}
-                          <span>{btn.label}</span>
-                          <span
-                            className={`px-1 py-0.5 rounded text-[10px] font-bold tabular-nums leading-none ${
-                              isFilterSelected
-                                ? 'bg-[#00C98A] text-white'
-                                : connectedCount > 0
-                                ? 'bg-[#ECFDF6] text-[#059669]'
-                                : 'bg-[#F0F5FA] text-[#8FA4BF]'
-                            }`}
-                          >
-                            {connectedCount}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {orderableItems.length > 0 && (
-                  <div className="px-3.5 py-2 bg-[#F8FBFE] border-b border-[#EEF3F8] flex flex-wrap items-center gap-2 shrink-0">
-                    <div className="relative flex-1 min-w-[160px]">
-                      <Search className="w-3.5 h-3.5 text-[#8FA4BF] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={itemGroupSearchQuery}
-                        onChange={(e) => setItemGroupSearchQuery(e.target.value)}
-                        placeholder="Cari nama layer, grup, produk, atau harga..."
-                        className="w-full h-7 pl-8 pr-2.5 rounded-md border border-[#DCE5EF] bg-white text-[11px] text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:border-[#00C98A]"
-                      />
-                    </div>
-                    {productGroupCards.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const allExpanded = productGroupCards.every(
-                            (g) => Boolean(expandedProductGroups[g.groupId])
-                          );
-                          if (allExpanded) {
-                            setExpandedProductGroups({});
-                            setCategoriPreviewFocus({ type: 'all' });
-                          } else {
-                            const next: Record<string, boolean> = {};
-                            productGroupCards.forEach((g) => {
-                              next[g.groupId] = true;
-                            });
-                            setExpandedProductGroups(next);
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white hover:bg-[#F8FBFE] text-[11px] font-semibold text-[#17243D] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                      >
-                        <span>
-                          {productGroupCards.every((g) => Boolean(expandedProductGroups[g.groupId]))
-                            ? 'Tutup Semua'
-                            : 'Buka Semua'}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5">
-                  {orderableItems.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FBFE] p-6 text-center space-y-1.5">
-                      <ShoppingBag className="w-5 h-5 text-[#8FA4BF] mx-auto" />
-                      <div className="text-[12px] font-bold text-[#17243D]">
-                        Belum ada produk di kanvas
-                      </div>
-                      <p className="text-[11px] text-[#8FA4BF] leading-relaxed">
-                        Tambahkan Katalog Menu, Kartu Produk, Slider Produk, atau Tombol Keranjang di Editor agar tampil per-group Layer di sini.
-                      </p>
-                    </div>
-                  ) : productGroupCards.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FBFE] p-5 text-center text-[11.5px] text-[#5B708B]">
-                      Tidak ada grup Layer atau produk yang cocok dengan filter pencarian.
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                    {productGroupCards.map((group) => {
-                      const isExpanded =
-                        Boolean(expandedProductGroups[group.groupId]) ||
-                        itemGroupSearchQuery.trim().length > 0;
-                      const isGroupFocused =
-                        categoriRealCardPreview.resolvedFocus.type === 'group' &&
-                        categoriRealCardPreview.resolvedFocus.groupId === group.groupId;
-                      const hasFocusedItemInGroup =
-                        categoriRealCardPreview.resolvedFocus.type === 'item' &&
-                        categoriRealCardPreview.resolvedFocus.groupId === group.groupId;
-                      const explicitIdsInGroup = new Set(
-                        group.allItems.map(
-                          (it) =>
-                            checkout.itemOrderButtonMap?.[it.key] ??
-                            (!it.itemId ? it.blockOrderButtonId : '') ??
-                            ''
-                        )
-                      );
-                      const groupUniformExplicitId =
-                        explicitIdsInGroup.size === 1
-                          ? Array.from(explicitIdsInGroup)[0]
-                          : '__mixed__';
-                      const groupKeys = group.allItems.map((it) => it.key);
-
-                      return (
-                        <div
-                          key={group.groupId}
-                          className={`rounded-xl border transition-colors overflow-hidden ${
-                            isGroupFocused
-                              ? 'border-[#00C98A] ring-1 ring-[#00C98A]/25 bg-white shadow-2xs'
-                              : hasFocusedItemInGroup || isExpanded
-                              ? 'border-[#00C98A]/50 bg-white shadow-2xs'
-                              : 'border-[#DCE5EF] bg-white hover:border-[#BFD0E2]'
-                          }`}
-                        >
-                          {/* Layer-style Group Card Header (Default Closed) */}
-                          <div
-                            className={`px-3 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 transition-colors ${
-                              isGroupFocused ? 'bg-[#ECFDF6]/45' : ''
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <button
-                                type="button"
-                                aria-expanded={isExpanded}
-                                aria-label={isExpanded ? 'Tutup rincian grup' : 'Buka rincian grup'}
-                                onClick={() => {
-                                  const nextOpen = !expandedProductGroups[group.groupId];
-                                  setExpandedProductGroups((prev) => ({
-                                    ...prev,
-                                    [group.groupId]: nextOpen,
-                                  }));
-                                  if (nextOpen) {
-                                    setCategoriPreviewFocus({
-                                      type: 'group',
-                                      groupId: group.groupId,
-                                    });
-                                  } else if (
-                                    categoriPreviewFocus.type !== 'all' &&
-                                    categoriPreviewFocus.groupId === group.groupId
-                                  ) {
-                                    setCategoriPreviewFocus({ type: 'all' });
-                                  }
-                                }}
-                                className={`w-5 h-5 rounded flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                                  isExpanded
-                                    ? 'bg-[#00C98A] text-white'
-                                    : 'bg-[#F0F5FA] text-[#51637D] hover:bg-[#E2EBF4]'
-                                }`}
-                              >
-                                <ChevronDown
-                                  className={`w-3 h-3 transition-transform duration-150 ${
-                                    isExpanded ? 'rotate-0' : '-rotate-90'
-                                  }`}
-                                />
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (!isExpanded) {
-                                    setExpandedProductGroups((prev) => ({
-                                      ...prev,
-                                      [group.groupId]: true,
-                                    }));
-                                    setCategoriPreviewFocus({
-                                      type: 'group',
-                                      groupId: group.groupId,
-                                    });
-                                  } else if (isGroupFocused) {
-                                    setExpandedProductGroups((prev) => ({
-                                      ...prev,
-                                      [group.groupId]: false,
-                                    }));
-                                    setCategoriPreviewFocus({ type: 'all' });
-                                  } else {
-                                    setCategoriPreviewFocus({
-                                      type: 'group',
-                                      groupId: group.groupId,
-                                    });
-                                  }
-                                }}
-                                className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
-                              >
-                                <span
-                                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                                    isGroupFocused || isExpanded
-                                      ? 'bg-[#00C98A]/15 text-[#008F63]'
-                                      : 'bg-[#F0F5FA] text-[#51637D]'
-                                  }`}
-                                >
-                                  <Tag className="w-3.5 h-3.5" strokeWidth={1.85} />
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <span className="text-[12px] font-semibold text-[#17243D] truncate">
-                                      {group.groupTitle}
-                                    </span>
-                                    <span
-                                      className={`px-1.5 py-0 rounded text-[11px] font-bold tabular-nums shrink-0 ${
-                                        isGroupFocused || isExpanded
-                                          ? 'bg-[#00C98A]/15 text-[#059669]'
-                                          : 'bg-[#F0F5FA] text-[#51637D]'
-                                      }`}
-                                    >
-                                      {group.items.length}
-                                    </span>
-                                    {isGroupFocused && (
-                                      <span className="text-[10px] font-semibold text-[#00A873] shrink-0">
-                                        · Fokus Grup
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="text-[10.5px] text-[#8FA4BF] truncate leading-tight mt-0.5">
-                                    {group.groupTypeLabel}
-                                    {group.locationLabel && group.locationLabel !== 'Halaman Utama'
-                                      ? ` · ${group.locationLabel}`
-                                      : ''}
-                                  </div>
-                                </div>
-                              </button>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <select
-                                value={groupUniformExplicitId}
-                                onFocus={() =>
-                                  setCategoriPreviewFocus({
-                                    type: 'group',
-                                    groupId: group.groupId,
-                                  })
-                                }
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  if (val === '__mixed__') return;
-                                  setCategoriPreviewFocus({
-                                    type: 'group',
-                                    groupId: group.groupId,
-                                  });
-                                  handleAssignGroupOrderButton(
-                                    group.childBlockIds,
-                                    groupKeys,
-                                    val
-                                  );
-                                }}
-                                title="Terapkan Tipe Pesanan ke seluruh produk di grup Layer ini"
-                                className="h-7 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[10.5px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] max-w-[165px] cursor-pointer"
-                              >
-                                {groupUniformExplicitId === '__mixed__' && (
-                                  <option value="__mixed__">Campuran (Atur per item)</option>
-                                )}
-                                <option value="">
-                                  Grup: Ikuti Utama ({primaryOrderButton?.label || 'Bawaan'})
-                                </option>
-                                {activeOrderButtons.map((btn) => (
-                                  <option key={btn.id} value={btn.id}>
-                                    Grup: {btn.label}
-                                  </option>
-                                ))}
-                              </select>
-                              <button
-                                type="button"
-                                onClick={() => onJumpToBlock(group.layerBlockId)}
-                                title="Buka grup Layer ini di Editor Kanvas"
-                                className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-[#DCE5EF] bg-white text-[#5B708B] hover:text-[#17243D] hover:border-[#00C98A] cursor-pointer shrink-0"
-                              >
-                                <ExternalLink className="w-3 h-3" />
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* Rincian Produk di dalam Group Layer (Terbuka saat Card diklik) */}
-                          {isExpanded && (
-                            <div className="border-t border-[#EEF3F8] bg-[#FAFBFD]/60 divide-y divide-[#EEF3F8]">
-                              {group.items.map((item) => {
-                                const isItemFocused =
-                                  categoriRealCardPreview.resolvedFocus.type === 'item' &&
-                                  categoriRealCardPreview.resolvedFocus.itemKey === item.key;
-                                const explicitId =
-                                  checkout.itemOrderButtonMap?.[item.key] ??
-                                  (!item.itemId ? item.blockOrderButtonId : '') ??
-                                  '';
-                                const resolvedBtn = resolveItemOrderButton(
-                                  checkout,
-                                  item.key,
-                                  item.blockOrderButtonId
-                                );
-                                const isLoop =
-                                  (resolvedBtn?.destination ?? 'loop_pesanan') === 'loop_pesanan';
-                                const btnLabel =
-                                  resolvedBtn?.label || primaryOrderButton?.label || 'Pesan';
-                                const resolvedWa = resolveItemWaContact(
-                                  checkout,
-                                  item.key,
-                                  waCenter.mainPhone
-                                );
-
-                                return (
-                                  <div
-                                    key={item.key}
-                                    role="button"
-                                    tabIndex={0}
-                                    onClick={() =>
-                                      setCategoriPreviewFocus((prev) =>
-                                        prev.type === 'item' && prev.itemKey === item.key
-                                          ? { type: 'group', groupId: group.groupId }
-                                          : {
-                                              type: 'item',
-                                              groupId: group.groupId,
-                                              itemKey: item.key,
-                                            }
-                                      )
-                                    }
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        setCategoriPreviewFocus((prev) =>
-                                          prev.type === 'item' && prev.itemKey === item.key
-                                            ? { type: 'group', groupId: group.groupId }
-                                            : {
-                                                type: 'item',
-                                                groupId: group.groupId,
-                                                itemKey: item.key,
-                                              }
-                                        );
-                                      }
-                                    }}
-                                    className={`px-3 py-2.5 pl-4 flex flex-wrap sm:flex-nowrap items-center gap-2.5 transition-colors cursor-pointer outline-none ${
-                                      isItemFocused
-                                        ? 'bg-[#ECFDF6]/80 border-l-[3px] border-l-[#00C98A]'
-                                        : 'hover:bg-white border-l-[3px] border-l-transparent'
-                                    }`}
-                                  >
-                                    {item.image ? (
-                                      <img
-                                        src={item.image}
-                                        alt={item.title}
-                                        className="w-9 h-9 rounded-md object-cover border border-[#EEF3F8] shrink-0 bg-[#F8FBFE]"
-                                      />
-                                    ) : (
-                                      <div className="w-9 h-9 rounded-md bg-[#F0F5FA] border border-[#DCE5EF] flex items-center justify-center shrink-0">
-                                        <ShoppingBag className="w-3.5 h-3.5 text-[#8FA4BF]" />
-                                      </div>
-                                    )}
-
-                                    <div className="flex-1 min-w-[150px]">
-                                      <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span className="text-[11.5px] font-bold text-[#17243D] truncate">
-                                          {item.title}
-                                        </span>
-                                        {item.category && (
-                                          <span className="px-1.5 py-0.5 rounded bg-[#F0F5FA] text-[9.5px] font-semibold text-[#51637D]">
-                                            {item.category}
-                                          </span>
-                                        )}
-                                        {isItemFocused && (
-                                          <span className="text-[10px] font-semibold text-[#00A873]">
-                                            · Fokus Item
-                                          </span>
-                                        )}
-                                      </div>
-                                      {item.description && (
-                                        <p className="text-[10.5px] text-[#64748B] line-clamp-1 mt-0.5">
-                                          {item.description}
-                                        </p>
-                                      )}
-                                      <div className="flex flex-wrap items-center gap-2 mt-1">
-                                        {item.price ? (
-                                          <span className="text-[11px] font-bold text-[#059669] tabular-nums">
-                                            {item.price}
-                                          </span>
-                                        ) : (
-                                          <span className="text-[10px] font-medium text-[#8FA4BF]">
-                                            Harga konfirmasi admin
-                                          </span>
-                                        )}
-                                        <span
-                                          style={{
-                                            backgroundColor: isLoop
-                                              ? checkout.floatingCartBg || '#00C98A'
-                                              : '#17243D',
-                                          }}
-                                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-white text-[9.5px] font-semibold"
-                                        >
-                                          {isLoop ? (
-                                            <Repeat className="w-2.5 h-2.5 shrink-0" />
-                                          ) : (
-                                            <MessageCircle className="w-2.5 h-2.5 shrink-0" />
-                                          )}
-                                          <span>{btnLabel}</span>
-                                        </span>
-                                        <span className="text-[10px] text-[#5B708B] truncate">
-                                          → {resolvedWa.label || 'WA Utama'}
-                                        </span>
-                                      </div>
-                                    </div>
-
-                                    {/* Per-Product Tipe Pesanan Selector */}
-                                    <div
-                                      className="w-full sm:w-[162px] shrink-0"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      <label className="block text-[9.5px] font-semibold text-[#8FA4BF] mb-0.5">
-                                        Tipe Pesanan
-                                      </label>
-                                      <select
-                                        value={explicitId}
-                                        onFocus={() =>
-                                          setCategoriPreviewFocus({
-                                            type: 'item',
-                                            groupId: group.groupId,
-                                            itemKey: item.key,
-                                          })
-                                        }
-                                        onChange={(e) => {
-                                          setCategoriPreviewFocus({
-                                            type: 'item',
-                                            groupId: group.groupId,
-                                            itemKey: item.key,
-                                          });
-                                          handleAssignItemOrderButton(
-                                            item.key,
-                                            item.blockId,
-                                            e.target.value
-                                          );
-                                        }}
-                                        className="w-full h-7 px-2 rounded-md border border-[#DCE5EF] bg-white text-[10.5px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
-                                      >
-                                        <option value="">
-                                          Ikuti Utama ({primaryOrderButton?.label || 'Bawaan'})
-                                        </option>
-                                        {activeOrderButtons.map((btn) => (
-                                          <option key={btn.id} value={btn.id}>
-                                            {btn.label} ({btn.destination === 'loop_pesanan' ? 'Pop-Up' : 'WA'})
-                                          </option>
-                                        ))}
-                                      </select>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                    </div>
-                  )}
-                </div>
-              </section>
             ) : activeTab === 'catatan_stok' ? (
               /* TAB: CATATAN & STOK — Tampilan seperti Kategori: Group & Item Produk + Catatan Produk (tampil di Checkout) */
               <section className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-1 min-h-0 overflow-hidden">
@@ -4404,131 +3718,473 @@ export function WaAndCheckoutPage({
                 </div>
               </section>
             ) : activeTab === 'jalur' ? (
-              /* TAB 3: ATUR TOMBOL — Header dengan filter Semua & Tipe Pesanan di kanan + daftar grup Layer & editor tombol */
+              /* TAB TIPE & TOMBOL PESAN — Menyatu: Sub-tab 1 Daftar Tipe Order, Sub-tab 2 Pasang & Gaya Tombol */
               <section className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-1 min-h-0 overflow-hidden">
+                {/* Header Utama + 2 Sub-Tab Clean Switcher */}
                 <div className="px-4 py-2.5 border-b border-[#EEF3F8] flex flex-wrap items-center justify-between gap-2 shrink-0">
-                  <h2 className="text-[13px] font-bold text-[#17243D] truncate">
-                    Atur Tombol
-                  </h2>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h2 className="text-[13px] font-bold text-[#17243D] truncate">
+                      Tipe &amp; Tombol Pesan
+                    </h2>
+                  </div>
 
-                  {/* Tipe Pesanan Aktif di kanan Tombol Pesanan: hanya Semua & tipe pesanan */}
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  {!isMobileShell && (
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] gap-0.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setTombolFilterOrderBtnId('all')}
-                      className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        tombolFilterOrderBtnId === 'all'
-                          ? 'bg-[#17243D] text-white border-[#17243D]'
-                          : 'bg-[#F8FBFE] text-[#17243D] border-[#DCE5EF] hover:bg-white hover:border-[#BFD0E2]'
+                      onClick={() => setJalurSubTab('tipe')}
+                      className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        jalurSubTab === 'tipe'
+                          ? 'bg-[#17243D] text-white shadow-2xs'
+                          : 'text-[#51637D] hover:text-[#17243D]'
                       }`}
                     >
-                      <span>Semua</span>
+                      <span>Daftar Tipe Order</span>
                       <span
-                        className={`px-1 py-0.5 rounded text-[10px] font-bold tabular-nums leading-none ${
-                          tombolFilterOrderBtnId === 'all'
-                            ? 'bg-white/15 text-[#00C98A]'
-                            : 'bg-white text-[#51637D] border border-[#DCE5EF]'
+                        className={`text-[10px] font-bold tabular-nums ${
+                          jalurSubTab === 'tipe' ? 'text-[#00C98A]' : 'text-[#8FA4BF]'
+                        }`}
+                      >
+                        {orderButtons.length}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setJalurSubTab('tombol')}
+                      className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        jalurSubTab === 'tombol'
+                          ? 'bg-[#17243D] text-white shadow-2xs'
+                          : 'text-[#51637D] hover:text-[#17243D]'
+                      }`}
+                    >
+                      <span>Pasang &amp; Gaya Tombol</span>
+                      <span
+                        className={`text-[10px] font-bold tabular-nums ${
+                          jalurSubTab === 'tombol' ? 'text-[#00C98A]' : 'text-[#8FA4BF]'
                         }`}
                       >
                         {orderableItems.length}
                       </span>
                     </button>
-
-                    {activeOrderButtons.map((btn) => {
-                      const isLoop = btn.destination === 'loop_pesanan';
-                      const isFilterSelected = tombolFilterOrderBtnId === btn.id;
-                      const connectedCount = connectedProductCountByOrderBtnId[btn.id] ?? 0;
-
-                      return (
-                        <button
-                          key={btn.id}
-                          type="button"
-                          onClick={() =>
-                            setTombolFilterOrderBtnId((prev) =>
-                              prev === btn.id ? 'all' : btn.id
-                            )
-                          }
-                          title={`${btn.label} (${isLoop ? 'Pop-Up Pesanan' : 'Langsung ke WA'}) · ${connectedCount} produk terhubung`}
-                          className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                            isFilterSelected
-                              ? 'bg-[#ECFDF6] text-[#17243D] border-[#00C98A] ring-1 ring-[#00C98A]/25'
-                              : 'bg-white text-[#17243D] border-[#DCE5EF] hover:border-[#00C98A]/60 hover:bg-[#FAFBFD]'
-                          }`}
-                        >
-                          {isLoop ? (
-                            <Repeat
-                              className={`w-3 h-3 shrink-0 ${
-                                isFilterSelected ? 'text-[#00A873]' : 'text-[#5B708B]'
-                              }`}
-                            />
-                          ) : (
-                            <MessageCircle
-                              className={`w-3 h-3 shrink-0 ${
-                                isFilterSelected ? 'text-[#00A873]' : 'text-[#5B708B]'
-                              }`}
-                            />
-                          )}
-                          <span>{btn.label}</span>
-                          <span
-                            className={`px-1 py-0.5 rounded text-[10px] font-bold tabular-nums leading-none ${
-                              isFilterSelected
-                                ? 'bg-[#00C98A] text-white'
-                                : connectedCount > 0
-                                ? 'bg-[#ECFDF6] text-[#059669]'
-                                : 'bg-[#F0F5FA] text-[#8FA4BF]'
-                            }`}
-                          >
-                            {connectedCount}
-                          </span>
-                        </button>
-                      );
-                    })}
                   </div>
+                  )}
                 </div>
 
-                {orderableItems.length > 0 && (
-                  <div className="px-3.5 py-2 bg-[#F8FBFE] border-b border-[#EEF3F8] flex flex-wrap items-center gap-2 shrink-0">
-                    <div className="relative flex-1 min-w-[160px]">
-                      <Search className="w-3.5 h-3.5 text-[#8FA4BF] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={tombolSearchQuery}
-                        onChange={(e) => setTombolSearchQuery(e.target.value)}
-                        placeholder="Cari nama layer, grup, produk, atau harga..."
-                        className="w-full h-7 pl-8 pr-2.5 rounded-md border border-[#DCE5EF] bg-white text-[11px] text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:border-[#00C98A]"
-                      />
+                {jalurSubTab === 'tipe' ? (
+                  <>
+                    {/* Toolbar Daftar Tipe Order: Tipe Utama + Samakan WA + Reset Preset + Tambah Tipe */}
+                    <div className="px-4 py-2 bg-[#F8FBFE] border-b border-[#EEF3F8] flex flex-wrap items-center justify-between gap-2 shrink-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <label
+                          htmlFor="order-center-select-order-type"
+                          className="text-[11px] font-semibold text-[#5B708B] shrink-0 whitespace-nowrap"
+                        >
+                          Tipe Utama:
+                        </label>
+                        <select
+                          id="order-center-select-order-type"
+                          value={primaryOrderButton?.id ?? orderButtons[0]?.id ?? ''}
+                          onChange={(e) => handleSelectPrimaryOrderButton(e.target.value)}
+                          className="h-7 max-w-[200px] px-2 rounded-md border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
+                        >
+                          {orderButtons.map((btn) => (
+                            <option key={btn.id} value={btn.id}>
+                              {btn.label} · {btn.destination === 'loop_pesanan' ? 'Pop-Up' : 'WA'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {orderButtons.some((b) => Boolean(b.waContactTarget?.trim())) && (
+                          <button
+                            type="button"
+                            onClick={handleResetAllWaConnections}
+                            title="Kembalikan semua tipe pesanan ke WA Utama"
+                            className="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-[#DCE5EF] bg-white hover:bg-[#F8FBFE] text-[10.5px] font-semibold text-[#51637D] hover:text-[#17243D] transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <span>Samakan WA Utama</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleResetCategoryOrderButtons}
+                          title="Reset Preset Tipe Pesanan"
+                          aria-label="Reset Preset Tipe Pesanan"
+                          className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-[#DCE5EF] bg-white hover:bg-[#F8FBFE] text-[#5B708B] hover:text-[#17243D] transition-colors cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleAddCustomOrderButton}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Tambah Tipe</span>
+                        </button>
+                      </div>
                     </div>
-                    {tombolGroupCards.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const allExpanded = tombolGroupCards.every((g) =>
-                            Boolean(expandedTombolGroups[g.groupId])
-                          );
-                          if (allExpanded) {
-                            setExpandedTombolGroups({});
-                            setTombolPreviewFocus({ type: 'all' });
-                          } else {
-                            const next: Record<string, boolean> = {};
-                            tombolGroupCards.forEach((g) => {
-                              next[g.groupId] = true;
-                            });
-                            setExpandedTombolGroups(next);
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white hover:bg-[#F8FBFE] text-[11px] font-semibold text-[#17243D] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                      >
-                        <span>
-                          {tombolGroupCards.every((g) => Boolean(expandedTombolGroups[g.groupId]))
-                            ? 'Tutup Semua'
-                            : 'Buka Semua'}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                )}
 
-                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5">
+                    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-2.5">
+                      {trackNotice && (
+                        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/40 text-[#17243D] text-[11px] font-medium">
+                          <Check className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
+                          <span>{trackNotice}</span>
+                        </div>
+                      )}
+                      {waConnectionNotice && (
+                        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/40 text-[#059669] text-[11px] font-semibold">
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                          <span>{waConnectionNotice}</span>
+                        </div>
+                      )}
+
+                      {orderButtons.map((btn) => {
+                        const isLoop = btn.destination === 'loop_pesanan';
+                        const isPrimary = Boolean(btn.isPrimary);
+                        const connectedCount = connectedProductCountByOrderBtnId[btn.id] ?? 0;
+                        const cleanDesc = (
+                          btn.description || 'Tipe pesanan untuk tombol produk di kanvas.'
+                        ).replace(/Bar Pesanan Melayang|Bar Pesanan/gi, 'Pop-Up Pesanan');
+                        const resolvedDest = resolveOrderButtonWaContact(
+                          checkout,
+                          btn.id,
+                          waCenter.mainPhone
+                        );
+                        const currentWaSelectVal =
+                          btn.waContactTarget?.trim() &&
+                          waContacts.some(
+                            (c) => `contact:${c.id}` === btn.waContactTarget?.trim()
+                          )
+                            ? btn.waContactTarget.trim()
+                            : '';
+                        const isCustomWaAssigned =
+                          Boolean(currentWaSelectVal) && resolvedDest.mode !== 'primary';
+                        const resolvedWaPhoneClean = resolvedDest.phone?.trim()
+                          ? normalizeWhatsappNumber(resolvedDest.phone)
+                          : '';
+                        return (
+                          <div
+                            key={btn.id}
+                            className={`rounded-lg border transition-all overflow-hidden ${
+                              isPrimary
+                                ? 'border-[#00C98A]/70 border-l-[3px] border-l-[#00C98A] bg-white'
+                                : 'border-[#DCE5EF] bg-white hover:border-[#BFD0E2]'
+                            }`}
+                          >
+                            {/* Row 1: Nama Tipe + Utama + Hapus */}
+                            <div className="px-2.5 py-2 flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={btn.label}
+                                onChange={(e) =>
+                                  handleUpdateOrderButton(btn.id, { label: e.target.value })
+                                }
+                                placeholder="Nama tipe pesanan..."
+                                className="flex-1 min-w-0 h-7 px-2.5 text-[11.5px] font-semibold text-[#17243D] rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white outline-none focus:border-[#00C98A] transition-colors"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSelectPrimaryOrderButton(btn.id)}
+                                title={isPrimary ? 'Tipe Pesanan Utama' : 'Jadikan Tipe Utama'}
+                                className={`inline-flex items-center justify-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                                  isPrimary
+                                    ? 'bg-[#17243D] text-[#00C98A] border-[#17243D]'
+                                    : 'bg-white text-[#5B708B] border-[#DCE5EF] hover:border-[#8FA4BF] hover:text-[#17243D]'
+                                }`}
+                              >
+                                <Star className="w-3 h-3" />
+                                <span>{isPrimary ? 'Utama' : 'Jadikan Utama'}</span>
+                              </button>
+                              {orderButtons.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteOrderButton(btn.id)}
+                                  title="Hapus tipe pesanan"
+                                  className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-[#DCE5EF] bg-white text-[#8FA4BF] hover:text-red-500 hover:border-red-200 transition-colors cursor-pointer shrink-0"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Row 2: Deskripsi Ringkas + Aksi Segmented Control */}
+                            <div className="px-2.5 py-1.5 bg-[#F8FBFE] border-t border-[#EEF3F8] flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                <p className="text-[10.5px] text-[#64748B] truncate">
+                                  {cleanDesc}
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTombolFilterOrderBtnId(btn.id);
+                                    setJalurSubTab('tombol');
+                                  }}
+                                  className="text-[10px] font-semibold text-[#00A873] hover:underline cursor-pointer shrink-0 whitespace-nowrap tabular-nums"
+                                >
+                                  · {connectedCount} produk →
+                                </button>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="text-[10.5px] font-medium text-[#8FA4BF]">
+                                  Aksi
+                                </span>
+                                <div className="inline-flex items-center p-0.5 rounded-md bg-white border border-[#DCE5EF] gap-0.5">
+                                  {(
+                                    [
+                                      {
+                                        id: 'loop_pesanan' as OrderButtonDestination,
+                                        label: 'Pop-Up Pesanan',
+                                        hint: 'Kumpulkan pesanan di Pop-Up Pesanan lalu Checkout',
+                                      },
+                                      {
+                                        id: 'direct_wa' as OrderButtonDestination,
+                                        label: 'Langsung ke WA',
+                                        hint: 'Sekali klik langsung buka chat WhatsApp',
+                                      },
+                                    ] as const
+                                  ).map((dest) => {
+                                    const selected = btn.destination === dest.id;
+                                    return (
+                                      <button
+                                        key={dest.id}
+                                        type="button"
+                                        title={dest.hint}
+                                        onClick={() =>
+                                          handleUpdateOrderButton(btn.id, { destination: dest.id })
+                                        }
+                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                          selected
+                                            ? dest.id === 'loop_pesanan'
+                                              ? 'bg-[#00C98A] text-white'
+                                              : 'bg-[#17243D] text-white'
+                                            : 'text-[#5B708B] hover:text-[#17243D]'
+                                        }`}
+                                      >
+                                        {dest.id === 'loop_pesanan' ? (
+                                          <Repeat className="w-2.5 h-2.5" />
+                                        ) : (
+                                          <MessageCircle className="w-2.5 h-2.5" />
+                                        )}
+                                        <span>{dest.label}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Row 3: WA Tujuan per Tipe Order (Pindahan dari kanan Usaha & WA) */}
+                            <div className="px-2.5 py-1.5 bg-white border-t border-[#EEF3F8] flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-[10.5px] font-semibold text-[#5B708B] shrink-0">
+                                  WA Tujuan
+                                </span>
+                                {waContacts.length <= 1 && (
+                                  <span className="text-[10.5px] text-[#64748B] truncate">
+                                    · {resolvedDest.label || 'WA Utama'}
+                                    {resolvedWaPhoneClean ? (
+                                      <span className="ml-1 font-mono text-[#059669] tabular-nums">
+                                        (+{resolvedWaPhoneClean})
+                                      </span>
+                                    ) : (
+                                      ' (belum diisi)'
+                                    )}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {waContacts.length > 1 && (
+                                  <select
+                                    aria-label={`Nomor WhatsApp Tujuan untuk ${btn.label}`}
+                                    value={currentWaSelectVal}
+                                    onChange={(e) =>
+                                      handleConnectOrderButtonWa(btn.id, e.target.value)
+                                    }
+                                    className={`h-7 max-w-[215px] px-2 rounded-md border text-[10.5px] font-semibold outline-none focus:border-[#00C98A] cursor-pointer transition-colors ${
+                                      isCustomWaAssigned
+                                        ? 'border-[#00C98A]/60 bg-[#ECFDF6]/50 text-[#17243D]'
+                                        : 'border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[#17243D]'
+                                    }`}
+                                  >
+                                    <option value="">
+                                      WA Utama ({primaryWaContact.name || 'Admin Utama'})
+                                    </option>
+                                    {waContacts.map((c) => (
+                                      <option key={c.id} value={`contact:${c.id}`}>
+                                        {c.name?.trim() || 'Admin WA'}
+                                        {c.phone?.trim() ? ` · ${c.phone.trim()}` : ''}
+                                        {c.isPrimary ? ' (Utama)' : ''}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={openWaAdminPanel}
+                                  className="text-[10px] font-semibold text-[#00A873] hover:underline cursor-pointer whitespace-nowrap"
+                                >
+                                  {waContacts.length > 1 ? 'Kelola WA' : '+ Admin WA'}
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Row 4 (Khusus Langsung ke WA): Template Pesan WA */}
+                            {!isLoop && (
+                              <div className="px-2.5 py-2 bg-white border-t border-[#EEF3F8] space-y-1">
+                                <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                                  <label className="font-semibold text-[#5B708B]">
+                                    Pesan WA Otomatis
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedTemplateOrderBtnId(btn.id);
+                                      handleTabSwitch('template_wa');
+                                    }}
+                                    className="text-[10px] font-semibold text-[#00A873] hover:underline cursor-pointer"
+                                  >
+                                    Atur di Pesan &amp; Simulasi WA →
+                                  </button>
+                                </div>
+                                <input
+                                  type="text"
+                                  value={btn.waMessageTemplate ?? ''}
+                                  onChange={(e) =>
+                                    handleUpdateOrderButton(btn.id, {
+                                      waMessageTemplate: e.target.value,
+                                    })
+                                  }
+                                  placeholder={`Halo {usaha}, saya ingin ${btn.label} untuk {produk} ({harga}).`}
+                                  className="w-full h-7 px-2.5 text-[11px] rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* Filter Tipe Pesanan + Pencarian + Buka/Tutup Semua */}
+                    <div className="px-3.5 py-2 bg-[#F8FBFE] border-b border-[#EEF3F8] space-y-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setTombolFilterOrderBtnId('all')}
+                          className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                            tombolFilterOrderBtnId === 'all'
+                              ? 'bg-[#17243D] text-white border-[#17243D]'
+                              : 'bg-white text-[#17243D] border-[#DCE5EF] hover:border-[#BFD0E2]'
+                          }`}
+                        >
+                          <span>Semua</span>
+                          <span
+                            className={`text-[10px] font-bold tabular-nums ${
+                              tombolFilterOrderBtnId === 'all' ? 'text-[#00C98A]' : 'text-[#8FA4BF]'
+                            }`}
+                          >
+                            {orderableItems.length}
+                          </span>
+                        </button>
+
+                        {activeOrderButtons.map((btn) => {
+                          const isLoop = btn.destination === 'loop_pesanan';
+                          const isFilterSelected = tombolFilterOrderBtnId === btn.id;
+                          const connectedCount = connectedProductCountByOrderBtnId[btn.id] ?? 0;
+
+                          return (
+                            <button
+                              key={btn.id}
+                              type="button"
+                              onClick={() =>
+                                setTombolFilterOrderBtnId((prev) =>
+                                  prev === btn.id ? 'all' : btn.id
+                                )
+                              }
+                              title={`${btn.label} (${isLoop ? 'Pop-Up Pesanan' : 'Langsung ke WA'}) · ${connectedCount} produk terhubung`}
+                              className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                isFilterSelected
+                                  ? 'bg-[#ECFDF6] text-[#17243D] border-[#00C98A]'
+                                  : 'bg-white text-[#17243D] border-[#DCE5EF] hover:border-[#00C98A]/60'
+                              }`}
+                            >
+                              {isLoop ? (
+                                <Repeat
+                                  className={`w-3 h-3 shrink-0 ${
+                                    isFilterSelected ? 'text-[#00A873]' : 'text-[#5B708B]'
+                                  }`}
+                                />
+                              ) : (
+                                <MessageCircle
+                                  className={`w-3 h-3 shrink-0 ${
+                                    isFilterSelected ? 'text-[#00A873]' : 'text-[#5B708B]'
+                                  }`}
+                                />
+                              )}
+                              <span>{btn.label}</span>
+                              <span
+                                className={`text-[10px] font-bold tabular-nums ${
+                                  isFilterSelected || connectedCount > 0
+                                    ? 'text-[#059669]'
+                                    : 'text-[#8FA4BF]'
+                                }`}
+                              >
+                                {connectedCount}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {orderableItems.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="relative flex-1 min-w-[160px]">
+                            <Search className="w-3.5 h-3.5 text-[#8FA4BF] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="text"
+                              value={tombolSearchQuery}
+                              onChange={(e) => setTombolSearchQuery(e.target.value)}
+                              placeholder="Cari nama layer, grup, produk, atau harga..."
+                              className="w-full h-7 pl-8 pr-2.5 rounded-md border border-[#DCE5EF] bg-white text-[11px] text-[#17243D] placeholder:text-[#8FA4BF] outline-none focus:border-[#00C98A]"
+                            />
+                          </div>
+                          {tombolGroupCards.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const allExpanded = tombolGroupCards.every((g) =>
+                                  Boolean(expandedTombolGroups[g.groupId])
+                                );
+                                if (allExpanded) {
+                                  setExpandedTombolGroups({});
+                                  setTombolPreviewFocus({ type: 'all' });
+                                } else {
+                                  const next: Record<string, boolean> = {};
+                                  tombolGroupCards.forEach((g) => {
+                                    next[g.groupId] = true;
+                                  });
+                                  setExpandedTombolGroups(next);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white hover:bg-[#F8FBFE] text-[11px] font-semibold text-[#17243D] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                            >
+                              <span>
+                                {tombolGroupCards.every((g) =>
+                                  Boolean(expandedTombolGroups[g.groupId])
+                                )
+                                  ? 'Tutup Semua'
+                                  : 'Buka Semua'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5">
                   {orderableItems.length === 0 ? (
                     <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FBFE] p-6 text-center space-y-1.5">
                       <ShoppingBag className="w-5 h-5 text-[#8FA4BF] mx-auto" />
@@ -4720,14 +4376,86 @@ export function WaAndCheckoutPage({
                               </button>
                             </div>
 
-                            <button
-                              type="button"
-                              onClick={() => onJumpToBlock(group.layerBlockId)}
-                              title="Buka grup Layer ini di Editor Kanvas"
-                              className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-[#DCE5EF] bg-white text-[#5B708B] hover:text-[#17243D] hover:border-[#00C98A] cursor-pointer shrink-0"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {(() => {
+                                const grpResolvedIds = Array.from(
+                                  new Set(
+                                    group.items.map(
+                                      (it) =>
+                                        resolveItemOrderButton(
+                                          checkout,
+                                          it.key,
+                                          it.blockOrderButtonId
+                                        )?.id || ''
+                                    )
+                                  )
+                                );
+                                const grpExplicitIds = Array.from(
+                                  new Set(
+                                    group.items.map(
+                                      (it) =>
+                                        checkout.itemOrderButtonMap?.[it.key] ||
+                                        it.blockOrderButtonId ||
+                                        ''
+                                    )
+                                  )
+                                );
+                                const grpSelectVal =
+                                  grpExplicitIds.length === 1
+                                    ? grpExplicitIds[0]
+                                    : grpResolvedIds.length === 1
+                                    ? grpResolvedIds[0]
+                                    : '__mixed__';
+                                return (
+                                  <select
+                                    aria-label={`Atur Tipe Order seluruh produk di ${group.groupTitle}`}
+                                    value={grpSelectVal}
+                                    onFocus={() =>
+                                      setTombolPreviewFocus({
+                                        type: 'group',
+                                        groupId: group.groupId,
+                                      })
+                                    }
+                                    onChange={(e) => {
+                                      if (e.target.value === '__mixed__') return;
+                                      setTombolPreviewFocus({
+                                        type: 'group',
+                                        groupId: group.groupId,
+                                      });
+                                      handleAssignGroupOrderButton(
+                                        group.childBlockIds,
+                                        groupKeys,
+                                        e.target.value
+                                      );
+                                    }}
+                                    className="h-7 max-w-[155px] px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[10.5px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
+                                  >
+                                    {grpSelectVal === '__mixed__' && (
+                                      <option value="__mixed__" disabled>
+                                        Campuran (Ubah Semua)
+                                      </option>
+                                    )}
+                                    <option value="">
+                                      Ikuti Utama ({primaryOrderButton?.label || 'Bawaan'})
+                                    </option>
+                                    {activeOrderButtons.map((btn) => (
+                                      <option key={btn.id} value={btn.id}>
+                                        {btn.label} ({btn.destination === 'loop_pesanan' ? 'Pop-Up' : 'WA'})
+                                      </option>
+                                    ))}
+                                  </select>
+                                );
+                              })()}
+
+                              <button
+                                type="button"
+                                onClick={() => onJumpToBlock(group.layerBlockId)}
+                                title="Buka grup Layer ini di Editor Kanvas"
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-[#DCE5EF] bg-white text-[#5B708B] hover:text-[#17243D] hover:border-[#00C98A] cursor-pointer shrink-0"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
 
                           {/* Expanded Body: Clean Collapsible Group Quick Style + Tidy Product Cards */}
@@ -5280,6 +5008,113 @@ export function WaAndCheckoutPage({
                                           onClick={(e) => e.stopPropagation()}
                                           className="mx-3.5 mb-3 p-2.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] space-y-2.5"
                                         >
+                                          {/* Row 0: Tipe Order & WA Tujuan Produk (Terpadu) */}
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pb-2 border-b border-[#E2EBF4]">
+                                            <div className="space-y-1">
+                                              <label className="block text-[10px] font-semibold text-[#5B708B]">
+                                                Tipe Order Produk
+                                              </label>
+                                              <select
+                                                aria-label={`Tipe Order untuk ${item.title}`}
+                                                value={
+                                                  checkout.itemOrderButtonMap?.[item.key] ||
+                                                  item.blockOrderButtonId ||
+                                                  ''
+                                                }
+                                                onFocus={() =>
+                                                  setTombolPreviewFocus({
+                                                    type: 'item',
+                                                    groupId: group.groupId,
+                                                    itemKey: item.key,
+                                                  })
+                                                }
+                                                onChange={(e) => {
+                                                  setTombolPreviewFocus({
+                                                    type: 'item',
+                                                    groupId: group.groupId,
+                                                    itemKey: item.key,
+                                                  });
+                                                  handleAssignItemOrderButton(
+                                                    item.key,
+                                                    item.blockId,
+                                                    e.target.value
+                                                  );
+                                                }}
+                                                className="w-full h-7 px-2 rounded-md border border-[#DCE5EF] bg-white text-[10.5px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
+                                              >
+                                                <option value="">
+                                                  Ikuti Utama ({primaryOrderButton?.label || 'Bawaan'})
+                                                </option>
+                                                {activeOrderButtons.map((btn) => (
+                                                  <option key={btn.id} value={btn.id}>
+                                                    {btn.label} ({btn.destination === 'loop_pesanan' ? 'Pop-Up' : 'WA'})
+                                                  </option>
+                                                ))}
+                                              </select>
+                                            </div>
+
+                                            <div className="space-y-1">
+                                              <div className="flex items-center justify-between gap-1">
+                                                <label className="text-[10px] font-semibold text-[#5B708B]">
+                                                  WA Tujuan
+                                                </label>
+                                                <button
+                                                  type="button"
+                                                  onClick={openWaAdminPanel}
+                                                  className="text-[10px] font-semibold text-[#00A873] hover:underline cursor-pointer"
+                                                >
+                                                  {waContacts.length > 1 ? 'Kelola WA' : '+ Admin WA'}
+                                                </button>
+                                              </div>
+                                              {waContacts.length > 1 ? (
+                                                <select
+                                                  aria-label={`WA Tujuan untuk ${item.title}`}
+                                                  value={checkout.itemWaPhoneMap?.[item.key] || ''}
+                                                  onFocus={() =>
+                                                    setTombolPreviewFocus({
+                                                      type: 'item',
+                                                      groupId: group.groupId,
+                                                      itemKey: item.key,
+                                                    })
+                                                  }
+                                                  onChange={(e) => {
+                                                    setTombolPreviewFocus({
+                                                      type: 'item',
+                                                      groupId: group.groupId,
+                                                      itemKey: item.key,
+                                                    });
+                                                    handleAssignItemWaContact(
+                                                      item.key,
+                                                      e.target.value
+                                                    );
+                                                  }}
+                                                  className="w-full h-7 px-2 rounded-md border border-[#DCE5EF] bg-white text-[10.5px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
+                                                >
+                                                  <option value="">
+                                                    Ikuti Tipe Order ({resolvedWa.label})
+                                                  </option>
+                                                  {waContacts.map((c) => (
+                                                    <option key={c.id} value={`contact:${c.id}`}>
+                                                      {c.name?.trim() || 'Admin WA'}
+                                                      {c.phone?.trim() ? ` · ${c.phone.trim()}` : ''}
+                                                    </option>
+                                                  ))}
+                                                </select>
+                                              ) : (
+                                                <div className="h-7 px-2 rounded-md border border-[#E2EBF4] bg-white flex items-center text-[10.5px] text-[#5B708B] truncate">
+                                                  <span className="font-semibold text-[#17243D] truncate">
+                                                    {resolvedWa.label || 'WA Utama'}
+                                                  </span>
+                                                  {resolvedPhoneClean && (
+                                                    <span className="ml-1 font-mono text-[#059669] tabular-nums shrink-0">
+                                                      (+{resolvedPhoneClean})
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              )}
+                                            </div>
+                                          </div>
+
                                           {/* Row 1: Mode Tampilan + Reset */}
                                           <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div className="inline-flex items-center p-0.5 rounded-lg bg-white border border-[#DCE5EF] gap-0.5">
@@ -5640,7 +5475,9 @@ export function WaAndCheckoutPage({
                     })}
                     </div>
                   )}
-                </div>
+                    </div>
+                  </>
+                )}
               </section>
             ) : activeTab === 'terhubung' && subTab === 'simulasi' ? (
               /* TAB 6 (Default): TAMPILAN WA PESANAN — Simulasi Semua Produk ke WA (Satu-satu & Gabungan) */
@@ -5655,30 +5492,43 @@ export function WaAndCheckoutPage({
                     </p>
                   </div>
 
-                  {/* Mode Switcher: Satu-satu vs Gabungan */}
-                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] gap-0.5 shrink-0">
+                  {/* Quick edit format + Mode Switcher: Satu-satu vs Gabungan */}
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setWaSimMode('single')}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                        waSimMode === 'single'
-                          ? 'bg-[#17243D] text-white'
-                          : 'text-[#51637D] hover:text-[#17243D]'
-                      }`}
+                      onClick={() => {
+                        setSubTab('format');
+                        setPreviewMode('template_wa');
+                      }}
+                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-[#DCE5EF] bg-white hover:bg-[#F8FBFE] text-[11px] font-semibold text-[#17243D] cursor-pointer whitespace-nowrap"
                     >
-                      Satu-satu
+                      <FileText className="w-3 h-3 text-[#00A873]" />
+                      <span>Atur Format</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setWaSimMode('combined')}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                        waSimMode === 'combined'
-                          ? 'bg-[#00C98A] text-white'
-                          : 'text-[#51637D] hover:text-[#17243D]'
-                      }`}
-                    >
-                      Gabungan ({effectiveWaSimCombinedKeys.length})
-                    </button>
+                    <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setWaSimMode('single')}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          waSimMode === 'single'
+                            ? 'bg-[#17243D] text-white'
+                            : 'text-[#51637D] hover:text-[#17243D]'
+                        }`}
+                      >
+                        Satu-satu
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWaSimMode('combined')}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          waSimMode === 'combined'
+                            ? 'bg-[#00C98A] text-white'
+                            : 'text-[#51637D] hover:text-[#17243D]'
+                        }`}
+                      >
+                        Gabungan ({effectiveWaSimCombinedKeys.length})
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -5962,7 +5812,7 @@ export function WaAndCheckoutPage({
                   <div className="px-4 py-3 border-b border-[#EEF3F8] flex flex-wrap items-center justify-between gap-3 shrink-0">
                     <div>
                       <h2 className="text-sm font-bold text-[#17243D]">
-                        Tampilan Wa Pesanan — Titik WA di Kanvas ({allWaEntries.length})
+                        Titik WA di Kanvas ({allWaEntries.length})
                       </h2>
                       <p className="text-xs text-[#8FA4BF] mt-0.5">
                         {shoppingEntries.length} komponen belanja/kartu · {consultationEntries.length} tombol konsultasi, ikon WA &amp; formulir.
@@ -6508,8 +6358,8 @@ export function WaAndCheckoutPage({
                   </div>
                 </section>
               </>
-            ) : activeTab === 'template_wa' ? (
-              /* TAB 5: FORMAT PESAN WA — Pisah jelas antara Struktur Checkout (Pop-Up Pesanan) & Pesan Langsung WA */
+            ) : activeTab === 'terhubung' && subTab === 'format' ? (
+              /* SUB-TAB FORMAT PESAN — Fokus penuh antara Editor Format & Perpustakaan Templat */
               (() => {
                 const visibleOrderButtons = showInactiveFormatOrderTypes
                   ? orderButtons
@@ -6530,27 +6380,32 @@ export function WaAndCheckoutPage({
 
                 return (
                   <div className="flex flex-col gap-3 lg:flex-1 min-h-0 lg:overflow-hidden">
-                    {/* Header Card */}
-                    <section className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-[3] min-h-0 overflow-hidden">
+                    {formatSectionMode === 'editor' ? (
+                    <section className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-1 min-h-0 overflow-hidden">
                       <div className="px-4 py-3 border-b border-[#EEF3F8] flex flex-wrap items-center justify-between gap-2 shrink-0">
                         <div>
-                          <h2 className="text-[13px] font-bold text-[#17243D]">
-                            Format Pesan WA — {activeCategoryMeta.label}
-                          </h2>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h2 className="text-[13px] font-bold text-[#17243D]">
+                              Format Pesan WA
+                            </h2>
+                            <span className="text-[11px] font-medium text-[#5B708B]">
+                              {activeCategoryMeta.label}
+                            </span>
+                          </div>
                           <p className="text-[11px] text-[#5B708B] mt-0.5">
-                            Atur struktur pesan Checkout (Pop-Up Pesanan) serta isi pesan otomatis per Tipe Pesanan.
+                            Atur struktur pesan Checkout serta templat otomatis per Tipe Pesanan.
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                           {orderableItems.length > 0 && (
                             <div className="flex items-center gap-1.5">
                               <span className="text-[10.5px] font-semibold text-[#5B708B]">
-                                Produk:
+                                Contoh:
                               </span>
                               <select
                                 value={effectiveTemplateProduct?.key ?? ''}
                                 onChange={(e) => setSelectedTemplateProductKey(e.target.value)}
-                                className="h-7 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] max-w-[165px] cursor-pointer"
+                                className="h-7 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] max-w-[150px] cursor-pointer"
                               >
                                 {orderableItems.map((it) => (
                                   <option key={it.key} value={it.key}>
@@ -6560,26 +6415,32 @@ export function WaAndCheckoutPage({
                               </select>
                             </div>
                           )}
+                          <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setFormatSectionMode('editor')}
+                              className="px-2.5 py-1 rounded-md text-[10.5px] font-semibold bg-[#17243D] text-white cursor-pointer whitespace-nowrap"
+                            >
+                              Editor
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setFormatSectionMode('library')}
+                              className="px-2.5 py-1 rounded-md text-[10.5px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer whitespace-nowrap"
+                            >
+                              Perpustakaan ({scopedTemplates.length})
+                            </button>
+                          </div>
                           <button
                             type="button"
-                            onClick={() =>
-                              librarySectionRef.current?.scrollIntoView({
-                                behavior: 'smooth',
-                                block: 'start',
-                              })
-                            }
-                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white hover:bg-[#F8FBFE] text-[10.5px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                            onClick={() => {
+                              setSubTab('simulasi');
+                              setPreviewMode('wa');
+                            }}
+                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#ECFDF6] hover:bg-[#D1FAE5] text-[11px] font-semibold text-[#059669] cursor-pointer whitespace-nowrap"
                           >
-                            <FileText className="w-3 h-3 text-[#00A873]" />
-                            <span>Perpustakaan ({scopedTemplates.length})</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleTabSwitch('terhubung')}
-                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[11px] font-semibold text-[#17243D] cursor-pointer"
-                          >
-                            <MessageCircle className="w-3 h-3 text-[#00A873]" />
-                            <span>Simulasi WA →</span>
+                            <MessageCircle className="w-3 h-3" />
+                            <span>Uji Produk →</span>
                           </button>
                         </div>
                       </div>
@@ -6697,10 +6558,13 @@ export function WaAndCheckoutPage({
                             </span>
                             <button
                               type="button"
-                              onClick={() => handleTabSwitch('usaha')}
+                              onClick={() => {
+                                setJalurSubTab('tipe');
+                                handleTabSwitch('jalur');
+                              }}
                               className="text-[10.5px] font-semibold text-[#00A873] hover:underline cursor-pointer"
                             >
-                              Atur aksi Tipe Pesanan di Usaha &amp; WA →
+                              Atur aksi di Tipe &amp; Tombol Pesan →
                             </button>
                           </div>
                         ) : (
@@ -7080,7 +6944,7 @@ export function WaAndCheckoutPage({
                                 Sisipkan Variabel Dinamis
                               </span>
                               <span className="text-[10px] text-[#64748B]">
-                                Mendukung sintaks {'{produk}'} maupun {'{{nama_produk}}'}
+                                Baris variabel kosong otomatis dirapikan saat terkirim
                               </span>
                             </div>
                             <div className="flex flex-wrap gap-1.5">
@@ -7088,11 +6952,10 @@ export function WaAndCheckoutPage({
                                 { label: 'Nama Usaha', token: '{usaha}' },
                                 { label: 'Nama Produk', token: '{produk}' },
                                 { label: 'Harga Produk', token: '{harga}' },
+                                { label: 'Varian', token: '{varian}' },
                                 { label: 'Tipe Pesanan', token: '{tipe_order}' },
                                 { label: 'Jumlah', token: '{qty}' },
                                 { label: 'Catatan', token: '{catatan}' },
-                                { label: 'Nama Pelanggan', token: '{nama_pelanggan}' },
-                                { label: 'Alamat', token: '{alamat}' },
                               ].map((v) => (
                                 <button
                                   key={v.token}
@@ -7110,11 +6973,11 @@ export function WaAndCheckoutPage({
                       )}
                       </div>
                     </section>
-
-                    {/* Perpustakaan Templat Pesan WA — dipindahkan dari Usaha & WA */}
+                    ) : (
+                    /* Perpustakaan Templat Pesan WA — penuh 1 layar agar lega saat mengedit */
                     <section
                       ref={librarySectionRef}
-                      className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-[2] min-h-0 overflow-hidden"
+                      className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-1 min-h-0 overflow-hidden"
                     >
                       <div className="px-4 py-3 border-b border-[#EEF3F8] flex flex-wrap items-center justify-between gap-2 shrink-0">
                         <div className="min-w-0">
@@ -7127,11 +6990,27 @@ export function WaAndCheckoutPage({
                             </span>
                           </div>
                           <p className="text-[11px] text-[#5B708B] mt-0.5">
-                            Simpan, edit, dan terapkan templat siap pakai ke tipe pesanan di atas.
+                            Simpan, edit, dan terapkan templat siap pakai ke tipe pesanan di Editor Format.
                           </p>
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setFormatSectionMode('editor')}
+                              className="px-2.5 py-1 rounded-md text-[10.5px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer whitespace-nowrap"
+                            >
+                              Editor
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setFormatSectionMode('library')}
+                              className="px-2.5 py-1 rounded-md text-[10.5px] font-semibold bg-[#17243D] text-white cursor-pointer whitespace-nowrap"
+                            >
+                              Perpustakaan ({scopedTemplates.length})
+                            </button>
+                          </div>
                           <button
                             type="button"
                             onClick={handleResetCategoryTemplates}
@@ -7143,7 +7022,7 @@ export function WaAndCheckoutPage({
                           <button
                             type="button"
                             onClick={() => handleAddTemplate(currentPurpose)}
-                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[11px] font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                           >
                             <Plus className="w-3 h-3" />
                             <span>Templat Baru</span>
@@ -7414,14 +7293,16 @@ export function WaAndCheckoutPage({
                                 </button>
                               </div>
                               <div className="bg-[#DCF8C6] text-[#111827] rounded-xl rounded-tr-xs px-3 py-2 text-[11px] leading-relaxed whitespace-pre-wrap break-words shadow-2xs">
-                                {renderedActiveTemplatePreview ||
-                                  'Isi templat untuk melihat pratinjau.'}
+                                {renderedActiveTemplatePreview
+                                  ? renderWhatsappFormattedText(renderedActiveTemplatePreview)
+                                  : 'Isi templat untuk melihat pratinjau.'}
                               </div>
                             </div>
                           </div>
                         )}
                       </div>
                     </section>
+                    )}
                   </div>
                 );
               })()
@@ -7537,10 +7418,13 @@ export function WaAndCheckoutPage({
                                 </div>
                                 <button
                                   type="button"
-                                  onClick={() => handleTabSwitch('usaha')}
+                                  onClick={() => {
+                                    setJalurSubTab('tipe');
+                                    handleTabSwitch('jalur');
+                                  }}
                                   className="text-[10.5px] font-semibold text-[#00A873] hover:underline cursor-pointer"
                                 >
-                                  Atur Tipe Pesanan di Usaha &amp; WA →
+                                  Atur di Tipe &amp; Tombol Pesan →
                                 </button>
                               </div>
                             ) : (
@@ -8292,10 +8176,13 @@ export function WaAndCheckoutPage({
                   {loopOrderButtons.length === 0 && (
                     <button
                       type="button"
-                      onClick={() => handleTabSwitch('usaha')}
+                      onClick={() => {
+                        setJalurSubTab('tipe');
+                        handleTabSwitch('jalur');
+                      }}
                       className="text-[11px] font-semibold text-[#00A873] hover:underline shrink-0 cursor-pointer"
                     >
-                      Aktifkan Tipe Pesanan →
+                      Atur di Tipe &amp; Tombol Pesan →
                     </button>
                   )}
                 </div>
@@ -8502,10 +8389,13 @@ export function WaAndCheckoutPage({
                   const connectedCount = connectedProductCountByOrderBtnId[orderBtn.id] ?? 0;
                   const isEditingShippingTitle = editingShippingTitleId === orderBtn.id;
                   const unitPresets = ['produk', 'menu', 'porsi', 'paket', 'meja', 'peserta', 'unit'];
+                  const shippingCardKey = `${cardKey}::shipping`;
+                  const isShippingCardExpanded = isCheckoutCardExpanded(shippingCardKey);
+                  const enabledShippingCount = optList.filter((o) => o.enabled !== false).length;
 
                   return (
+                    <Fragment key={cardKey}>
                     <section
-                      key={cardKey}
                       className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col shrink-0 overflow-hidden"
                     >
                       {/* Card Header */}
@@ -8548,11 +8438,6 @@ export function WaAndCheckoutPage({
                                     ? 'Estimasi Rp'
                                     : 'Hitung Rp'}
                               </span>
-                              {cfg.shippingEnabled && (
-                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#ECFDF6] text-[#00A873]">
-                                  {optList.filter((o) => o.enabled !== false).length} opsi layanan
-                                </span>
-                              )}
                               {cfg.cardNoticeEnabled && cfg.cardNoticeText.trim() && (
                                 <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">
                                   Catatan untuk Pelanggan
@@ -8613,17 +8498,18 @@ export function WaAndCheckoutPage({
                               <span className="text-[11px] text-[#51637D]">
                                 Belum ada produk kanvas yang memakai tipe pesanan <strong className="text-[#17243D]">{orderBtn.label}</strong>.
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveTab('jalur');
-                                  setPreviewMode('tombol');
-                                }}
-                                className="shrink-0 inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#00A873] hover:underline cursor-pointer"
-                              >
-                                <span>Atur di Tombol Pesan</span>
-                                <ArrowRight className="w-3 h-3" />
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setJalurSubTab('tombol');
+                                    setActiveTab('jalur');
+                                    setPreviewMode('tombol');
+                                  }}
+                                  className="shrink-0 inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#00A873] hover:underline cursor-pointer"
+                                >
+                                  <span>Atur di Tipe &amp; Tombol Pesan</span>
+                                  <ArrowRight className="w-3 h-3" />
+                                </button>
                             </div>
                           )}
 
@@ -8860,100 +8746,132 @@ export function WaAndCheckoutPage({
                               )}
                             </div>
                           </div>
+                        </div>
+                      )}
+                    </section>
 
-                          {/* Row 4: Opsi Layanan / Pengiriman */}
-                          <div className="rounded-lg border border-[#DCE5EF] bg-white overflow-hidden">
-                            <div className="px-3 py-2.5 bg-[#F8FBFE] border-b border-[#DCE5EF] flex items-start justify-between gap-2">
-                              <div className="flex items-start gap-2 flex-1 min-w-0">
-                                <Truck className="w-3.5 h-3.5 text-[#00A873] shrink-0 mt-0.5" />
-                                <div className="min-w-0 flex-1">
-                                  {isEditingShippingTitle ? (
-                                    <div className="flex items-center gap-1.5">
-                                      <input
-                                        type="text"
-                                        autoFocus
-                                        value={cfg.shippingSectionTitle}
-                                        onChange={(e) =>
-                                          updateOrderTypeCheckoutConfig(orderBtn.id, {
-                                            shippingSectionTitle: e.target.value,
-                                          })
-                                        }
-                                        onKeyDown={(e) => {
-                                          if (e.key === 'Enter' || e.key === 'Escape') {
-                                            setEditingShippingTitleId(null);
-                                          }
-                                        }}
-                                        aria-label={`Judul opsi layanan ${orderBtn.label}`}
-                                        placeholder="Opsi Layanan / Pengiriman"
-                                        className="flex-1 max-w-[240px] h-7 px-2 text-[11.5px] font-bold text-[#17243D] rounded-md border border-[#00C98A] bg-white outline-none"
-                                      />
-                                      <button
-                                        type="button"
-                                        onClick={() => setEditingShippingTitleId(null)}
-                                        className="inline-flex items-center gap-1 h-7 px-2 rounded-md bg-[#00C98A] text-white text-[10.5px] font-semibold cursor-pointer"
-                                      >
-                                        <Check className="w-3 h-3" />
-                                        <span>Selesai</span>
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span className="text-[11.5px] font-bold text-[#17243D] truncate">
-                                        {cfg.shippingSectionTitle || 'Opsi Layanan / Pengiriman'}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => setEditingShippingTitleId(orderBtn.id)}
-                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-[#51637D] hover:text-[#17243D] hover:bg-[#E7EFF7] transition-colors cursor-pointer"
-                                      >
-                                        <Pencil className="w-2.5 h-2.5" />
-                                        <span>Ubah Judul</span>
-                                      </button>
-                                    </div>
-                                  )}
-                                  {!cfg.shippingEnabled && (
-                                    <p className="text-[10px] text-[#64748B] leading-snug mt-0.5">
-                                      Aktifkan jika pembeli perlu memilih cara layanan, jam kedatangan, atau kurir.
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                {cfg.shippingEnabled && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const defaults = inferDefaultOrderTypeCheckoutConfig(
-                                        checkout,
-                                        orderBtn
-                                      );
-                                      updateOrderTypeCheckoutConfig(orderBtn.id, {
-                                        shippingSectionTitle: defaults.shippingSectionTitle,
-                                        shippingOptions: cloneDefaultCatalogShippingOptions(),
-                                      });
-                                    }}
-                                    title="Kembalikan opsi bawaan"
-                                    className="inline-flex items-center gap-1 h-6 px-2 rounded-md border border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] text-[10.5px] font-semibold text-[#51637D] cursor-pointer"
-                                  >
-                                    <RotateCcw className="w-2.5 h-2.5" />
-                                    <span>Reset</span>
-                                  </button>
-                                )}
-                                <ToggleSwitch
-                                  checked={cfg.shippingEnabled}
-                                  onChange={(val) =>
+                    {/* Card Terpisah Tepat di Bawahnya: Opsi Pengiriman & Layanan */}
+                    <section className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col shrink-0 overflow-hidden">
+                      <div className="px-3.5 py-2.5 bg-[#F8FBFE]/70 flex items-center justify-between gap-2 shrink-0">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <Truck className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            {isEditingShippingTitle ? (
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={cfg.shippingSectionTitle}
+                                  onChange={(e) =>
                                     updateOrderTypeCheckoutConfig(orderBtn.id, {
-                                      shippingEnabled: val,
+                                      shippingSectionTitle: e.target.value,
                                     })
                                   }
-                                  label={`Aktifkan opsi layanan untuk ${orderBtn.label}`}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === 'Escape') {
+                                      setEditingShippingTitleId(null);
+                                    }
+                                  }}
+                                  aria-label={`Judul opsi layanan ${orderBtn.label}`}
+                                  placeholder="Opsi Layanan / Pengiriman"
+                                  className="flex-1 min-w-[140px] max-w-[240px] h-7 px-2 text-[11.5px] font-bold text-[#17243D] rounded-md border border-[#00C98A] bg-white outline-none"
                                 />
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingShippingTitleId(null)}
+                                  className="inline-flex items-center gap-1 h-7 px-2 rounded-md bg-[#00C98A] text-white text-[10.5px] font-semibold cursor-pointer"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>Selesai</span>
+                                </button>
                               </div>
-                            </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleCheckoutCardExpanded(shippingCardKey)}
+                                  className="text-[12px] font-bold text-[#17243D] truncate hover:text-[#00A873] transition-colors cursor-pointer text-left"
+                                >
+                                  {cfg.shippingSectionTitle || 'Opsi Layanan / Pengiriman'}
+                                </button>
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EEF4FA] text-[#51637D] truncate max-w-[130px]">
+                                  {orderBtn.label}
+                                </span>
+                                {cfg.shippingEnabled && (
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#ECFDF6] text-[#00A873] tabular-nums">
+                                    {enabledShippingCount} opsi
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingShippingTitleId(orderBtn.id)}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-[#51637D] hover:text-[#17243D] hover:bg-[#E7EFF7] transition-colors cursor-pointer"
+                                >
+                                  <Pencil className="w-2.5 h-2.5" />
+                                  <span>Ubah Judul</span>
+                                </button>
+                              </div>
+                            )}
+                            {!cfg.shippingEnabled && (
+                              <p className="text-[10px] text-[#64748B] leading-snug mt-0.5">
+                                Aktifkan jika pembeli perlu memilih cara layanan, jam kedatangan, atau kurir.
+                              </p>
+                            )}
+                          </div>
+                        </div>
 
-                            {cfg.shippingEnabled && (
-                              <div className="p-2.5 space-y-2">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {cfg.shippingEnabled && isShippingCardExpanded && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const defaults = inferDefaultOrderTypeCheckoutConfig(
+                                  checkout,
+                                  orderBtn
+                                );
+                                updateOrderTypeCheckoutConfig(orderBtn.id, {
+                                  shippingSectionTitle: defaults.shippingSectionTitle,
+                                  shippingOptions: cloneDefaultCatalogShippingOptions(),
+                                });
+                              }}
+                              title="Kembalikan opsi bawaan"
+                              className="inline-flex items-center gap-1 h-6 px-2 rounded-md border border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] text-[10.5px] font-semibold text-[#51637D] cursor-pointer"
+                            >
+                              <RotateCcw className="w-2.5 h-2.5" />
+                              <span>Reset</span>
+                            </button>
+                          )}
+                          <ToggleSwitch
+                            checked={cfg.shippingEnabled}
+                            onChange={(val) => {
+                              updateOrderTypeCheckoutConfig(orderBtn.id, {
+                                shippingEnabled: val,
+                              });
+                              if (val && !isShippingCardExpanded) {
+                                toggleCheckoutCardExpanded(shippingCardKey);
+                              }
+                            }}
+                            label={`Aktifkan opsi layanan untuk ${orderBtn.label}`}
+                          />
+                          {cfg.shippingEnabled && (
+                            <button
+                              type="button"
+                              onClick={() => toggleCheckoutCardExpanded(shippingCardKey)}
+                              aria-label={isShippingCardExpanded ? 'Tutup card opsi layanan' : 'Buka card opsi layanan'}
+                              className="p-1 rounded-md text-[#51637D] hover:bg-[#EEF4FA] cursor-pointer"
+                            >
+                              {isShippingCardExpanded ? (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {cfg.shippingEnabled && isShippingCardExpanded && (
+                        <div className="p-3 border-t border-[#DCE5EF] space-y-2.5">
                                 {optList.map((opt, idx) => {
                                   const patchOpt = (
                                     patch: Partial<CatalogShippingOptionConfig>
@@ -8966,6 +8884,25 @@ export function WaAndCheckoutPage({
                                     });
                                   };
                                   const isOn = opt.enabled !== false;
+                                  const optDeleteKey = `${orderBtn.id}::${opt.id}`;
+                                  const isConfirmingDelete = confirmDeleteShipOptKey === optDeleteKey;
+                                  const enabledOptIdx = optList
+                                    .filter((o) => o.enabled !== false)
+                                    .findIndex((o) => o.id === opt.id);
+                                  const isPreviewSelected =
+                                    isOn &&
+                                    enabledOptIdx >= 0 &&
+                                    (previewShipIdxByType[orderBtn.id] ?? previewShipIdx) ===
+                                      enabledOptIdx;
+                                  const syncOptionPreview = () => {
+                                    if (enabledOptIdx >= 0) {
+                                      setPreviewShipIdxByType((prev) => ({
+                                        ...prev,
+                                        [orderBtn.id]: enabledOptIdx,
+                                      }));
+                                    }
+                                  };
+
                                   const checklistItems = Array.isArray(opt.checklistItems)
                                     ? opt.checklistItems
                                     : resolveShippingOptionChecklistItems(opt);
@@ -8980,82 +8917,220 @@ export function WaAndCheckoutPage({
                                     });
                                   };
 
+                                  const moveChecklistItem = (fromIdx: number, dir: -1 | 1) => {
+                                    const toIdx = fromIdx + dir;
+                                    if (toIdx < 0 || toIdx >= checklistItems.length) return;
+                                    const next = [...checklistItems];
+                                    const [moved] = next.splice(fromIdx, 1);
+                                    next.splice(toIdx, 0, moved);
+                                    setChecklistItems(next);
+                                  };
+
                                   return (
                                     <div
                                       key={opt.id}
-                                      className={`p-2.5 rounded-lg border space-y-2 transition-colors ${
-                                        isOn
-                                          ? 'bg-[#F8FBFE] border-[#DCE5EF]'
-                                          : 'bg-[#F8FBFE]/50 border-[#EFF4F9] opacity-65'
+                                      onFocusCapture={syncOptionPreview}
+                                      className={`p-3 rounded-xl border space-y-2.5 transition-all ${
+                                        !isOn
+                                          ? 'bg-[#F8FBFE]/50 border-[#EFF4F9] opacity-65'
+                                          : isPreviewSelected
+                                          ? 'bg-white border-[#00C98A]/70 shadow-2xs ring-1 ring-[#00C98A]/15'
+                                          : 'bg-[#F8FBFE] border-[#DCE5EF] hover:border-[#BFD0E2]'
                                       }`}
                                     >
-                                      {/* Option title + active toggle + delete */}
-                                      <div className="flex items-center gap-1.5">
-                                        <span className="w-4 text-[10.5px] font-bold text-[#8FA4BF] tabular-nums shrink-0">
-                                          {idx + 1}.
+                                      {/* Option Header: Number + Editable Name + Reorder + Active Toggle + Safe Delete */}
+                                      <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
+                                        <span
+                                          className={`w-5 h-5 rounded-md text-[10.5px] font-bold flex items-center justify-center tabular-nums shrink-0 ${
+                                            isOn
+                                              ? 'bg-[#17243D] text-white'
+                                              : 'bg-[#E2E8F0] text-[#64748B]'
+                                          }`}
+                                        >
+                                          {idx + 1}
                                         </span>
                                         <input
                                           type="text"
                                           value={opt.label}
-                                          placeholder="Nama pilihan layanan..."
+                                          placeholder="Nama pilihan layanan (mis. Makan di Tempat)..."
                                           onChange={(e) => patchOpt({ label: e.target.value })}
-                                          className="flex-1 h-7 px-2 text-[11.5px] font-bold text-[#17243D] rounded-md border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                                          className="flex-1 min-w-[140px] h-8 px-2.5 text-[12px] font-bold text-[#17243D] rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
                                         />
-                                        <ToggleSwitch
-                                          checked={isOn}
-                                          onChange={(val) => patchOpt({ enabled: val })}
-                                          label={`Aktifkan ${opt.label}`}
-                                        />
-                                        <button
-                                          type="button"
-                                          aria-label={`Hapus pilihan ${opt.label}`}
-                                          title="Hapus pilihan ini"
-                                          disabled={optList.length <= 1}
-                                          onClick={() =>
-                                            handleDeleteOrderTypeShippingOption(
-                                              orderBtn.id,
-                                              optList,
-                                              idx
-                                            )
-                                          }
-                                          className="p-1 rounded-md text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                                        >
-                                          <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
+
+                                        <div className="flex items-center gap-1 shrink-0 ml-auto">
+                                          {optList.length > 1 && (
+                                            <div className="inline-flex items-center rounded-lg border border-[#DCE5EF] bg-white overflow-hidden">
+                                              <button
+                                                type="button"
+                                                disabled={idx === 0}
+                                                onClick={() =>
+                                                  handleMoveOrderTypeShippingOption(
+                                                    orderBtn.id,
+                                                    optList,
+                                                    idx,
+                                                    -1
+                                                  )
+                                                }
+                                                title="Geser pilihan ke atas"
+                                                aria-label={`Geser ${opt.label} ke atas`}
+                                                className="w-7 h-7 flex items-center justify-center text-[#51637D] hover:bg-[#F0F5FA] hover:text-[#17243D] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                              >
+                                                <ArrowUp className="w-3 h-3" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                disabled={idx === optList.length - 1}
+                                                onClick={() =>
+                                                  handleMoveOrderTypeShippingOption(
+                                                    orderBtn.id,
+                                                    optList,
+                                                    idx,
+                                                    1
+                                                  )
+                                                }
+                                                title="Geser pilihan ke bawah"
+                                                aria-label={`Geser ${opt.label} ke bawah`}
+                                                className="w-7 h-7 flex items-center justify-center text-[#51637D] hover:bg-[#F0F5FA] hover:text-[#17243D] border-l border-[#DCE5EF] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                              >
+                                                <ArrowDown className="w-3 h-3" />
+                                              </button>
+                                            </div>
+                                          )}
+
+                                          <ToggleSwitch
+                                            checked={isOn}
+                                            onChange={(val) => {
+                                              patchOpt({ enabled: val });
+                                              if (val) syncOptionPreview();
+                                            }}
+                                            label={`Aktifkan ${opt.label}`}
+                                          />
+
+                                          {isConfirmingDelete ? (
+                                            <div className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-lg px-1.5 py-0.5">
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  handleDeleteOrderTypeShippingOption(
+                                                    orderBtn.id,
+                                                    optList,
+                                                    idx
+                                                  )
+                                                }
+                                                className="h-6 px-2 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer"
+                                              >
+                                                Hapus
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setConfirmDeleteShipOptKey(null)}
+                                                className="h-6 px-1.5 rounded-md bg-white border border-rose-200 text-[#51637D] hover:text-[#17243D] text-[10px] font-semibold cursor-pointer"
+                                              >
+                                                Batal
+                                              </button>
+                                            </div>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              aria-label={`Hapus pilihan ${opt.label}`}
+                                              title={
+                                                optList.length <= 1
+                                                  ? 'Minimal harus ada 1 pilihan layanan'
+                                                  : 'Hapus pilihan ini'
+                                              }
+                                              disabled={optList.length <= 1}
+                                              onClick={() => {
+                                                const hasContent =
+                                                  Boolean(opt.askArrivalTime) ||
+                                                  Boolean(opt.askGuestCount) ||
+                                                  checklistItems.some((c) => c.trim()) ||
+                                                  noteGroups.some((g) =>
+                                                    g.items.some((it) => it.trim())
+                                                  );
+                                                if (hasContent) {
+                                                  setConfirmDeleteShipOptKey(optDeleteKey);
+                                                } else {
+                                                  handleDeleteOrderTypeShippingOption(
+                                                    orderBtn.id,
+                                                    optList,
+                                                    idx
+                                                  );
+                                                }
+                                              }}
+                                              className="w-7 h-7 rounded-lg border border-transparent hover:border-rose-200 flex items-center justify-center text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                        </div>
                                       </div>
 
                                       {isOn && (
-                                        <div className="space-y-2 pt-0.5 pl-0 sm:pl-5">
-                                          {/* Option feature checkboxes */}
-                                          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[11px] text-[#51637D]">
-                                            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
-                                              <input
-                                                type="checkbox"
-                                                checked={Boolean(opt.askArrivalTime)}
-                                                onChange={(e) =>
-                                                  patchOpt({ askArrivalTime: e.target.checked })
-                                                }
-                                                className="w-3.5 h-3.5 rounded accent-[#00C98A] cursor-pointer"
-                                              />
-                                              <span>Tanya Jam / Waktu</span>
-                                            </label>
-                                            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
-                                              <input
-                                                type="checkbox"
-                                                checked={Boolean(opt.askGuestCount)}
-                                                onChange={(e) =>
-                                                  patchOpt({ askGuestCount: e.target.checked })
-                                                }
-                                                className="w-3.5 h-3.5 rounded accent-[#00C98A] cursor-pointer"
-                                              />
-                                              <span>Tanya Jumlah Orang</span>
-                                            </label>
-                                            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
-                                              <input
-                                                type="checkbox"
-                                                checked={Boolean(opt.checklistEnabled)}
-                                                onChange={(e) => {
-                                                  const enabledNext = e.target.checked;
+                                        <div className="space-y-2.5 pt-0.5">
+                                          {/* Tactile Feature Toggle Chips */}
+                                          <div className="space-y-1">
+                                            <div className="text-[10px] font-semibold text-[#64748B]">
+                                              Form tambahan saat pembeli memilih opsi ini:
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  const nextVal = !opt.askArrivalTime;
+                                                  patchOpt({
+                                                    askArrivalTime: nextVal,
+                                                    arrivalTimeLabel:
+                                                      opt.arrivalTimeLabel || 'Waktu Kedatangan',
+                                                    arrivalTimePlaceholder:
+                                                      opt.arrivalTimePlaceholder ||
+                                                      'Contoh: 18:30 WIB',
+                                                  });
+                                                  syncOptionPreview();
+                                                }}
+                                                className={`inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
+                                                  opt.askArrivalTime
+                                                    ? 'bg-[#ECFDF6] border-[#00C98A] text-[#059669] shadow-2xs'
+                                                    : 'bg-white border-[#DCE5EF] text-[#51637D] hover:border-[#94A3B8] hover:text-[#17243D]'
+                                                }`}
+                                              >
+                                                <Clock className="w-3.5 h-3.5 shrink-0" />
+                                                <span>Tanya Jam / Waktu</span>
+                                                {opt.askArrivalTime && (
+                                                  <Check className="w-3 h-3 shrink-0" />
+                                                )}
+                                              </button>
+
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  const nextVal = !opt.askGuestCount;
+                                                  patchOpt({
+                                                    askGuestCount: nextVal,
+                                                    guestCountLabel:
+                                                      opt.guestCountLabel || 'Jumlah Orang',
+                                                    guestCountPlaceholder:
+                                                      opt.guestCountPlaceholder ||
+                                                      'Contoh: 4 orang',
+                                                  });
+                                                  syncOptionPreview();
+                                                }}
+                                                className={`inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
+                                                  opt.askGuestCount
+                                                    ? 'bg-[#ECFDF6] border-[#00C98A] text-[#059669] shadow-2xs'
+                                                    : 'bg-white border-[#DCE5EF] text-[#51637D] hover:border-[#94A3B8] hover:text-[#17243D]'
+                                                }`}
+                                              >
+                                                <Users className="w-3.5 h-3.5 shrink-0" />
+                                                <span>Tanya Jumlah Orang</span>
+                                                {opt.askGuestCount && (
+                                                  <Check className="w-3 h-3 shrink-0" />
+                                                )}
+                                              </button>
+
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  const enabledNext = !opt.checklistEnabled;
                                                   if (enabledNext && checklistItems.length === 0) {
                                                     patchOpt({
                                                       checklistEnabled: true,
@@ -9065,82 +9140,438 @@ export function WaAndCheckoutPage({
                                                   } else {
                                                     patchOpt({ checklistEnabled: enabledNext });
                                                   }
+                                                  syncOptionPreview();
                                                 }}
-                                                className="w-3.5 h-3.5 rounded accent-[#00C98A] cursor-pointer"
-                                              />
-                                              <span>Checklist Syarat</span>
-                                            </label>
+                                                className={`inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
+                                                  opt.checklistEnabled
+                                                    ? 'bg-[#ECFDF6] border-[#00C98A] text-[#059669] shadow-2xs'
+                                                    : 'bg-white border-[#DCE5EF] text-[#51637D] hover:border-[#94A3B8] hover:text-[#17243D]'
+                                                }`}
+                                              >
+                                                <ListChecks className="w-3.5 h-3.5 shrink-0" />
+                                                <span>Checklist Syarat</span>
+                                                {opt.checklistEnabled && (
+                                                  <span className="px-1.5 py-0.2 rounded bg-[#00A873] text-white text-[9.5px] font-bold tabular-nums">
+                                                    {checklistItems.filter((c) => c.trim()).length}
+                                                  </span>
+                                                )}
+                                              </button>
+
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  const resolvedEst = resolveCourierEstimatorConfig(
+                                                    opt,
+                                                    activeCategory
+                                                  );
+                                                  patchOpt({
+                                                    courierEstimator: {
+                                                      ...resolvedEst,
+                                                      enabled: !resolvedEst.enabled,
+                                                    },
+                                                  });
+                                                  syncOptionPreview();
+                                                }}
+                                                className={`inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
+                                                  opt.courierEstimator?.enabled
+                                                    ? 'bg-[#ECFDF6] border-[#00C98A] text-[#059669] shadow-2xs'
+                                                    : 'bg-white border-[#DCE5EF] text-[#51637D] hover:border-[#94A3B8] hover:text-[#17243D]'
+                                                }`}
+                                              >
+                                                <Navigation className="w-3.5 h-3.5 shrink-0" />
+                                                <span>
+                                                  Estimasi{' '}
+                                                  {resolveCourierFeeLabel(
+                                                    opt.courierEstimator?.feeLabelMode,
+                                                    activeCategory
+                                                  )}{' '}
+                                                  &amp; Peta
+                                                </span>
+                                                {opt.courierEstimator?.enabled && (
+                                                  <Check className="w-3 h-3 shrink-0" />
+                                                )}
+                                              </button>
+                                            </div>
                                           </div>
 
-                                          {/* Checklist editor */}
-                                          {opt.checklistEnabled && (
-                                            <div className="pt-2 border-t border-[#DCE5EF]/70 space-y-1.5">
-                                              <div className="flex items-center justify-between gap-2">
-                                                <div className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#17243D]">
-                                                  <ListChecks className="w-3 h-3 text-[#00A873]" />
-                                                  <span>
-                                                    Checklist ({checklistItems.length})
-                                                  </span>
+                                          {/* Config Mini-Card: Tanya Jam / Waktu */}
+                                          {opt.askArrivalTime && (
+                                            <div className="p-2.5 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-2">
+                                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#17243D]">
+                                                  <Clock className="w-3.5 h-3.5 text-[#00A873]" />
+                                                  <span>Kolom Jam / Waktu</span>
                                                 </div>
-                                                <button
-                                                  type="button"
-                                                  onClick={() =>
-                                                    setChecklistItems([...checklistItems, ''])
-                                                  }
-                                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] hover:text-[#00A873] text-[10.5px] font-semibold text-[#17243D] cursor-pointer"
-                                                >
-                                                  <Plus className="w-2.5 h-2.5" />
-                                                  <span>Tambah</span>
-                                                </button>
-                                              </div>
-                                              {checklistItems.map((chk, chkIdx) => (
-                                                <div
-                                                  key={chkIdx}
-                                                  className="flex items-center gap-1"
-                                                >
-                                                  <input
-                                                    type="text"
-                                                    value={chk}
-                                                    placeholder={`Teks checklist ${chkIdx + 1}...`}
-                                                    onChange={(e) => {
-                                                      const next = checklistItems.map((c, ci) =>
-                                                        ci === chkIdx ? e.target.value : c
-                                                      );
-                                                      setChecklistItems(next);
-                                                    }}
-                                                    className="flex-1 h-7 px-2 text-[11px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
-                                                  />
+                                                <div className="flex items-center gap-1.5">
+                                                  <div className="inline-flex rounded-md border border-[#DCE5EF] bg-white p-0.5">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        patchOpt({ arrivalTimeRequired: false })
+                                                      }
+                                                      className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
+                                                        !opt.arrivalTimeRequired
+                                                          ? 'bg-[#EEF4FA] text-[#17243D]'
+                                                          : 'text-[#64748B] hover:text-[#17243D]'
+                                                      }`}
+                                                    >
+                                                      Opsional
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        patchOpt({ arrivalTimeRequired: true })
+                                                      }
+                                                      className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
+                                                        opt.arrivalTimeRequired
+                                                          ? 'bg-rose-500 text-white'
+                                                          : 'text-[#64748B] hover:text-[#17243D]'
+                                                      }`}
+                                                    >
+                                                      Wajib
+                                                    </button>
+                                                  </div>
                                                   <button
                                                     type="button"
-                                                    aria-label="Hapus checklist"
+                                                    aria-label="Nonaktifkan kolom jam/waktu"
+                                                    title="Matikan kolom ini"
                                                     onClick={() =>
-                                                      setChecklistItems(
-                                                        checklistItems.filter(
-                                                          (_, ci) => ci !== chkIdx
-                                                        )
-                                                      )
+                                                      patchOpt({ askArrivalTime: false })
                                                     }
-                                                    className="p-1 rounded-md text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                                                    className="w-6 h-6 rounded-md text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
                                                   >
-                                                    <Trash2 className="w-3 h-3" />
+                                                    <X className="w-3 h-3" />
                                                   </button>
                                                 </div>
-                                              ))}
+                                              </div>
+                                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                <div className="space-y-0.5">
+                                                  <label className="block text-[10px] font-semibold text-[#5B708B]">
+                                                    Judul Kolom
+                                                  </label>
+                                                  <input
+                                                    type="text"
+                                                    value={opt.arrivalTimeLabel ?? ''}
+                                                    placeholder="Waktu Kedatangan / Jam Ambil"
+                                                    onChange={(e) =>
+                                                      patchOpt({
+                                                        arrivalTimeLabel: e.target.value,
+                                                      })
+                                                    }
+                                                    className="w-full h-8 px-2.5 text-[11px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                                                  />
+                                                </div>
+                                                <div className="space-y-0.5">
+                                                  <label className="block text-[10px] font-semibold text-[#5B708B]">
+                                                    Contoh Isian (Placeholder)
+                                                  </label>
+                                                  <input
+                                                    type="text"
+                                                    value={opt.arrivalTimePlaceholder ?? ''}
+                                                    placeholder="Contoh: 18:30 WIB"
+                                                    onChange={(e) =>
+                                                      patchOpt({
+                                                        arrivalTimePlaceholder: e.target.value,
+                                                      })
+                                                    }
+                                                    className="w-full h-8 px-2.5 text-[11px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                                                  />
+                                                </div>
+                                              </div>
                                             </div>
                                           )}
 
-                                          {/* Catatan Layanan editor */}
-                                          <div className="pt-2 border-t border-[#DCE5EF]/70 space-y-1.5">
+                                          {/* Config Mini-Card: Tanya Jumlah Orang */}
+                                          {opt.askGuestCount && (
+                                            <div className="p-2.5 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-2">
+                                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#17243D]">
+                                                  <Users className="w-3.5 h-3.5 text-[#00A873]" />
+                                                  <span>Kolom Jumlah Orang</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                  <div className="inline-flex rounded-md border border-[#DCE5EF] bg-white p-0.5">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        patchOpt({ guestCountRequired: false })
+                                                      }
+                                                      className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
+                                                        !opt.guestCountRequired
+                                                          ? 'bg-[#EEF4FA] text-[#17243D]'
+                                                          : 'text-[#64748B] hover:text-[#17243D]'
+                                                      }`}
+                                                    >
+                                                      Opsional
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        patchOpt({ guestCountRequired: true })
+                                                      }
+                                                      className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
+                                                        opt.guestCountRequired
+                                                          ? 'bg-rose-500 text-white'
+                                                          : 'text-[#64748B] hover:text-[#17243D]'
+                                                      }`}
+                                                    >
+                                                      Wajib
+                                                    </button>
+                                                  </div>
+                                                  <button
+                                                    type="button"
+                                                    aria-label="Nonaktifkan kolom jumlah orang"
+                                                    title="Matikan kolom ini"
+                                                    onClick={() =>
+                                                      patchOpt({ askGuestCount: false })
+                                                    }
+                                                    className="w-6 h-6 rounded-md text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
+                                                  >
+                                                    <X className="w-3 h-3" />
+                                                  </button>
+                                                </div>
+                                              </div>
+                                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                <div className="space-y-0.5">
+                                                  <label className="block text-[10px] font-semibold text-[#5B708B]">
+                                                    Judul Kolom
+                                                  </label>
+                                                  <input
+                                                    type="text"
+                                                    value={opt.guestCountLabel ?? ''}
+                                                    placeholder="Jumlah Orang / Tamu"
+                                                    onChange={(e) =>
+                                                      patchOpt({
+                                                        guestCountLabel: e.target.value,
+                                                      })
+                                                    }
+                                                    className="w-full h-8 px-2.5 text-[11px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                                                  />
+                                                </div>
+                                                <div className="space-y-0.5">
+                                                  <label className="block text-[10px] font-semibold text-[#5B708B]">
+                                                    Contoh Isian (Placeholder)
+                                                  </label>
+                                                  <input
+                                                    type="text"
+                                                    value={opt.guestCountPlaceholder ?? ''}
+                                                    placeholder="Contoh: 4 orang"
+                                                    onChange={(e) =>
+                                                      patchOpt({
+                                                        guestCountPlaceholder: e.target.value,
+                                                      })
+                                                    }
+                                                    className="w-full h-8 px-2.5 text-[11px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                                                  />
+                                                </div>
+                                              </div>
+                                            </div>
+                                          )}
+
+                                          {/* Config Mini-Card: Checklist Syarat */}
+                                          {opt.checklistEnabled && (
+                                            <div className="p-2.5 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-2">
+                                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#17243D]">
+                                                  <ListChecks className="w-3.5 h-3.5 text-[#00A873]" />
+                                                  <span>
+                                                    Checklist Syarat ({checklistItems.length})
+                                                  </span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                  <div className="inline-flex rounded-md border border-[#DCE5EF] bg-white p-0.5">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        patchOpt({ checklistRequired: false })
+                                                      }
+                                                      className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
+                                                        !opt.checklistRequired
+                                                          ? 'bg-[#EEF4FA] text-[#17243D]'
+                                                          : 'text-[#64748B] hover:text-[#17243D]'
+                                                      }`}
+                                                    >
+                                                      Opsional
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        patchOpt({ checklistRequired: true })
+                                                      }
+                                                      className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
+                                                        opt.checklistRequired
+                                                          ? 'bg-rose-500 text-white'
+                                                          : 'text-[#64748B] hover:text-[#17243D]'
+                                                      }`}
+                                                    >
+                                                      Wajib Centang
+                                                    </button>
+                                                  </div>
+                                                  <button
+                                                    type="button"
+                                                    aria-label="Nonaktifkan checklist syarat"
+                                                    title="Matikan checklist syarat"
+                                                    onClick={() =>
+                                                      patchOpt({ checklistEnabled: false })
+                                                    }
+                                                    className="w-6 h-6 rounded-md text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
+                                                  >
+                                                    <X className="w-3 h-3" />
+                                                  </button>
+                                                </div>
+                                              </div>
+
+                                              {checklistItems.length === 0 ? (
+                                                <div className="py-3 px-2 rounded-lg border border-dashed border-[#CBD5E1] bg-white text-center space-y-1.5">
+                                                  <p className="text-[10.5px] text-[#64748B]">
+                                                    Belum ada poin syarat yang harus dicentang pembeli.
+                                                  </p>
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => setChecklistItems([''])}
+                                                    className="inline-flex items-center gap-1 h-7 px-3 rounded-lg bg-[#00C98A] hover:bg-[#00B37B] text-white text-[11px] font-semibold cursor-pointer"
+                                                  >
+                                                    <Plus className="w-3 h-3" />
+                                                    <span>Tambah Syarat Pertama</span>
+                                                  </button>
+                                                </div>
+                                              ) : (
+                                                <div className="space-y-1.5">
+                                                  {checklistItems.map((chk, chkIdx) => (
+                                                    <div
+                                                      key={chkIdx}
+                                                      className="flex items-center gap-1.5"
+                                                    >
+                                                      <span className="w-5 h-5 rounded-md bg-white border border-[#DCE5EF] text-[10px] font-bold text-[#5B708B] flex items-center justify-center tabular-nums shrink-0">
+                                                        {chkIdx + 1}
+                                                      </span>
+                                                      <input
+                                                        type="text"
+                                                        value={chk}
+                                                        placeholder={`Tulis syarat ${chkIdx + 1} (mis. Saya setuju pesanan diproses sesuai antrean)...`}
+                                                        onChange={(e) => {
+                                                          const next = checklistItems.map(
+                                                            (c, ci) =>
+                                                              ci === chkIdx ? e.target.value : c
+                                                          );
+                                                          setChecklistItems(next);
+                                                        }}
+                                                        onKeyDown={(e) => {
+                                                          if (e.key === 'Enter') {
+                                                            e.preventDefault();
+                                                            const next = [...checklistItems];
+                                                            next.splice(chkIdx + 1, 0, '');
+                                                            setChecklistItems(next);
+                                                          }
+                                                        }}
+                                                        className="flex-1 min-w-0 h-8 px-2.5 text-[11px] rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                                                      />
+                                                      {checklistItems.length > 1 && (
+                                                        <div className="inline-flex items-center rounded-md border border-[#DCE5EF] bg-white overflow-hidden shrink-0">
+                                                          <button
+                                                            type="button"
+                                                            disabled={chkIdx === 0}
+                                                            onClick={() =>
+                                                              moveChecklistItem(chkIdx, -1)
+                                                            }
+                                                            aria-label="Geser syarat ke atas"
+                                                            className="w-6 h-7 flex items-center justify-center text-[#64748B] hover:bg-[#F0F5FA] hover:text-[#17243D] disabled:opacity-30 cursor-pointer"
+                                                          >
+                                                            <ArrowUp className="w-2.5 h-2.5" />
+                                                          </button>
+                                                          <button
+                                                            type="button"
+                                                            disabled={
+                                                              chkIdx === checklistItems.length - 1
+                                                            }
+                                                            onClick={() =>
+                                                              moveChecklistItem(chkIdx, 1)
+                                                            }
+                                                            aria-label="Geser syarat ke bawah"
+                                                            className="w-6 h-7 flex items-center justify-center text-[#64748B] hover:bg-[#F0F5FA] hover:text-[#17243D] border-l border-[#DCE5EF] disabled:opacity-30 cursor-pointer"
+                                                          >
+                                                            <ArrowDown className="w-2.5 h-2.5" />
+                                                          </button>
+                                                        </div>
+                                                      )}
+                                                      <button
+                                                        type="button"
+                                                        aria-label={`Hapus syarat ${chkIdx + 1}`}
+                                                        title="Hapus poin syarat ini"
+                                                        onClick={() =>
+                                                          setChecklistItems(
+                                                            checklistItems.filter(
+                                                              (_, ci) => ci !== chkIdx
+                                                            )
+                                                          )
+                                                        }
+                                                        className="w-7 h-7 rounded-lg border border-transparent hover:border-rose-200 flex items-center justify-center text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0 transition-colors"
+                                                      >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                      </button>
+                                                    </div>
+                                                  ))}
+                                                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        setChecklistItems([...checklistItems, ''])
+                                                      }
+                                                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-dashed border-[#00C98A] bg-white hover:bg-[#ECFDF6] text-[10.5px] font-semibold text-[#059669] cursor-pointer transition-colors"
+                                                    >
+                                                      <Plus className="w-3 h-3" />
+                                                      <span>Tambah Poin Checklist</span>
+                                                    </button>
+                                                    <span className="text-[9.5px] text-[#8FA4BF] hidden sm:inline">
+                                                      Tekan Enter untuk baris baru
+                                                    </span>
+                                                  </div>
+                                                </div>
+                                              )}
+                                            </div>
+                                          )}
+
+                                          {/* Config Panel: Kalkulator Jarak & Estimasi Ongkir / Biaya Transport */}
+                                          {opt.courierEstimator?.enabled && (
+                                            <MerchantCourierOptionEditor
+                                              config={resolveCourierEstimatorConfig(
+                                                opt,
+                                                activeCategory
+                                              )}
+                                              businessCategory={activeCategory}
+                                              storeName={checkout.storeName?.trim() || project.title}
+                                              storeLocation={checkout.storeLocation}
+                                              onChange={(nextCfg) => {
+                                                patchOpt({ courierEstimator: nextCfg });
+                                                syncOptionPreview();
+                                              }}
+                                              onDisable={() =>
+                                                patchOpt({
+                                                  courierEstimator: {
+                                                    ...resolveCourierEstimatorConfig(
+                                                      opt,
+                                                      activeCategory
+                                                    ),
+                                                    enabled: false,
+                                                  },
+                                                })
+                                              }
+                                              onOpenStoreLocation={() => handleTabSwitch('usaha')}
+                                            />
+                                          )}
+
+                                          {/* Catatan Pilihan untuk Pelanggan */}
+                                          <div className="pt-2 border-t border-[#DCE5EF]/70 space-y-2">
                                             <div className="flex items-center justify-between gap-2">
-                                              <div className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#17243D]">
-                                                <StickyNote className="w-3 h-3 text-[#00A873]" />
+                                              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#17243D]">
+                                                <StickyNote className="w-3.5 h-3.5 text-amber-500" />
                                                 <span>
-                                                  Catatan untuk Pelanggan ({noteGroups.length})
+                                                  Catatan Pilihan ({noteGroups.length})
                                                 </span>
                                               </div>
                                               <button
                                                 type="button"
-                                                onClick={() =>
+                                                onClick={() => {
                                                   updateOrderTypeShippingNotes(
                                                     orderBtn.id,
                                                     optList,
@@ -9153,142 +9584,174 @@ export function WaAndCheckoutPage({
                                                         items: [''],
                                                       },
                                                     ]
-                                                  )
-                                                }
-                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] hover:text-[#00A873] text-[10.5px] font-semibold text-[#17243D] cursor-pointer"
+                                                  );
+                                                  syncOptionPreview();
+                                                }}
+                                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] hover:text-[#00A873] text-[10.5px] font-semibold text-[#17243D] cursor-pointer transition-colors"
                                               >
-                                                <Plus className="w-2.5 h-2.5" />
+                                                <Plus className="w-3 h-3" />
                                                 <span>Tambah Catatan</span>
                                               </button>
                                             </div>
 
-                                            {noteGroups.map((noteGrp, nIdx) => (
-                                              <div
-                                                key={noteGrp.id}
-                                                className="p-2 rounded-md bg-white border border-[#DCE5EF] space-y-1.5"
-                                              >
-                                                <div className="flex items-center gap-1.5">
-                                                  <input
-                                                    type="text"
-                                                    value={noteGrp.title}
-                                                    placeholder="Judul catatan (misal: Catatan:)"
-                                                    onChange={(e) => {
-                                                      const nextNotes = noteGroups.map((ng, ni) =>
-                                                        ni === nIdx
-                                                          ? { ...ng, title: e.target.value }
-                                                          : ng
-                                                      );
-                                                      updateOrderTypeShippingNotes(
-                                                        orderBtn.id,
-                                                        optList,
-                                                        idx,
-                                                        nextNotes
-                                                      );
-                                                    }}
-                                                    className="flex-1 h-7 px-2 text-[11px] font-semibold text-[#17243D] rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white outline-none focus:border-[#00C98A]"
-                                                  />
-                                                  <button
-                                                    type="button"
-                                                    aria-label="Hapus blok catatan"
-                                                    onClick={() =>
-                                                      updateOrderTypeShippingNotes(
-                                                        orderBtn.id,
-                                                        optList,
-                                                        idx,
-                                                        noteGroups.filter((_, ni) => ni !== nIdx)
-                                                      )
-                                                    }
-                                                    className="p-1 rounded-md text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
-                                                  >
-                                                    <Trash2 className="w-3 h-3" />
-                                                  </button>
-                                                </div>
-                                                <div className="space-y-1 pl-1">
-                                                  {noteGrp.items.map((itemText, itemIdx) => (
-                                                    <div
-                                                      key={itemIdx}
-                                                      className="flex items-center gap-1"
+                                            {noteGroups.length === 0 ? (
+                                              <p className="text-[10px] text-[#8FA4BF] leading-snug">
+                                                Opsional — tambahkan info khusus yang muncul saat pembeli memilih <strong>{opt.label || 'opsi ini'}</strong>.
+                                              </p>
+                                            ) : (
+                                              noteGroups.map((noteGrp, nIdx) => (
+                                                <div
+                                                  key={noteGrp.id}
+                                                  className="p-2.5 rounded-lg bg-white border border-[#DCE5EF] border-l-[3px] border-l-amber-400 space-y-2"
+                                                >
+                                                  <div className="flex items-center gap-1.5">
+                                                    <input
+                                                      type="text"
+                                                      value={noteGrp.title}
+                                                      placeholder="Judul catatan (misal: Catatan Pengiriman:)"
+                                                      onChange={(e) => {
+                                                        const nextNotes = noteGroups.map(
+                                                          (ng, ni) =>
+                                                            ni === nIdx
+                                                              ? { ...ng, title: e.target.value }
+                                                              : ng
+                                                        );
+                                                        updateOrderTypeShippingNotes(
+                                                          orderBtn.id,
+                                                          optList,
+                                                          idx,
+                                                          nextNotes
+                                                        );
+                                                      }}
+                                                      className="flex-1 h-8 px-2.5 text-[11px] font-bold text-[#17243D] rounded-lg border border-[#DCE5EF] bg-[#FFFBEB]/60 focus:bg-white outline-none focus:border-amber-400"
+                                                    />
+                                                    <button
+                                                      type="button"
+                                                      aria-label="Hapus blok catatan"
+                                                      title="Hapus blok catatan ini"
+                                                      onClick={() =>
+                                                        updateOrderTypeShippingNotes(
+                                                          orderBtn.id,
+                                                          optList,
+                                                          idx,
+                                                          noteGroups.filter((_, ni) => ni !== nIdx)
+                                                        )
+                                                      }
+                                                      className="w-7 h-7 rounded-lg border border-transparent hover:border-rose-200 flex items-center justify-center text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0 transition-colors"
                                                     >
-                                                      <span className="text-[#8FA4BF] text-[11px] select-none">
-                                                        •
-                                                      </span>
-                                                      <input
-                                                        type="text"
-                                                        value={itemText}
-                                                        placeholder="Contoh: Durasi masak ± 30 menit"
-                                                        onChange={(e) => {
-                                                          const nextNotes = noteGroups.map(
-                                                            (ng, ni) =>
-                                                              ni === nIdx
-                                                                ? {
-                                                                    ...ng,
-                                                                    items: ng.items.map(
-                                                                      (it, ii) =>
-                                                                        ii === itemIdx
-                                                                          ? e.target.value
-                                                                          : it
-                                                                    ),
-                                                                  }
-                                                                : ng
-                                                          );
-                                                          updateOrderTypeShippingNotes(
-                                                            orderBtn.id,
-                                                            optList,
-                                                            idx,
-                                                            nextNotes
-                                                          );
-                                                        }}
-                                                        className="flex-1 h-7 px-2 text-[11px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
-                                                      />
-                                                      <button
-                                                        type="button"
-                                                        aria-label="Hapus isi catatan"
-                                                        onClick={() => {
-                                                          const nextItems = noteGrp.items.filter(
-                                                            (_, ii) => ii !== itemIdx
-                                                          );
-                                                          const nextNotes = noteGroups.map(
-                                                            (ng, ni) =>
-                                                              ni === nIdx
-                                                                ? { ...ng, items: nextItems }
-                                                                : ng
-                                                          );
-                                                          updateOrderTypeShippingNotes(
-                                                            orderBtn.id,
-                                                            optList,
-                                                            idx,
-                                                            nextNotes
-                                                          );
-                                                        }}
-                                                        className="p-1 rounded-md text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                                                      <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                  </div>
+                                                  <div className="space-y-1.5 pl-1">
+                                                    {noteGrp.items.map((itemText, itemIdx) => (
+                                                      <div
+                                                        key={itemIdx}
+                                                        className="flex items-center gap-1.5"
                                                       >
-                                                        <X className="w-3 h-3" />
-                                                      </button>
-                                                    </div>
-                                                  ))}
-                                                  <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                      const nextNotes = noteGroups.map((ng, ni) =>
-                                                        ni === nIdx
-                                                          ? { ...ng, items: [...ng.items, ''] }
-                                                          : ng
-                                                      );
-                                                      updateOrderTypeShippingNotes(
-                                                        orderBtn.id,
-                                                        optList,
-                                                        idx,
-                                                        nextNotes
-                                                      );
-                                                    }}
-                                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-semibold text-[#00A873] hover:bg-[#ECFDF6] cursor-pointer"
-                                                  >
-                                                    <Plus className="w-2.5 h-2.5" />
-                                                    <span>Tambah Isi Catatan</span>
-                                                  </button>
+                                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+                                                        <input
+                                                          type="text"
+                                                          value={itemText}
+                                                          placeholder="Contoh: Durasi masak ± 30 menit"
+                                                          onChange={(e) => {
+                                                            const nextNotes = noteGroups.map(
+                                                              (ng, ni) =>
+                                                                ni === nIdx
+                                                                  ? {
+                                                                      ...ng,
+                                                                      items: ng.items.map(
+                                                                        (it, ii) =>
+                                                                          ii === itemIdx
+                                                                            ? e.target.value
+                                                                            : it
+                                                                      ),
+                                                                    }
+                                                                  : ng
+                                                            );
+                                                            updateOrderTypeShippingNotes(
+                                                              orderBtn.id,
+                                                              optList,
+                                                              idx,
+                                                              nextNotes
+                                                            );
+                                                          }}
+                                                          onKeyDown={(e) => {
+                                                            if (e.key === 'Enter') {
+                                                              e.preventDefault();
+                                                              const nextItems = [...noteGrp.items];
+                                                              nextItems.splice(itemIdx + 1, 0, '');
+                                                              const nextNotes = noteGroups.map(
+                                                                (ng, ni) =>
+                                                                  ni === nIdx
+                                                                    ? { ...ng, items: nextItems }
+                                                                    : ng
+                                                              );
+                                                              updateOrderTypeShippingNotes(
+                                                                orderBtn.id,
+                                                                optList,
+                                                                idx,
+                                                                nextNotes
+                                                              );
+                                                            }
+                                                          }}
+                                                          className="flex-1 h-8 px-2.5 text-[11px] rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                                                        />
+                                                        <button
+                                                          type="button"
+                                                          aria-label="Hapus poin catatan"
+                                                          title="Hapus baris catatan ini"
+                                                          onClick={() => {
+                                                            const nextItems = noteGrp.items.filter(
+                                                              (_, ii) => ii !== itemIdx
+                                                            );
+                                                            const nextNotes =
+                                                              nextItems.length === 0
+                                                                ? noteGroups.filter(
+                                                                    (_, ni) => ni !== nIdx
+                                                                  )
+                                                                : noteGroups.map((ng, ni) =>
+                                                                    ni === nIdx
+                                                                      ? { ...ng, items: nextItems }
+                                                                      : ng
+                                                                  );
+                                                            updateOrderTypeShippingNotes(
+                                                              orderBtn.id,
+                                                              optList,
+                                                              idx,
+                                                              nextNotes
+                                                            );
+                                                          }}
+                                                          className="w-7 h-7 rounded-lg text-[#8FA4BF] hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                                                        >
+                                                          <X className="w-3.5 h-3.5" />
+                                                        </button>
+                                                      </div>
+                                                    ))}
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => {
+                                                        const nextNotes = noteGroups.map(
+                                                          (ng, ni) =>
+                                                            ni === nIdx
+                                                              ? { ...ng, items: [...ng.items, ''] }
+                                                              : ng
+                                                        );
+                                                        updateOrderTypeShippingNotes(
+                                                          orderBtn.id,
+                                                          optList,
+                                                          idx,
+                                                          nextNotes
+                                                        );
+                                                      }}
+                                                      className="inline-flex items-center gap-1 h-7 px-2 rounded-md text-[10.5px] font-semibold text-[#00A873] hover:bg-[#ECFDF6] cursor-pointer transition-colors"
+                                                    >
+                                                      <Plus className="w-3 h-3" />
+                                                      <span>Tambah Poin Catatan</span>
+                                                    </button>
+                                                  </div>
                                                 </div>
-                                              </div>
-                                            ))}
+                                              ))
+                                            )}
                                           </div>
                                         </div>
                                       )}
@@ -9301,17 +9764,15 @@ export function WaAndCheckoutPage({
                                   onClick={() =>
                                     handleAddOrderTypeShippingOption(orderBtn.id, optList)
                                   }
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-dashed border-[#00C98A] text-[#00A873] hover:bg-[#ECFDF6] text-[11px] font-semibold cursor-pointer"
+                                  className="w-full h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-dashed border-[#00C98A] bg-[#ECFDF6]/40 hover:bg-[#ECFDF6] text-[#059669] text-[11.5px] font-bold cursor-pointer transition-colors"
                                 >
-                                  <Plus className="w-3 h-3" />
-                                  <span>Tambah Pilihan Baru</span>
+                                  <Plus className="w-3.5 h-3.5" />
+                                  <span>Tambah Pilihan Layanan Baru</span>
                                 </button>
-                              </div>
-                            )}
-                          </div>
                         </div>
                       )}
                     </section>
+                    </Fragment>
                   );
                 })}
 
@@ -9733,35 +10194,11 @@ export function WaAndCheckoutPage({
                 )}
               </div>
             )}
-          </div>
+    </>
+  );
 
-          {/* RIGHT CARD — 40% (2 of 5 columns) */}
-          <aside
-            className={`lg:col-span-2 flex flex-col min-h-[500px] lg:min-h-0 lg:h-full overflow-hidden ${
-              previewMode === 'catatan_stok'
-                ? 'gap-3'
-                : previewMode === 'bisnis' ||
-                  previewMode === 'template_web' ||
-                  previewMode === 'produk' ||
-                  previewMode === 'item_tipe' ||
-                  previewMode === 'tombol'
-                ? 'rounded-xl border border-[#DCE5EF] bg-white'
-                : 'rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] items-center justify-center p-4'
-            }`}
-          >
-            <div
-              className={
-                previewMode === 'bisnis' ||
-                previewMode === 'template_web' ||
-                previewMode === 'produk' ||
-                previewMode === 'item_tipe' ||
-                previewMode === 'catatan_stok' ||
-                previewMode === 'tombol'
-                  ? 'w-full h-full flex flex-col min-h-0 overflow-hidden'
-                  : 'w-full max-w-[356px] h-full max-h-[720px] min-h-[460px] rounded-[26px] border-[5px] border-[#17243D] bg-[#F8FAFC] shadow-md overflow-hidden flex flex-col'
-              }
-            >
-              {previewMode === 'template_web' ? (
+  const renderRightPanelInner = (activePreviewMode: LivePreviewMode) => (
+              activePreviewMode === 'template_web' ? (
                 <TemplateWebHubPreview
                   template={activeWebTemplate}
                   canEditCanvas={canEditCanvas}
@@ -9770,55 +10207,75 @@ export function WaAndCheckoutPage({
                     showQuickSyncNotice(`Template Web "${tpl.name}" diterapkan ke usaha aktif.`);
                   }}
                 />
-              ) : previewMode === 'produk' ? (
+              ) : activePreviewMode === 'produk' ? (
                 <CanvasProductsHubPreview
                   project={project}
                   activeProjectId={activeProjectId}
                   selectedProductKey={selectedEditProductKey}
                 />
-              ) : previewMode === 'bisnis' ? (
-                /* MODE 0: Nomor WhatsApp Tujuan — Daftar Nomor WA + Koneksi Ringkas per Tipe Pesanan */
-                (() => {
-                  const displayedButtons = orderButtons;
-                  const hasCustomWaConnections = orderButtons.some((b) =>
-                    Boolean(b.waContactTarget?.trim())
-                  );
+              ) : activePreviewMode === 'bisnis' ? (
+                /* MODE 0: Daftar Nomor WhatsApp Admin (Murni Manajemen Nomor WA — tanpa daftar tipe order) */
+                <div className="flex-1 min-h-0 flex flex-col bg-white">
+                  {/* Header: Nomor WhatsApp Admin */}
+                  <div className="px-4 py-2.5 border-b border-[#EEF3F8] bg-white shrink-0 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-[13px] font-bold text-[#17243D] truncate">
+                      Nomor WhatsApp Admin ({waContacts.length})
+                    </h3>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleSyncAllWaToCenter}
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#ECFDF6] hover:bg-[#D1FAE5] border border-[#00C98A]/40 text-[#059669] text-[10.5px] font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Samakan Semua WA</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAddWaContact}
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[10.5px] font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Tambah WA</span>
+                      </button>
+                    </div>
+                  </div>
 
-                  return (
-                    <div className="flex-1 min-h-0 flex flex-col bg-white">
-                      {/* Header: Nomor WhatsApp Tujuan */}
-                      <div className="px-4 py-2.5 border-b border-[#EEF3F8] bg-white shrink-0 flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-[13px] font-bold text-[#17243D] truncate">
-                          Nomor WhatsApp Tujuan ({waContacts.length})
-                        </h3>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={handleSyncAllWaToCenter}
-                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#ECFDF6] hover:bg-[#D1FAE5] border border-[#00C98A]/40 text-[#059669] text-[10.5px] font-semibold transition-colors cursor-pointer shrink-0"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                            <span>Samakan Semua WA</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleAddWaContact}
-                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[10.5px] font-semibold transition-colors cursor-pointer shrink-0"
-                          >
-                            <Plus className="w-3 h-3" />
-                            <span>Tambah WA</span>
-                          </button>
-                        </div>
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3">
+                    {waConnectionNotice && (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/40 text-[10.5px] font-semibold text-[#059669] flex items-center gap-1.5">
+                        <Check className="w-3 h-3 shrink-0" />
+                        <span>{waConnectionNotice}</span>
                       </div>
+                    )}
 
-                      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3">
-                        {/* Daftar Input Nama & Nomor WhatsApp Tujuan */}
-                        <div className="space-y-1.5">
-                          {waContacts.map((contact, idx) => (
-                            <div
-                              key={contact.id}
-                              className="flex flex-wrap sm:flex-nowrap items-center gap-1.5"
-                            >
+                    {/* Daftar Kartu Admin WhatsApp */}
+                    <div className="space-y-2">
+                      {waContacts.map((contact, idx) => {
+                        const cleanNum = contact.phone?.trim()
+                          ? normalizeWhatsappNumber(contact.phone)
+                          : '';
+                        const routedProductCount = orderableItems.filter((it) => {
+                          const r = resolveItemWaContact(
+                            checkout,
+                            it.key,
+                            waCenter.mainPhone,
+                            it.blockId,
+                            it.blockOrderButtonId
+                          );
+                          return r.contactId === contact.id || (contact.isPrimary && r.mode === 'primary');
+                        }).length;
+
+                        return (
+                          <div
+                            key={contact.id}
+                            className={`rounded-lg border p-2.5 space-y-2 transition-colors ${
+                              contact.isPrimary
+                                ? 'border-[#00C98A]/60 border-l-[3px] border-l-[#00C98A] bg-white'
+                                : 'border-[#DCE5EF] bg-white'
+                            }`}
+                          >
+                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
                               <input
                                 type="text"
                                 value={contact.name}
@@ -9828,7 +10285,7 @@ export function WaAndCheckoutPage({
                                 placeholder={
                                   idx === 0 ? 'Nama (mis. Admin Utama)' : `Nama Admin ${idx + 1}`
                                 }
-                                className="flex-1 min-w-[100px] h-7 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] font-medium text-[#17243D] outline-none focus:border-[#00C98A]"
+                                className="flex-1 min-w-[105px] h-7 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] font-medium text-[#17243D] outline-none focus:border-[#00C98A]"
                               />
                               <input
                                 type="text"
@@ -9843,7 +10300,7 @@ export function WaAndCheckoutPage({
                                 type="button"
                                 onClick={() => handleSetPrimaryWaContact(contact.id)}
                                 title={contact.isPrimary ? 'Nomor WA Utama' : 'Jadikan WA Utama'}
-                                className={`inline-flex items-center gap-1 h-7 px-2 rounded-md text-[10.5px] font-semibold border transition-colors cursor-pointer shrink-0 ${
+                                className={`inline-flex items-center gap-1 h-7 px-2 rounded-md text-[10.5px] font-semibold border transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                                   contact.isPrimary
                                     ? 'bg-[#17243D] text-[#00C98A] border-[#17243D]'
                                     : 'bg-white text-[#5B708B] border-[#DCE5EF] hover:border-[#8FA4BF] hover:text-[#17243D]'
@@ -9863,216 +10320,45 @@ export function WaAndCheckoutPage({
                                 </button>
                               )}
                             </div>
-                          ))}
-                        </div>
 
-                        {waConnectionNotice && (
-                          <div className="px-2.5 py-1.5 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/40 text-[10.5px] font-semibold text-[#059669] flex items-center gap-1.5">
-                            <Check className="w-3 h-3 shrink-0" />
-                            <span>{waConnectionNotice}</span>
-                          </div>
-                        )}
-
-                        {/* Bar Ringkas Koneksi Tipe Pesanan */}
-                        {hasCustomWaConnections && (
-                          <div className="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-[#EEF3F8]">
-                            <button
-                              type="button"
-                              onClick={handleResetAllWaConnections}
-                              title="Kembalikan semua tipe pesanan ke WA Utama"
-                              className="inline-flex items-center gap-1 h-6 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] transition-colors cursor-pointer shrink-0"
-                            >
-                              <RotateCcw className="w-2.5 h-2.5" />
-                              <span>Samakan WA Utama</span>
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Daftar Ringkas: Tipe Pesanan -> Nomor WA Tujuan */}
-                        {displayedButtons.length === 0 ? (
-                          <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FBFE] p-5 text-center space-y-1">
-                            <div className="text-[11.5px] font-bold text-[#17243D]">
-                              Belum ada Tipe Pesanan
+                            <div className="flex items-center justify-between gap-2 text-[10px] text-[#64748B] tabular-nums">
+                              <span className={cleanNum ? 'font-mono text-[#059669]' : 'text-amber-600 font-medium'}>
+                                {cleanNum ? `Aktif · +${cleanNum}` : 'Nomor WhatsApp belum diisi'}
+                              </span>
+                              <span>
+                                {routedProductCount} produk mengarah ke admin ini
+                              </span>
                             </div>
-                            <p className="text-[10.5px] text-[#5B708B]">
-                              Aktifkan minimal satu tipe pada Tipe dan Aksi Pesanan di kolom kiri.
-                            </p>
                           </div>
-                        ) : (
-                          <div className="divide-y divide-[#EEF3F8] rounded-lg border border-[#DCE5EF] bg-white overflow-hidden">
-                            {displayedButtons.map((btn) => {
-                              const resolvedDest = resolveOrderButtonWaContact(
-                                checkout,
-                                btn.id,
-                                waCenter.mainPhone
-                              );
-                              const currentSelectVal =
-                                btn.waContactTarget?.trim() &&
-                                waContacts.some(
-                                  (c) => `contact:${c.id}` === btn.waContactTarget?.trim()
-                                )
-                                  ? btn.waContactTarget.trim()
-                                  : '';
-                              const isCustomAssigned =
-                                Boolean(currentSelectVal) && resolvedDest.mode !== 'primary';
-                              const linkedItemCount = orderableItems.filter((it) => {
-                                const resolvedBtn = resolveItemOrderButton(
-                                  checkout,
-                                  it.key,
-                                  it.blockOrderButtonId
-                                );
-                                return resolvedBtn?.id === btn.id;
-                              }).length;
-
-                              return (
-                                <div
-                                  key={btn.id}
-                                  className="px-3 py-2 flex items-center justify-between gap-2.5 transition-colors bg-white hover:bg-[#FAFBFD]"
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1 min-w-0">
-                                      <span className="text-[11.5px] font-bold text-[#17243D] truncate">
-                                        {btn.label}
-                                      </span>
-                                      {btn.isPrimary && (
-                                        <span className="text-[9.5px] font-semibold text-[#059669] shrink-0">
-                                          · Utama
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="text-[10px] text-[#64748B] truncate tabular-nums">
-                                      {btn.destination === 'loop_pesanan'
-                                        ? 'Pop-Up Pesanan'
-                                        : 'Langsung ke WA'}
-                                      {linkedItemCount > 0 ? ` · ${linkedItemCount} produk` : ''}
-                                    </div>
-                                  </div>
-
-                                  <select
-                                    aria-label={`Nomor WhatsApp Tujuan untuk ${btn.label}`}
-                                    value={currentSelectVal}
-                                    onChange={(e) =>
-                                      handleConnectOrderButtonWa(btn.id, e.target.value)
-                                    }
-                                    className={`w-[175px] sm:w-[195px] shrink-0 h-7 px-2 rounded-md border text-[11px] font-semibold outline-none focus:border-[#00C98A] cursor-pointer transition-colors ${
-                                      isCustomAssigned
-                                        ? 'border-[#00C98A]/60 bg-[#ECFDF6]/50 text-[#17243D]'
-                                        : 'border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[#17243D]'
-                                    }`}
-                                  >
-                                    <option value="">
-                                      WA Utama ({primaryWaContact.name || 'Admin Utama'})
-                                    </option>
-                                    {waContacts.map((c) => (
-                                      <option key={c.id} value={`contact:${c.id}`}>
-                                        {c.name?.trim() || 'Admin WA'}
-                                        {c.phone?.trim() ? ` · ${c.phone.trim()}` : ''}
-                                        {c.isPrimary ? ' (Utama)' : ''}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })()
-              ) : previewMode === 'item_tipe' ? (
-                /* MODE 0B: Tampilan Real Card — Dinamis mengikuti fokus Semua Grup / 1 Layer Grup / 1 Item */
-                <div className="flex-1 min-h-0 flex flex-col bg-white">
-                  <div className="px-4 py-3 border-b border-[#EEF3F8] bg-white shrink-0 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <h3 className="text-[13px] font-bold text-[#17243D] truncate">
-                          Tampilan Real Card
-                        </h3>
-                        <span className="text-[11px] font-semibold text-[#00A873] shrink-0">
-                          {categoriRealCardPreview.resolvedFocus.type === 'item'
-                            ? '· Item'
-                            : categoriRealCardPreview.resolvedFocus.type === 'group'
-                            ? '· Grup'
-                            : '· Semua'}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#5B708B] truncate mt-0.5">
-                        {categoriRealCardPreview.resolvedFocus.type === 'item' &&
-                        categoriRealCardPreview.focusedItem
-                          ? `${categoriRealCardPreview.focusedItem.title}${
-                              categoriRealCardPreview.focusedGroup
-                                ? ` · ${categoriRealCardPreview.focusedGroup.groupTitle}`
-                                : ''
-                            }`
-                          : categoriRealCardPreview.resolvedFocus.type === 'group' &&
-                            categoriRealCardPreview.focusedGroup
-                          ? `${categoriRealCardPreview.focusedGroup.groupTitle} (${categoriRealCardPreview.focusedGroup.items.length} produk)`
-                          : `${productGroupCards.length} grup produk${
-                              itemGroupFilterOrderBtnId !== 'all'
-                                ? ` · ${
-                                    activeOrderButtons.find(
-                                      (b) => b.id === itemGroupFilterOrderBtnId
-                                    )?.label || 'Terfilter'
-                                  }`
-                                : ''
-                            }`}
-                      </p>
+                        );
+                      })}
                     </div>
 
-                    {categoriRealCardPreview.resolvedFocus.type !== 'all' && (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {categoriRealCardPreview.resolvedFocus.type === 'item' &&
-                          categoriRealCardPreview.focusedGroup && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCategoriPreviewFocus({
-                                  type: 'group',
-                                  groupId: categoriRealCardPreview.focusedGroup!.groupId,
-                                })
-                              }
-                              className="inline-flex items-center h-7 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[10.5px] font-semibold text-[#17243D] transition-colors cursor-pointer whitespace-nowrap"
-                            >
-                              Lihat Grup
-                            </button>
-                          )}
-                        <button
-                          type="button"
-                          onClick={() => setCategoriPreviewFocus({ type: 'all' })}
-                          className="inline-flex items-center h-7 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[10.5px] font-semibold text-[#51637D] hover:text-[#17243D] transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          Semua
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex-1 min-h-0 bg-[#F8FBFE] p-3 flex flex-col items-center justify-center overflow-hidden">
-                    {categoriRealCardPreview.previewProject.blocks.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-white px-5 py-8 text-center max-w-[280px] space-y-1.5">
-                        <ShoppingBag className="w-5 h-5 text-[#8FA4BF] mx-auto" />
-                        <div className="text-[12px] font-bold text-[#17243D]">
-                          Belum ada real card
-                        </div>
-                        <p className="text-[11px] text-[#5B708B] leading-relaxed">
-                          Tambahkan produk di Editor atau ubah filter pencarian untuk melihat tampilan real card di sini.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="w-full max-w-[380px] h-full rounded-2xl border border-[#DCE5EF] bg-white shadow-xs overflow-hidden flex flex-col relative">
-                        <PageRuntimeRenderer
-                          key={`categori-real-${activeProjectId || 'preview'}-${categoriRealCardPreview.focusKey}`}
-                          projectId={activeProjectId || 'preview'}
-                          project={categoriRealCardPreview.previewProject}
-                          mode="item_preview"
-                          viewportWidth={370}
-                        />
-                      </div>
-                    )}
+                    <div className="rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] px-3 py-2.5 text-[10.5px] text-[#5B708B] leading-relaxed">
+                      Pembagian nomor WA per <strong className="text-[#17243D]">Tipe Order</strong> diatur di tab{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setJalurSubTab('tipe');
+                          handleTabSwitch('jalur');
+                        }}
+                        className="font-semibold text-[#00A873] hover:underline cursor-pointer"
+                      >
+                        Tipe &amp; Tombol Pesan
+                      </button>
+                      , dan khusus per <strong className="text-[#17243D]">Produk</strong> di tab{' '}
+                      <button
+                        type="button"
+                        onClick={() => handleTabSwitch('produk')}
+                        className="font-semibold text-[#00A873] hover:underline cursor-pointer"
+                      >
+                        Produk
+                      </button>
+                      .
+                    </div>
                   </div>
                 </div>
-              ) : previewMode === 'catatan_stok' ? (
+              ) : activePreviewMode === 'catatan_stok' ? (
                 /* MODE: CATATAN & STOK — Atas: Atur Jenis Stok (+ Tipe), Bawah: Stok Grup/Item yang diklik di kiri */
                 (() => {
                   const focusedGroup =
@@ -10465,7 +10751,7 @@ export function WaAndCheckoutPage({
                     </div>
                   );
                 })()
-              ) : previewMode === 'tombol' ? (
+              ) : activePreviewMode === 'tombol' ? (
                 /* MODE 1: Tampilan Real Card — Seragam dengan Categori Pesanan (Fokus Semua / 1 Grup / 1 Item, sinkron langsung saat edit ikon, teks & warna tombol) */
                 <div className="flex-1 min-h-0 flex flex-col bg-white">
                   <div className="px-4 py-3 border-b border-[#EEF3F8] bg-white shrink-0 flex items-center justify-between gap-2">
@@ -10556,8 +10842,43 @@ export function WaAndCheckoutPage({
                       </div>
                     )}
                   </div>
+
+                  {/* Live Footer Summary Strip untuk Fokus Item */}
+                  {tombolRealCardPreview.resolvedFocus.type === 'item' &&
+                    tombolRealCardPreview.focusedItem && (() => {
+                      const fItem = tombolRealCardPreview.focusedItem!;
+                      const fBtn = resolveItemOrderButton(
+                        checkout,
+                        fItem.key,
+                        fItem.blockOrderButtonId
+                      );
+                      const fWa = resolveItemWaContact(
+                        checkout,
+                        fItem.key,
+                        waCenter.mainPhone,
+                        fItem.blockId,
+                        fItem.blockOrderButtonId
+                      );
+                      const fPhone = fWa.phone?.trim()
+                        ? `+${normalizeWhatsappNumber(fWa.phone)}`
+                        : 'WA belum diisi';
+                      return (
+                        <div className="px-4 py-2 border-t border-[#EEF3F8] bg-white shrink-0 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#5B708B]">
+                          <span className="truncate">
+                            <strong className="text-[#17243D]">
+                              {fBtn?.label || primaryOrderButton?.label || 'Pesan'}
+                            </strong>
+                            {' · '}
+                            {fBtn?.destination === 'direct_wa' ? 'Langsung WA' : 'Pop-Up Pesanan'}
+                          </span>
+                          <span className="font-mono text-[#059669] tabular-nums truncate">
+                            {fWa.label || 'WA Utama'} ({fPhone})
+                          </span>
+                        </div>
+                      );
+                    })()}
                 </div>
-              ) : previewMode === 'capsule' ? (
+              ) : activePreviewMode === 'capsule' ? (
                 /* MODE 2: Hasil Asli Canvas + Pop-Up Pesanan (Interaktif — Satu-satu vs Gabungan) */
                 <div className="flex-1 min-h-0 flex flex-col relative overflow-hidden">
                   <PageRuntimeRenderer
@@ -10570,7 +10891,7 @@ export function WaAndCheckoutPage({
                     previewFloatingCapsuleOverride={activeCapsulePreviewOverride}
                   />
                 </div>
-              ) : previewMode === 'checkout' && isCombinedTrack ? (
+              ) : activePreviewMode === 'checkout' && isCombinedTrack ? (
                 <div className="flex-1 min-h-0 flex flex-col bg-[#F4FBF8]">
                   <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-3">
                     <CombinedFullPageView
@@ -10592,7 +10913,7 @@ export function WaAndCheckoutPage({
                     />
                   </div>
                 </div>
-              ) : previewMode === 'checkout' && isConsultOnly ? (
+              ) : activePreviewMode === 'checkout' && isConsultOnly ? (
                 <div className="flex-1 min-h-0 flex flex-col bg-[#F4FBF8]">
                   <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-3">
                     <ConsultFullPageView
@@ -10603,7 +10924,7 @@ export function WaAndCheckoutPage({
                     />
                   </div>
                 </div>
-              ) : previewMode === 'checkout' ? (
+              ) : activePreviewMode === 'checkout' ? (
                 <div className="flex-1 min-h-0 flex flex-col bg-[#EBF7F2]">
                   {/* Fixed phone top bar */}
                   <div className="bg-white border-b border-[#DCE5EF] px-3 py-2 flex items-center justify-between shrink-0">
@@ -10685,8 +11006,8 @@ export function WaAndCheckoutPage({
                         : [];
 
                       return (
+                        <Fragment key={cardKey}>
                         <div
-                          key={cardKey}
                           className="bg-white rounded-2xl border border-[#DCE5EF] p-3 space-y-2.5 shadow-2xs"
                         >
                           <div className="text-[12px] font-bold text-[#17243D]">
@@ -10858,137 +11179,6 @@ export function WaAndCheckoutPage({
                             })}
                           </div>
 
-                          {/* Per-Tipe-Order Shipping / Service Options */}
-                          {cfg.shippingEnabled && enabledOpts.length > 0 && (
-                            <div className="pt-2 border-t border-[#EFF4F9] space-y-1.5">
-                              <div className="text-[11px] font-bold text-[#17243D]">
-                                {cfg.shippingSectionTitle}
-                              </div>
-                              <div className="space-y-1.5">
-                                {enabledOpts.map((opt, idx) => {
-                                  const active = idx === safeIdx;
-                                  const checks = resolveShippingOptionChecklistItems(opt);
-                                  return (
-                                    <div
-                                      key={opt.id}
-                                      className={`rounded-xl border transition-colors ${
-                                        active
-                                          ? 'border-[#00A873] bg-[#ECFDF6]/70'
-                                          : 'border-[#DCE5EF] bg-white hover:bg-[#F8FBFE]'
-                                      }`}
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setPreviewShipIdxByType((prev) => ({
-                                            ...prev,
-                                            [orderBtn.id]: idx,
-                                          }))
-                                        }
-                                        className="w-full text-left px-2.5 py-1.5 flex items-center gap-2 cursor-pointer"
-                                      >
-                                        <span
-                                          className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
-                                            active
-                                              ? 'border-[#00A873] bg-white'
-                                              : 'border-[#CBD5E1] bg-white'
-                                          }`}
-                                        >
-                                          {active && (
-                                            <span className="w-2 h-2 rounded-full bg-[#00A873]" />
-                                          )}
-                                        </span>
-                                        <span className="text-[10.5px] font-semibold text-[#17243D]">
-                                          {idx + 1}. {opt.label}
-                                        </span>
-                                      </button>
-
-                                      {active && (opt.askArrivalTime || opt.askGuestCount) && (
-                                        <div className="px-2.5 pb-2 grid grid-cols-2 gap-1.5">
-                                          {opt.askArrivalTime && (
-                                            <div>
-                                              <div className="text-[10px] font-semibold text-[#17243D] mb-0.5 truncate">
-                                                {opt.arrivalTimeLabel || 'Waktu Kedatangan'}
-                                              </div>
-                                              <div className="px-2 py-1 rounded-md border border-[#DCE5EF] bg-white text-[10px] text-[#8FA4BF] truncate">
-                                                {opt.arrivalTimePlaceholder || 'Contoh: 18:30 WIB'}
-                                              </div>
-                                            </div>
-                                          )}
-                                          {opt.askGuestCount && (
-                                            <div>
-                                              <div className="text-[10px] font-semibold text-[#17243D] mb-0.5 truncate">
-                                                {opt.guestCountLabel || 'Jumlah Orang'}
-                                              </div>
-                                              <div className="px-2 py-1 rounded-md border border-[#DCE5EF] bg-white text-[10px] text-[#8FA4BF] truncate">
-                                                {opt.guestCountPlaceholder || 'Contoh: 4 orang'}
-                                              </div>
-                                            </div>
-                                          )}
-                                        </div>
-                                      )}
-
-                                      {active && opt.checklistEnabled && checks.length > 0 && (
-                                        <div className="px-2.5 pb-2 space-y-1">
-                                          {checks.map((ch, ci) => {
-                                            const key = `${orderBtn.id}_${opt.id}_${ci}`;
-                                            const isChecked = previewCheckedMap[key] !== false;
-                                            return (
-                                              <label
-                                                key={key}
-                                                className="flex items-start gap-1.5 p-1.5 rounded-md bg-white border border-[#DCE5EF] text-[10px] text-[#17243D] leading-snug cursor-pointer"
-                                              >
-                                                <input
-                                                  type="checkbox"
-                                                  checked={isChecked}
-                                                  onChange={(e) =>
-                                                    setPreviewCheckedMap((prev) => ({
-                                                      ...prev,
-                                                      [key]: e.target.checked,
-                                                    }))
-                                                  }
-                                                  className="mt-0.5 accent-[#00A873] shrink-0"
-                                                />
-                                                <span>{ch}</span>
-                                              </label>
-                                            );
-                                          })}
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-
-                              {activeNotes.length > 0 && (
-                                <div className="space-y-1.5 pt-0.5">
-                                  {activeNotes.map((noteGrp) => (
-                                    <div
-                                      key={noteGrp.id}
-                                      className="rounded-xl bg-amber-50 border border-amber-300 px-2.5 py-2 text-amber-950 space-y-0.5"
-                                    >
-                                      <div className="flex items-center gap-1 text-[10.5px] font-bold text-amber-900">
-                                        <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
-                                        <span>{noteGrp.title?.trim() || 'Catatan:'}</span>
-                                      </div>
-                                      {noteGrp.items.length === 1 ? (
-                                        <p className="text-[10.5px] font-medium leading-snug text-amber-950">
-                                          {noteGrp.items[0]}
-                                        </p>
-                                      ) : (
-                                        <ul className="list-disc pl-3.5 space-y-0.5 text-[10.5px] font-medium leading-snug text-amber-950">
-                                          {noteGrp.items.map((it, ii) => (
-                                            <li key={ii}>{it}</li>
-                                          ))}
-                                        </ul>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )}
-
                           {/* Independent Card Notice Box */}
                           {cfg.cardNoticeEnabled && cfg.cardNoticeText.trim() && (
                             <div className="rounded-xl bg-amber-50 border border-amber-300 px-2.5 py-2 text-amber-950 space-y-0.5">
@@ -11002,6 +11192,249 @@ export function WaAndCheckoutPage({
                             </div>
                           )}
                         </div>
+
+                        {/* Card Terpisah Tepat di Bawahnya: Opsi Pengiriman / Layanan (Gaya A: Opsi Terpilih + Ganti) */}
+                        {cfg.shippingEnabled && enabledOpts.length > 0 && activeOpt && (() => {
+                          const isPickerOpen = Boolean(previewShipPickerOpenByType[orderBtn.id]);
+                          const activeChecks = resolveShippingOptionChecklistItems(activeOpt);
+                          return (
+                            <div className="bg-white rounded-2xl border border-[#DCE5EF] p-3 space-y-2.5 shadow-2xs">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <Truck className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
+                                  <span className="text-[11.5px] font-bold text-[#17243D] truncate">
+                                    {cfg.shippingSectionTitle}
+                                  </span>
+                                </div>
+                                {loopOrderButtons.length > 1 && (
+                                  <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-[#F0F5FA] text-[#51637D] shrink-0">
+                                    {orderBtn.label}
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Selected Option Summary Row + Tombol Ganti */}
+                              <div className="rounded-xl border border-[#00A873] bg-[#ECFDF6]/70 px-2.5 py-2 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="w-4 h-4 rounded-full bg-[#00A873] text-white flex items-center justify-center shrink-0">
+                                    <Check className="w-2.5 h-2.5" />
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="text-[11px] font-bold text-[#17243D] leading-snug truncate">
+                                      {activeOpt.label}
+                                    </div>
+                                    {enabledOpts.length > 1 && (
+                                      <div className="text-[9.5px] text-[#059669] font-medium">
+                                        Pilihan aktif · {enabledOpts.length} opsi tersedia
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                {enabledOpts.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewShipPickerOpenByType((prev) => ({
+                                        ...prev,
+                                        [orderBtn.id]: !prev[orderBtn.id],
+                                      }))
+                                    }
+                                    className="inline-flex items-center gap-1 h-6 px-2.5 rounded-lg bg-white border border-[#00A873]/40 hover:border-[#00A873] text-[10px] font-bold text-[#059669] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                                  >
+                                    <span>{isPickerOpen ? 'Tutup' : 'Ganti'}</span>
+                                    {isPickerOpen ? (
+                                      <ChevronUp className="w-3 h-3" />
+                                    ) : (
+                                      <ChevronDown className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+
+                              {/* Daftar Pilihan saat klik "Ganti" */}
+                              {isPickerOpen && enabledOpts.length > 1 && (
+                                <div className="rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] p-1.5 space-y-1">
+                                  <div className="px-1.5 pt-0.5 text-[9.5px] font-semibold text-[#64748B]">
+                                    Pilih salah satu layanan:
+                                  </div>
+                                  {enabledOpts.map((opt, idx) => {
+                                    const active = idx === safeIdx;
+                                    return (
+                                      <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => {
+                                          setPreviewShipIdxByType((prev) => ({
+                                            ...prev,
+                                            [orderBtn.id]: idx,
+                                          }));
+                                          setPreviewShipPickerOpenByType((prev) => ({
+                                            ...prev,
+                                            [orderBtn.id]: false,
+                                          }));
+                                        }}
+                                        className={`w-full text-left px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                          active
+                                            ? 'border-[#00A873] bg-[#ECFDF6] text-[#17243D]'
+                                            : 'border-transparent bg-white hover:border-[#DCE5EF] text-[#334155]'
+                                        }`}
+                                      >
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          <span
+                                            className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                                              active
+                                                ? 'border-[#00A873] bg-white'
+                                                : 'border-[#CBD5E1] bg-white'
+                                            }`}
+                                          >
+                                            {active && (
+                                              <span className="w-2 h-2 rounded-full bg-[#00A873]" />
+                                            )}
+                                          </span>
+                                          <span className="text-[10.5px] font-semibold truncate">
+                                            {idx + 1}. {opt.label}
+                                          </span>
+                                        </div>
+                                        {active && (
+                                          <span className="text-[9.5px] font-bold text-[#059669] shrink-0">
+                                            Terpilih
+                                          </span>
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {/* Keterangan, Form & Checklist khusus Opsi Terpilih */}
+                              {!isPickerOpen && (
+                                <>
+                                  {activeNotes.length > 0 && (
+                                    <div className="space-y-1.5">
+                                      {activeNotes.map((noteGrp) => (
+                                        <div
+                                          key={noteGrp.id}
+                                          className="rounded-xl bg-amber-50 border border-amber-300 px-2.5 py-2 text-amber-950 space-y-0.5"
+                                        >
+                                          <div className="flex items-center gap-1 text-[10.5px] font-bold text-amber-900">
+                                            <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                                            <span>{noteGrp.title?.trim() || 'Catatan:'}</span>
+                                          </div>
+                                          {noteGrp.items.length === 1 ? (
+                                            <p className="text-[10.5px] font-medium leading-snug text-amber-950">
+                                              {noteGrp.items[0]}
+                                            </p>
+                                          ) : (
+                                            <ul className="list-disc pl-3.5 space-y-0.5 text-[10.5px] font-medium leading-snug text-amber-950">
+                                              {noteGrp.items.map((it, ii) => (
+                                                <li key={ii}>{it}</li>
+                                              ))}
+                                            </ul>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {(activeOpt.askArrivalTime || activeOpt.askGuestCount) && (
+                                    <div
+                                      className={`grid gap-1.5 ${
+                                        activeOpt.askArrivalTime && activeOpt.askGuestCount
+                                          ? 'grid-cols-2'
+                                          : 'grid-cols-1'
+                                      }`}
+                                    >
+                                      {activeOpt.askArrivalTime && (
+                                        <div>
+                                          <div className="text-[10px] font-semibold text-[#17243D] mb-0.5 truncate">
+                                            {activeOpt.arrivalTimeLabel || 'Waktu Kedatangan'}
+                                            {activeOpt.arrivalTimeRequired && (
+                                              <span className="text-rose-500 ml-0.5">*</span>
+                                            )}
+                                          </div>
+                                          <div className="px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] text-[10px] text-[#8FA4BF] truncate">
+                                            {activeOpt.arrivalTimePlaceholder || 'Contoh: 18:30 WIB'}
+                                          </div>
+                                        </div>
+                                      )}
+                                      {activeOpt.askGuestCount && (
+                                        <div>
+                                          <div className="text-[10px] font-semibold text-[#17243D] mb-0.5 truncate">
+                                            {activeOpt.guestCountLabel || 'Jumlah Orang'}
+                                            {activeOpt.guestCountRequired && (
+                                              <span className="text-rose-500 ml-0.5">*</span>
+                                            )}
+                                          </div>
+                                          <div className="px-2 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] text-[10px] text-[#8FA4BF] truncate">
+                                            {activeOpt.guestCountPlaceholder || 'Contoh: 4 orang'}
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {activeOpt.checklistEnabled && activeChecks.length > 0 && (
+                                    <div className="space-y-1">
+                                      {activeOpt.checklistRequired && (
+                                        <div className="text-[9.5px] font-semibold text-rose-600">
+                                          Checklist Wajib Dicentang *
+                                        </div>
+                                      )}
+                                      {activeChecks.map((ch, ci) => {
+                                        const key = `${orderBtn.id}_${activeOpt.id}_${ci}`;
+                                        const isChecked = previewCheckedMap[key] !== false;
+                                        return (
+                                          <label
+                                            key={key}
+                                            className="flex items-start gap-1.5 p-1.5 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] text-[10px] text-[#17243D] leading-snug cursor-pointer"
+                                          >
+                                            <input
+                                              type="checkbox"
+                                              checked={isChecked}
+                                              onChange={(e) =>
+                                                setPreviewCheckedMap((prev) => ({
+                                                  ...prev,
+                                                  [key]: e.target.checked,
+                                                }))
+                                              }
+                                              className="mt-0.5 accent-[#00A873] shrink-0"
+                                            />
+                                            <span>{ch}</span>
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+
+                                  {activeOpt.courierEstimator?.enabled && (
+                                    <BuyerCourierEstimatorWidget
+                                      config={resolveCourierEstimatorConfig(
+                                        activeOpt,
+                                        activeCategory
+                                      )}
+                                      businessCategory={activeCategory}
+                                      storeLocation={checkout.storeLocation}
+                                      subtotal={itemsForCard.reduce(
+                                        (s, it) => s + it.unitPrice * it.qty,
+                                        0
+                                      )}
+                                      accentColor={checkout.checkoutAccentColor || '#059669'}
+                                      compact
+                                      selection={previewCourierByType[orderBtn.id] || null}
+                                      onSelectionChange={(nextSel) =>
+                                        setPreviewCourierByType((prev) => ({
+                                          ...prev,
+                                          [orderBtn.id]: nextSel,
+                                        }))
+                                      }
+                                    />
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          );
+                        })()}
+                        </Fragment>
                       );
                     })}
 
@@ -11025,6 +11458,13 @@ export function WaAndCheckoutPage({
 
                       let previewGrandNumericTotal = 0;
                       let previewGrandEstimateTotal = 0;
+                      const courierSummaryEntries: Array<{
+                        key: string;
+                        label: string;
+                        valueText: string;
+                        tone: 'green' | 'amber' | 'muted';
+                      }> = [];
+
                       const groupSummaryEntries = resolvedCheckoutCardOrder
                         .map((cardKey) => {
                           const btnId = parseOrderTypeCardKey(cardKey);
@@ -11045,6 +11485,50 @@ export function WaAndCheckoutPage({
                           const showEstimate = cfg.pricingMode === 'estimate' && groupTotal > 0;
                           if (showNumeric) previewGrandNumericTotal += groupTotal;
                           if (showEstimate) previewGrandEstimateTotal += groupTotal;
+
+                          const enabledShipOpts = cfg.shippingOptions.filter((o) => o.enabled);
+                          const selShipIdx = previewShipIdxByType[btn.id] ?? 0;
+                          const curShipOpt =
+                            enabledShipOpts[
+                              Math.min(selShipIdx, Math.max(0, enabledShipOpts.length - 1))
+                            ];
+                          const courierSel =
+                            cfg.shippingEnabled && curShipOpt?.courierEstimator?.enabled
+                              ? previewCourierByType[btn.id] || null
+                              : null;
+                          if (courierSel) {
+                            const bMeta = getBillingModeMeta(
+                              courierSel.billingMode,
+                              courierSel.feeLabel
+                            );
+                            if (courierSel.isFree) {
+                              courierSummaryEntries.push({
+                                key: `${btn.id}_courier`,
+                                label: `${courierSel.feeLabel} (${courierSel.serviceLabel})`,
+                                valueText: 'GRATIS',
+                                tone: 'green',
+                              });
+                            } else if (bMeta.includeInTotal) {
+                              previewGrandNumericTotal += courierSel.fee;
+                              courierSummaryEntries.push({
+                                key: `${btn.id}_courier`,
+                                label: `Est. ${courierSel.feeLabel} (${courierSel.serviceLabel})`,
+                                valueText: formatRpCourier(courierSel.fee),
+                                tone: 'green',
+                              });
+                            } else {
+                              courierSummaryEntries.push({
+                                key: `${btn.id}_courier`,
+                                label: `Est. ${courierSel.feeLabel} (${courierSel.serviceLabel})`,
+                                valueText: `${formatRpCourier(courierSel.fee)} (${
+                                  courierSel.billingMode === 'seller_cod'
+                                    ? 'Bayar ke Kurir'
+                                    : 'Pesan Sendiri'
+                                })`,
+                                tone: 'muted',
+                              });
+                            }
+                          }
                           return { btn, cfg, groupQty, groupTotal, showNumeric, showEstimate };
                         })
                         .filter((x): x is NonNullable<typeof x> => Boolean(x));
@@ -11087,6 +11571,28 @@ export function WaAndCheckoutPage({
                                 </div>
                               )
                             )}
+
+                            {courierSummaryEntries.map((ce) => (
+                              <div
+                                key={ce.key}
+                                className="flex items-center justify-between gap-2 text-[11px]"
+                              >
+                                <span className="font-medium text-[#51637D] truncate">
+                                  {ce.label}
+                                </span>
+                                <span
+                                  className={`shrink-0 tabular-nums ${
+                                    ce.tone === 'green'
+                                      ? 'font-bold text-[#059669]'
+                                      : ce.tone === 'amber'
+                                      ? 'font-semibold text-amber-700'
+                                      : 'font-medium text-[#51637D]'
+                                  }`}
+                                >
+                                  {ce.valueText}
+                                </span>
+                              </div>
+                            ))}
 
                             {activeSummaryRows.map((row) => (
                               <div
@@ -11147,26 +11653,42 @@ export function WaAndCheckoutPage({
                   </div>
                 </div>
               ) : (
-                /* Scrollable WhatsApp Chat Simulator (Template WA + Tampilan Wa Pesanan + Simulasi Satu-satu/Gabungan) */
+                /* Scrollable WhatsApp Chat Simulator (Terpadu: Format Pesan + Simulasi Produk + Multi-Admin + Titik WA + Tautan) */
                 (() => {
                   let waPhone = normalizeWhatsappNumber(checkoutEffectivePhone);
                   let waRecipient =
                     checkout.storeName?.trim() || waCenter.businessName || project.title;
-                  let waBadge = `Simulasi Wa Pesanan · ${activeCategoryMeta.label}`;
+                  let waSourceLabel = 'Pratinjau Contoh';
+                  let waBadge = `${activeCategoryMeta.label}`;
                   let waMessage = checkoutPreviewWaMessage;
                   let waHref = buildWaMeUrl(checkoutEffectivePhone, checkoutPreviewWaMessage);
+                  const showMultiAdminTabs =
+                    activeTab === 'terhubung' &&
+                    subTab === 'simulasi' &&
+                    waSimResult.routes.length > 1;
 
-                  if (previewMode === 'template_wa' || activeTab === 'template_wa') {
+                  if (
+                    activePreviewMode === 'template_wa' ||
+                    (activeTab === 'terhubung' && subTab === 'format')
+                  ) {
                     waPhone = templateWaPreviewData.phone;
                     waRecipient = `${waRecipient}${
                       templateWaPreviewData.recipientLabel
                         ? ` (${templateWaPreviewData.recipientLabel})`
                         : ''
                     }`;
+                    waSourceLabel =
+                      formatSectionMode === 'library'
+                        ? 'Pratinjau Perpustakaan'
+                        : 'Pratinjau Format';
                     waBadge = templateWaPreviewData.badge;
-                    waMessage = templateWaPreviewData.message;
-                    waHref = templateWaPreviewData.url;
+                    waMessage =
+                      formatSectionMode === 'library' && renderedActiveTemplatePreview
+                        ? renderedActiveTemplatePreview
+                        : templateWaPreviewData.message;
+                    waHref = buildWaMeUrl(waPhone, waMessage);
                   } else if (activeTab === 'terhubung' && subTab === 'simulasi') {
+                    waSourceLabel = 'Simulasi Produk Asli';
                     if (activeWaSimRoute) {
                       waPhone = activeWaSimRoute.phone;
                       waRecipient = `${waRecipient}${
@@ -11179,6 +11701,7 @@ export function WaAndCheckoutPage({
                       waHref = activeWaSimRoute.url;
                     }
                   } else if (activeTab === 'terhubung' && subTab === 'tautan') {
+                    waSourceLabel = 'Pratinjau Tautan WA';
                     waPhone =
                       activeLinkPreviewData?.phone ||
                       normalizeWhatsappNumber(checkoutEffectivePhone);
@@ -11186,12 +11709,13 @@ export function WaAndCheckoutPage({
                       ? `${activeLinkPreviewData.link.name} · ${
                           WHATSAPP_TEMPLATE_TYPE_LABELS[activeLinkPreviewData.link.functionType]
                         }`
-                      : 'Simulasi Tautan WhatsApp';
+                      : 'Pilih atau tambah tautan di kiri';
                     waMessage =
                       activeLinkPreviewData?.message ||
                       'Pilih atau tambah tautan di sebelah kiri untuk melihat simulasi pesan.';
                     waHref = activeLinkPreviewData?.url || buildWaMeUrl(checkoutEffectivePhone);
                   } else if (activeTab === 'terhubung' && itemWaPreview) {
+                    waSourceLabel = 'Titik WA Kanvas';
                     waPhone = itemWaPreview.phone;
                     waBadge = activePreviewWaEntry
                       ? `${activePreviewWaEntry.itemName} · ${activePreviewWaEntry.waKindLabel}`
@@ -11199,11 +11723,13 @@ export function WaAndCheckoutPage({
                     waMessage = itemWaPreview.message;
                     waHref = itemWaPreview.url;
                   } else if (isCombinedTrack) {
+                    waSourceLabel = 'Pratinjau Gabungan';
                     waMessage = `${checkoutPreviewWaMessage}\n\n*Topik Konsultasi:*\n1. ${
                       consultCenter.questions[0]?.text || 'Tanya ketersediaan'
                     }`;
                     waHref = buildWaMeUrl(checkoutEffectivePhone, waMessage);
                   } else if (isConsultOnly) {
+                    waSourceLabel = 'Pratinjau Konsultasi';
                     waPhone = normalizeWhatsappNumber(
                       consultCenter.whatsappNumber || waCenter.mainPhone || checkoutEffectivePhone
                     );
@@ -11213,8 +11739,12 @@ export function WaAndCheckoutPage({
                     waHref = buildWaMeUrl(waPhone, waMessage);
                   }
 
+                  const waMetrics = analyzeWhatsappMessageMetrics(waMessage);
+                  const currentClock = formatCurrentWaTime();
+
                   return (
                     <div className="flex-1 min-h-0 flex flex-col bg-[#ECE5DD]">
+                      {/* WhatsApp Phone Header */}
                       <div className="bg-[#075E54] text-white px-3.5 py-2.5 flex items-center gap-2.5 shrink-0">
                         <div className="w-8 h-8 rounded-full bg-[#128C7E] flex items-center justify-center text-xs font-bold shrink-0">
                           {(checkout.storeName || waCenter.businessName || project.title || 'ID')
@@ -11223,31 +11753,102 @@ export function WaAndCheckoutPage({
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-bold truncate">{waRecipient}</div>
-                          <div className="text-[11px] text-emerald-100 font-mono truncate">
+                          <div className="text-[10.5px] text-emerald-100 font-mono truncate tabular-nums">
                             +{waPhone}
+                          </div>
+                        </div>
+                        {/* Render Mode Toggle: Tampilan WA Asli vs Teks Mentah */}
+                        <div className="inline-flex items-center p-0.5 rounded-md bg-black/20 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setWaPreviewRenderMode('formatted')}
+                            title="Tampilkan format asli WhatsApp (tebal, miring, coret)"
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                              waPreviewRenderMode === 'formatted'
+                                ? 'bg-white text-[#075E54]'
+                                : 'text-emerald-100 hover:text-white'
+                            }`}
+                          >
+                            WA
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setWaPreviewRenderMode('raw')}
+                            title="Tampilkan teks mentah (*tebal*, _miring_)"
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                              waPreviewRenderMode === 'raw'
+                                ? 'bg-white text-[#075E54]'
+                                : 'text-emerald-100 hover:text-white'
+                            }`}
+                          >
+                            Mentah
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Multi-Admin Route Switcher inside Phone Screen */}
+                      {showMultiAdminTabs && (
+                        <div className="bg-[#054C44] px-2.5 py-1.5 flex items-center gap-1 overflow-x-auto shrink-0 border-t border-white/10">
+                          {waSimResult.routes.map((rt) => {
+                            const isRouteActive = activeWaSimRoute?.phone === rt.phone;
+                            return (
+                              <button
+                                key={rt.phone}
+                                type="button"
+                                onClick={() => setWaSimActiveRoutePhone(rt.phone)}
+                                className={`px-2 py-1 rounded-md text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                                  isRouteActive
+                                    ? 'bg-[#DCF8C6] text-[#075E54]'
+                                    : 'bg-white/10 text-emerald-100 hover:bg-white/20'
+                                }`}
+                              >
+                                {rt.recipientLabel} ({rt.itemCount})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Chat Canvas */}
+                      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 flex flex-col gap-2">
+                        <div className="mt-auto self-center text-[10px] font-semibold text-[#51637D] bg-white/90 px-2.5 py-0.5 rounded-md text-center max-w-full truncate">
+                          {waSourceLabel} · {waBadge}
+                        </div>
+                        <div className="self-end max-w-[93%] bg-[#DCF8C6] text-[#111827] rounded-2xl rounded-tr-xs px-3 py-2.5 shadow-xs text-[11px] leading-relaxed whitespace-pre-wrap break-words">
+                          {waPreviewRenderMode === 'formatted'
+                            ? renderWhatsappFormattedText(waMessage)
+                            : waMessage}
+                          <div className="text-[10px] text-[#64748B] text-right mt-1 tabular-nums">
+                            {currentClock} ✓✓
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 flex flex-col gap-2">
-                        <div className="mt-auto self-center text-[10.5px] font-semibold text-[#51637D] bg-white/85 px-2.5 py-0.5 rounded-md text-center max-w-full truncate">
-                          {waBadge}
-                        </div>
-                        <div className="self-end max-w-[92%] bg-[#DCF8C6] text-[#111827] rounded-2xl rounded-tr-xs px-3 py-2.5 shadow-xs text-[11px] leading-relaxed whitespace-pre-wrap break-words">
-                          {waMessage}
-                          <div className="text-[10px] text-[#64748B] text-right mt-1">19:45 ✓✓</div>
-                        </div>
-                      </div>
-
+                      {/* Footer: Char Safety Metrics + Copy & Test WA */}
                       <div className="bg-[#F0F0F0] px-3 py-2 border-t border-[#DCDCDC] flex items-center justify-between gap-2 shrink-0">
-                        <span className="text-[11px] text-[#64748B] truncate">
-                          Siap dikirim ke WhatsApp
-                        </span>
+                        <div className="min-w-0 flex-1 flex flex-col">
+                          <span
+                            className={`text-[10.5px] font-semibold truncate tabular-nums ${
+                              waMetrics.status === 'berisiko'
+                                ? 'text-red-600'
+                                : waMetrics.status === 'panjang'
+                                  ? 'text-amber-700'
+                                  : 'text-[#059669]'
+                            }`}
+                          >
+                            {waMetrics.charCount} karakter ·{' '}
+                            {waMetrics.status === 'berisiko'
+                              ? 'Rawan terpotong'
+                              : waMetrics.status === 'panjang'
+                                ? 'Cukup panjang'
+                                : 'Siap kirim'}
+                          </span>
+                        </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => handleCopyWaMessage(waMessage)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#CBD5E1] text-[#17243D] text-[11px] font-semibold hover:bg-[#F8FBFE] cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#CBD5E1] text-[#17243D] text-[11px] font-semibold hover:bg-[#F8FBFE] cursor-pointer whitespace-nowrap"
                           >
                             {copiedWaPreview ? (
                               <>
@@ -11265,7 +11866,7 @@ export function WaAndCheckoutPage({
                             href={waHref}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3 py-1 rounded-lg bg-[#075E54] text-white text-[11px] font-semibold shrink-0 hover:opacity-90"
+                            className="px-3 py-1 rounded-lg bg-[#075E54] text-white text-[11px] font-semibold shrink-0 hover:opacity-90 whitespace-nowrap"
                           >
                             Uji WA
                           </a>
@@ -11274,11 +11875,546 @@ export function WaAndCheckoutPage({
                     </div>
                   );
                 })()
-              )}
+              )
+  );
+
+  const modeSwitcherControl = (
+    <div
+      role="group"
+      aria-label="Pilih mode tampilan Web atau Mobile"
+      className="inline-flex items-center p-0.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] gap-0.5 shrink-0"
+    >
+      <button
+        type="button"
+        onClick={() => setMerchantViewMode('web')}
+        aria-pressed={merchantViewMode === 'web'}
+        className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+          merchantViewMode === 'web'
+            ? 'bg-[#17243D] text-white shadow-2xs'
+            : 'text-[#51637D] hover:text-[#17243D]'
+        }`}
+      >
+        <Monitor className="w-3.5 h-3.5 shrink-0" />
+        <span>Web</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setMerchantViewMode('mobile')}
+        aria-pressed={merchantViewMode === 'mobile'}
+        className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+          merchantViewMode === 'mobile'
+            ? 'bg-[#00A873] text-white shadow-2xs'
+            : 'text-[#51637D] hover:text-[#17243D]'
+        }`}
+      >
+        <Smartphone className="w-3.5 h-3.5 shrink-0" />
+        <span>Mobile</span>
+      </button>
+    </div>
+  );
+
+  const mobileMerchantAppContent = (
+    <div className="flex-1 min-h-0 flex flex-col bg-[#F4F7FB] overflow-hidden merchant-mobile-shell">
+      {/* Sticky Mobile Top App Bar (54px) */}
+      <header className="h-[54px] shrink-0 bg-white border-b border-[#DCE5EF] px-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div className="w-8 h-8 rounded-xl bg-[#00C98A] text-white flex items-center justify-center shrink-0 shadow-2xs">
+            <Store className="w-4 h-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            {projects.length > 1 && onSelectProject ? (
+              <div className="relative flex items-center max-w-full">
+                <select
+                  aria-label="Pilih unit usaha aktif"
+                  value={activeProjectId}
+                  onChange={(e) => {
+                    if (e.target.value && e.target.value !== activeProjectId) {
+                      onSelectProject(e.target.value);
+                    }
+                  }}
+                  className="appearance-none bg-transparent pr-5 text-[13px] font-bold text-[#17243D] truncate max-w-full outline-none cursor-pointer leading-tight"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.project.title || 'Unit Usaha'}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-[#5B708B] pointer-events-none -ml-4 shrink-0" />
+              </div>
+            ) : (
+              <div className="text-[13px] font-bold text-[#17243D] truncate leading-tight">
+                {checkout.storeName?.trim() || project.title || 'Toko Merchant'}
+              </div>
+            )}
+            <div className="text-[10.5px] font-medium text-[#64748B] truncate leading-tight mt-0.5">
+              {activeCategoryMeta.label}
             </div>
-          </aside>
+          </div>
         </div>
-      </div>
+
+        <button
+          type="button"
+          onClick={() => setMobilePreviewSheetOpen(true)}
+          className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-xl bg-[#ECFDF6] hover:bg-[#D1FAE5] border border-[#00C98A]/50 text-[#059669] text-[11.5px] font-bold transition-colors cursor-pointer shrink-0 whitespace-nowrap active:scale-[0.98]"
+        >
+          <Eye className="w-3.5 h-3.5 shrink-0" />
+          <span>Pratinjau</span>
+        </button>
+      </header>
+
+      {/* Contextual Mobile Sub-Tab Strip (hanya untuk grup dengan sub-halaman) */}
+      {activeMobileGroup === 'beranda' && (
+        <div className="shrink-0 bg-white border-b border-[#EEF3F8] px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileBerandaPanel('usaha');
+              handleTabSwitch('usaha');
+            }}
+            className={`min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              activeTab === 'usaha' && mobileBerandaPanel === 'usaha'
+                ? 'bg-[#17243D] text-white shadow-2xs'
+                : 'bg-[#F4F7FB] text-[#51637D] hover:text-[#17243D]'
+            }`}
+          >
+            Profil Usaha
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileBerandaPanel('wa');
+              handleTabSwitch('usaha');
+            }}
+            className={`min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              activeTab === 'usaha' && mobileBerandaPanel === 'wa'
+                ? 'bg-[#17243D] text-white shadow-2xs'
+                : 'bg-[#F4F7FB] text-[#51637D] hover:text-[#17243D]'
+            }`}
+          >
+            Admin WA ({waContacts.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabSwitch('template_web')}
+            className={`min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              activeTab === 'template_web'
+                ? 'bg-[#17243D] text-white shadow-2xs'
+                : 'bg-[#F4F7FB] text-[#51637D] hover:text-[#17243D]'
+            }`}
+          >
+            Template ({webTemplates.length})
+          </button>
+        </div>
+      )}
+
+      {activeMobileGroup === 'produk' && (
+        <div className="shrink-0 bg-white border-b border-[#EEF3F8] px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => handleTabSwitch('produk')}
+            className={`min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              activeTab === 'produk'
+                ? 'bg-[#17243D] text-white shadow-2xs'
+                : 'bg-[#F4F7FB] text-[#51637D] hover:text-[#17243D]'
+            }`}
+          >
+            Katalog ({orderableItems.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileCatatanPanel('catatan');
+              handleTabSwitch('catatan_stok');
+            }}
+            className={`min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              activeTab === 'catatan_stok' && mobileCatatanPanel === 'catatan'
+                ? 'bg-[#17243D] text-white shadow-2xs'
+                : 'bg-[#F4F7FB] text-[#51637D] hover:text-[#17243D]'
+            }`}
+          >
+            Catatan Produk
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileCatatanPanel('stok');
+              handleTabSwitch('catatan_stok');
+            }}
+            className={`min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              activeTab === 'catatan_stok' && mobileCatatanPanel === 'stok'
+                ? 'bg-[#17243D] text-white shadow-2xs'
+                : 'bg-[#F4F7FB] text-[#51637D] hover:text-[#17243D]'
+            }`}
+          >
+            Jenis Stok
+          </button>
+        </div>
+      )}
+
+      {activeMobileGroup === 'order' && (
+        <div className="shrink-0 bg-white border-b border-[#EEF3F8] px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => {
+              setJalurSubTab('tipe');
+              handleTabSwitch('jalur');
+            }}
+            className={`min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              activeTab === 'jalur' && jalurSubTab === 'tipe'
+                ? 'bg-[#17243D] text-white shadow-2xs'
+                : 'bg-[#F4F7FB] text-[#51637D] hover:text-[#17243D]'
+            }`}
+          >
+            Tipe Order ({orderButtons.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setJalurSubTab('tombol');
+              handleTabSwitch('jalur');
+            }}
+            className={`min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              activeTab === 'jalur' && jalurSubTab === 'tombol'
+                ? 'bg-[#17243D] text-white shadow-2xs'
+                : 'bg-[#F4F7FB] text-[#51637D] hover:text-[#17243D]'
+            }`}
+          >
+            Tombol ({orderableItems.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabSwitch('kapsul')}
+            className={`min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              activeTab === 'kapsul'
+                ? 'bg-[#17243D] text-white shadow-2xs'
+                : 'bg-[#F4F7FB] text-[#51637D] hover:text-[#17243D]'
+            }`}
+          >
+            Pop-Up
+          </button>
+        </div>
+      )}
+
+      {/* Scrollable Mobile Content Feed */}
+      <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-3 merchant-mobile-feed">
+        {activeTab === 'usaha' && mobileBerandaPanel === 'wa' ? (
+          <div className="bg-white rounded-xl border border-[#DCE5EF] overflow-hidden">
+            {renderRightPanelInner('bisnis')}
+          </div>
+        ) : activeTab === 'catatan_stok' && mobileCatatanPanel === 'stok' ? (
+          <div className="space-y-3">{renderRightPanelInner('catatan_stok')}</div>
+        ) : (
+          leftWorkspaceNode
+        )}
+      </main>
+
+      {/* Fixed 5-Tab Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Navigasi utama merchant mobile"
+        className="shrink-0 h-16 bg-white/95 backdrop-blur-md border-t border-[#DCE5EF] grid grid-cols-5 items-stretch px-1"
+      >
+        {(
+          [
+            { id: 'beranda' as MobileNavGroup, label: 'Beranda', icon: Home },
+            { id: 'produk' as MobileNavGroup, label: 'Produk', icon: Package },
+            { id: 'order' as MobileNavGroup, label: 'Order', icon: Zap },
+            { id: 'checkout' as MobileNavGroup, label: 'Checkout', icon: ShoppingCart },
+            { id: 'pesan_wa' as MobileNavGroup, label: 'Pesan WA', icon: MessageCircle },
+          ] as const
+        ).map((item) => {
+          const isActive = activeMobileGroup === item.id;
+          const IconComp = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleMobileGroupSelect(item.id)}
+              aria-current={isActive ? 'page' : undefined}
+              className="relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] cursor-pointer transition-colors select-none"
+            >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-[2.5px] rounded-b-full bg-[#00C98A]"
+                />
+              )}
+              <IconComp
+                className={`w-5 h-5 transition-colors ${
+                  isActive ? 'text-[#00A873]' : 'text-[#8FA4BF]'
+                }`}
+              />
+              <span
+                className={`text-[10.5px] leading-tight transition-colors ${
+                  isActive ? 'font-bold text-[#17243D]' : 'font-medium text-[#64748B]'
+                }`}
+              >
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+
+  return (
+    <div className="flex-1 flex flex-col bg-[#F0F5FA] overflow-hidden min-h-0">
+      {/* Desktop Top Navigation & Mode Switcher Bar (hidden on compact mobile viewports) */}
+      {!isCompactViewport && (
+        <div className="bg-white border-b border-[#DCE5EF] px-4 sm:px-6 py-2 shrink-0">
+          {merchantViewMode === 'web' ? (
+            <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
+              <div className="flex-1 flex items-center justify-center gap-1 overflow-x-auto no-scrollbar">
+                {(
+                  [
+                    {
+                      id: 'usaha' as CanonicalHubTab,
+                      label: 'Usaha & WA',
+                      icon: <Store className="w-4 h-4" />,
+                    },
+                    {
+                      id: 'template_web' as CanonicalHubTab,
+                      label: `Template (${webTemplates.length})`,
+                      icon: <LayoutTemplate className="w-4 h-4" />,
+                    },
+                    {
+                      id: 'produk' as CanonicalHubTab,
+                      label: `Produk (${orderableItems.length})`,
+                      icon: <Package className="w-4 h-4" />,
+                    },
+                    {
+                      id: 'catatan_stok' as CanonicalHubTab,
+                      label: 'Catatan & Stok',
+                      icon: <StickyNote className="w-4 h-4" />,
+                    },
+                    {
+                      id: 'jalur' as CanonicalHubTab,
+                      label: 'Tipe & Tombol Pesan',
+                      icon: <Zap className="w-4 h-4" />,
+                    },
+                    {
+                      id: 'kapsul' as CanonicalHubTab,
+                      label: 'Pop-Up Pesanan',
+                      icon: <ShoppingBag className="w-4 h-4" />,
+                    },
+                    {
+                      id: 'checkout' as CanonicalHubTab,
+                      label: 'Checkout',
+                      icon: <ShoppingCart className="w-4 h-4" />,
+                    },
+                    {
+                      id: 'terhubung' as CanonicalHubTab,
+                      label: 'Pesan & Simulasi WA',
+                      icon: <MessageCircle className="w-4 h-4" />,
+                    },
+                  ] as const
+                ).map((t, idx) => {
+                  const isActive = activeTab === t.id;
+                  return (
+                    <Fragment key={t.id}>
+                      {idx > 0 && (
+                        <span
+                          aria-hidden="true"
+                          className="h-4 w-[1.5px] bg-[#CBD5E1] rounded-full shrink-0 mx-0.5"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleTabSwitch(t.id)}
+                        title={t.label}
+                        aria-label={t.label}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`group relative h-8 rounded-lg inline-flex items-center justify-center transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                          isActive
+                            ? 'px-3 gap-1.5 bg-[#ECFDF6] border border-[#00C98A]/70 text-[#17243D] text-[11.5px] font-bold shadow-2xs'
+                            : 'w-8 text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA] border border-transparent'
+                        }`}
+                      >
+                        <span
+                          className={
+                            isActive
+                              ? 'text-[#00A873] shrink-0'
+                              : 'text-[#8FA4BF] group-hover:text-[#17243D] shrink-0'
+                          }
+                        >
+                          {t.icon}
+                        </span>
+                        {isActive ? (
+                          <span>{t.label}</span>
+                        ) : (
+                          <span
+                            role="tooltip"
+                            className="pointer-events-none hidden sm:block absolute top-full mt-1.5 left-1/2 -translate-x-1/2 z-50 px-2 py-1 rounded-md bg-[#17243D] text-white text-[11px] font-semibold whitespace-nowrap shadow-md opacity-0 translate-y-0.5 group-hover:opacity-100 group-hover:translate-y-0 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 transition-all duration-150"
+                          >
+                            {t.label}
+                          </span>
+                        )}
+                      </button>
+                    </Fragment>
+                  );
+                })}
+              </div>
+              {modeSwitcherControl}
+            </div>
+          ) : (
+            <div className="max-w-[1060px] mx-auto flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-7 h-7 rounded-lg bg-[#ECFDF6] border border-[#00C98A]/40 text-[#00A873] flex items-center justify-center shrink-0">
+                  <Smartphone className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-bold text-[#17243D] truncate leading-tight">
+                    Aplikasi Merchant Mobile Web
+                  </div>
+                  <div className="text-[10.5px] text-[#64748B] truncate leading-tight">
+                    Kiri: tampilan HP merchant · Kanan: pratinjau pembeli real-time
+                  </div>
+                </div>
+              </div>
+              {modeSwitcherControl}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MAIN WORKSPACE: Web Mode vs Real Mobile Web Mode */}
+      {!isMobileShell ? (
+        /* WEB MODE — Centered 60% Left / 40% Right workspace */
+        <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden px-3 sm:px-5 py-4">
+          <div className="w-full max-w-[1140px] mx-auto h-full grid grid-cols-1 lg:grid-cols-5 gap-4 min-h-0">
+            {/* LEFT CARD — 60% (3 of 5 columns) */}
+            <div className="lg:col-span-3 min-h-0 lg:h-full flex flex-col gap-3 lg:overflow-hidden">
+              {leftWorkspaceNode}
+            </div>
+
+            {/* RIGHT CARD — 40% (2 of 5 columns) */}
+            <aside
+              className={`lg:col-span-2 flex flex-col min-h-[500px] lg:min-h-0 lg:h-full overflow-hidden ${
+                previewMode === 'catatan_stok'
+                  ? 'gap-3'
+                  : previewMode === 'bisnis' ||
+                    previewMode === 'template_web' ||
+                    previewMode === 'produk' ||
+                    previewMode === 'tombol'
+                  ? 'rounded-xl border border-[#DCE5EF] bg-white'
+                  : 'rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] items-center justify-center p-4'
+              }`}
+            >
+              <div
+                className={
+                  previewMode === 'bisnis' ||
+                  previewMode === 'template_web' ||
+                  previewMode === 'produk' ||
+                  previewMode === 'catatan_stok' ||
+                  previewMode === 'tombol'
+                    ? 'w-full h-full flex flex-col min-h-0 overflow-hidden'
+                    : 'w-full max-w-[356px] h-full max-h-[720px] min-h-[460px] rounded-[26px] border-[5px] border-[#17243D] bg-[#F8FAFC] shadow-md overflow-hidden flex flex-col'
+                }
+              >
+                {renderRightPanelInner(previewMode)}
+              </div>
+            </aside>
+          </div>
+        </div>
+      ) : isCompactViewport ? (
+        /* REAL PHONE VIEWPORT (<1024px) — Edge-to-edge full-screen Real Mobile Web App */
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          {mobileMerchantAppContent}
+        </div>
+      ) : (
+        /* DESKTOP MOBILE MODE — Twin Symmetrical Phone Bezels: Left Merchant App · Right Live Buyer Preview */
+        <div className="flex-1 min-h-0 overflow-hidden px-5 py-3.5">
+          <div className="w-full max-w-[920px] mx-auto h-full flex items-stretch justify-center gap-7 min-h-0">
+            {/* Left Phone: Aplikasi Merchant */}
+            <div className="w-[404px] shrink-0 h-full max-h-[820px] self-center flex flex-col gap-2 min-h-0">
+              <div className="px-1 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Smartphone className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
+                  <span className="text-[12px] font-bold text-[#17243D] truncate">
+                    Aplikasi Merchant
+                  </span>
+                </div>
+                <span className="text-[10px] font-semibold text-[#51637D] bg-white border border-[#DCE5EF] px-2 py-0.5 rounded-md shrink-0">
+                  Admin
+                </span>
+              </div>
+              <div className="flex-1 min-h-0 rounded-[32px] border-[6px] border-[#17243D] bg-[#F4F7FB] shadow-xl overflow-hidden flex flex-col">
+                {mobileMerchantAppContent}
+              </div>
+            </div>
+
+            {/* Right Phone: Live Buyer Preview (Bingkai HP identik) */}
+            <aside className="w-[404px] shrink-0 h-full max-h-[820px] self-center flex flex-col gap-2 min-h-0">
+              <div className="px-1 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Eye className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
+                  <span className="text-[12px] font-bold text-[#17243D] truncate">
+                    Pratinjau Pembeli · {mobilePreviewTitle}
+                  </span>
+                </div>
+                <span className="text-[10px] font-semibold text-[#059669] bg-[#ECFDF6] border border-[#00C98A]/40 px-2 py-0.5 rounded-md shrink-0">
+                  Live
+                </span>
+              </div>
+              <div className="flex-1 min-h-0 rounded-[32px] border-[6px] border-[#17243D] bg-[#F8FAFC] shadow-xl overflow-hidden flex flex-col">
+                {renderRightPanelInner(mobileBuyerPreviewMode)}
+              </div>
+            </aside>
+          </div>
+        </div>
+      )}
+
+      {/* Slide-Up Bottom Sheet: Live Buyer Preview (Mobile App "Pratinjau") */}
+      {mobilePreviewSheetOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/50 backdrop-blur-[2px] flex items-end justify-center"
+          onClick={() => setMobilePreviewSheetOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Pratinjau Pembeli - ${mobilePreviewTitle}`}
+            className="w-full max-w-[460px] h-[88dvh] bg-white rounded-t-3xl shadow-2xl flex flex-col overflow-hidden merchant-sheet-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Drag Handle */}
+            <div className="pt-2.5 pb-1 flex justify-center shrink-0">
+              <div className="w-10 h-1.5 rounded-full bg-[#CBD5E1]" />
+            </div>
+
+            {/* Sheet Header */}
+            <div className="px-4 py-2.5 border-b border-[#EEF3F8] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-[#ECFDF6] text-[#00A873] flex items-center justify-center shrink-0">
+                  <Eye className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[13px] font-bold text-[#17243D] truncate">
+                    Pratinjau Pembeli · {mobilePreviewTitle}
+                  </h3>
+                  <p className="text-[10.5px] text-[#64748B] truncate">
+                    Perubahan yang Anda ubah langsung terlihat di sini
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobilePreviewSheetOpen(false)}
+                aria-label="Tutup pratinjau"
+                className="w-9 h-9 rounded-xl bg-[#F4F7FB] hover:bg-[#E2E8F0] text-[#51637D] flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Sheet Live Preview Body */}
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#F8FBFE]">
+              {renderRightPanelInner(mobileBuyerPreviewMode)}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Petunjuk: Panduan Kategori Bisnis & Tipe Order */}
       {showBusinessGuideModal && (
