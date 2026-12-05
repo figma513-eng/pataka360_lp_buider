@@ -458,6 +458,19 @@ export function upgradeSingleBlock(
       break;
     }
 
+    case 'orbit_menu_showcase': {
+      if (nextContent.orbitMenuShowTrack === undefined) nextContent.orbitMenuShowTrack = true;
+      if (nextContent.orbitMenuShowInfo === undefined) nextContent.orbitMenuShowInfo = true;
+      if (nextContent.orbitMenuShowPrice === undefined) nextContent.orbitMenuShowPrice = true;
+      if (nextContent.orbitMenuShowDescription === undefined) nextContent.orbitMenuShowDescription = true;
+      if (nextContent.orbitMenuShowCartButton === undefined) nextContent.orbitMenuShowCartButton = true;
+      if (nextContent.orbitMenuFloatingCartEnabled === undefined) {
+        nextContent.orbitMenuFloatingCartEnabled = true;
+      }
+      ensureCheckoutDefaults(nextContent, 'physical');
+      break;
+    }
+
     case 'training_catalog': {
       if (!Array.isArray(nextContent.trainingFormFields) || nextContent.trainingFormFields.length === 0) {
         nextContent.trainingFormFields = getDefaultTrainingFormFields();

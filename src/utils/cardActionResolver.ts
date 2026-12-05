@@ -33,6 +33,8 @@ export interface ResolvedCardActionButtonSpec {
   bgColor: string;
   textColor: string;
   iconColor: string;
+  paddingX?: number;
+  paddingY?: number;
   orderButton: OrderCanvasButton | null;
   destination: OrderButtonDestination;
   waPhone: string;
@@ -63,14 +65,33 @@ export interface ResolvedUnifiedCardButtons {
  */
 export function resolveCenterDefaultButtonStyle(
   cartCheckout: GlobalCartCheckoutConfig | undefined,
-  theme: PageTheme
-): { bgColor: string; textColor: string; icon: OrderButtonIconId; iconColor: string } {
+  theme?: PageTheme
+): {
+  bgColor: string;
+  textColor: string;
+  icon: OrderButtonIconId;
+  iconColor: string;
+  iconOnly?: boolean;
+  buttonPosition?: CardButtonPosition;
+  paddingX?: number;
+  paddingY?: number;
+} {
   const def = cartCheckout?.defaultOrderButtonStyle;
-  const bgColor = def?.bgColor?.trim() || theme.accentColor || '#059669';
+  const bgColor = def?.bgColor?.trim() || theme?.accentColor || '#059669';
   const textColor = def?.textColor?.trim() || resolveButtonContrastText(bgColor, '#FFFFFF');
   const icon: OrderButtonIconId = def?.icon || 'shopping-bag';
   const iconColor = def?.iconColor?.trim() || textColor;
-  return { bgColor, textColor, icon, iconColor };
+  const iconOnly = def?.iconOnly;
+  const buttonPosition = def?.buttonPosition;
+  const paddingX =
+    typeof def?.paddingX === 'number' && Number.isFinite(def.paddingX)
+      ? Math.max(4, Math.min(80, Math.round(def.paddingX)))
+      : undefined;
+  const paddingY =
+    typeof def?.paddingY === 'number' && Number.isFinite(def.paddingY)
+      ? Math.max(2, Math.min(32, Math.round(def.paddingY)))
+      : undefined;
+  return { bgColor, textColor, icon, iconColor, iconOnly, buttonPosition, paddingX, paddingY };
 }
 
 /**
@@ -152,6 +173,8 @@ function resolveLegacyPrimaryEnabled(blockType: BlockType, c: BlockContent): boo
       return c.mixRasaFloatingCartEnabled !== false;
     case 'slide_mix_rasa':
       return c.slideMixFloatingCartEnabled !== false;
+    case 'orbit_menu_showcase':
+      return c.orbitMenuShowCartButton !== false;
     case 'catalog':
       return c.catalogCartEnabled !== false;
     case 'fnb_catalog':
@@ -185,6 +208,8 @@ function getHiddenSubLayerIdForPrimary(blockType: BlockType): string | null {
       return 'ibs_cart';
     case 'product_box_reveal':
       return 'pbr_cart_action';
+    case 'orbit_menu_showcase':
+      return 'oms_cart';
     default:
       return null;
   }
@@ -202,6 +227,8 @@ function getHiddenSubLayerIdForSecondary(blockType: BlockType): string | null {
       return 'ibs_admin_cta';
     case 'product_box_reveal':
       return 'pbr_admin_cta';
+    case 'orbit_menu_showcase':
+      return 'oms_admin_cta';
     default:
       return null;
   }
@@ -357,6 +384,18 @@ export function resolveUnifiedCardButtons(
       : rawPrimaryIcon;
   const primaryIconColor =
     primaryOverride?.iconColor?.trim() || primaryItemStyle?.iconColor?.trim() || primaryText;
+  const rawPrimaryPadX =
+    primaryOverride?.paddingX ?? primaryItemStyle?.paddingX ?? centerDefault.paddingX;
+  const rawPrimaryPadY =
+    primaryOverride?.paddingY ?? primaryItemStyle?.paddingY ?? centerDefault.paddingY;
+  const primaryPaddingX =
+    typeof rawPrimaryPadX === 'number' && Number.isFinite(rawPrimaryPadX)
+      ? Math.max(4, Math.min(80, Math.round(rawPrimaryPadX)))
+      : undefined;
+  const primaryPaddingY =
+    typeof rawPrimaryPadY === 'number' && Number.isFinite(rawPrimaryPadY)
+      ? Math.max(2, Math.min(32, Math.round(rawPrimaryPadY)))
+      : undefined;
 
   const primaryWaDest = resolveItemWaContact(
     cartCheckout,
@@ -420,6 +459,16 @@ export function resolveUnifiedCardButtons(
       ? defaultIconForSecondaryKind(secondaryKind, secondaryDest)
       : rawSecondaryIcon;
   const secondaryIconColor = secondaryOverride?.iconColor?.trim() || secondaryText;
+  const rawSecondaryPadX = secondaryOverride?.paddingX ?? centerDefault.paddingX;
+  const rawSecondaryPadY = secondaryOverride?.paddingY ?? centerDefault.paddingY;
+  const secondaryPaddingX =
+    typeof rawSecondaryPadX === 'number' && Number.isFinite(rawSecondaryPadX)
+      ? Math.max(4, Math.min(80, Math.round(rawSecondaryPadX)))
+      : undefined;
+  const secondaryPaddingY =
+    typeof rawSecondaryPadY === 'number' && Number.isFinite(rawSecondaryPadY)
+      ? Math.max(2, Math.min(32, Math.round(rawSecondaryPadY)))
+      : undefined;
 
   const secondaryWaDest = secondaryOrderButton
     ? resolveOrderButtonWaContact(cartCheckout, secondaryOrderButton.id, options?.fallbackWaPhone)
@@ -452,6 +501,8 @@ export function resolveUnifiedCardButtons(
       bgColor: primaryBg,
       textColor: primaryText,
       iconColor: primaryIconColor,
+      paddingX: primaryPaddingX,
+      paddingY: primaryPaddingY,
       orderButton: primaryOrderButton,
       destination: primaryDest,
       waPhone: primaryWaDest.phone,
@@ -466,6 +517,8 @@ export function resolveUnifiedCardButtons(
       bgColor: secondaryBg,
       textColor: secondaryText,
       iconColor: secondaryIconColor,
+      paddingX: secondaryPaddingX,
+      paddingY: secondaryPaddingY,
       borderColor: 'rgba(15,23,42,0.12)',
       orderButton: secondaryOrderButton,
       destination: secondaryDest,
@@ -552,3 +605,104 @@ export function buildDirectWaOrderMessage(params: {
     }
   );
 }
+
+export interface ResolvedToolCartButtonStyle {
+  linkedOrderBtn: OrderCanvasButton | null;
+  label: string;
+  bgColor: string;
+  textColor: string;
+  iconColor: string;
+  icon: OrderButtonIconId;
+  iconOnly: boolean;
+  buttonPosition?: CardButtonPosition;
+  paddingX?: number;
+  paddingY?: number;
+  hasCustomItemStyle: boolean;
+}
+
+/**
+ * Resolves unified Pengaturan Keranjang / Pusat Atur Pesanan button styling & order type
+ * for standalone Alat button blocks (`cart_button`, `button`, `consult_button`).
+ * Priority: itemButtonStyleMap[blockId] -> block override (if set) -> defaultOrderButtonStyle -> theme fallback.
+ */
+export function resolveStandaloneToolButtonStyle(params: {
+  blockId: string;
+  blockOrderButtonId?: string;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  theme?: PageTheme;
+  fallbackLabel?: string;
+  fallbackBg?: string;
+  fallbackTextColor?: string;
+  fallbackIcon?: OrderButtonIconId;
+  preferBlockBgOverCenter?: boolean;
+}): ResolvedToolCartButtonStyle {
+  const {
+    blockId,
+    blockOrderButtonId,
+    cartCheckout,
+    theme,
+    fallbackLabel,
+    fallbackBg,
+    fallbackTextColor,
+    fallbackIcon,
+    preferBlockBgOverCenter = false,
+  } = params;
+
+  const linkedOrderBtn = resolveItemOrderButton(cartCheckout, blockId, blockOrderButtonId);
+  const centerDef = resolveCenterDefaultButtonStyle(cartCheckout, theme);
+  const itemStyle = resolveItemButtonStyle(cartCheckout, blockId);
+  const cleanBlockBg = fallbackBg?.trim() || '';
+
+  const bgColor =
+    itemStyle?.bgColor?.trim() ||
+    (preferBlockBgOverCenter && cleanBlockBg ? cleanBlockBg : '') ||
+    centerDef.bgColor ||
+    cleanBlockBg ||
+    theme?.accentColor ||
+    '#059669';
+
+  const bgChangedFromCenter = Boolean(
+    itemStyle?.bgColor?.trim() || (preferBlockBgOverCenter && cleanBlockBg)
+  );
+  const textColor =
+    itemStyle?.textColor?.trim() ||
+    (bgChangedFromCenter
+      ? resolveButtonContrastText(bgColor, fallbackTextColor || '#FFFFFF')
+      : centerDef.textColor || fallbackTextColor || '#FFFFFF');
+
+  const iconColor =
+    itemStyle?.iconColor?.trim() ||
+    (itemStyle?.textColor?.trim()
+      ? textColor
+      : !bgChangedFromCenter && centerDef.iconColor
+      ? centerDef.iconColor
+      : textColor);
+
+  const icon: OrderButtonIconId =
+    itemStyle?.icon ?? centerDef.icon ?? fallbackIcon ?? 'shopping-bag';
+  const iconOnly =
+    itemStyle?.iconOnly !== undefined ? Boolean(itemStyle.iconOnly) : Boolean(centerDef.iconOnly);
+  const label =
+    itemStyle?.label?.trim() ||
+    fallbackLabel?.trim() ||
+    linkedOrderBtn?.label?.trim() ||
+    'Order Sekarang';
+  const paddingX = itemStyle?.paddingX ?? centerDef.paddingX;
+  const paddingY = itemStyle?.paddingY ?? centerDef.paddingY;
+  const buttonPosition = itemStyle?.buttonPosition ?? centerDef.buttonPosition;
+
+  return {
+    linkedOrderBtn,
+    label,
+    bgColor,
+    textColor,
+    iconColor,
+    icon,
+    iconOnly,
+    buttonPosition,
+    paddingX,
+    paddingY,
+    hasCustomItemStyle: Boolean(itemStyle),
+  };
+}
+

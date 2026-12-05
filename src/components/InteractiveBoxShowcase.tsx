@@ -280,7 +280,18 @@ export function InteractiveBoxShowcase({
       : Math.round(boxW * 0.64);
   const imageScaleFactor = clamp(content.boxShowcaseImageScale ?? 100, 40, 180) / 100;
   const peekPx = Math.round(clamp(stageWidth * 0.058, 15, 22));
-  const slotSpacing = Math.max(Math.round(stageWidth * 0.5 + boxW * 0.5 - peekPx), boxW + 28);
+  const defaultCardGap = Math.max(Math.round(stageWidth * 0.5 - boxW * 0.5 - peekPx), 28);
+  const cardGap =
+    typeof content.boxShowcaseCardGap === 'number' && Number.isFinite(content.boxShowcaseCardGap)
+      ? Math.round(clamp(content.boxShowcaseCardGap, 8, 220))
+      : defaultCardGap;
+  const slotSpacing = boxW + cardGap;
+
+  const globalLidLogoUrl = (content.boxShowcaseLidLogoImage || '').trim();
+  const globalLidLogoSize = clamp(content.boxShowcaseLidLogoSize ?? 44, 10, 100);
+  const globalLidLogoPadding = clamp(content.boxShowcaseLidLogoPadding ?? 12, 0, 48);
+  const globalLidLogoFit: 'contain' | 'cover' =
+    content.boxShowcaseLidLogoFit === 'cover' ? 'cover' : 'contain';
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (total <= 1) return;
@@ -528,7 +539,7 @@ export function InteractiveBoxShowcase({
 
           const d = slotIdx - virtualPos; // 0 = center, -1 = left peeking, +1 = right peeking
           const absD = Math.abs(d);
-          if (absD > 1.75) return null;
+          if (absD > 2.25) return null;
 
           const tx = d * slotSpacing;
           // Choreographed 3D lid physics:
@@ -544,6 +555,17 @@ export function InteractiveBoxShowcase({
           const itemKey = String(item.id || itemIdx);
           const imgSrc = (item.image || '').trim();
           const showImg = Boolean(imgSrc) && !brokenImgMap[`${itemKey}::${imgSrc}`];
+
+          const lidLogoUrl = (item.lidLogoImage || globalLidLogoUrl).trim();
+          const lidLogoSizePct = clamp(item.lidLogoSize ?? globalLidLogoSize, 10, 100);
+          const lidLogoPaddingPx = clamp(item.lidLogoPadding ?? globalLidLogoPadding, 0, 48);
+          const lidLogoFit: 'contain' | 'cover' =
+            item.lidLogoFit === 'cover' || item.lidLogoFit === 'contain'
+              ? item.lidLogoFit
+              : globalLidLogoFit;
+          const showLidFrontLogo =
+            Boolean(lidLogoUrl) && !brokenImgMap[`${itemKey}::lid::${lidLogoUrl}`];
+          const isFullCoverLid = lidLogoPaddingPx === 0 && lidLogoFit === 'cover';
 
           const isSideClickable = absD > 0.45 && total > 1;
           const boxTopY = Math.round(boxH + 14);
@@ -720,20 +742,57 @@ export function InteractiveBoxShowcase({
                     overflow: 'hidden',
                   }}
                 >
-                  {/* Subtle closed box lid rim crease (clean solid surface without brand logo) */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      bottom: '8px',
-                      height: '1px',
-                      backgroundColor: 'rgba(255,255,255,0.22)',
-                    }}
-                  />
+                  {/* Subtle closed box lid rim crease (hidden when full-bleed cover photo fills lid) */}
+                  {!(showLidFrontLogo && isFullCoverLid) && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        bottom: '8px',
+                        height: '1px',
+                        backgroundColor: 'rgba(255,255,255,0.22)',
+                      }}
+                    />
+                  )}
+                  {/* Custom Lid Cover / Logo Photo on Closed Outer Lid */}
+                  {showLidFrontLogo && (
+                    <div
+                      className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+                      style={{
+                        borderRadius: '4px',
+                        padding: `${lidLogoPaddingPx}px`,
+                        boxSizing: 'border-box',
+                      }}
+                    >
+                      <img
+                        src={lidLogoUrl}
+                        alt="Foto Tutup Box"
+                        referrerPolicy="no-referrer"
+                        draggable={false}
+                        onError={() =>
+                          setBrokenImgMap((prev) => ({
+                            ...prev,
+                            [`${itemKey}::lid::${lidLogoUrl}`]: true,
+                          }))
+                        }
+                        style={{
+                          width: `${lidLogoSizePct}%`,
+                          height: `${lidLogoSizePct}%`,
+                          objectFit: lidLogoFit,
+                          borderRadius:
+                            lidLogoPaddingPx === 0 && lidLogoSizePct >= 98 ? '4px' : '2px',
+                          filter: isFullCoverLid
+                            ? 'none'
+                            : 'drop-shadow(0 2px 4px rgba(0,0,0,0.34))',
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
 
-                {/* BACK FACE: Open Lid Underside (Warm Kraft Cardboard + Top Orange Lip Strip!) */}
+                {/* BACK FACE: Open Lid Underside (Warm Kraft Cardboard + Top Lip Strip + Optional Cover Photo) */}
                 <div
                   style={{
                     position: 'absolute',
@@ -749,7 +808,7 @@ export function InteractiveBoxShowcase({
                     overflow: 'hidden',
                   }}
                 >
-                  {/* Signature Vivid Orange Top Lip Rim Strip (Matches reference open lid top edge!) */}
+                  {/* Signature Colored Top Lip Rim Strip */}
                   <div
                     style={{
                       position: 'absolute',
@@ -876,7 +935,9 @@ export function InteractiveBoxShowcase({
             transform: addedPulse ? 'scale(0.97)' : 'scale(1)',
             transition: 'transform 150ms ease',
           }}
-          className="relative z-20 px-5 pt-2.5 max-w-[270px] mx-auto w-full"
+          className={`relative z-20 px-5 pt-2.5 mx-auto w-full ${
+            unifiedButtons.primary.paddingX !== undefined ? '' : 'max-w-[270px]'
+          }`}
         >
           <UnifiedCardActionBar
             buttons={unifiedButtons}

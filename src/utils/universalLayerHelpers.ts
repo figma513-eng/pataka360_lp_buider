@@ -75,6 +75,7 @@ export const UNIVERSAL_CART_EXCLUDED_TYPES = new Set([
   'product_box_reveal',
   'mix_rasa',
   'slide_mix_rasa',
+  'orbit_menu_showcase',
   'cart_button',
   'consult_button',
   'divider',
@@ -358,7 +359,10 @@ export function resolveProjectFloatingCartConfig(
           b.content.boxRevealShowCartButton !== false &&
           b.content.boxRevealFloatingCartEnabled !== false) ||
         (b.type === 'mix_rasa' && b.content.mixRasaFloatingCartEnabled !== false) ||
-        (b.type === 'slide_mix_rasa' && b.content.slideMixFloatingCartEnabled !== false)
+        (b.type === 'slide_mix_rasa' && b.content.slideMixFloatingCartEnabled !== false) ||
+        (b.type === 'orbit_menu_showcase' &&
+          b.content.orbitMenuShowCartButton !== false &&
+          b.content.orbitMenuFloatingCartEnabled !== false)
       ) {
         totalSources += 1;
         if (!fnbMatch) fnbMatch = b;
@@ -406,6 +410,7 @@ export function resolveProjectFloatingCartConfig(
     const isBoxReveal = blk.type === 'product_box_reveal';
     const isMixRasa = blk.type === 'mix_rasa';
     const isSlideMixRasa = blk.type === 'slide_mix_rasa';
+    const isOrbitMenu = blk.type === 'orbit_menu_showcase';
     return {
       label: isHeroSlider
         ? c.fnbSliderFloatingCartLabel || 'Lihat Keranjang'
@@ -421,6 +426,8 @@ export function resolveProjectFloatingCartConfig(
         ? c.mixRasaFloatingCartLabel || 'Lihat Keranjang'
         : isSlideMixRasa
         ? c.slideMixFloatingCartLabel || 'Lihat Keranjang'
+        : isOrbitMenu
+        ? c.orbitMenuFloatingCartLabel || 'Lihat Pesanan'
         : c.fnbFloatingCartLabel || 'Lanjut',
       bg: isHeroSlider
         ? c.fnbSliderFloatingCartBg || c.fnbSliderItems?.[0]?.gradientFrom || '#EA580C'
@@ -436,6 +443,8 @@ export function resolveProjectFloatingCartConfig(
         ? c.mixRasaFloatingCartBg || c.mixRasaAccentColor || '#EA6314'
         : isSlideMixRasa
         ? c.slideMixFloatingCartBg || c.slideMixAccentColor || '#EA6314'
+        : isOrbitMenu
+        ? c.orbitMenuFloatingCartBg || c.orbitMenuAccentColor || '#E16B8C'
         : c.fnbFloatingCartBg || c.fnbAccentColor || '#EA580C',
       position: isHeroSlider
         ? c.fnbSliderFloatingCartPosition || 'bottom-floating'
@@ -451,6 +460,8 @@ export function resolveProjectFloatingCartConfig(
         ? c.mixRasaFloatingCartPosition || 'bottom-floating'
         : isSlideMixRasa
         ? c.slideMixFloatingCartPosition || 'bottom-floating'
+        : isOrbitMenu
+        ? c.orbitMenuFloatingCartPosition || 'bottom-floating'
         : c.fnbFloatingCartPosition || 'bottom-floating',
       offsetY: typeof c.fnbFloatingCartOffsetY === 'number' ? c.fnbFloatingCartOffsetY : 16,
       sourceBlockId: blk.id,

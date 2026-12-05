@@ -28,6 +28,7 @@ export type BlockType =
   | 'product_box_reveal'
   | 'mix_rasa'
   | 'slide_mix_rasa'
+  | 'orbit_menu_showcase'
   | 'category_tabs'
   | 'menu_icon'
   | 'cart_button'
@@ -56,6 +57,10 @@ export interface InteractiveBoxItem {
   price: string;
   rating?: string;
   image?: string;
+  lidLogoImage?: string;
+  lidLogoSize?: number;
+  lidLogoPadding?: number;
+  lidLogoFit?: 'contain' | 'cover';
   boxColorOverride?: string;
   variants?: string;
   description?: string;
@@ -87,6 +92,20 @@ export interface MixRasaFlavorItem {
   price: string;
   image?: string;
   imageScale?: number;
+  accentColor?: string;
+  /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
+  extraBlocks?: BuilderBlock[];
+}
+
+export interface OrbitMenuItem {
+  id: string;
+  title: string;
+  category?: string;
+  price: string;
+  description?: string;
+  badge?: string;
+  image?: string;
+  variants?: string;
   accentColor?: string;
   /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
   extraBlocks?: BuilderBlock[];
@@ -814,6 +833,8 @@ export interface BlockContent {
   buttonIconTooltip?: string;
   buttonHideIcon?: boolean;
   buttonHideText?: boolean;
+  /** When true (default for cart/order_type buttons), syncs colors/icon/size with Pengaturan Keranjang */
+  buttonSyncCartStyle?: boolean;
   buttonActionKind?: 'url' | 'page' | 'scroll' | 'form' | 'whatsapp' | 'action';
   buttonWhatsappNumber?: string;
   buttonWhatsappMessage?: string;
@@ -1406,6 +1427,12 @@ export interface BlockContent {
   boxShowcaseBoxWidth?: number;
   boxShowcaseBoxHeight?: number;
   boxShowcaseImageScale?: number;
+  boxShowcaseCardGap?: number;
+  boxShowcaseLidLogoImage?: string;
+  boxShowcaseLidLogoSize?: number;
+  boxShowcaseLidLogoPadding?: number;
+  boxShowcaseLidLogoFit?: 'contain' | 'cover';
+  boxShowcaseLidLogoPlacement?: 'both' | 'front' | 'inside';
   boxShowcaseWhatsappNumber?: string;
   boxShowcaseStoreName?: string;
   boxShowcaseFloatingCartEnabled?: boolean;
@@ -1445,6 +1472,30 @@ export interface BlockContent {
   boxRevealFloatingCartLabel?: string;
   boxRevealFloatingCartBg?: string;
   boxRevealFloatingCartPosition?: FloatingCartPosition;
+  // Orbit Menu Showcase (Circular Dashed Orbit Carousel + Hero Center Dish + Curved Arch)
+  orbitMenuItems?: OrbitMenuItem[];
+  orbitMenuBackdropColor?: string;
+  orbitMenuSurfaceColor?: string;
+  orbitMenuTrackColor?: string;
+  orbitMenuArrowColor?: string;
+  orbitMenuAccentColor?: string;
+  orbitMenuHeroSize?: number;
+  orbitMenuThumbSize?: number;
+  orbitMenuDisplayMode?: 'screen_priority' | 'full_orbit';
+  orbitMenuVisibleSlots?: 'auto' | 3 | 4 | 5;
+  orbitMenuShowTrack?: boolean;
+  orbitMenuShowInfo?: boolean;
+  orbitMenuShowPrice?: boolean;
+  orbitMenuShowDescription?: boolean;
+  orbitMenuShowCartButton?: boolean;
+  orbitMenuAutoplay?: boolean;
+  orbitMenuAutoplaySec?: number;
+  orbitMenuWhatsappNumber?: string;
+  orbitMenuStoreName?: string;
+  orbitMenuFloatingCartEnabled?: boolean;
+  orbitMenuFloatingCartLabel?: string;
+  orbitMenuFloatingCartBg?: string;
+  orbitMenuFloatingCartPosition?: FloatingCartPosition;
   // Mix Rasa (Konfigurator Kombinasi Rasa Produk Bundar + Keranjang Melayang + Link WhatsApp)
   mixRasaTitle?: string;
   mixRasaProductSize?: string;
@@ -1829,6 +1880,10 @@ export interface ItemOrderButtonStyle {
   iconColor?: string;
   /** Penempatan posisi tombol/ikon di kartu (9 posisi arah) */
   buttonPosition?: CardButtonPosition;
+  /** Ukuran lebar dalam kiri/kanan tombol (px) untuk penyeragaman */
+  paddingX?: number;
+  /** Ukuran tinggi dalam atas/bawah tombol (px) untuk penyeragaman */
+  paddingY?: number;
 }
 
 export interface ProductStockTypeConfig {

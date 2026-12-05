@@ -13,6 +13,7 @@ export const MULTI_ITEM_CONTENT_KEYS = [
   'carouselItems',
   'mixRasaFlavors',
   'slideMixFlavors',
+  'orbitMenuItems',
 ] as const;
 
 export type MultiItemContentKey = (typeof MULTI_ITEM_CONTENT_KEYS)[number];
@@ -49,6 +50,8 @@ export function getPrimaryItemArrayKey(
       return 'mixRasaFlavors';
     case 'slide_mix_rasa':
       return 'slideMixFlavors';
+    case 'orbit_menu_showcase':
+      return 'orbitMenuItems';
     default:
       return null;
   }

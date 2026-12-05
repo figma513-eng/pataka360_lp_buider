@@ -7,6 +7,7 @@ import type {
   CatalogProductType,
   CatalogShippingOptionConfig,
   GlobalCartCheckoutConfig,
+  OrderButtonIconId,
   PageTheme,
   ShadowPreset,
   WhatsappCenterConfig,
@@ -62,11 +63,13 @@ import {
   resolveBlockOrderButton,
   resolveButtonContrastText,
   resolveItemButtonStyle,
+  resolveItemOrderButton,
   resolveItemWaContact,
 } from './cartCheckoutCenter.ts';
 import {
   buildDirectWaOrderMessage,
   resolveCenterDefaultButtonStyle,
+  resolveStandaloneToolButtonStyle,
   resolveUnifiedCardButtons,
 } from './cardActionResolver.ts';
 import {
@@ -94,6 +97,43 @@ import {
 } from './categoryMatching.ts';
 
 export { extractYouTubeId };
+
+function renderOrderIconSvgHtml(
+  iconId: OrderButtonIconId | undefined,
+  color: string,
+  size = 14
+): string {
+  if (iconId === 'none') return '';
+  const stroke = sanitizeCssColor(color, 'currentColor');
+  const common = `viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"`;
+  switch (iconId) {
+    case 'shopping-cart':
+      return `<svg ${common}><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>`;
+    case 'message-circle':
+      return `<svg ${common}><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>`;
+    case 'utensils':
+      return `<svg ${common}><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`;
+    case 'package':
+      return `<svg ${common}><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/></svg>`;
+    case 'calendar':
+      return `<svg ${common}><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>`;
+    case 'zap':
+      return `<svg ${common}><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>`;
+    case 'plus':
+      return `<svg ${common}><path d="M5 12h14"/><path d="M12 5v14"/></svg>`;
+    case 'check-circle':
+      return `<svg ${common}><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`;
+    case 'shopping-bag':
+    default:
+      return `<svg ${common}><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`;
+  }
+}
+
+function resolveToolButtonAlignCss(pos?: string): 'flex-start' | 'center' | 'flex-end' {
+  if (pos === 'top-left' || pos === 'middle-left' || pos === 'bottom-left') return 'flex-start';
+  if (pos === 'top-right' || pos === 'middle-right' || pos === 'bottom-right') return 'flex-end';
+  return 'center';
+}
 
 function hexToRgb(hex?: string): { r: number; g: number; b: number } | null {
   if (!hex) return null;
@@ -411,6 +451,7 @@ export function renderBlockHtml(
       block.content.adminCtaActionType === 'sheet' &&
       (block.type === 'interactive_box_showcase' ||
         block.type === 'product_box_reveal' ||
+        block.type === 'orbit_menu_showcase' ||
         block.type === 'slide_mix_rasa' ||
         block.type === 'fnb_hero_slider' ||
         block.type === 'culinary_spin_slider' ||
@@ -643,7 +684,7 @@ ${indent}</div>`;
       } else if (action.type === 'card') {
         actionAttr = ` data-jump-block="${escapeHtml(action.targetBlockId)}" style="cursor: pointer;"`;
       } else if (action.type === 'order_type') {
-        const linkedBtn = resolveBlockOrderButton(cartCheckout, action.orderButtonId);
+        const linkedBtn = resolveItemOrderButton(cartCheckout, block.id, action.orderButtonId);
         if (linkedBtn?.destination === 'direct_wa') {
           const waContact = resolveItemWaContact(
             cartCheckout,
@@ -673,6 +714,10 @@ ${indent}</div>`;
         } else {
           actionAttr = ` data-open-cart="1" style="cursor: pointer;"`;
         }
+      } else if (action.type === 'cart') {
+        actionAttr = ` data-fnb-add="${escapeHtml(block.id)}::act_${escapeHtml(
+          block.id
+        )}" style="cursor: pointer;"`;
       } else if (action.type === 'back') {
         actionAttr = ` data-page-back="1" data-back-target="${escapeHtml(
           action.targetPageId || ''
@@ -1854,9 +1899,24 @@ ${indent}</div>`;
     }
 
     case 'button': {
-      const rawLabel = block.content.label ?? 'Tautan';
-      const label = escapeHtml(rawLabel);
       const action = resolveBlockAction(block);
+      const isCartLinkedBtn = action.type === 'order_type' || action.type === 'cart';
+      const syncCartStyle = isCartLinkedBtn && block.content.buttonSyncCartStyle !== false;
+      const syncedCartBtn = syncCartStyle
+        ? resolveStandaloneToolButtonStyle({
+            blockId: block.id,
+            blockOrderButtonId: action.orderButtonId,
+            cartCheckout,
+            theme,
+            fallbackLabel: block.content.label?.trim() || undefined,
+            fallbackBg: block.content.buttonBg,
+            fallbackTextColor: block.content.buttonText,
+          })
+        : null;
+      const rawLabel = syncedCartBtn
+        ? syncedCartBtn.label
+        : block.content.label ?? 'Tautan';
+      const label = escapeHtml(rawLabel);
       let resolvedHref = sanitizeExternalUrl(action.url || block.content.url, '#');
       let hasWaOverride = false;
       let waTrackAttrs = ` data-lynk-component-id="${escapeHtml(block.id)}" data-lynk-component-type="button" data-lynk-wa-source="${label}"`;
@@ -1866,7 +1926,9 @@ ${indent}</div>`;
       );
       let orderTypeLoopAttr = '';
       if (action.type === 'order_type') {
-        const linkedBtn = resolveBlockOrderButton(cartCheckout, action.orderButtonId);
+        const linkedBtn =
+          syncedCartBtn?.linkedOrderBtn ??
+          resolveItemOrderButton(cartCheckout, block.id, action.orderButtonId);
         if (linkedBtn?.destination === 'direct_wa') {
           const waContact = resolveItemWaContact(
             cartCheckout,
@@ -1896,6 +1958,10 @@ ${indent}</div>`;
         } else {
           orderTypeLoopAttr = ' data-open-cart="1"';
         }
+      } else if (action.type === 'cart') {
+        orderTypeLoopAttr = ` data-fnb-add="${escapeHtml(block.id)}::act_${escapeHtml(
+          block.id
+        )}"`;
       } else if (action.type === 'whatsapp' && directWaDigits) {
         resolvedHref = buildWaMeUrl(
           directWaDigits,
@@ -1929,24 +1995,36 @@ ${indent}</div>`;
 
       const hiddenSubs = block.content.hiddenSubLayers ?? [];
       const deletedSubs = block.content.deletedSubLayers ?? [];
-      const isIconVisible =
-        !block.content.buttonHideIcon &&
-        !hiddenSubs.includes('button_icon') &&
-        !deletedSubs.includes('button_icon');
-      const isTextVisible =
-        !block.content.buttonHideText &&
-        !hiddenSubs.includes('button_text') &&
-        !deletedSubs.includes('button_text');
+      const isSyncedIconOnly = Boolean(syncedCartBtn?.iconOnly);
+      const isIconVisible = syncedCartBtn
+        ? syncedCartBtn.icon !== 'none' || isSyncedIconOnly
+        : !block.content.buttonHideIcon &&
+          !hiddenSubs.includes('button_icon') &&
+          !deletedSubs.includes('button_icon');
+      const isTextVisible = syncedCartBtn
+        ? !isSyncedIconOnly &&
+          !block.content.buttonHideText &&
+          !hiddenSubs.includes('button_text') &&
+          !deletedSubs.includes('button_text')
+        : !block.content.buttonHideText &&
+          !hiddenSubs.includes('button_text') &&
+          !deletedSubs.includes('button_text');
       const isDisabled = Boolean(block.content.buttonDisabled);
       const disabledPatch = isDisabled ? block.content.buttonStateStyles?.disabled : undefined;
 
       const btnGrad = buildLinearGradientCss(block.style);
       const bg =
         disabledPatch?.bg ??
-        (btnGrad
+        (syncedCartBtn
+          ? sanitizeCssColor(syncedCartBtn.bgColor, '#059669')
+          : btnGrad
           ? block.style.gradientColor1 || '#2563EB'
           : block.content.buttonBg ?? '#2563EB');
-      const fg = disabledPatch?.textColor ?? block.content.buttonText ?? '#FFFFFF';
+      const fg =
+        disabledPatch?.textColor ??
+        (syncedCartBtn
+          ? sanitizeCssColor(syncedCartBtn.textColor, '#FFFFFF')
+          : block.content.buttonText ?? '#FFFFFF');
       const fontSize = block.style.fontSize
         ? `${Math.max(10, Math.min(32, Math.round(block.style.fontSize)))}px`
         : '14px';
@@ -1954,11 +2032,19 @@ ${indent}</div>`;
       const leftIconId = resolveButtonIcon(block.content.buttonIcon, rawLabel);
       const iconSizePx = Math.max(10, Math.min(40, block.content.buttonIconSize ?? 16));
       const rawIconSvg = isIconVisible
-        ? renderButtonIconSvgString(leftIconId, iconSizePx, block.content.buttonIconUrl)
+        ? syncedCartBtn
+          ? renderOrderIconSvgHtml(
+              syncedCartBtn.icon === 'none' ? 'shopping-bag' : syncedCartBtn.icon,
+              syncedCartBtn.iconColor,
+              iconSizePx
+            )
+          : renderButtonIconSvgString(leftIconId, iconSizePx, block.content.buttonIconUrl)
         : '';
       const iconSt = block.content.buttonIconStyle ?? block.content.subLayerStyles?.button_icon;
       const iconWrapParts: string[] = ['display:inline-flex', 'align-items:center', 'justify-content:center'];
-      if (block.content.buttonIconColor || iconSt?.textColor) {
+      if (syncedCartBtn?.iconColor) {
+        iconWrapParts.push(`color:${sanitizeCssColor(syncedCartBtn.iconColor, fg)}`);
+      } else if (block.content.buttonIconColor || iconSt?.textColor) {
         iconWrapParts.push(`color:${sanitizeCssColor(block.content.buttonIconColor || iconSt?.textColor, fg)}`);
       }
       if (iconSt?.backgroundColor && iconSt.backgroundColor !== 'transparent') {
@@ -1994,25 +2080,31 @@ ${indent}</div>`;
       const disabledCss = isDisabled
         ? ` opacity: ${disabledPatch?.opacity !== undefined ? (disabledPatch.opacity / 100).toFixed(2) : '0.55'}; cursor: not-allowed;`
         : '';
-      const btnJustifyCss =
-        block.style.align === 'left'
-          ? 'flex-start'
-          : block.style.align === 'right'
-          ? 'flex-end'
-          : 'center';
+      const btnJustifyCss = syncedCartBtn?.buttonPosition
+        ? resolveToolButtonAlignCss(syncedCartBtn.buttonPosition)
+        : block.style.align === 'left'
+        ? 'flex-start'
+        : block.style.align === 'right'
+        ? 'flex-end'
+        : 'center';
+      const btnPadY = syncedCartBtn?.paddingY ?? 12;
+      const btnPadX = syncedCartBtn?.paddingX ?? (isSyncedIconOnly ? 12 : 18);
+      const btnSizeCss = isSyncedIconOnly
+        ? `padding: ${btnPadY}px ${btnPadX}px; width: auto; align-self: ${btnJustifyCss};`
+        : `padding: ${btnPadY}px ${btnPadX}px;`;
       const commonStyle = `${css}; display: flex; align-items: center; justify-content: ${btnJustifyCss}; gap: 8px; text-decoration: none; font-weight: ${weight}; font-size: ${fontSize}; background-color: ${bg};${
-        !disabledPatch?.bg && btnGrad ? ` background-image: ${btnGrad};` : ''
-      } color: ${fg}; padding: 12px 18px;${disabledCss}`;
+        !disabledPatch?.bg && !syncedCartBtn && btnGrad ? ` background-image: ${btnGrad};` : ''
+      } color: ${fg}; ${btnSizeCss}${disabledCss}`;
 
       if (isDisabled) {
-        return `${indent}<button type="button" disabled${tooltipAttr}${waTrackAttrs} style="${commonStyle} font-family: inherit;">${leftIconHtml}${textHtml}</button>`;
+        return `${indent}<button type="button" disabled${tooltipAttr}${waTrackAttrs} aria-label="${label}" style="${commonStyle} font-family: inherit;">${leftIconHtml}${textHtml}</button>`;
       }
 
       if (hasWaOverride || action.type === 'url') {
         const href = escapeHtml(resolvedHref);
         const targetAttr =
           hasWaOverride || action.openInNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
-        return `${indent}<a href="${href}"${targetAttr}${tooltipAttr}${hoverCls}${waTrackAttrs} style="${commonStyle}">${leftIconHtml}${textHtml}</a>`;
+        return `${indent}<a href="${href}"${targetAttr}${tooltipAttr}${hoverCls}${waTrackAttrs} aria-label="${label}" style="${commonStyle}">${leftIconHtml}${textHtml}</a>`;
       }
 
       const safeId = block.id.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -2029,7 +2121,7 @@ ${indent}</div>`;
         }
       }
       const cursorCss = action.type === 'none' ? 'cursor: default;' : 'cursor: pointer;';
-      return `${indent}<button type="button"${tooltipAttr}${hoverCls}${waTrackAttrs}${directActionAttr} style="${commonStyle} ${cursorCss} font-family: inherit;">${leftIconHtml}${textHtml}</button>`;
+      return `${indent}<button type="button"${tooltipAttr}${hoverCls}${waTrackAttrs}${directActionAttr} aria-label="${label}" style="${commonStyle} ${cursorCss} font-family: inherit;">${leftIconHtml}${textHtml}</button>`;
     }
 
     case 'form': {
@@ -4265,6 +4357,95 @@ ${indent}</div>`;
                 item.category || ''
               }`.toLowerCase();
 
+              const itemUnified = resolveUnifiedCardButtons({
+                blockType: 'fnb_catalog',
+                blockId: block.id,
+                itemId: item.id,
+                content: c,
+                cartCheckout,
+                themeAccent: itemAccent,
+                fallbackWaNumber: whatsappCenter?.mainPhone,
+              });
+              const pSpec = itemUnified.primary;
+              const pPos = itemUnified.buttonPosition;
+              const pBg = sanitizeCssColor(pSpec.bgColor, itemAccent);
+              const pFg = sanitizeCssColor(pSpec.textColor, '#FFFFFF');
+              const pIconColor = sanitizeCssColor(pSpec.iconColor, pFg);
+              const pLabel = (pSpec.label || addButtonLabel || 'Tambah').trim();
+              const isIconOnlyBtn = Boolean(pSpec.iconOnly);
+              const isTextOnlyBtn = pSpec.icon === 'none' && !isIconOnlyBtn;
+              const customPx = pSpec.paddingX;
+              const customPy = pSpec.paddingY;
+              const btnPadCss = isIconOnlyBtn
+                ? customPx !== undefined || customPy !== undefined
+                  ? `padding:${customPy ?? 8}px ${customPx ?? 8}px;`
+                  : 'width:32px; height:32px; padding:0;'
+                : `padding:${customPy ?? 6}px ${customPx ?? 14}px;`;
+              const iconSvg = !isTextOnlyBtn
+                ? `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="${pIconColor}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`
+                : '';
+              const actionControlHtml = pSpec.enabled
+                ? `<div style="flex-shrink:0;">
+${indent}              <button type="button" data-fnb-add="${escapeHtml(block.id)}::${escapeHtml(
+                    item.id
+                  )}" data-add-display="inline-flex" aria-label="${escapeHtml(
+                    pLabel
+                  )}" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; ${btnPadCss} border-radius:9999px; border:0; background:${pBg}; color:${pFg}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 2px 6px rgba(15,23,42,0.12);">${iconSvg}${
+                    isIconOnlyBtn ? '' : `<span>${escapeHtml(pLabel)}</span>`
+                  }</button>
+${indent}              <div data-fnb-stepper="${escapeHtml(block.id)}::${escapeHtml(
+                    item.id
+                  )}" style="display:none; align-items:center; gap:8px; padding:4px; border-radius:9999px; background:${pBg}18;">
+${indent}                <button type="button" data-fnb-dec="${escapeHtml(
+                    block.id
+                  )}::${escapeHtml(
+                    item.id
+                  )}" aria-label="Kurangi" style="width:24px; height:24px; border-radius:9999px; border:0; background:#FFFFFF; color:${pBg}; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 2px rgba(0,0,0,0.08);">-</button>
+${indent}                <span data-fnb-qty="${escapeHtml(block.id)}::${escapeHtml(
+                    item.id
+                  )}" style="min-width:16px; text-align:center; font-size:12px; font-weight:800; font-variant-numeric:tabular-nums;">0</span>
+${indent}                <button type="button" data-fnb-inc="${escapeHtml(
+                    block.id
+                  )}::${escapeHtml(
+                    item.id
+                  )}" aria-label="Tambah" style="width:24px; height:24px; border-radius:9999px; border:0; background:${pBg}; color:${pFg}; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">+</button>
+${indent}              </div>
+${indent}            </div>`
+                : '';
+              const priceElHtml = `<div style="font-size:14px; font-weight:800; color:${itemAccent}; font-variant-numeric:tabular-nums;">${escapeHtml(
+                item.price || 'Rp 0'
+              )}</div>`;
+              const isTopPos =
+                pPos === 'top-left' || pPos === 'top-center' || pPos === 'top-right';
+              const isStackedBottomPos =
+                pPos === 'middle-center' || pPos === 'bottom-left' || pPos === 'bottom-center';
+              const isInlineLeftPos = pPos === 'middle-left';
+              const stackedJustify =
+                pPos === 'top-left' || pPos === 'bottom-left'
+                  ? 'flex-start'
+                  : pPos === 'top-right'
+                  ? 'flex-end'
+                  : 'center';
+              const footerRowHtml = isTopPos
+                ? `${indent}          <div style="display:flex; flex-direction:column; gap:6px; padding-top:2px;">
+${indent}            <div style="display:flex; justify-content:${stackedJustify};">${actionControlHtml}</div>
+${indent}            ${priceElHtml}
+${indent}          </div>`
+                : isStackedBottomPos
+                ? `${indent}          <div style="display:flex; flex-direction:column; gap:6px; padding-top:2px;">
+${indent}            ${priceElHtml}
+${indent}            <div style="display:flex; justify-content:${stackedJustify};">${actionControlHtml}</div>
+${indent}          </div>`
+                : isInlineLeftPos
+                ? `${indent}          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:2px;">
+${indent}            ${actionControlHtml}
+${indent}            ${priceElHtml}
+${indent}          </div>`
+                : `${indent}          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:2px;">
+${indent}            ${priceElHtml}
+${indent}            ${actionControlHtml}
+${indent}          </div>`;
+
               return `${indent}      <div data-fnb-item="${escapeHtml(
                 item.id
               )}" data-fnb-cat-val="${escapeHtml(
@@ -4284,35 +4465,7 @@ ${indent}            <div style="font-size:${titleSize}px; line-height:1.25; fon
               )}</div>
 ${indent}            ${descHtml}
 ${indent}          </div>
-${indent}          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:2px;">
-${indent}            <div style="font-size:14px; font-weight:800; color:${itemAccent}; font-variant-numeric:tabular-nums;">${escapeHtml(
-                item.price || 'Rp 0'
-              )}</div>
-${indent}            <div style="flex-shrink:0;">
-${indent}              <button type="button" data-fnb-add="${escapeHtml(block.id)}::${escapeHtml(
-                item.id
-              )}" style="padding:6px 14px; border-radius:9999px; border:1px solid ${itemAccent}38; background:${itemAccent}14; color:${itemAccent}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;">${escapeHtml(
-                addButtonLabel
-              )}</button>
-${indent}              <div data-fnb-stepper="${escapeHtml(block.id)}::${escapeHtml(
-                item.id
-              )}" style="display:none; align-items:center; gap:8px; padding:4px; border-radius:9999px; background:${itemAccent}16;">
-${indent}                <button type="button" data-fnb-dec="${escapeHtml(
-                block.id
-              )}::${escapeHtml(
-                item.id
-              )}" aria-label="Kurangi" style="width:24px; height:24px; border-radius:9999px; border:0; background:#FFFFFF; color:${itemAccent}; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 2px rgba(0,0,0,0.08);">-</button>
-${indent}                <span data-fnb-qty="${escapeHtml(block.id)}::${escapeHtml(
-                item.id
-              )}" style="min-width:16px; text-align:center; font-size:12px; font-weight:800; font-variant-numeric:tabular-nums;">0</span>
-${indent}                <button type="button" data-fnb-inc="${escapeHtml(
-                block.id
-              )}::${escapeHtml(
-                item.id
-              )}" aria-label="Tambah" style="width:24px; height:24px; border-radius:9999px; border:0; background:${itemAccent}; color:#FFFFFF; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">+</button>
-${indent}              </div>
-${indent}            </div>
-${indent}          </div>
+${footerRowHtml}
 ${indent}        </div>
 ${indent}      </div>`;
             })
@@ -4810,6 +4963,19 @@ ${indent}    <div data-fps-variants style="display:flex; flex-wrap:wrap; align-i
           it.image && /^(data:image\/|https?:\/\/|\/)/i.test(it.image.trim())
             ? it.image.trim()
             : '',
+        lidLogoImage:
+          it.lidLogoImage && /^(data:image\/|https?:\/\/|\/)/i.test(it.lidLogoImage.trim())
+            ? it.lidLogoImage.trim()
+            : '',
+        lidLogoSize:
+          typeof it.lidLogoSize === 'number' && Number.isFinite(it.lidLogoSize)
+            ? Math.max(10, Math.min(100, Math.round(it.lidLogoSize)))
+            : undefined,
+        lidLogoPadding:
+          typeof it.lidLogoPadding === 'number' && Number.isFinite(it.lidLogoPadding)
+            ? Math.max(0, Math.min(48, Math.round(it.lidLogoPadding)))
+            : undefined,
+        lidLogoFit: it.lidLogoFit === 'cover' || it.lidLogoFit === 'contain' ? it.lidLogoFit : undefined,
         boxColorOverride: it.boxColorOverride
           ? sanitizeCssColor(it.boxColorOverride, boxColor)
           : '',
@@ -4850,9 +5016,23 @@ ${indent}  </div>\n`
         typeof c.boxShowcaseBoxHeight === 'number' && Number.isFinite(c.boxShowcaseBoxHeight)
           ? ` data-ibs-box-h="${Math.max(70, Math.min(240, Math.round(c.boxShowcaseBoxHeight)))}"`
           : '';
+      const cardGapAttr =
+        typeof c.boxShowcaseCardGap === 'number' && Number.isFinite(c.boxShowcaseCardGap)
+          ? ` data-ibs-card-gap="${Math.max(8, Math.min(220, Math.round(c.boxShowcaseCardGap)))}"`
+          : '';
       const imgScaleVal = Math.max(40, Math.min(180, Math.round(c.boxShowcaseImageScale ?? 100)));
+      const globalLidLogoRaw = (c.boxShowcaseLidLogoImage || '').trim();
+      const globalLidLogoSafe = /^(data:image\/|https?:\/\/|\/)/i.test(globalLidLogoRaw)
+        ? globalLidLogoRaw
+        : '';
+      const globalLidLogoAttr = globalLidLogoSafe
+        ? ` data-ibs-lid-logo="${escapeHtml(globalLidLogoSafe)}"`
+        : '';
+      const globalLidSizeVal = Math.max(10, Math.min(100, Math.round(c.boxShowcaseLidLogoSize ?? 44)));
+      const globalLidPadVal = Math.max(0, Math.min(48, Math.round(c.boxShowcaseLidLogoPadding ?? 12)));
+      const globalLidFitVal = c.boxShowcaseLidLogoFit === 'cover' ? 'cover' : 'contain';
 
-      return `${indent}<div data-interactive-box-showcase="${escapeHtml(block.id)}" data-ibs-items="${safeItemsJson}" data-ibs-mode="${slideMode}" data-ibs-interval="${intervalMs}" data-ibs-color="${escapeHtml(boxColor)}"${boxWAttr}${boxHAttr} data-ibs-img-scale="${imgScaleVal}" style="${css}; position:relative; overflow:hidden; background:linear-gradient(180deg, ${bgColor} 0%, #FFFFFF 100%); border-radius:${radius}px; padding:14px 0 18px; display:flex; flex-direction:column; justify-content:space-between; user-select:none;">
+      return `${indent}<div data-interactive-box-showcase="${escapeHtml(block.id)}" data-ibs-items="${safeItemsJson}" data-ibs-mode="${slideMode}" data-ibs-interval="${intervalMs}" data-ibs-color="${escapeHtml(boxColor)}"${boxWAttr}${boxHAttr}${cardGapAttr} data-ibs-img-scale="${imgScaleVal}"${globalLidLogoAttr} data-ibs-lid-logo-size="${globalLidSizeVal}" data-ibs-lid-logo-pad="${globalLidPadVal}" data-ibs-lid-logo-fit="${globalLidFitVal}" style="${css}; position:relative; overflow:hidden; background:linear-gradient(180deg, ${bgColor} 0%, #FFFFFF 100%); border-radius:${radius}px; padding:14px 0 18px; display:flex; flex-direction:column; justify-content:space-between; user-select:none;">
 ${headerHtml}${indent}  <div data-ibs-stage style="position:relative; width:100%; height:268px; overflow:hidden; touch-action:pan-y; perspective:1050px; perspective-origin:50% 62%; cursor:${items.length > 1 ? 'grab' : 'default'};"></div>
 ${indent}  <div data-ibs-info style="padding:4px 24px 12px; text-align:center; min-height:78px; display:flex; flex-direction:column; align-items:center; justify-content:center; will-change:transform, opacity;">
 ${indent}    <div data-ibs-cat style="font-size:9.5px; font-weight:600; letter-spacing:0.12em; text-transform:uppercase; color:#9AA0AA; margin-bottom:4px;">${escapeHtml(first.category || '')}</div>
@@ -4860,6 +5040,101 @@ ${indent}    <div data-ibs-title style="font-size:14.5px; font-weight:600; color
 ${indent}    <div data-ibs-price style="font-size:18px; font-weight:800; color:#14161B; font-variant-numeric:tabular-nums; margin-top:6px;">${escapeHtml(first.price || '')}</div>
 ${indent}  </div>
 ${actionsRowHtml}${adminCtaHtml}${indent}</div>`;
+    }
+
+    case 'orbit_menu_showcase': {
+      const c = block.content;
+      const items = c.orbitMenuItems ?? [];
+      if (items.length === 0) return '';
+      const first = items[0];
+      const radius = isMergedSelfCarded ? 0 : Math.max(0, block.style.borderRadius ?? 24);
+      const backdropColor = sanitizeCssColor(c.orbitMenuBackdropColor, '#FBEAE0');
+      const surfaceColor = sanitizeCssColor(c.orbitMenuSurfaceColor, '#FFFFFF');
+      const trackColor = sanitizeCssColor(c.orbitMenuTrackColor, '#B8A398');
+      const arrowColor = sanitizeCssColor(c.orbitMenuArrowColor, '#E16B8C');
+      const accentColor = sanitizeCssColor(c.orbitMenuAccentColor, arrowColor);
+      const heroSize = Math.max(120, Math.min(230, Math.round(c.orbitMenuHeroSize ?? 176)));
+      const thumbSize = Math.max(34, Math.min(78, Math.round(c.orbitMenuThumbSize ?? 54)));
+      const displayMode = c.orbitMenuDisplayMode === 'full_orbit' ? 'full_orbit' : 'screen_priority';
+      const visibleSlots =
+        c.orbitMenuVisibleSlots === 3 ||
+        c.orbitMenuVisibleSlots === 4 ||
+        c.orbitMenuVisibleSlots === 5
+          ? String(c.orbitMenuVisibleSlots)
+          : 'auto';
+      const showTrack = c.orbitMenuShowTrack !== false;
+      const showInfo = c.orbitMenuShowInfo !== false;
+      const showPrice = c.orbitMenuShowPrice !== false;
+      const showDescription = c.orbitMenuShowDescription !== false;
+      const autoplay = Boolean(c.orbitMenuAutoplay);
+      const autoplayMs = Math.round(
+        Math.max(1.8, Math.min(10, c.orbitMenuAutoplaySec ?? 3.5)) * 1000
+      );
+
+      const safeItems = items.map((it) => ({
+        id: it.id,
+        title: it.title || 'Menu Pilihan',
+        category: it.category || '',
+        badge: it.badge || '',
+        price: it.price || '',
+        description: it.description || '',
+        variants: it.variants || '',
+        accentColor: it.accentColor ? sanitizeCssColor(it.accentColor, accentColor) : '',
+        image:
+          it.image && /^(data:image\/|https?:\/\/|\/)/i.test(it.image.trim())
+            ? it.image.trim()
+            : '',
+      }));
+      const safeItemsJson = escapeHtml(JSON.stringify(safeItems));
+
+      const omsUnified = resolveUnifiedCardButtons({
+        blockType: 'orbit_menu_showcase',
+        blockId: block.id,
+        content: c,
+        cartCheckout,
+        themeAccent: accentColor,
+        fallbackWaNumber: whatsappCenter?.mainPhone || c.orbitMenuWhatsappNumber,
+      });
+      const omsPrimaryOn = omsUnified.primary.enabled && !omsUnified.isCardClickMode;
+      const omsSecondaryHtml = renderAdminCtaButtonHtml(
+        block,
+        first.title || 'Menu Pilihan',
+        first.price || '',
+        `${indent}    `,
+        whatsappCenter,
+        c.orbitMenuWhatsappNumber,
+        'Tanya Admin',
+        cartCheckout,
+        accentColor
+      );
+      const omsPrimaryAttrs = ` data-primary-label="${escapeHtml(
+        omsUnified.primary.label
+      )}" data-primary-bg="${escapeHtml(
+        omsUnified.primary.bgColor
+      )}" data-primary-fg="${escapeHtml(omsUnified.primary.textColor)}"${
+        omsUnified.primary.paddingX !== undefined
+          ? ` data-primary-px="${Math.round(omsUnified.primary.paddingX)}"`
+          : ''
+      }${
+        omsUnified.primary.paddingY !== undefined
+          ? ` data-primary-py="${Math.round(omsUnified.primary.paddingY)}"`
+          : ''
+      }`;
+
+      const hasBottomSection =
+        showInfo || showPrice || showDescription || omsPrimaryOn || Boolean(omsSecondaryHtml);
+      const firstBadgeText = (first.badge || first.category || '').trim();
+      const firstImg = safeItems[0]?.image || '';
+
+      return `${indent}<div data-orbit-menu-showcase="${escapeHtml(block.id)}" data-oms-items="${safeItemsJson}" data-oms-backdrop="${escapeHtml(backdropColor)}" data-oms-surface="${escapeHtml(surfaceColor)}" data-oms-track="${escapeHtml(trackColor)}" data-oms-arrow="${escapeHtml(arrowColor)}" data-oms-accent="${escapeHtml(accentColor)}" data-oms-hero-size="${heroSize}" data-oms-thumb-size="${thumbSize}" data-oms-display-mode="${displayMode}" data-oms-visible-slots="${visibleSlots}" data-oms-show-track="${showTrack ? '1' : '0'}" data-oms-show-info="${showInfo ? '1' : '0'}" data-oms-show-price="${showPrice ? '1' : '0'}" data-oms-show-desc="${showDescription ? '1' : '0'}" data-oms-show-cart="${omsPrimaryOn ? '1' : '0'}" data-oms-autoplay="${autoplay ? '1' : '0'}" data-oms-interval="${autoplayMs}"${omsPrimaryAttrs} style="${css}; position:relative; overflow:hidden; background:${isMergedSelfCarded ? 'transparent' : surfaceColor}; border-radius:${radius}px; user-select:none; padding:0;">
+${indent}  <div data-oms-stage style="position:relative; width:100%; height:316px; overflow:hidden; touch-action:pan-y; background:${backdropColor};">
+${firstImg ? `${indent}    <img src="${escapeHtml(firstImg)}" alt="${escapeHtml(first.title || 'Menu')}" referrerpolicy="no-referrer" style="position:absolute; left:50%; bottom:12px; width:${heroSize}px; height:${heroSize}px; margin-left:${-Math.round(heroSize / 2)}px; object-fit:contain; border-radius:9999px; filter:drop-shadow(0 14px 20px rgba(30,22,18,0.2)); z-index:12; pointer-events:none;" />\n` : ''}${indent}  </div>
+${hasBottomSection ? `${indent}  <div data-oms-info-wrap style="position:relative; z-index:14; background:${surfaceColor}; padding:8px 20px 22px; text-align:center; display:flex; flex-direction:column; align-items:center;">
+${indent}    <div style="display:flex; flex-direction:column; align-items:center; max-width:270px;">
+${showInfo ? `${indent}      <span data-oms-badge style="display:${firstBadgeText ? 'inline-block' : 'none'}; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.14em; color:${accentColor}; margin-bottom:4px;">${escapeHtml(firstBadgeText)}</span>
+${indent}      <div data-oms-title style="font-size:16.5px; font-weight:700; color:#1E2430; line-height:1.3;">${escapeHtml(first.title || 'Menu Pilihan')}</div>\n` : ''}${showPrice ? `${indent}      <div data-oms-price style="display:${first.price ? 'block' : 'none'}; margin-top:4px; font-size:16px; font-weight:800; color:#111827; font-variant-numeric:tabular-nums;">${escapeHtml(first.price || '')}</div>\n` : ''}${showDescription ? `${indent}      <p data-oms-desc style="display:${first.description ? 'block' : 'none'}; margin:6px 0 0; font-size:12px; color:#64748B; line-height:1.5;">${escapeHtml(first.description || '')}</p>\n` : ''}${indent}    </div>
+${indent}    <div data-oms-variants style="display:none; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin-top:12px;"></div>
+${omsPrimaryOn ? `${indent}    <div data-oms-cart-actions style="display:flex; align-items:center; justify-content:center; width:100%;${omsUnified.primary.paddingX !== undefined ? '' : ' max-width:230px;'} margin-top:14px;"></div>\n` : ''}${omsSecondaryHtml}${indent}  </div>\n` : ''}${indent}</div>`;
     }
 
     case 'product_box_reveal': {
@@ -6023,21 +6298,44 @@ ${indent}</div>`;
     case 'cart_button': {
       const c = block.content;
       const itemKey = `${escapeHtml(block.id)}::cb_${escapeHtml(block.id)}`;
-      const centerDef = resolveCenterDefaultButtonStyle(cartCheckout, theme);
-      const linkedOrderBtn = resolveBlockOrderButton(cartCheckout, c.actionOrderButtonId);
-      const accent = sanitizeCssColor(c.cartAccentColor, centerDef.bgColor || theme.accentColor || '#059669');
-      const btnTextCol = c.cartAccentColor
-        ? resolveButtonContrastText(accent, '#FFFFFF')
-        : centerDef.textColor;
+      const resolvedBtn = resolveStandaloneToolButtonStyle({
+        blockId: block.id,
+        blockOrderButtonId: c.actionOrderButtonId,
+        cartCheckout,
+        theme,
+        fallbackLabel: c.cartButtonLabel,
+        fallbackBg: c.cartAccentColor,
+        preferBlockBgOverCenter: Boolean(c.cartAccentColor?.trim()),
+      });
+      const linkedOrderBtn = resolvedBtn.linkedOrderBtn;
+      const accent = sanitizeCssColor(resolvedBtn.bgColor, theme.accentColor || '#059669');
+      const btnTextCol = sanitizeCssColor(resolvedBtn.textColor, '#FFFFFF');
+      const btnIconCol = sanitizeCssColor(resolvedBtn.iconColor, btnTextCol);
       const showInfo = c.cartShowProductInfo !== false;
+      const hasProductSpec = Boolean(c.cartProductName?.trim());
       const prodNameRaw = (c.cartProductName || 'Produk Pilihan').trim();
       const prodName = escapeHtml(prodNameRaw);
       const prodDesc = escapeHtml((c.cartProductDesc || '').trim());
       const prodPriceRaw = (c.cartProductPrice || 'Rp 0').trim();
       const prodPrice = escapeHtml(prodPriceRaw);
-      const btnLabel = escapeHtml(
-        (c.cartButtonLabel || linkedOrderBtn?.label || 'Tambah').trim()
-      );
+      const btnLabel = escapeHtml(resolvedBtn.label);
+      const isIconOnly = resolvedBtn.iconOnly;
+      const iconHtml =
+        resolvedBtn.icon !== 'none' || isIconOnly
+          ? renderOrderIconSvgHtml(
+              resolvedBtn.icon === 'none' ? 'shopping-bag' : resolvedBtn.icon,
+              btnIconCol,
+              14
+            )
+          : '';
+      const btnPadY = resolvedBtn.paddingY ?? (isIconOnly ? 9 : 8);
+      const btnPadX = resolvedBtn.paddingX ?? (isIconOnly ? 9 : 14);
+      const btnSizeCss = isIconOnly
+        ? resolvedBtn.paddingX !== undefined || resolvedBtn.paddingY !== undefined
+          ? `padding:${btnPadY}px ${btnPadX}px;`
+          : 'width:36px; height:36px; padding:0;'
+        : `${showInfo ? '' : 'width:100%; '}padding:${btnPadY}px ${btnPadX}px;`;
+      const standaloneJustify = resolveToolButtonAlignCss(resolvedBtn.buttonPosition);
       const imgHtml = c.cartProductImage
         ? `<img src="${escapeHtml(
             c.cartProductImage
@@ -6050,7 +6348,9 @@ ${indent}</div>`;
               : ''
           }<div style="font-size:12.5px; font-weight:800; color:${accent}; margin-top:3px; font-variant-numeric:tabular-nums;">${prodPrice}</div></div></div>`
         : '';
-      const cartSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>`;
+      const btnInnerHtml = `${iconHtml}${isIconOnly ? '' : `<span>${btnLabel}</span>`}`;
+      const btnBaseCss = `display:inline-flex; align-items:center; justify-content:center; gap:6px; ${btnSizeCss} border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;`;
+
       if (linkedOrderBtn?.destination === 'direct_wa') {
         const waContact = resolveItemWaContact(
           cartCheckout,
@@ -6065,8 +6365,8 @@ ${indent}</div>`;
         const waMsg = buildDirectWaOrderMessage({
           template: c.actionOrderMessage || linkedOrderBtn.waMessageTemplate,
           orderTypeLabel: linkedOrderBtn.label,
-          productTitle: prodNameRaw,
-          productPrice: prodPriceRaw,
+          productTitle: showInfo || hasProductSpec ? prodNameRaw : undefined,
+          productPrice: showInfo || hasProductSpec ? prodPriceRaw : undefined,
           storeName: cartCheckout?.storeName,
         });
         const waHref = waDigits
@@ -6075,28 +6375,35 @@ ${indent}</div>`;
         return `${indent}<div data-cart-button="${escapeHtml(
           block.id
         )}" style="${css}; display:flex; align-items:center; justify-content:${
-          showInfo ? 'space-between' : 'center'
+          showInfo ? 'space-between' : standaloneJustify
         }; gap:10px; text-align:left;">
 ${infoHtml ? `${indent}  ${infoHtml}\n` : ''}${indent}  <div style="flex-shrink:0;${
-          showInfo ? '' : ' width:100%; display:flex; justify-content:center;'
+          showInfo ? '' : ` width:100%; display:flex; justify-content:${standaloneJustify};`
         }">
-${indent}    <a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" style="${
-          showInfo ? '' : 'width:100%; '
-        }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:12px; font-weight:700; text-decoration:none; cursor:pointer; font-family:inherit;">${cartSvg}<span>${btnLabel}</span></a>
+${indent}    <a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${btnLabel}" style="${btnBaseCss} text-decoration:none;">${btnInnerHtml}</a>
 ${indent}  </div>
 ${indent}</div>`;
       }
+
+      if (!showInfo && !hasProductSpec) {
+        return `${indent}<div data-cart-button="${escapeHtml(
+          block.id
+        )}" style="${css}; display:flex; align-items:center; justify-content:${standaloneJustify}; gap:10px; text-align:left;">
+${indent}  <div style="flex-shrink:0; width:100%; display:flex; justify-content:${standaloneJustify};">
+${indent}    <button type="button" data-open-cart="1" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>
+${indent}  </div>
+${indent}</div>`;
+      }
+
       return `${indent}<div data-cart-button="${escapeHtml(
         block.id
       )}" style="${css}; display:flex; align-items:center; justify-content:${
-        showInfo ? 'space-between' : 'center'
+        showInfo ? 'space-between' : standaloneJustify
       }; gap:10px; text-align:left;">
 ${infoHtml ? `${indent}  ${infoHtml}\n` : ''}${indent}  <div style="flex-shrink:0;${
-        showInfo ? '' : ' width:100%; display:flex; justify-content:center;'
+        showInfo ? '' : ` width:100%; display:flex; justify-content:${standaloneJustify};`
       }">
-${indent}    <button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" style="${
-        showInfo ? '' : 'width:100%; '
-      }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;">${cartSvg}<span>${btnLabel}</span></button>
+${indent}    <button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>
 ${indent}    <div data-fnb-stepper="${itemKey}" style="display:none; align-items:center; gap:8px; padding:4px 6px; border-radius:9999px; border:1px solid ${accent}; background:#FFFFFF;">
 ${indent}      <button type="button" data-fnb-dec="${itemKey}" aria-label="Kurangi" style="width:24px; height:24px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">-</button>
 ${indent}      <span data-fnb-qty="${itemKey}" style="min-width:18px; text-align:center; font-size:12px; font-weight:800; color:#0F172A; font-variant-numeric:tabular-nums;">0</span>
@@ -6108,21 +6415,59 @@ ${indent}</div>`;
 
     case 'consult_button': {
       const c = block.content;
-      const linkedOrderBtn = c.actionOrderButtonId
-        ? resolveBlockOrderButton(cartCheckout, c.actionOrderButtonId)
+      const explicitMappedId =
+        cartCheckout?.itemOrderButtonMap?.[block.id] || c.actionOrderButtonId;
+      const linkedOrderBtn = explicitMappedId
+        ? resolveItemOrderButton(cartCheckout, block.id, c.actionOrderButtonId)
         : undefined;
-      const accent = sanitizeCssColor(c.consultAccentColor, theme.accentColor || '#059669');
+      const resolvedConsult = resolveStandaloneToolButtonStyle({
+        blockId: block.id,
+        blockOrderButtonId: c.actionOrderButtonId,
+        cartCheckout,
+        theme,
+        fallbackLabel: c.consultButtonLabel?.trim() || linkedOrderBtn?.label || 'Tanya Admin',
+        fallbackBg: c.consultAccentColor,
+        fallbackIcon: 'message-circle',
+        preferBlockBgOverCenter: Boolean(c.consultAccentColor?.trim()),
+      });
+      const accent = sanitizeCssColor(resolvedConsult.bgColor, theme.accentColor || '#059669');
+      const btnTextCol = sanitizeCssColor(resolvedConsult.textColor, '#FFFFFF');
+      const btnIconCol = sanitizeCssColor(resolvedConsult.iconColor, btnTextCol);
       const showInfo = c.consultShowInfo !== false;
       const title = escapeHtml(c.consultTitle?.trim() || 'Konsultasi Admin');
       const desc = escapeHtml(c.consultSubtitle?.trim() || '');
       const btnLabel = escapeHtml(
-        c.consultButtonLabel?.trim() || linkedOrderBtn?.label || 'Tanya Admin'
+        resolvedConsult.hasCustomItemStyle
+          ? resolvedConsult.label
+          : c.consultButtonLabel?.trim() || linkedOrderBtn?.label || 'Tanya Admin'
       );
+      const isIconOnly = resolvedConsult.iconOnly;
       const imgUrl = sanitizeExternalUrl(c.consultImage, '');
-      const chatSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>`;
+      const avatarChatSvg = renderOrderIconSvgHtml('message-circle', accent, 16);
+      const btnIconHtml =
+        resolvedConsult.icon !== 'none' || isIconOnly
+          ? renderOrderIconSvgHtml(
+              resolvedConsult.icon === 'none'
+                ? 'message-circle'
+                : resolvedConsult.hasCustomItemStyle || Boolean(explicitMappedId)
+                ? resolvedConsult.icon
+                : 'message-circle',
+              btnIconCol,
+              14
+            )
+          : '';
+      const btnInnerHtml = `${btnIconHtml}${isIconOnly ? '' : `<span>${btnLabel}</span>`}`;
+      const btnPadY = resolvedConsult.paddingY ?? (isIconOnly ? 9 : 8);
+      const btnPadX = resolvedConsult.paddingX ?? (isIconOnly ? 9 : 14);
+      const btnSizeCss = isIconOnly
+        ? resolvedConsult.paddingX !== undefined || resolvedConsult.paddingY !== undefined
+          ? `padding:${btnPadY}px ${btnPadX}px;`
+          : 'width:36px; height:36px; padding:0;'
+        : `${showInfo ? '' : 'width:100%; '}padding:${btnPadY}px ${btnPadX}px;`;
+      const standaloneJustify = resolveToolButtonAlignCss(resolvedConsult.buttonPosition);
       const imgHtml = imgUrl
         ? `<img src="${escapeHtml(imgUrl)}" alt="${title}" style="width:44px; height:44px; border-radius:12px; object-fit:cover; flex-shrink:0;" />`
-        : `<div style="width:44px; height:44px; border-radius:12px; background:${accent}18; color:${accent}; display:flex; align-items:center; justify-content:center; flex-shrink:0;">${chatSvg}</div>`;
+        : `<div style="width:44px; height:44px; border-radius:12px; background:${accent}18; color:${accent}; display:flex; align-items:center; justify-content:center; flex-shrink:0;">${avatarChatSvg}</div>`;
       const infoHtml = showInfo
         ? `<div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">${imgHtml}<div style="min-width:0; flex:1;"><div style="font-size:13px; font-weight:700; line-height:1.3;">${title}</div>${
             desc
@@ -6130,10 +6475,9 @@ ${indent}</div>`;
               : ''
           }</div></div>`
         : '';
+      const btnBaseCss = `display:inline-flex; align-items:center; justify-content:center; gap:6px; ${btnSizeCss} border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;`;
 
-      let actionBtnHtml = `<button type="button" data-consult-open="consult" style="${
-        showInfo ? '' : 'width:100%; '
-      }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;">${chatSvg}<span>${btnLabel}</span></button>`;
+      let actionBtnHtml = `<button type="button" data-consult-open="consult" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>`;
 
       if (linkedOrderBtn?.destination === 'direct_wa') {
         const waContact = resolveItemWaContact(
@@ -6154,20 +6498,16 @@ ${indent}</div>`;
         const waHref = waDigits
           ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`
           : '#';
-        actionBtnHtml = `<a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" style="${
-          showInfo ? '' : 'width:100%; '
-        }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:12px; font-weight:700; text-decoration:none; cursor:pointer; font-family:inherit;">${chatSvg}<span>${btnLabel}</span></a>`;
+        actionBtnHtml = `<a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${btnLabel}" style="${btnBaseCss} text-decoration:none;">${btnInnerHtml}</a>`;
       } else if (linkedOrderBtn?.destination === 'loop_pesanan') {
-        actionBtnHtml = `<button type="button" data-open-cart="1" style="${
-          showInfo ? '' : 'width:100%; '
-        }display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:9999px; border:0; background:${accent}; color:#FFFFFF; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;">${chatSvg}<span>${btnLabel}</span></button>`;
+        actionBtnHtml = `<button type="button" data-open-cart="1" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>`;
       }
 
       return `${indent}<div data-consult-button="${escapeHtml(block.id)}" style="${css}; display:flex; align-items:center; justify-content:${
-        showInfo ? 'space-between' : 'center'
+        showInfo ? 'space-between' : standaloneJustify
       }; gap:10px; text-align:left;">
 ${infoHtml ? `${indent}  ${infoHtml}\n` : ''}${indent}  <div style="flex-shrink:0;${
-        showInfo ? '' : ' width:100%; display:flex; justify-content:center;'
+        showInfo ? '' : ` width:100%; display:flex; justify-content:${standaloneJustify};`
       }">
 ${indent}    ${actionBtnHtml}
 ${indent}  </div>
@@ -6970,6 +7310,45 @@ export function collectCatalogData(
         })),
       };
     } else if (
+      blk.type === 'orbit_menu_showcase' &&
+      blk.content.orbitMenuShowCartButton !== false &&
+      blk.content.orbitMenuFloatingCartEnabled !== false
+    ) {
+      out[blk.id] = {
+        productType: 'physical',
+        detailEnabled: false,
+        cartEnabled: true,
+        whatsappNumber:
+          blk.content.orbitMenuWhatsappNumber ??
+          blk.content.catalogWhatsappNumber ??
+          '6281234567890',
+        storeName: blk.content.orbitMenuStoreName ?? blk.content.catalogStoreName ?? '',
+        whatsappIntro:
+          blk.content.catalogWhatsappIntro ?? 'Halo, saya ingin memesan menu berikut:',
+        askCustomerInfo: blk.content.catalogAskCustomerInfo ?? true,
+        customerFields: resolveCatalogCustomerFields({
+          catalogProductType: 'physical',
+          catalogCustomerFields: blk.content.catalogCustomerFields,
+        }),
+        shippingEnabled: blk.content.catalogShippingEnabled ?? true,
+        shippingOptions: resolveCatalogShippingOptions(blk.content),
+        pickupNote: '',
+        shippingNote: 'Biaya produk tidak termasuk ongkos kirim (kurir).',
+        items: (blk.content.orbitMenuItems ?? []).map((it) => ({
+          id: it.id,
+          title: it.title,
+          subtitle: it.category || it.badge || '',
+          price: it.price,
+          unitSold: 0,
+          image: it.image || '',
+          url: '#',
+          ctaLabel: 'Pesan Menu',
+          description: it.description || it.category || '',
+          variants: it.variants || '',
+          productType: 'physical' as CatalogProductType,
+        })),
+      };
+    } else if (
       blk.type === 'product_box_reveal' &&
       blk.content.boxRevealShowCartButton !== false &&
       blk.content.boxRevealFloatingCartEnabled !== false
@@ -7227,6 +7606,38 @@ export function collectCatalogData(
             image: blk.content.cardImage || blk.content.src || '',
             url: '#',
             ctaLabel: blk.content.label?.trim() || 'Pesan',
+            description: '',
+            productType: 'physical' as CatalogProductType,
+          },
+        ],
+      };
+    }
+
+    if (blk.content.actionType === 'cart' && !out[blk.id]) {
+      const cartAct = resolveBlockAction(blk);
+      out[blk.id] = {
+        productType: 'physical',
+        detailEnabled: false,
+        cartEnabled: true,
+        whatsappNumber: '6281234567890',
+        storeName: '',
+        whatsappIntro: 'Halo, saya ingin memesan produk berikut:',
+        askCustomerInfo: true,
+        customerFields: resolveCatalogCustomerFields({ catalogProductType: 'physical' }),
+        shippingEnabled: true,
+        shippingOptions: resolveCatalogShippingOptions(blk.content),
+        pickupNote: '',
+        shippingNote: 'Biaya makanan / pesanan tidak termasuk biaya kirim (kurir).',
+        items: [
+          {
+            id: `act_${blk.id}`,
+            title: cartAct.cartName || blk.content.label?.trim() || 'Produk Pilihan',
+            subtitle: '',
+            price: cartAct.cartPrice || 'Rp 0',
+            unitSold: 0,
+            image: cartAct.cartImage || blk.content.cardImage || blk.content.src || '',
+            url: '#',
+            ctaLabel: blk.content.label?.trim() || 'Tambah',
             description: '',
             productType: 'physical' as CatalogProductType,
           },

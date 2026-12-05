@@ -1746,6 +1746,16 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
                       iconColor: c.cardActionButtons.primaryStyleOverride.iconColor
                         ? sanitizeCssColor(c.cardActionButtons.primaryStyleOverride.iconColor, '#FFFFFF')
                         : undefined,
+                      paddingX:
+                        typeof c.cardActionButtons.primaryStyleOverride.paddingX === 'number' &&
+                        Number.isFinite(c.cardActionButtons.primaryStyleOverride.paddingX)
+                          ? Math.max(4, Math.min(80, Math.round(c.cardActionButtons.primaryStyleOverride.paddingX)))
+                          : undefined,
+                      paddingY:
+                        typeof c.cardActionButtons.primaryStyleOverride.paddingY === 'number' &&
+                        Number.isFinite(c.cardActionButtons.primaryStyleOverride.paddingY)
+                          ? Math.max(2, Math.min(32, Math.round(c.cardActionButtons.primaryStyleOverride.paddingY)))
+                          : undefined,
                     }
                   : undefined,
               secondaryEnabled:
@@ -1807,6 +1817,16 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
                       iconOnly:
                         typeof c.cardActionButtons.secondaryStyleOverride.iconOnly === 'boolean'
                           ? c.cardActionButtons.secondaryStyleOverride.iconOnly
+                          : undefined,
+                      paddingX:
+                        typeof c.cardActionButtons.secondaryStyleOverride.paddingX === 'number' &&
+                        Number.isFinite(c.cardActionButtons.secondaryStyleOverride.paddingX)
+                          ? Math.max(4, Math.min(80, Math.round(c.cardActionButtons.secondaryStyleOverride.paddingX)))
+                          : undefined,
+                      paddingY:
+                        typeof c.cardActionButtons.secondaryStyleOverride.paddingY === 'number' &&
+                        Number.isFinite(c.cardActionButtons.secondaryStyleOverride.paddingY)
+                          ? Math.max(2, Math.min(32, Math.round(c.cardActionButtons.secondaryStyleOverride.paddingY)))
                           : undefined,
                     }
                   : undefined,
@@ -2377,6 +2397,14 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                       typeof v.buttonPosition === 'string' && allowedPositions.has(v.buttonPosition)
                         ? (v.buttonPosition as any)
                         : undefined;
+                    const safePadX =
+                      typeof v.paddingX === 'number' && Number.isFinite(v.paddingX)
+                        ? Math.max(4, Math.min(80, Math.round(v.paddingX)))
+                        : undefined;
+                    const safePadY =
+                      typeof v.paddingY === 'number' && Number.isFinite(v.paddingY)
+                        ? Math.max(2, Math.min(32, Math.round(v.paddingY)))
+                        : undefined;
                     return [
                       k.replace(/[^\w:-]/g, '').slice(0, 120),
                       {
@@ -2387,11 +2415,51 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                         ...(safeText ? { textColor: safeText } : {}),
                         ...(safeIconColor ? { iconColor: safeIconColor } : {}),
                         ...(safeButtonPos ? { buttonPosition: safeButtonPos } : {}),
+                        ...(safePadX !== undefined ? { paddingX: safePadX } : {}),
+                        ...(safePadY !== undefined ? { paddingY: safePadY } : {}),
                       },
                     ];
                   })
                   .filter(([, obj]) => Object.keys(obj as object).length > 0)
               )
+            : undefined,
+        defaultOrderButtonStyle:
+          rawCheckout.defaultOrderButtonStyle && typeof rawCheckout.defaultOrderButtonStyle === 'object'
+            ? {
+                ...(typeof rawCheckout.defaultOrderButtonStyle.bgColor === 'string' &&
+                /^#[0-9a-fA-F]{3,8}$/.test(rawCheckout.defaultOrderButtonStyle.bgColor.trim())
+                  ? { bgColor: rawCheckout.defaultOrderButtonStyle.bgColor.trim() }
+                  : {}),
+                ...(typeof rawCheckout.defaultOrderButtonStyle.textColor === 'string' &&
+                /^#[0-9a-fA-F]{3,8}$/.test(rawCheckout.defaultOrderButtonStyle.textColor.trim())
+                  ? { textColor: rawCheckout.defaultOrderButtonStyle.textColor.trim() }
+                  : {}),
+                ...(typeof rawCheckout.defaultOrderButtonStyle.iconColor === 'string' &&
+                /^#[0-9a-fA-F]{3,8}$/.test(rawCheckout.defaultOrderButtonStyle.iconColor.trim())
+                  ? { iconColor: rawCheckout.defaultOrderButtonStyle.iconColor.trim() }
+                  : {}),
+                ...(typeof rawCheckout.defaultOrderButtonStyle.icon === 'string'
+                  ? { icon: rawCheckout.defaultOrderButtonStyle.icon as any }
+                  : {}),
+                ...(typeof rawCheckout.defaultOrderButtonStyle.paddingX === 'number' &&
+                Number.isFinite(rawCheckout.defaultOrderButtonStyle.paddingX)
+                  ? {
+                      paddingX: Math.max(
+                        4,
+                        Math.min(80, Math.round(rawCheckout.defaultOrderButtonStyle.paddingX))
+                      ),
+                    }
+                  : {}),
+                ...(typeof rawCheckout.defaultOrderButtonStyle.paddingY === 'number' &&
+                Number.isFinite(rawCheckout.defaultOrderButtonStyle.paddingY)
+                  ? {
+                      paddingY: Math.max(
+                        2,
+                        Math.min(32, Math.round(rawCheckout.defaultOrderButtonStyle.paddingY))
+                      ),
+                    }
+                  : {}),
+              }
             : undefined,
         waContacts: Array.isArray(rawCheckout.waContacts)
           ? rawCheckout.waContacts.slice(0, 30).map((c: any, idx: number) => ({

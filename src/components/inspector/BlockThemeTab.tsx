@@ -101,6 +101,12 @@ function getBlockAccentField(block: BuilderBlock): {
         label: 'Warna Aksen Slide Mix Rasa',
         value: c.slideMixAccentColor || '',
       };
+    case 'orbit_menu_showcase':
+      return {
+        key: 'orbitMenuAccentColor',
+        label: 'Warna Aksen Orbit Menu',
+        value: c.orbitMenuAccentColor || '',
+      };
     case 'category_tabs':
       return { key: 'categoryActiveBg', label: 'Warna Tab Aktif', value: c.categoryActiveBg || '' };
     case 'catalog':

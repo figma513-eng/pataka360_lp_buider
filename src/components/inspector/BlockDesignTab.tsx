@@ -1484,14 +1484,15 @@ export function BlockDesignTab({
               )}
             </div>
 
-            {/* Ukuran Box (Lebar & Tinggi) + Ukuran Gambar dalam Box */}
+            {/* Ukuran Box (Lebar & Tinggi), Jarak Antar Card & Gambar */}
             <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#17243D]">
-                  Ukuran Box & Gambar Produk
+                  Ukuran Box, Jarak & Gambar
                 </span>
                 {(c.boxShowcaseBoxWidth != null ||
                   c.boxShowcaseBoxHeight != null ||
+                  c.boxShowcaseCardGap != null ||
                   (c.boxShowcaseImageScale != null && c.boxShowcaseImageScale !== 100)) && (
                   <button
                     type="button"
@@ -1499,6 +1500,7 @@ export function BlockDesignTab({
                       updateContent({
                         boxShowcaseBoxWidth: undefined,
                         boxShowcaseBoxHeight: undefined,
+                        boxShowcaseCardGap: undefined,
                         boxShowcaseImageScale: 100,
                       })
                     }
@@ -1531,6 +1533,17 @@ export function BlockDesignTab({
                 onChange={(val) => updateContent({ boxShowcaseBoxHeight: val })}
               />
               <SliderRow
+                label="Jarak Antar Card"
+                value={
+                  c.boxShowcaseCardGap != null ? `${c.boxShowcaseCardGap}px` : 'Otomatis'
+                }
+                min={8}
+                max={220}
+                step={2}
+                current={c.boxShowcaseCardGap ?? 56}
+                onChange={(val) => updateContent({ boxShowcaseCardGap: val })}
+              />
+              <SliderRow
                 label="Ukuran Gambar dalam Box"
                 value={`${c.boxShowcaseImageScale ?? 100}%`}
                 min={40}
@@ -1538,6 +1551,24 @@ export function BlockDesignTab({
                 step={5}
                 current={c.boxShowcaseImageScale ?? 100}
                 onChange={(val) => updateContent({ boxShowcaseImageScale: val })}
+              />
+              <SliderRow
+                label="Jarak Tepi Gambar Tutup (0px = Penuh)"
+                value={`${c.boxShowcaseLidLogoPadding ?? 12}px`}
+                min={0}
+                max={48}
+                step={1}
+                current={c.boxShowcaseLidLogoPadding ?? 12}
+                onChange={(val) => updateContent({ boxShowcaseLidLogoPadding: val })}
+              />
+              <SliderRow
+                label="Ukuran Gambar Tutup Box"
+                value={`${c.boxShowcaseLidLogoSize ?? 44}%`}
+                min={10}
+                max={100}
+                step={2}
+                current={c.boxShowcaseLidLogoSize ?? 44}
+                onChange={(val) => updateContent({ boxShowcaseLidLogoSize: val })}
               />
             </div>
 
@@ -1570,6 +1601,264 @@ export function BlockDesignTab({
                   onChange={(e) => updateContent({ boxShowcaseBgColor: e.target.value })}
                   className="flex-1 px-2 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white font-mono"
                 />
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      case 'orbit_menu_showcase': {
+        const backdropColor = c.orbitMenuBackdropColor || '#FBEAE0';
+        const surfaceColor = c.orbitMenuSurfaceColor || '#FFFFFF';
+        const trackColor = c.orbitMenuTrackColor || '#B8A398';
+        const arrowColor = c.orbitMenuArrowColor || '#E16B8C';
+        const accentColor = c.orbitMenuAccentColor || '#E16B8C';
+        const heroSize = c.orbitMenuHeroSize ?? 176;
+        const thumbSize = c.orbitMenuThumbSize ?? 54;
+        const BACKDROP_PRESETS = [
+          { hex: '#FBEAE0', label: 'Peach Lembut' },
+          { hex: '#FEF3C7', label: 'Krem Hangat' },
+          { hex: '#DCFCE7', label: 'Mint Segar' },
+          { hex: '#FCE7F3', label: 'Blush Pink' },
+          { hex: '#E0F2FE', label: 'Biru Langit' },
+          { hex: '#EDE9FE', label: 'Lavender' },
+        ];
+        return (
+          <div className="space-y-3">
+            {/* Warna Latar Atas (Lengkungan Orbit) */}
+            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
+              <div className="text-xs font-bold text-[#17243D]">Warna Latar Orbit Atas</div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={backdropColor}
+                  onChange={(e) => updateContent({ orbitMenuBackdropColor: e.target.value })}
+                  className="w-10 h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                />
+                <input
+                  type="text"
+                  value={backdropColor}
+                  onChange={(e) => updateContent({ orbitMenuBackdropColor: e.target.value })}
+                  className="flex-1 px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white font-mono"
+                />
+              </div>
+              <div className="grid grid-cols-6 gap-1.5">
+                {BACKDROP_PRESETS.map((p) => (
+                  <button
+                    key={p.hex}
+                    type="button"
+                    title={p.label}
+                    onClick={() => updateContent({ orbitMenuBackdropColor: p.hex })}
+                    style={{ backgroundColor: p.hex }}
+                    className={`h-6 rounded-md border-2 cursor-pointer transition-transform hover:scale-105 ${
+                      backdropColor.toLowerCase() === p.hex.toLowerCase()
+                        ? 'border-[#17243D] scale-105'
+                        : 'border-white shadow-2xs'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Warna Permukaan Card, Garis Orbit & Panah */}
+            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+              <div className="text-xs font-bold text-[#17243D]">Warna Card, Garis & Tombol</div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
+                    Card Bawah
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      value={surfaceColor}
+                      onChange={(e) => updateContent({ orbitMenuSurfaceColor: e.target.value })}
+                      className="w-8 h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={surfaceColor}
+                      onChange={(e) => updateContent({ orbitMenuSurfaceColor: e.target.value })}
+                      className="min-w-0 flex-1 px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white font-mono"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
+                    Garis Orbit
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      value={trackColor}
+                      onChange={(e) => updateContent({ orbitMenuTrackColor: e.target.value })}
+                      className="w-8 h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={trackColor}
+                      onChange={(e) => updateContent({ orbitMenuTrackColor: e.target.value })}
+                      className="min-w-0 flex-1 px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white font-mono"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
+                    Ikon Panah
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      value={arrowColor}
+                      onChange={(e) => updateContent({ orbitMenuArrowColor: e.target.value })}
+                      className="w-8 h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={arrowColor}
+                      onChange={(e) => updateContent({ orbitMenuArrowColor: e.target.value })}
+                      className="min-w-0 flex-1 px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white font-mono"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#51637D] mb-1">
+                    Warna Aksen
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      value={accentColor}
+                      onChange={(e) =>
+                        updateAccentContent({
+                          orbitMenuAccentColor: e.target.value,
+                          orbitMenuFloatingCartBg: e.target.value,
+                        })
+                      }
+                      className="w-8 h-7 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={accentColor}
+                      onChange={(e) =>
+                        updateAccentContent({
+                          orbitMenuAccentColor: e.target.value,
+                          orbitMenuFloatingCartBg: e.target.value,
+                        })
+                      }
+                      className="min-w-0 flex-1 px-1.5 py-1 text-[11px] rounded border border-[#DCE5EF] bg-white font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Ukuran Piring Utama & Mini Orbit */}
+            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#17243D]">Ukuran Piring & Orbit</span>
+                {(heroSize !== 176 || thumbSize !== 54) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateContent({
+                        orbitMenuHeroSize: 176,
+                        orbitMenuThumbSize: 54,
+                      })
+                    }
+                    className="text-[11px] font-semibold text-[#00A872] hover:underline cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+              <SliderRow
+                label="Ukuran Menu Utama (Tengah)"
+                value={`${heroSize}px`}
+                min={120}
+                max={230}
+                step={2}
+                current={heroSize}
+                onChange={(val) => updateContent({ orbitMenuHeroSize: val })}
+              />
+              <SliderRow
+                label="Ukuran Menu Kecil (Orbit)"
+                value={`${thumbSize}px`}
+                min={34}
+                max={78}
+                step={2}
+                current={thumbSize}
+                onChange={(val) => updateContent({ orbitMenuThumbSize: val })}
+              />
+            </div>
+
+            {/* Prioritas Tampilan Layar & Slot Lengkung Atas */}
+            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
+              <div>
+                <span className="block text-xs font-bold text-[#17243D]">
+                  Prioritas Tampilan Layar
+                </span>
+                <p className="text-[10px] text-[#5B6B82] mt-0.5 leading-snug">
+                  Menjaga menu (termasuk 2–5 menu) tetap tampil seimbang di lengkung atas layar tanpa tertutup lengkungan putih.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    { id: 'screen_priority', label: 'Prioritas Layar' },
+                    { id: 'full_orbit', label: 'Orbit Penuh 360°' },
+                  ] as const
+                ).map((opt) => {
+                  const currentMode =
+                    c.orbitMenuDisplayMode === 'full_orbit' ? 'full_orbit' : 'screen_priority';
+                  const active = currentMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateContent({ orbitMenuDisplayMode: opt.id })}
+                      className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#00A872] text-white border-[#00A872] shadow-xs'
+                          : 'bg-white text-[#334155] border-[#DCE5EF] hover:border-[#94A3B8]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div>
+                <span className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                  Jumlah Menu di Lengkung Layar
+                </span>
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      { id: 'auto', label: 'Auto' },
+                      { id: 3, label: '3' },
+                      { id: 4, label: '4' },
+                      { id: 5, label: '5' },
+                    ] as const
+                  ).map((opt) => {
+                    const currentSlots = c.orbitMenuVisibleSlots ?? 'auto';
+                    const active = currentSlots === opt.id;
+                    return (
+                      <button
+                        key={String(opt.id)}
+                        type="button"
+                        onClick={() => updateContent({ orbitMenuVisibleSlots: opt.id })}
+                        className={`px-1.5 py-1 rounded-md text-[11px] font-semibold border transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#17243D] text-white border-[#17243D]'
+                            : 'bg-white text-[#334155] border-[#DCE5EF] hover:border-[#94A3B8]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>

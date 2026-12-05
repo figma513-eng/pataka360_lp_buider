@@ -1110,6 +1110,7 @@ export const UI_LABEL_CATALOG: UiLabelCatalogItem[] = [
   { key: 'alat.tool.text', category: 'alat', defaultLabel: 'Teks', scopeNote: 'Item Alat' },
   { key: 'alat.tool.image', category: 'alat', defaultLabel: 'Gambar', scopeNote: 'Item Alat' },
   { key: 'alat.tool.button', category: 'alat', defaultLabel: 'Tombol Tautan', scopeNote: 'Item Alat' },
+  { key: 'alat.tool.order_button', category: 'alat', defaultLabel: 'Tombol Pesan', scopeNote: 'Item Alat' },
   { key: 'alat.tool.cart_button', category: 'alat', defaultLabel: 'Tombol Keranjang', scopeNote: 'Item Alat' },
   { key: 'alat.tool.consult_button', category: 'alat', defaultLabel: 'Tombol Konsultasi', scopeNote: 'Item Alat' },
   { key: 'alat.tool.back_button', category: 'alat', defaultLabel: 'Tombol Kembali', scopeNote: 'Item Alat' },

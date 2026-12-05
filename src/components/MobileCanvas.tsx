@@ -43,6 +43,7 @@ import {
   FnbHeroSlideItem,
   FnbMenuItem,
   InteractiveBoxItem,
+  OrbitMenuItem,
   PageTheme,
   ProductBoxRevealItem,
   ViewportBreakpoint,
@@ -74,6 +75,7 @@ import {
   buildLineClampStyle,
   getActionBadgeLabel,
   isTopFloatingCartPosition,
+  resolveBlockAction,
   resolveProjectFloatingCartConfig,
   resolveUniversalCartMeta,
 } from '../utils/universalLayerHelpers';
@@ -118,6 +120,7 @@ import { OrderButtonIcon } from './OrderButtonIcon';
 import { UnifiedCardActionBar } from './UnifiedCardActionBar';
 import {
   resolveCenterDefaultButtonStyle,
+  resolveStandaloneToolButtonStyle,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
 import {
@@ -142,6 +145,7 @@ import {
   DropPosition,
   LONG_PRESS_DRAG_MS,
   LONG_PRESS_MOVE_TOLERANCE_PX,
+  ToolBlockPreset,
   autoScrollEdgeContainer,
   clearActiveDragSession,
   computeSmartDropPosition,
@@ -150,6 +154,7 @@ import {
   getActiveDragSession,
   isInteractiveDragTarget,
   isTargetInsideDragged,
+  isToolBlockPreset,
   readUnifiedDragPayload,
   writeExistingBlockDrag,
 } from '../utils/dragHelpers';
@@ -166,6 +171,7 @@ import { InteractiveBoxShowcase } from './InteractiveBoxShowcase';
 import { ProductBoxReveal } from './ProductBoxReveal';
 import { MixRasaConfigurator, parseMixRasaPrice } from './MixRasaConfigurator';
 import { SlideMixRasaBlock } from './SlideMixRasaBlock';
+import { OrbitMenuShowcase } from './OrbitMenuShowcase';
 import { FnbHeroSlider } from './FnbHeroSlider';
 import { MapsPlaceCard } from './MapsPlaceCard';
 import { PhotoCarousel } from './PhotoCarousel';
@@ -229,7 +235,7 @@ interface MobileCanvasProps {
     type: BlockType,
     targetId?: string,
     position?: 'before' | 'after' | 'inside',
-    toolPreset?: 'png' | 'section_header'
+    toolPreset?: ToolBlockPreset
   ) => void;
   onDropSection: (
     sectionId: string,
@@ -249,7 +255,7 @@ interface MobileCanvasProps {
   onDropNewBlockToCardFooter?: (
     cardId: string,
     type: BlockType,
-    toolPreset?: 'png' | 'section_header'
+    toolPreset?: ToolBlockPreset
   ) => void;
   onDropSectionToCardFooter?: (sectionId: string, cardId: string) => void;
   onDropItemTemplateToCardFooter?: (templateId: string, cardId: string) => void;
@@ -259,7 +265,7 @@ interface MobileCanvasProps {
     zone: 'top' | 'item',
     itemId: string | null,
     type: BlockType,
-    toolPreset?: 'png' | 'section_header'
+    toolPreset?: ToolBlockPreset
   ) => void;
   onMoveBlockToZone?: (
     draggedId: string,
@@ -1386,9 +1392,7 @@ export function MobileCanvas({
             zone,
             targetItemId,
             payload.newBlockType,
-            payload.blockPreset === 'png' || payload.blockPreset === 'section_header'
-              ? payload.blockPreset
-              : undefined
+            isToolBlockPreset(payload.blockPreset) ? payload.blockPreset : undefined
           );
         } else if (payload.sectionId && onDropSectionToZone) {
           onDropSectionToZone(payload.sectionId, targetId, zone, targetItemId);
@@ -1408,9 +1412,7 @@ export function MobileCanvas({
           payload.newBlockType,
           targetId,
           pos,
-          payload.blockPreset === 'png' || payload.blockPreset === 'section_header'
-            ? payload.blockPreset
-            : undefined
+          isToolBlockPreset(payload.blockPreset) ? payload.blockPreset : undefined
         );
       } else if (payload.sectionId) {
         onDropSection(payload.sectionId, targetId, pos);
@@ -3112,20 +3114,42 @@ export function MobileCanvas({
           })())}
 
         {block.type === 'button' && (() => {
-          const btnLabel = block.content.label || 'Tombol Link';
+          const btnAction = resolveBlockAction(block);
+          const isCartLinkedBtn =
+            (btnAction.type === 'order_type' || btnAction.type === 'cart') &&
+            block.content.buttonSyncCartStyle !== false;
+          const cartSync = isCartLinkedBtn
+            ? resolveStandaloneToolButtonStyle({
+                blockId: block.id,
+                blockOrderButtonId: btnAction.orderButtonId,
+                cartCheckout,
+                theme,
+                fallbackLabel: block.content.label?.trim() || undefined,
+                fallbackBg: block.content.buttonBg || theme.accentColor,
+                fallbackTextColor: block.content.buttonText || '#FFFFFF',
+                fallbackIcon: 'shopping-bag',
+                preferBlockBgOverCenter: false,
+              })
+            : null;
+          const btnLabel =
+            cartSync && (cartSync.hasCustomItemStyle || !block.content.label?.trim())
+              ? cartSync.label
+              : block.content.label || cartSync?.label || 'Tombol Link';
           const leftIcon = resolveButtonIcon(block.content.buttonIcon, btnLabel);
           const btnGrad = buildLinearGradientCss(s);
           const hiddenSubs = new Set(block.content.hiddenSubLayers ?? []);
           const deletedSubs = new Set(block.content.deletedSubLayers ?? []);
-          const showIconLayer =
-            !block.content.buttonHideIcon &&
-            !hiddenSubs.has('button_icon') &&
-            !deletedSubs.has('button_icon') &&
-            (leftIcon !== 'none' || Boolean(sanitizeIconUrl(block.content.buttonIconUrl)));
-          const showTextLayer =
-            !block.content.buttonHideText &&
-            !hiddenSubs.has('button_text') &&
-            !deletedSubs.has('button_text');
+          const showIconLayer = cartSync
+            ? cartSync.icon !== 'none' && !hiddenSubs.has('button_icon') && !deletedSubs.has('button_icon')
+            : !block.content.buttonHideIcon &&
+              !hiddenSubs.has('button_icon') &&
+              !deletedSubs.has('button_icon') &&
+              (leftIcon !== 'none' || Boolean(sanitizeIconUrl(block.content.buttonIconUrl)));
+          const showTextLayer = cartSync
+            ? !cartSync.iconOnly && !hiddenSubs.has('button_text') && !deletedSubs.has('button_text')
+            : !block.content.buttonHideText &&
+              !hiddenSubs.has('button_text') &&
+              !deletedSubs.has('button_text');
 
           const activeStateKey = block.content.buttonDisabled
             ? 'disabled'
@@ -3136,88 +3160,139 @@ export function MobileCanvas({
           const iconPx = Math.max(10, Math.min(48, block.content.buttonIconSize ?? 16));
           const resolvedBtnBg =
             statePatch?.bg ||
-            (btnGrad ? s.gradientColor1 || '#EA580C' : block.content.buttonBg ?? theme.accentColor);
+            (cartSync
+              ? cartSync.bgColor
+              : btnGrad
+              ? s.gradientColor1 || '#EA580C'
+              : block.content.buttonBg ?? theme.accentColor);
           const resolvedBtnText =
-            statePatch?.textColor || textSubStyle?.textColor || block.content.buttonText || '#FFFFFF';
-          const resolvedIconColor =
-            block.content.buttonIconColor || iconSubStyle?.textColor || resolvedBtnText;
+            statePatch?.textColor ||
+            (cartSync ? cartSync.textColor : textSubStyle?.textColor || block.content.buttonText || '#FFFFFF');
+          const resolvedIconColor = cartSync
+            ? cartSync.iconColor
+            : block.content.buttonIconColor || iconSubStyle?.textColor || resolvedBtnText;
           const isIconSelected =
             !hideSelectionIndicators && isSelected && selectedSubLayerId === 'button_icon';
           const isTextSelected =
             !hideSelectionIndicators && isSelected && selectedSubLayerId === 'button_text';
+          const hasCartPad = Boolean(
+            cartSync && (cartSync.paddingX !== undefined || cartSync.paddingY !== undefined)
+          );
+          const cartAlignJustify =
+            cartSync?.buttonPosition === 'top-left' ||
+            cartSync?.buttonPosition === 'middle-left' ||
+            cartSync?.buttonPosition === 'bottom-left'
+              ? 'justify-start'
+              : cartSync?.buttonPosition === 'top-right' ||
+                cartSync?.buttonPosition === 'middle-right' ||
+                cartSync?.buttonPosition === 'bottom-right'
+              ? 'justify-end'
+              : 'justify-center';
 
           return (
-            <div
-              title={block.content.buttonTooltip || undefined}
-              className={`w-full py-3 px-4 font-semibold text-sm flex items-center justify-center gap-2 transition-all ${
-                block.content.buttonDisabled ? 'opacity-55 cursor-not-allowed' : ''
-              }`}
-              style={{
-                backgroundColor: resolvedBtnBg,
-                backgroundImage: statePatch?.bg ? undefined : btnGrad || undefined,
-                color: resolvedBtnText,
-                borderRadius: `${s.borderRadius}px`,
-                borderColor: statePatch?.borderColor || undefined,
-                borderWidth: statePatch?.borderColor ? '1px' : undefined,
-                borderStyle: statePatch?.borderColor ? 'solid' : undefined,
-                opacity:
-                  typeof statePatch?.opacity === 'number'
-                    ? statePatch.opacity / 100
-                    : undefined,
-                transform:
-                  typeof statePatch?.scale === 'number' && statePatch.scale !== 100
-                    ? `scale(${statePatch.scale / 100})`
-                    : undefined,
-                justifyContent:
-                  s.align === 'left'
-                    ? 'flex-start'
-                    : s.align === 'right'
-                    ? 'flex-end'
-                    : 'center',
-              }}
-            >
-              {showIconLayer && (
-                <span
-                  data-canvas-sublayer="button_icon"
-                  data-button-sublayer="button_icon"
-                  title={block.content.buttonIconTooltip || undefined}
-                  style={{
-                    color: resolvedIconColor,
-                    backgroundColor:
-                      iconSubStyle?.backgroundColor && iconSubStyle.backgroundColor !== 'transparent'
-                        ? iconSubStyle.backgroundColor
-                        : undefined,
-                    borderRadius:
-                      typeof iconSubStyle?.borderRadius === 'number'
-                        ? `${iconSubStyle.borderRadius}px`
-                        : undefined,
-                    padding:
-                      typeof iconSubStyle?.padding === 'number' && iconSubStyle.padding > 0
-                        ? `${iconSubStyle.padding}px`
-                        : undefined,
-                    opacity:
-                      typeof iconSubStyle?.opacity === 'number'
-                        ? iconSubStyle.opacity / 100
-                        : undefined,
-                    transform:
-                      typeof iconSubStyle?.transformRotate === 'number' && iconSubStyle.transformRotate !== 0
-                        ? `rotate(${iconSubStyle.transformRotate}deg)`
-                        : undefined,
-                  }}
-                  className={`inline-flex items-center justify-center shrink-0 transition-all ${
-                    isIconSelected ? 'outline-2 outline-[#00C98A] outline-offset-2 rounded' : ''
-                  }`}
-                >
-                  <ButtonGlyph
-                    icon={leftIcon}
-                    iconUrl={block.content.buttonIconUrl}
-                    strokeWidth={block.content.buttonIconStrokeWidth ?? 2}
-                    className="shrink-0"
-                    style={{ width: `${iconPx}px`, height: `${iconPx}px`, color: resolvedIconColor }}
-                  />
-                </span>
-              )}
-              {showTextLayer && (
+            <div className={cartSync ? `w-full flex ${cartAlignJustify}` : 'w-full'}>
+              <div
+                title={block.content.buttonTooltip || undefined}
+                className={`${
+                  cartSync && (cartSync.iconOnly || cartSync.paddingX !== undefined)
+                    ? 'inline-flex max-w-full'
+                    : 'w-full flex'
+                } ${hasCartPad || cartSync?.iconOnly ? '' : 'py-3 px-4'} font-semibold text-sm items-center justify-center gap-2 transition-all ${
+                  block.content.buttonDisabled ? 'opacity-55 cursor-not-allowed' : ''
+                }`}
+                style={{
+                  backgroundColor: resolvedBtnBg,
+                  backgroundImage: statePatch?.bg || cartSync ? undefined : btnGrad || undefined,
+                  color: resolvedBtnText,
+                  borderRadius: cartSync?.iconOnly ? '9999px' : `${s.borderRadius}px`,
+                  borderColor: statePatch?.borderColor || undefined,
+                  borderWidth: statePatch?.borderColor ? '1px' : undefined,
+                  borderStyle: statePatch?.borderColor ? 'solid' : undefined,
+                  ...(cartSync?.iconOnly
+                    ? hasCartPad
+                      ? {
+                          paddingLeft: cartSync.paddingX ?? 10,
+                          paddingRight: cartSync.paddingX ?? 10,
+                          paddingTop: cartSync.paddingY ?? 10,
+                          paddingBottom: cartSync.paddingY ?? 10,
+                        }
+                      : { width: 40, height: 40, padding: 0 }
+                    : hasCartPad
+                    ? {
+                        paddingLeft: cartSync?.paddingX ?? 18,
+                        paddingRight: cartSync?.paddingX ?? 18,
+                        paddingTop: cartSync?.paddingY ?? 10,
+                        paddingBottom: cartSync?.paddingY ?? 10,
+                      }
+                    : {}),
+                  opacity:
+                    typeof statePatch?.opacity === 'number'
+                      ? statePatch.opacity / 100
+                      : undefined,
+                  transform:
+                    typeof statePatch?.scale === 'number' && statePatch.scale !== 100
+                      ? `scale(${statePatch.scale / 100})`
+                      : undefined,
+                  justifyContent:
+                    cartSync?.iconOnly
+                      ? 'center'
+                      : s.align === 'left'
+                      ? 'flex-start'
+                      : s.align === 'right'
+                      ? 'flex-end'
+                      : 'center',
+                }}
+              >
+                {showIconLayer && (
+                  <span
+                    data-canvas-sublayer="button_icon"
+                    data-button-sublayer="button_icon"
+                    title={block.content.buttonIconTooltip || undefined}
+                    style={{
+                      color: resolvedIconColor,
+                      backgroundColor:
+                        iconSubStyle?.backgroundColor && iconSubStyle.backgroundColor !== 'transparent'
+                          ? iconSubStyle.backgroundColor
+                          : undefined,
+                      borderRadius:
+                        typeof iconSubStyle?.borderRadius === 'number'
+                          ? `${iconSubStyle.borderRadius}px`
+                          : undefined,
+                      padding:
+                        typeof iconSubStyle?.padding === 'number' && iconSubStyle.padding > 0
+                          ? `${iconSubStyle.padding}px`
+                          : undefined,
+                      opacity:
+                        typeof iconSubStyle?.opacity === 'number'
+                          ? iconSubStyle.opacity / 100
+                          : undefined,
+                      transform:
+                        typeof iconSubStyle?.transformRotate === 'number' && iconSubStyle.transformRotate !== 0
+                          ? `rotate(${iconSubStyle.transformRotate}deg)`
+                          : undefined,
+                    }}
+                    className={`inline-flex items-center justify-center shrink-0 transition-all ${
+                      isIconSelected ? 'outline-2 outline-[#00C98A] outline-offset-2 rounded' : ''
+                    }`}
+                  >
+                    {cartSync ? (
+                      <OrderButtonIcon
+                        icon={cartSync.icon}
+                        className="shrink-0"
+                        style={{ width: `${iconPx}px`, height: `${iconPx}px`, color: resolvedIconColor }}
+                      />
+                    ) : (
+                      <ButtonGlyph
+                        icon={leftIcon}
+                        iconUrl={block.content.buttonIconUrl}
+                        strokeWidth={block.content.buttonIconStrokeWidth ?? 2}
+                        className="shrink-0"
+                        style={{ width: `${iconPx}px`, height: `${iconPx}px`, color: resolvedIconColor }}
+                      />
+                    )}
+                  </span>
+                )}
+                {showTextLayer && (
                 <span
                   data-canvas-sublayer="button_text"
                   data-button-sublayer="button_text"
@@ -3262,6 +3337,7 @@ export function MobileCanvas({
                   {btnLabel}
                 </span>
               )}
+              </div>
             </div>
           );
         })()}
@@ -3642,6 +3718,15 @@ export function MobileCanvas({
                   }
 
                   // default horizontal list layout
+                  const catPos = itemButtons.buttonPosition;
+                  const catSingleInline =
+                    showCatalogBar &&
+                    !itemButtons.secondary.enabled &&
+                    (itemButtons.layout === 'compact' ||
+                      Boolean(itemButtons.primary.iconOnly) ||
+                      catPos === 'middle-right' ||
+                      catPos === 'bottom-right' ||
+                      catPos === 'middle-left');
                   return (
                     <div
                       key={item.id}
@@ -3665,33 +3750,46 @@ export function MobileCanvas({
                             {item.subtitle}
                           </div>
                           <div
-                            className="text-[11px] font-semibold mt-1 tabular-nums"
-                            style={{ color: theme.accentColor }}
+                            className={`mt-1 ${
+                              catSingleInline ? 'flex items-center justify-between gap-2' : ''
+                            }`}
                           >
-                            {item.price}
-                            <span className="opacity-70 font-normal">{unitSoldText}</span>
+                            {catSingleInline && catPos === 'middle-left' && (
+                              <UnifiedCardActionBar
+                                buttons={itemButtons}
+                                dense
+                                inline
+                                isEditor
+                                className="shrink-0"
+                              />
+                            )}
+                            <div
+                              className="text-[11px] font-semibold tabular-nums truncate"
+                              style={{ color: theme.accentColor }}
+                            >
+                              {item.price}
+                              <span className="opacity-70 font-normal">{unitSoldText}</span>
+                            </div>
+                            {catSingleInline && catPos !== 'middle-left' && (
+                              <UnifiedCardActionBar
+                                buttons={itemButtons}
+                                dense
+                                inline
+                                isEditor
+                                className="shrink-0"
+                              />
+                            )}
                           </div>
                         </div>
-                        {showCatalogBar &&
-                          !itemButtons.secondary.enabled &&
-                          itemButtons.layout === 'compact' && (
-                            <UnifiedCardActionBar
-                              buttons={itemButtons}
-                              dense
-                              isEditor
-                              className="shrink-0"
-                            />
-                          )}
                       </div>
-                      {showCatalogBar &&
-                        (itemButtons.secondary.enabled || itemButtons.layout !== 'compact') && (
-                          <UnifiedCardActionBar
-                            buttons={itemButtons}
-                            dense
-                            isEditor
-                            className="w-full"
-                          />
-                        )}
+                      {showCatalogBar && !catSingleInline && (
+                        <UnifiedCardActionBar
+                          buttons={itemButtons}
+                          dense
+                          isEditor
+                          className="w-full"
+                        />
+                      )}
                     </div>
                   );
                 })}
@@ -4213,6 +4311,36 @@ export function MobileCanvas({
           />
         )}
 
+        {block.type === 'orbit_menu_showcase' && (
+          <OrbitMenuShowcase
+            blockId={block.id}
+            content={block.content}
+            theme={theme}
+            cartCheckout={cartCheckout}
+            borderRadius={innerCardRadius}
+            isEditor
+            cartQtyMap={fnbPreviewQtys}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
+            onAddCart={(item: OrbitMenuItem) => {
+              setFnbPreviewQtys((prev) => ({ ...prev, [item.id]: (prev[item.id] ?? 0) + 1 }));
+            }}
+            onIncCart={(item: OrbitMenuItem) => {
+              setFnbPreviewQtys((prev) => ({ ...prev, [item.id]: (prev[item.id] ?? 0) + 1 }));
+            }}
+            onDecCart={(item: OrbitMenuItem) => {
+              setFnbPreviewQtys((prev) => ({
+                ...prev,
+                [item.id]: Math.max(0, (prev[item.id] ?? 0) - 1),
+              }));
+            }}
+            onOpenCart={onOpenPreview}
+          />
+        )}
+
         {block.type === 'slide_mix_rasa' && (
           <SlideMixRasaBlock
             blockId={block.id}
@@ -4234,22 +4362,55 @@ export function MobileCanvas({
         {block.type === 'cart_button' && (() => {
           const itemKey = `cb_${block.id}`;
           const qty = fnbPreviewQtys[itemKey] ?? 0;
-          const centerDef = resolveCenterDefaultButtonStyle(cartCheckout, theme);
-          const linkedOrderBtn = resolveBlockOrderButton(
+          const synced = resolveStandaloneToolButtonStyle({
+            blockId: block.id,
+            blockOrderButtonId: block.content.actionOrderButtonId,
             cartCheckout,
-            block.content.actionOrderButtonId
-          );
-          const accent = block.content.cartAccentColor || centerDef.bgColor || theme.accentColor;
-          const btnText = block.content.cartAccentColor
-            ? resolveButtonContrastText(block.content.cartAccentColor, '#FFFFFF')
-            : centerDef.textColor;
-          const btnIcon = centerDef.icon;
+            theme,
+            fallbackLabel: block.content.cartButtonLabel?.trim() || undefined,
+            fallbackBg: block.content.cartAccentColor?.trim() || undefined,
+            fallbackIcon: 'shopping-bag',
+            preferBlockBgOverCenter: Boolean(block.content.cartAccentColor?.trim()),
+          });
+          const accent = synced.bgColor;
+          const btnText = synced.textColor;
+          const btnIcon = synced.icon;
           const showInfo = block.content.cartShowProductInfo !== false;
           const prodName = block.content.cartProductName?.trim() || 'Produk Pilihan';
           const prodDesc = block.content.cartProductDesc?.trim() || '';
           const prodPrice = block.content.cartProductPrice?.trim() || 'Rp 0';
-          const btnLabel =
-            block.content.cartButtonLabel?.trim() || linkedOrderBtn?.label || 'Tambah';
+          const btnLabel = synced.label;
+          const hasCustomPad = synced.paddingX !== undefined || synced.paddingY !== undefined;
+          const actionBtnStyle: React.CSSProperties = {
+            backgroundColor: accent,
+            color: btnText,
+            ...(synced.iconOnly
+              ? hasCustomPad
+                ? {
+                    paddingLeft: synced.paddingX ?? 10,
+                    paddingRight: synced.paddingX ?? 10,
+                    paddingTop: synced.paddingY ?? 10,
+                    paddingBottom: synced.paddingY ?? 10,
+                  }
+                : { width: 34, height: 34, padding: 0 }
+              : {
+                  paddingLeft: synced.paddingX ?? 14,
+                  paddingRight: synced.paddingX ?? 14,
+                  paddingTop: synced.paddingY ?? 8,
+                  paddingBottom: synced.paddingY ?? 8,
+                }),
+          };
+          const standaloneJustify =
+            synced.buttonPosition === 'top-left' ||
+            synced.buttonPosition === 'middle-left' ||
+            synced.buttonPosition === 'bottom-left'
+              ? 'justify-start'
+              : synced.buttonPosition === 'top-right' ||
+                synced.buttonPosition === 'middle-right' ||
+                synced.buttonPosition === 'bottom-right'
+              ? 'justify-end'
+              : 'justify-center';
+
           return (
             <div className="flex items-center justify-between gap-2.5 text-left">
               {showInfo && (
@@ -4284,7 +4445,9 @@ export function MobileCanvas({
 
               <div
                 data-canvas-sublayer="cart_action"
-                className={`shrink-0 flex items-center rounded-full ${!showInfo ? 'w-full justify-center' : ''}`}
+                className={`shrink-0 flex items-center rounded-full ${
+                  !showInfo ? `w-full ${standaloneJustify}` : ''
+                }`}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (interactionMode === 'pointer' && onSelectSubLayer) {
@@ -4294,7 +4457,7 @@ export function MobileCanvas({
                   }
                 }}
               >
-                {qty > 0 ? (
+                {qty > 0 && synced.linkedOrderBtn?.destination !== 'direct_wa' ? (
                   <div
                     style={{ borderColor: accent }}
                     className="inline-flex items-center gap-1.5 rounded-full border bg-white px-1.5 py-1 shadow-xs"
@@ -4333,25 +4496,26 @@ export function MobileCanvas({
                 ) : (
                   <button
                     type="button"
+                    aria-label={btnLabel}
                     onClick={() =>
                       setFnbPreviewQtys((prev) => ({
                         ...prev,
                         [itemKey]: (prev[itemKey] ?? 0) + 1,
                       }))
                     }
-                    style={{ backgroundColor: accent, color: btnText }}
-                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
-                      !showInfo ? 'w-full' : ''
+                    style={actionBtnStyle}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
+                      !showInfo && !synced.iconOnly && synced.paddingX === undefined ? 'w-full' : ''
                     }`}
                   >
                     {btnIcon !== 'none' && (
                       <OrderButtonIcon
                         icon={btnIcon}
                         className="w-3.5 h-3.5 shrink-0"
-                        style={{ color: btnText }}
+                        style={{ color: synced.iconColor }}
                       />
                     )}
-                    <span>{btnLabel}</span>
+                    {!synced.iconOnly && <span>{btnLabel}</span>}
                   </button>
                 )}
               </div>
@@ -4363,6 +4527,8 @@ export function MobileCanvas({
           <ConsultButtonCard
             block={block}
             accentFallback={theme.accentColor || '#059669'}
+            cartCheckout={cartCheckout}
+            theme={theme}
             onOpenConsult={(blk) => {
               onSelectBlock(blk.id);
               setActiveConsultView({ mode: 'consult', block: blk });
@@ -4401,7 +4567,7 @@ export function MobileCanvas({
             e.stopPropagation();
             const existingId = e.dataTransfer.getData('application/lynk-existing-block');
             const newBlockType = e.dataTransfer.getData('application/lynk-block-type') as BlockType;
-            const blockPreset = e.dataTransfer.getData('application/lynk-block-preset') as 'png' | 'section_header' | '';
+            const blockPreset = e.dataTransfer.getData('application/lynk-block-preset');
             const sectionId = e.dataTransfer.getData('application/lynk-section-id');
             const itemTemplateId = e.dataTransfer.getData('application/lynk-item-template-id');
             if (existingId && existingId !== block.id) {
@@ -4410,7 +4576,7 @@ export function MobileCanvas({
               onDropNewBlockToCardFooter?.(
                 block.id,
                 newBlockType,
-                blockPreset === 'png' || blockPreset === 'section_header' ? blockPreset : undefined
+                isToolBlockPreset(blockPreset) ? blockPreset : undefined
               );
             } else if (sectionId) {
               onDropSectionToCardFooter?.(sectionId, block.id);
@@ -5340,9 +5506,7 @@ export function MobileCanvas({
                 payload.newBlockType,
                 undefined,
                 'inside',
-                payload.blockPreset === 'png' || payload.blockPreset === 'section_header'
-                  ? payload.blockPreset
-                  : undefined
+                isToolBlockPreset(payload.blockPreset) ? payload.blockPreset : undefined
               );
             } else if (payload.sectionId) {
               onDropSection(payload.sectionId);
@@ -5455,6 +5619,12 @@ export function MobileCanvas({
                   (b.type === 'mix_rasa' && b.content.mixRasaFloatingCartEnabled !== false) ||
                   (b.type === 'slide_mix_rasa' && b.content.slideMixFloatingCartEnabled !== false)
               );
+              const orbitMenuBlocks = allFlatCanvasBlocks.filter(
+                (b) =>
+                  b.type === 'orbit_menu_showcase' &&
+                  b.content.orbitMenuShowCartButton !== false &&
+                  b.content.orbitMenuFloatingCartEnabled !== false
+              );
               const cartBtnBlocks = allFlatCanvasBlocks.filter((b) => b.type === 'cart_button');
               const showcaseCartBlocks = allFlatCanvasBlocks.filter(
                 (b) =>
@@ -5483,6 +5653,9 @@ export function MobileCanvas({
               const boxRevealItems = boxRevealBlocks.flatMap(
                 (b) => b.content.boxRevealItems ?? []
               );
+              const orbitMenuItems = orbitMenuBlocks.flatMap(
+                (b) => b.content.orbitMenuItems ?? []
+              );
               const fnbCount = fnbItems.reduce(
                 (sum, it) => sum + (fnbPreviewQtys[it.id] ?? 0),
                 0
@@ -5504,6 +5677,10 @@ export function MobileCanvas({
                 0
               );
               const boxRevealCount = boxRevealItems.reduce(
+                (sum, it) => sum + (fnbPreviewQtys[it.id] ?? 0),
+                0
+              );
+              const orbitMenuCount = orbitMenuItems.reduce(
                 (sum, it) => sum + (fnbPreviewQtys[it.id] ?? 0),
                 0
               );
@@ -5534,6 +5711,7 @@ export function MobileCanvas({
                 studioCount +
                 boxShowcaseCount +
                 boxRevealCount +
+                orbitMenuCount +
                 mixRasaCount +
                 cbCount +
                 scCount +
@@ -5557,6 +5735,10 @@ export function MobileCanvas({
                   qty: fnbPreviewQtys[it.id] ?? 0,
                 })),
                 ...boxRevealItems.map((it) => ({
+                  price: it.price,
+                  qty: fnbPreviewQtys[it.id] ?? 0,
+                })),
+                ...orbitMenuItems.map((it) => ({
                   price: it.price,
                   qty: fnbPreviewQtys[it.id] ?? 0,
                 })),
@@ -5589,6 +5771,7 @@ export function MobileCanvas({
                       studioSliderBlocks.some((b) => b.id === selectedId) ||
                       boxShowcaseBlocks.some((b) => b.id === selectedId) ||
                       boxRevealBlocks.some((b) => b.id === selectedId) ||
+                      orbitMenuBlocks.some((b) => b.id === selectedId) ||
                       mixRasaBlocks.some((b) => b.id === selectedId) ||
                       cartBtnBlocks.some((b) => b.id === selectedId) ||
                       showcaseCartBlocks.some((b) => b.id === selectedId) ||
@@ -5609,6 +5792,8 @@ export function MobileCanvas({
                   ? sourceBlk.content.boxShowcaseItems?.[0]?.price || '0'
                   : sourceBlk?.type === 'product_box_reveal'
                   ? sourceBlk.content.boxRevealItems?.[0]?.price || '0'
+                  : sourceBlk?.type === 'orbit_menu_showcase'
+                  ? sourceBlk.content.orbitMenuItems?.[0]?.price || '0'
                   : sourceBlk?.type === 'mix_rasa'
                   ? String(
                       (sourceBlk.content.mixRasaFlavors ?? [])

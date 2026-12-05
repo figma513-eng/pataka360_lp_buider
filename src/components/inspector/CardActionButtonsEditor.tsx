@@ -166,7 +166,12 @@ function ManualButtonStyleEditor({
   onReset: () => void;
 }) {
   const hasCustom = Boolean(
-    override?.bgColor || override?.icon || override?.textColor || override?.iconOnly
+    override?.bgColor ||
+      override?.icon ||
+      override?.textColor ||
+      override?.iconOnly ||
+      override?.paddingX !== undefined ||
+      override?.paddingY !== undefined
   );
   const currentBg = override?.bgColor || defaultBg;
   const currentIcon: OrderButtonIconId = override?.icon ?? defaultIcon;
@@ -275,6 +280,48 @@ function ManualButtonStyleEditor({
           </div>
         </div>
       )}
+      <div className="pt-1.5 border-t border-[#EEF3F8] space-y-1.5">
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-0.5">
+            <div className="flex items-center justify-between text-[10px] text-[#51637D]">
+              <span>Kiri / Kanan</span>
+              <span className="font-mono font-semibold text-[#17243D]">
+                {override?.paddingX !== undefined ? `${override.paddingX}px` : 'Auto'}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={4}
+              max={72}
+              step={1}
+              value={override?.paddingX ?? 20}
+              onChange={(e) =>
+                onChange({ ...(override ?? {}), paddingX: Number(e.target.value) })
+              }
+              className="w-full h-1.5 accent-[#059669] cursor-pointer"
+            />
+          </div>
+          <div className="space-y-0.5">
+            <div className="flex items-center justify-between text-[10px] text-[#51637D]">
+              <span>Atas / Bawah</span>
+              <span className="font-mono font-semibold text-[#17243D]">
+                {override?.paddingY !== undefined ? `${override.paddingY}px` : 'Auto'}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={2}
+              max={24}
+              step={1}
+              value={override?.paddingY ?? 9}
+              onChange={(e) =>
+                onChange({ ...(override ?? {}), paddingY: Number(e.target.value) })
+              }
+              className="w-full h-1.5 accent-[#059669] cursor-pointer"
+            />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

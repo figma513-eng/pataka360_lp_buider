@@ -53,11 +53,13 @@ import {
   PrebuiltSection,
   createBlock,
   createId,
+  createOrderButtonBlock,
   createPngImageBlock,
   createSubPage,
   makeSectionHeaderRow,
   resolveBottomNavbar,
 } from './data/presets';
+import type { ToolBlockPreset } from './utils/dragHelpers';
 import {
   cloneBlockDeep,
   copyItemExtraBlocksToAllItems,
@@ -1317,7 +1319,7 @@ export default function App() {
   const handleAddChildToCardFooter = (
     cardId: string,
     type: BlockType,
-    toolPreset?: 'png' | 'section_header'
+    toolPreset?: ToolBlockPreset
   ) => {
     if (!project) return;
     if (!effectivePermissions.editor) {
@@ -1329,6 +1331,8 @@ export default function App() {
         ? createPngImageBlock(project.theme)
         : toolPreset === 'section_header'
         ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', project.theme)
+        : toolPreset === 'order_button'
+        ? createOrderButtonBlock(project.theme)
         : createBlock(type, project.theme);
     const newChild: BuilderBlock = {
       ...rawChild,
@@ -1481,7 +1485,7 @@ export default function App() {
     zone: 'top' | 'item',
     itemId: string | null,
     type: BlockType,
-    toolPreset?: 'png' | 'section_header'
+    toolPreset?: ToolBlockPreset
   ) => {
     if (!project) return;
     if (!effectivePermissions.editor) {
@@ -1493,6 +1497,8 @@ export default function App() {
         ? createPngImageBlock(project.theme)
         : toolPreset === 'section_header'
         ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', project.theme)
+        : toolPreset === 'order_button'
+        ? createOrderButtonBlock(project.theme)
         : createBlock(type, project.theme);
     const compactBlock: BuilderBlock = {
       ...rawBlock,
@@ -1619,7 +1625,7 @@ export default function App() {
     type: BlockType,
     targetId?: string,
     position: 'before' | 'after' | 'inside' = 'inside',
-    toolPreset?: 'png' | 'section_header'
+    toolPreset?: ToolBlockPreset
   ) => {
     if (!project) return;
     if (!effectivePermissions.editor) {
@@ -1631,6 +1637,8 @@ export default function App() {
         ? createPngImageBlock(project.theme)
         : toolPreset === 'section_header'
         ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', project.theme)
+        : toolPreset === 'order_button'
+        ? createOrderButtonBlock(project.theme)
         : createBlock(type, project.theme);
     const activePageTargetId = activeSubPage?.id ?? null;
     commitProject((prev) => {
@@ -1820,6 +1828,7 @@ export default function App() {
       'floating_product_studio',
       'interactive_box_showcase',
       'product_box_reveal',
+      'orbit_menu_showcase',
       'mix_rasa',
       'slide_mix_rasa',
       'carousel',

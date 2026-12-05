@@ -22,10 +22,16 @@ export const LONG_PRESS_MOVE_TOLERANCE_PX = 8;
 
 export type DropPosition = 'before' | 'after' | 'inside' | 'inside_top' | 'inside_item';
 
+export type ToolBlockPreset = 'png' | 'section_header' | 'order_button';
+
+export function isToolBlockPreset(val: string | undefined | null): val is ToolBlockPreset {
+  return val === 'png' || val === 'section_header' || val === 'order_button';
+}
+
 export interface UnifiedDragPayload {
   existingBlockId?: string;
   newBlockType?: BlockType;
-  blockPreset?: 'png' | 'section_header' | '';
+  blockPreset?: ToolBlockPreset | '';
   sectionId?: string;
   itemTemplateId?: string;
 }
@@ -77,7 +83,7 @@ export function writeNewToolDrag(
   dt: DataTransfer,
   opts: {
     blockType?: BlockType;
-    preset?: 'png' | 'section_header' | '';
+    preset?: ToolBlockPreset | '';
     sectionId?: string;
     itemTemplateId?: string;
     label: string;
@@ -111,10 +117,8 @@ export function readUnifiedDragPayload(dt: DataTransfer): UnifiedDragPayload {
   }
 
   const newBlockType = (dt.getData(DRAG_MIME.NEW_BLOCK_TYPE) || '') as BlockType | '';
-  const blockPreset = (dt.getData(DRAG_MIME.NEW_BLOCK_PRESET) || '') as
-    | 'png'
-    | 'section_header'
-    | '';
+  const rawPreset = dt.getData(DRAG_MIME.NEW_BLOCK_PRESET) || '';
+  const blockPreset: ToolBlockPreset | '' = isToolBlockPreset(rawPreset) ? rawPreset : '';
   const sectionId = dt.getData(DRAG_MIME.SECTION_ID) || '';
   const itemTemplateId = dt.getData(DRAG_MIME.ITEM_TEMPLATE_ID) || '';
 

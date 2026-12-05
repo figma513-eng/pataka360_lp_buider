@@ -23,6 +23,7 @@ import type {
   GlobalCartCheckoutConfig,
   GlobalCombinedCenterConfig,
   GlobalConsultCenterConfig,
+  PageTheme,
   ShippingMethodId,
 } from '../types/builder.ts';
 import {
@@ -35,6 +36,8 @@ import {
   validateCheckoutSubmission,
 } from '../utils/cartHelpers.ts';
 import { MULTI_ITEM_CONTENT_KEYS } from '../utils/treeHelpers.ts';
+import { resolveStandaloneToolButtonStyle } from '../utils/cardActionResolver.ts';
+import { OrderButtonIcon } from './OrderButtonIcon';
 
 function formatIdrNumber(value: number): string {
   return Math.max(0, Math.round(Number.isFinite(value) ? value : 0)).toLocaleString('id-ID');
@@ -197,21 +200,65 @@ export function resolveProjectFloatingConsultConfig(
 export function ConsultButtonCard({
   block,
   accentFallback = '#059669',
+  cartCheckout,
+  theme,
   onOpenConsult,
 }: {
   block: BuilderBlock;
   accentFallback?: string;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  theme?: PageTheme;
   onOpenConsult: (block: BuilderBlock) => void;
 }) {
   const c = block.content;
-  const accent = c.consultAccentColor || accentFallback;
+  const synced = resolveStandaloneToolButtonStyle({
+    blockId: block.id,
+    blockOrderButtonId: c.actionOrderButtonId,
+    cartCheckout,
+    theme,
+    fallbackLabel: c.consultButtonLabel?.trim() || 'Tanya Admin',
+    fallbackBg: c.consultAccentColor?.trim() || accentFallback,
+    fallbackIcon: 'message-circle',
+    preferBlockBgOverCenter: Boolean(c.consultAccentColor?.trim()),
+  });
+  const accent = synced.bgColor || accentFallback;
   const showInfo = c.consultShowInfo !== false;
   const title = c.consultTitle?.trim() || 'Konsultasi & Tanya Admin';
   const subtitle = c.consultSubtitle?.trim() || '';
-  const btnLabel = c.consultButtonLabel?.trim() || 'Tanya Admin';
+  const btnLabel = synced.label || 'Tanya Admin';
   const questionCount = (c.consultQuestions ?? DEFAULT_CONSULT_QUESTIONS).filter((q) =>
     q.text.trim()
   ).length;
+  const hasCustomSize = synced.paddingX !== undefined || synced.paddingY !== undefined;
+  const btnStyle: React.CSSProperties = {
+    backgroundColor: synced.bgColor,
+    color: synced.textColor,
+    ...(synced.iconOnly
+      ? hasCustomSize
+        ? {
+            paddingLeft: synced.paddingX ?? 10,
+            paddingRight: synced.paddingX ?? 10,
+            paddingTop: synced.paddingY ?? 10,
+            paddingBottom: synced.paddingY ?? 10,
+          }
+        : { width: 34, height: 34, padding: 0 }
+      : {
+          paddingLeft: synced.paddingX ?? 14,
+          paddingRight: synced.paddingX ?? 14,
+          paddingTop: synced.paddingY ?? 8,
+          paddingBottom: synced.paddingY ?? 8,
+        }),
+  };
+  const standaloneJustify =
+    synced.buttonPosition === 'top-left' ||
+    synced.buttonPosition === 'middle-left' ||
+    synced.buttonPosition === 'bottom-left'
+      ? 'justify-start'
+      : synced.buttonPosition === 'top-right' ||
+        synced.buttonPosition === 'middle-right' ||
+        synced.buttonPosition === 'bottom-right'
+      ? 'justify-end'
+      : 'justify-center';
 
   return (
     <div className="flex items-center justify-between gap-2.5 text-left">
@@ -246,20 +293,29 @@ export function ConsultButtonCard({
         </div>
       )}
 
-      <div className={`shrink-0 flex items-center ${!showInfo ? 'w-full justify-center' : ''}`}>
+      <div
+        className={`shrink-0 flex items-center ${!showInfo ? `w-full ${standaloneJustify}` : ''}`}
+      >
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             onOpenConsult(block);
           }}
-          style={{ backgroundColor: accent }}
-          className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full text-white text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 transition-opacity ${
-            !showInfo ? 'w-full' : ''
+          aria-label={btnLabel}
+          style={btnStyle}
+          className={`inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 transition-opacity ${
+            !showInfo && !synced.iconOnly && synced.paddingX === undefined ? 'w-full' : ''
           }`}
         >
-          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>{btnLabel}</span>
+          {synced.icon !== 'none' && (
+            <OrderButtonIcon
+              icon={synced.icon}
+              className="w-3.5 h-3.5 shrink-0"
+              style={{ color: synced.iconColor }}
+            />
+          )}
+          {!synced.iconOnly && <span>{btnLabel}</span>}
         </button>
       </div>
     </div>

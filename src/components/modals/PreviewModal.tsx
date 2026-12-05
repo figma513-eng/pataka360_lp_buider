@@ -30,6 +30,7 @@ import {
   FnbMenuItem,
   InteractiveBoxItem,
   MenuIconSheetPosition,
+  OrbitMenuItem,
   ProductBoxRevealItem,
 } from '../../types/builder';
 import { resolveBottomNavbar, resolveNavbarMetrics } from '../../data/presets';
@@ -136,6 +137,7 @@ import { InteractiveBoxShowcase } from '../InteractiveBoxShowcase';
 import { ProductBoxReveal } from '../ProductBoxReveal';
 import { MixRasaConfigurator, MixRasaCartPayload } from '../MixRasaConfigurator';
 import { SlideMixRasaBlock } from '../SlideMixRasaBlock';
+import { OrbitMenuShowcase } from '../OrbitMenuShowcase';
 import { FnbHeroSlider } from '../FnbHeroSlider';
 import { MapsPlaceCard } from '../MapsPlaceCard';
 import { PhotoCarousel } from '../PhotoCarousel';
@@ -167,6 +169,7 @@ import { UnifiedCardActionBar } from '../UnifiedCardActionBar';
 import {
   buildDirectWaOrderMessage,
   resolveCenterDefaultButtonStyle,
+  resolveStandaloneToolButtonStyle,
   resolveUnifiedCardButtons,
   type CardActionItemPayload,
   type ResolvedUnifiedCardButtons,
@@ -286,6 +289,7 @@ function findFirstCatalogBlock(
       (blk.type === 'product_box_reveal' && blk.content.boxRevealShowCartButton !== false) ||
       blk.type === 'mix_rasa' ||
       blk.type === 'slide_mix_rasa' ||
+      (blk.type === 'orbit_menu_showcase' && blk.content.orbitMenuShowCartButton !== false) ||
       blk.type === 'cart_button' ||
       (blk.type === 'showcase_card' &&
         (blk.content.cardVariant === 'store_card' ||
@@ -393,6 +397,13 @@ function resolveBlockCartMeta(
       phone: c.slideMixWaNumber?.trim() || c.catalogWhatsappNumber?.trim() || undefined,
       storeName: c.slideMixStoreName?.trim() || fallbackTitle,
       intro: c.slideMixWaIntro || c.catalogWhatsappIntro,
+    };
+  }
+  if (blk.type === 'orbit_menu_showcase') {
+    return {
+      phone: c.orbitMenuWhatsappNumber?.trim() || c.catalogWhatsappNumber?.trim() || undefined,
+      storeName: c.orbitMenuStoreName?.trim() || fallbackTitle,
+      intro: c.catalogWhatsappIntro,
     };
   }
   if (blk.type === 'cart_button') {
@@ -1265,7 +1276,11 @@ export function PageRuntimeRenderer({
       };
       addToCart(block.id, cartItem, '', 1);
     } else if (action.type === 'order_type') {
-      const linkedBtn = resolveBlockOrderButton(globalCartCheckout, action.orderButtonId);
+      const linkedBtn = resolveItemOrderButton(
+        globalCartCheckout,
+        block.id,
+        action.orderButtonId
+      );
       const waContact = resolveItemWaContact(
         globalCartCheckout,
         block.id,
@@ -2919,39 +2934,106 @@ export function PageRuntimeRenderer({
     }
 
     if (block.type === 'button') {
-      const btnLabel = block.content.label || 'Tautan';
+      const action = resolveBlockAction(block);
+      const isCartLinkedBtn =
+        (action.type === 'order_type' || action.type === 'cart') &&
+        block.content.buttonSyncCartStyle !== false;
+      const cartSync = isCartLinkedBtn
+        ? resolveStandaloneToolButtonStyle({
+            blockId: block.id,
+            blockOrderButtonId: action.orderButtonId,
+            cartCheckout: globalCartCheckout,
+            theme: project.theme,
+            fallbackLabel: block.content.label?.trim() || undefined,
+            fallbackBg: block.content.buttonBg || project.theme.accentColor,
+            fallbackTextColor: block.content.buttonText || '#FFFFFF',
+            fallbackIcon: 'shopping-bag',
+            preferBlockBgOverCenter: false,
+          })
+        : null;
+      const btnLabel =
+        cartSync && (cartSync.hasCustomItemStyle || !block.content.label?.trim())
+          ? cartSync.label
+          : block.content.label || cartSync?.label || 'Tautan';
       const leftIcon = resolveButtonIcon(block.content.buttonIcon, btnLabel);
       const btnGrad = buildLinearGradientCss(s);
-      const action = resolveBlockAction(block);
       const isDisabled = Boolean(block.content.buttonDisabled);
       const disabledState = isDisabled ? block.content.buttonStateStyles?.disabled : undefined;
-      const iconVisible =
-        !block.content.buttonHideIcon &&
-        !isSubLayerHidden(block, 'button_icon') &&
-        !isSubLayerDeleted(block, 'button_icon') &&
-        (leftIcon !== 'none' || Boolean(sanitizeIconUrl(block.content.buttonIconUrl)));
-      const textVisible =
-        !block.content.buttonHideText &&
-        !isSubLayerHidden(block, 'button_text') &&
-        !isSubLayerDeleted(block, 'button_text');
+      const iconVisible = cartSync
+        ? cartSync.icon !== 'none' &&
+          !isSubLayerHidden(block, 'button_icon') &&
+          !isSubLayerDeleted(block, 'button_icon')
+        : !block.content.buttonHideIcon &&
+          !isSubLayerHidden(block, 'button_icon') &&
+          !isSubLayerDeleted(block, 'button_icon') &&
+          (leftIcon !== 'none' || Boolean(sanitizeIconUrl(block.content.buttonIconUrl)));
+      const textVisible = cartSync
+        ? !cartSync.iconOnly &&
+          !isSubLayerHidden(block, 'button_text') &&
+          !isSubLayerDeleted(block, 'button_text')
+        : !block.content.buttonHideText &&
+          !isSubLayerHidden(block, 'button_text') &&
+          !isSubLayerDeleted(block, 'button_text');
 
       const iconSizePx = Math.max(10, Math.min(40, block.content.buttonIconSize ?? 16));
       const iconSt = block.content.buttonIconStyle ?? block.content.subLayerStyles?.button_icon;
       const textSt = block.content.buttonTextStyle ?? block.content.subLayerStyles?.button_text;
-      const btnJustifyContent: React.CSSProperties['justifyContent'] =
-        s.align === 'left' ? 'flex-start' : s.align === 'right' ? 'flex-end' : 'center';
+      const btnJustifyContent: React.CSSProperties['justifyContent'] = cartSync?.iconOnly
+        ? 'center'
+        : s.align === 'left'
+        ? 'flex-start'
+        : s.align === 'right'
+        ? 'flex-end'
+        : 'center';
+      const hasCartPad = Boolean(
+        cartSync && (cartSync.paddingX !== undefined || cartSync.paddingY !== undefined)
+      );
+      const cartWrapJustify =
+        cartSync?.buttonPosition === 'top-left' ||
+        cartSync?.buttonPosition === 'middle-left' ||
+        cartSync?.buttonPosition === 'bottom-left'
+          ? 'justify-start'
+          : cartSync?.buttonPosition === 'top-right' ||
+            cartSync?.buttonPosition === 'middle-right' ||
+            cartSync?.buttonPosition === 'bottom-right'
+          ? 'justify-end'
+          : 'justify-center';
 
       const btnInlineStyle: React.CSSProperties = {
         ...style,
         justifyContent: btnJustifyContent,
         backgroundColor:
           disabledState?.bg ??
-          (btnGrad
+          (cartSync
+            ? cartSync.bgColor
+            : btnGrad
             ? s.gradientColor1 || '#EA580C'
             : block.content.buttonBg ?? project.theme.accentColor),
-        backgroundImage: disabledState?.bg ? undefined : btnGrad || undefined,
-        color: disabledState?.textColor ?? textSt?.textColor ?? block.content.buttonText ?? '#FFFFFF',
+        backgroundImage: disabledState?.bg || cartSync ? undefined : btnGrad || undefined,
+        color:
+          disabledState?.textColor ??
+          (cartSync ? cartSync.textColor : textSt?.textColor ?? block.content.buttonText ?? '#FFFFFF'),
         borderColor: disabledState?.borderColor ?? style.borderColor,
+        ...(cartSync?.iconOnly
+          ? {
+              borderRadius: '9999px',
+              width: hasCartPad ? 'auto' : 40,
+              height: hasCartPad ? 'auto' : 40,
+              paddingLeft: hasCartPad ? cartSync.paddingX ?? 10 : 0,
+              paddingRight: hasCartPad ? cartSync.paddingX ?? 10 : 0,
+              paddingTop: hasCartPad ? cartSync.paddingY ?? 10 : 0,
+              paddingBottom: hasCartPad ? cartSync.paddingY ?? 10 : 0,
+            }
+          : hasCartPad
+          ? {
+              width: cartSync?.paddingX !== undefined ? 'auto' : style.width,
+              maxWidth: '100%',
+              paddingLeft: cartSync?.paddingX ?? 18,
+              paddingRight: cartSync?.paddingX ?? 18,
+              paddingTop: cartSync?.paddingY ?? 10,
+              paddingBottom: cartSync?.paddingY ?? 10,
+            }
+          : {}),
         opacity:
           disabledState?.opacity !== undefined
             ? disabledState.opacity / 100
@@ -2971,7 +3053,9 @@ export function PageRuntimeRenderer({
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: block.content.buttonIconColor || iconSt?.textColor || undefined,
+            color: cartSync
+              ? cartSync.iconColor
+              : block.content.buttonIconColor || iconSt?.textColor || undefined,
             backgroundColor:
               iconSt?.backgroundColor && iconSt.backgroundColor !== 'transparent'
                 ? iconSt.backgroundColor
@@ -2988,13 +3072,21 @@ export function PageRuntimeRenderer({
                 : undefined,
           }}
         >
-          <ButtonGlyph
-            icon={leftIcon}
-            iconUrl={block.content.buttonIconUrl}
-            strokeWidth={block.content.buttonIconStrokeWidth ?? 2}
-            style={{ width: `${iconSizePx}px`, height: `${iconSizePx}px` }}
-            className="shrink-0"
-          />
+          {cartSync ? (
+            <OrderButtonIcon
+              icon={cartSync.icon}
+              style={{ width: `${iconSizePx}px`, height: `${iconSizePx}px`, color: cartSync.iconColor }}
+              className="shrink-0"
+            />
+          ) : (
+            <ButtonGlyph
+              icon={leftIcon}
+              iconUrl={block.content.buttonIconUrl}
+              strokeWidth={block.content.buttonIconStrokeWidth ?? 2}
+              style={{ width: `${iconSizePx}px`, height: `${iconSizePx}px` }}
+              className="shrink-0"
+            />
+          )}
         </span>
       );
 
@@ -3010,7 +3102,7 @@ export function PageRuntimeRenderer({
               textSt?.letterSpacing !== undefined ? `${textSt.letterSpacing}px` : undefined,
             textTransform: textSt?.textTransform ?? undefined,
             textDecoration: textSt?.textDecoration ?? undefined,
-            color: textSt?.textColor || undefined,
+            color: cartSync ? cartSync.textColor : textSt?.textColor || undefined,
             opacity: textSt?.opacity !== undefined ? textSt.opacity / 100 : undefined,
           }}
         >
@@ -3054,22 +3146,37 @@ export function PageRuntimeRenderer({
         }
       }
 
-      return (
+      const btnEl = (
         <button
-          key={block.id}
+          key={cartSync ? undefined : block.id}
           type="button"
+          aria-label={btnLabel}
           title={block.content.buttonTooltip || undefined}
           onClick={() => {
             if (action.type !== 'none') triggerUniversalBlockAction(block);
           }}
           style={btnInlineStyle}
-          className={`flex items-center gap-2 py-3 px-4 font-semibold text-sm transition-opacity ${
+          className={`${
+            cartSync && (cartSync.iconOnly || cartSync.paddingX !== undefined)
+              ? 'inline-flex'
+              : 'flex w-full'
+          } items-center gap-2 ${
+            hasCartPad || cartSync?.iconOnly ? '' : 'py-3 px-4'
+          } font-semibold text-sm transition-opacity ${
             action.type === 'none' ? 'cursor-default' : 'cursor-pointer hover:opacity-90'
           }`}
         >
           {iconNode}
           {textNode}
         </button>
+      );
+
+      return cartSync ? (
+        <div key={block.id} className={`w-full flex ${cartWrapJustify}`}>
+          {btnEl}
+        </div>
+      ) : (
+        btnEl
       );
     }
 
@@ -3741,6 +3848,15 @@ export function PageRuntimeRenderer({
             }
 
             // default layout
+            const catPos = itemButtons.buttonPosition;
+            const catSingleInline =
+              showCatalogBar &&
+              !itemButtons.secondary.enabled &&
+              (itemButtons.layout === 'compact' ||
+                Boolean(itemButtons.primary.iconOnly) ||
+                catPos === 'middle-right' ||
+                catPos === 'bottom-right' ||
+                catPos === 'middle-left');
             const defaultBody = (
               <div className="w-full space-y-2">
                 <div className="flex items-center gap-3">
@@ -3765,41 +3881,58 @@ export function PageRuntimeRenderer({
                     <div className="text-xs font-bold truncate">{item.title}</div>
                     <div className="text-[11px] opacity-70 truncate">{item.subtitle}</div>
                     <div
-                      className="text-[11px] font-semibold mt-1 tabular-nums"
-                      style={{ color: project.theme.accentColor }}
+                      className={`mt-1 ${
+                        catSingleInline ? 'flex items-center justify-between gap-2' : ''
+                      }`}
                     >
-                      {item.price}
-                      <span className="opacity-70 font-normal">{soldText}</span>
+                      {catSingleInline && catPos === 'middle-left' && (
+                        <UnifiedCardActionBar
+                          buttons={itemButtons}
+                          qty={itemQty}
+                          dense
+                          inline
+                          className="shrink-0"
+                          onPrimaryClick={triggerPrimary}
+                          onIncrement={triggerInc}
+                          onDecrement={triggerDec}
+                          onSecondaryClick={triggerSecondary}
+                        />
+                      )}
+                      <div
+                        className="text-[11px] font-semibold tabular-nums truncate"
+                        style={{ color: project.theme.accentColor }}
+                      >
+                        {item.price}
+                        <span className="opacity-70 font-normal">{soldText}</span>
+                      </div>
+                      {catSingleInline && catPos !== 'middle-left' && (
+                        <UnifiedCardActionBar
+                          buttons={itemButtons}
+                          qty={itemQty}
+                          dense
+                          inline
+                          className="shrink-0"
+                          onPrimaryClick={triggerPrimary}
+                          onIncrement={triggerInc}
+                          onDecrement={triggerDec}
+                          onSecondaryClick={triggerSecondary}
+                        />
+                      )}
                     </div>
                   </div>
-                  {showCatalogBar &&
-                    !itemButtons.secondary.enabled &&
-                    itemButtons.layout === 'compact' && (
-                      <UnifiedCardActionBar
-                        buttons={itemButtons}
-                        qty={itemQty}
-                        dense
-                        className="shrink-0"
-                        onPrimaryClick={triggerPrimary}
-                        onIncrement={triggerInc}
-                        onDecrement={triggerDec}
-                        onSecondaryClick={triggerSecondary}
-                      />
-                    )}
                 </div>
-                {showCatalogBar &&
-                  (itemButtons.secondary.enabled || itemButtons.layout !== 'compact') && (
-                    <UnifiedCardActionBar
-                      buttons={itemButtons}
-                      qty={itemQty}
-                      dense
-                      className="w-full"
-                      onPrimaryClick={triggerPrimary}
-                      onIncrement={triggerInc}
-                      onDecrement={triggerDec}
-                      onSecondaryClick={triggerSecondary}
-                    />
-                  )}
+                {showCatalogBar && !catSingleInline && (
+                  <UnifiedCardActionBar
+                    buttons={itemButtons}
+                    qty={itemQty}
+                    dense
+                    className="w-full"
+                    onPrimaryClick={triggerPrimary}
+                    onIncrement={triggerInc}
+                    onDecrement={triggerDec}
+                    onSecondaryClick={triggerSecondary}
+                  />
+                )}
               </div>
             );
 
@@ -4375,6 +4508,71 @@ export function PageRuntimeRenderer({
       );
     }
 
+    if (block.type === 'orbit_menu_showcase') {
+      const toOrbitCatalogItem = (it: OrbitMenuItem): CatalogItem => ({
+        id: it.id,
+        title: it.title,
+        subtitle: it.category || it.badge || '',
+        description: it.description || it.category || '',
+        price: it.price || 'Rp 0',
+        ctaLabel: 'Tambah',
+        url: '',
+        image: it.image || '',
+        unitSold: 0,
+        variants: it.variants || '',
+      });
+      const orbitQtyMap: Record<string, number> = {};
+      for (const entry of cart) {
+        if (entry.blockId === block.id) {
+          if (entry.variant) {
+            const varKey = `${entry.itemId}::${entry.variant}`;
+            orbitQtyMap[varKey] = (orbitQtyMap[varKey] ?? 0) + entry.qty;
+          }
+          orbitQtyMap[entry.itemId] = (orbitQtyMap[entry.itemId] ?? 0) + entry.qty;
+        }
+      }
+      return (
+        <div key={block.id} style={style}>
+          <OrbitMenuShowcase
+            blockId={block.id}
+            content={block.content}
+            theme={project.theme}
+            cartCheckout={globalCartCheckout}
+            fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
+            borderRadius={innerCardRadius}
+            getItemButtonStyle={(itemId) =>
+              resolveItemButtonStyle(globalCartCheckout, `${block.id}::${itemId}`, block.id)
+            }
+            cartQtyMap={orbitQtyMap}
+            onActiveItemChange={(itemId) => {
+              setActiveItemIdByBlockId((prev) =>
+                prev[block.id] === itemId ? prev : { ...prev, [block.id]: itemId }
+              );
+            }}
+            onAddCart={(item, variant) => {
+              addToCart(block.id, toOrbitCatalogItem(item), variant, 1);
+            }}
+            onIncCart={(item, variant) => {
+              addToCart(block.id, toOrbitCatalogItem(item), variant, 1);
+            }}
+            onDecCart={(item, variant) => {
+              const match = cart.find(
+                (e) =>
+                  e.blockId === block.id &&
+                  e.itemId === item.id &&
+                  (variant ? e.variant === variant : true)
+              );
+              if (match) updateCartQty(match.key, -1);
+            }}
+            onOpenCart={() => setSubPage({ type: 'cart', blockId: block.id })}
+            onAdminCtaClick={(item) => handleAdminCtaClick(block, item.title, item.price)}
+            onCardPrimaryAction={(p) => handleUnifiedCardPrimaryAction(block, p)}
+            onCardSecondaryAction={(p) => handleUnifiedCardSecondaryAction(block, p)}
+          />
+        </div>
+      );
+    }
+
     if (block.type === 'product_box_reveal') {
       const toRevealCatalogItem = (it: ProductBoxRevealItem): CatalogItem => ({
         id: it.id,
@@ -4557,18 +4755,24 @@ export function PageRuntimeRenderer({
           entry.blockId === block.id && entry.itemId === itemId ? sum + entry.qty : sum,
         0
       );
-      const centerDef = resolveCenterDefaultButtonStyle(globalCartCheckout, project.theme);
-      const linkedOrderBtn = resolveBlockOrderButton(
-        globalCartCheckout,
-        block.content.actionOrderButtonId
-      );
-      const accent = block.content.cartAccentColor || centerDef.bgColor || project.theme.accentColor;
+      const synced = resolveStandaloneToolButtonStyle({
+        blockId: block.id,
+        blockOrderButtonId: block.content.actionOrderButtonId,
+        cartCheckout: globalCartCheckout,
+        theme: project.theme,
+        fallbackLabel: block.content.cartButtonLabel?.trim() || undefined,
+        fallbackBg: block.content.cartAccentColor?.trim() || undefined,
+        fallbackIcon: 'shopping-bag',
+        preferBlockBgOverCenter: Boolean(block.content.cartAccentColor?.trim()),
+      });
+      const linkedOrderBtn = synced.linkedOrderBtn;
+      const accent = synced.bgColor;
       const showInfo = block.content.cartShowProductInfo !== false;
+      const hasProductSpec = Boolean(block.content.cartProductName?.trim());
       const prodName = block.content.cartProductName?.trim() || 'Produk Pilihan';
       const prodDesc = block.content.cartProductDesc?.trim() || '';
       const prodPrice = block.content.cartProductPrice?.trim() || 'Rp 0';
-      const btnLabel =
-        block.content.cartButtonLabel?.trim() || linkedOrderBtn?.label || 'Tambah';
+      const btnLabel = synced.label;
       const cartItemObj: CatalogItem = {
         id: itemId,
         title: prodName,
@@ -4597,17 +4801,52 @@ export function PageRuntimeRenderer({
           const msg = buildDirectWaOrderMessage({
             template: block.content.actionOrderMessage || linkedOrderBtn.waMessageTemplate,
             orderTypeLabel: linkedOrderBtn.label,
-            productTitle: prodName,
-            productPrice: prodPrice,
+            productTitle: hasProductSpec ? prodName : undefined,
+            productPrice: hasProductSpec ? prodPrice : undefined,
             storeName: globalCartCheckout.storeName?.trim() || project.title,
           });
           const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
-          recordPreviewWaClick(`${linkedOrderBtn.label} · ${prodName}`, waHref);
+          recordPreviewWaClick(`${linkedOrderBtn.label} · ${hasProductSpec ? prodName : btnLabel}`, waHref);
           openExternalLinkSafe(waHref, 'Nomor WhatsApp belum diisi', true);
+          return;
+        }
+        if (!showInfo && !hasProductSpec) {
+          openCartPage(block.id);
           return;
         }
         addToCart(block.id, cartItemObj, '', 1, linkedOrderBtn?.id);
       };
+      const hasCustomPad = synced.paddingX !== undefined || synced.paddingY !== undefined;
+      const actionBtnStyle: React.CSSProperties = {
+        backgroundColor: synced.bgColor,
+        color: synced.textColor,
+        ...(synced.iconOnly
+          ? hasCustomPad
+            ? {
+                paddingLeft: synced.paddingX ?? 10,
+                paddingRight: synced.paddingX ?? 10,
+                paddingTop: synced.paddingY ?? 10,
+                paddingBottom: synced.paddingY ?? 10,
+              }
+            : { width: 34, height: 34, padding: 0 }
+          : {
+              paddingLeft: synced.paddingX ?? 14,
+              paddingRight: synced.paddingX ?? 14,
+              paddingTop: synced.paddingY ?? 8,
+              paddingBottom: synced.paddingY ?? 8,
+            }),
+      };
+      const standaloneJustify =
+        synced.buttonPosition === 'top-left' ||
+        synced.buttonPosition === 'middle-left' ||
+        synced.buttonPosition === 'bottom-left'
+          ? 'justify-start'
+          : synced.buttonPosition === 'top-right' ||
+            synced.buttonPosition === 'middle-right' ||
+            synced.buttonPosition === 'bottom-right'
+          ? 'justify-end'
+          : 'justify-center';
+
       return (
         <div key={block.id} style={style}>
           <div className="flex items-center justify-between gap-2.5 text-left">
@@ -4637,7 +4876,11 @@ export function PageRuntimeRenderer({
                 </div>
               </div>
             )}
-            <div className={`shrink-0 flex items-center ${!showInfo ? 'w-full justify-center' : ''}`}>
+            <div
+              className={`shrink-0 flex items-center ${
+                !showInfo ? `w-full ${standaloneJustify}` : ''
+              }`}
+            >
               {qty > 0 && linkedOrderBtn?.destination !== 'direct_wa' ? (
                 <div
                   style={{ borderColor: accent }}
@@ -4657,41 +4900,32 @@ export function PageRuntimeRenderer({
                   <button
                     type="button"
                     onClick={triggerCartButtonAction}
-                    style={{ backgroundColor: accent }}
-                    className="w-6 h-6 rounded-full text-white flex items-center justify-center cursor-pointer"
+                    style={{ backgroundColor: accent, color: synced.textColor }}
+                    className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
                     aria-label="Tambah"
                   >
                     <Plus className="w-3 h-3" />
                   </button>
                 </div>
               ) : (
-                (() => {
-                  const cbStyle = resolveItemButtonStyle(globalCartCheckout, block.id);
-                  const effBg = cbStyle?.bgColor?.trim() || accent;
-                  const effColor =
-                    cbStyle?.textColor?.trim() || resolveButtonContrastText(effBg, '#FFFFFF');
-                  const effIconColor = cbStyle?.iconColor?.trim() || effColor;
-                  const effIcon = cbStyle?.icon || centerDef.icon;
-                  return (
-                    <button
-                      type="button"
-                      onClick={triggerCartButtonAction}
-                      style={{ backgroundColor: effBg, color: effColor }}
-                      className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
-                        !showInfo ? 'w-full' : ''
-                      }`}
-                    >
-                      {effIcon && effIcon !== 'none' && (
-                        <OrderButtonIcon
-                          icon={effIcon}
-                          className="w-3.5 h-3.5 shrink-0"
-                          style={{ color: effIconColor }}
-                        />
-                      )}
-                      <span>{cbStyle?.label?.trim() || btnLabel}</span>
-                    </button>
-                  );
-                })()
+                <button
+                  type="button"
+                  aria-label={btnLabel}
+                  onClick={triggerCartButtonAction}
+                  style={actionBtnStyle}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
+                    !showInfo && !synced.iconOnly && synced.paddingX === undefined ? 'w-full' : ''
+                  }`}
+                >
+                  {synced.icon !== 'none' && (
+                    <OrderButtonIcon
+                      icon={synced.icon}
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: synced.iconColor }}
+                    />
+                  )}
+                  {!synced.iconOnly && <span>{btnLabel}</span>}
+                </button>
               )}
             </div>
           </div>
@@ -4700,15 +4934,20 @@ export function PageRuntimeRenderer({
     }
 
     if (block.type === 'consult_button') {
+      const explicitMappedId =
+        globalCartCheckout.itemOrderButtonMap?.[block.id] || block.content.actionOrderButtonId;
       return (
         <div key={block.id} style={style}>
           <ConsultButtonCard
             block={block}
             accentFallback={project.theme.accentColor || '#059669'}
+            cartCheckout={globalCartCheckout}
+            theme={project.theme}
             onOpenConsult={(blk) => {
-              if (blk.content.actionOrderButtonId) {
-                const linkedBtn = resolveBlockOrderButton(
+              if (explicitMappedId) {
+                const linkedBtn = resolveItemOrderButton(
                   globalCartCheckout,
+                  blk.id,
                   blk.content.actionOrderButtonId
                 );
                 if (linkedBtn?.destination === 'direct_wa') {

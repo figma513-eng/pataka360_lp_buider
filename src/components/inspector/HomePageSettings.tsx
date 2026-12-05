@@ -103,11 +103,13 @@ import {
   resolveExpandedLayerGroupsForSelection,
 } from '../../utils/treeHelpers';
 import {
+  ToolBlockPreset,
   autoScrollEdgeContainer,
   clearActiveDragSession,
   getActiveDragSession,
   hasUnifiedDragData,
   isTargetInsideDragged,
+  isToolBlockPreset,
   readUnifiedDragPayload,
   writeExistingBlockDrag,
 } from '../../utils/dragHelpers';
@@ -175,7 +177,7 @@ interface HomePageSettingsProps {
     type: BlockType,
     targetId?: string,
     position?: 'before' | 'after' | 'inside',
-    toolPreset?: 'png' | 'section_header'
+    toolPreset?: ToolBlockPreset
   ) => void;
   onDropSection?: (
     sectionId: string,
@@ -196,7 +198,7 @@ interface HomePageSettingsProps {
     zone: 'top' | 'item',
     itemId: string | null,
     type: BlockType,
-    toolPreset?: 'png' | 'section_header'
+    toolPreset?: ToolBlockPreset
   ) => void;
   onMoveBlockToZone?: (
     draggedId: string,
@@ -466,6 +468,7 @@ function renderBlockLayerIcon(blk: BuilderBlock, className = 'w-3.5 h-3.5'): Rea
     case 'fnb_hero_slider':
       return <Coffee className={className} strokeWidth={1.85} />;
     case 'culinary_spin_slider':
+    case 'orbit_menu_showcase':
       return <Disc3 className={className} strokeWidth={1.85} />;
     case 'floating_product_studio':
       return <Shirt className={className} strokeWidth={1.85} />;
@@ -962,9 +965,7 @@ export function HomePageSettings({
         payload.newBlockType,
         targetId,
         pos,
-        payload.blockPreset === 'png' || payload.blockPreset === 'section_header'
-          ? payload.blockPreset
-          : undefined
+        isToolBlockPreset(payload.blockPreset) ? payload.blockPreset : undefined
       );
       clearActiveDragSession();
       return true;
@@ -1006,9 +1007,7 @@ export function HomePageSettings({
         zone,
         itemId,
         payload.newBlockType,
-        payload.blockPreset === 'png' || payload.blockPreset === 'section_header'
-          ? payload.blockPreset
-          : undefined
+        isToolBlockPreset(payload.blockPreset) ? payload.blockPreset : undefined
       );
       clearActiveDragSession();
       setDragLayerId(null);

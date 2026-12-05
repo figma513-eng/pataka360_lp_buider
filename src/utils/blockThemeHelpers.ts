@@ -32,6 +32,7 @@ export function getDefaultBlockBgForTheme(block: BuilderBlock, theme: PageTheme)
     block.type === 'product_box_reveal' ||
     block.type === 'mix_rasa' ||
     block.type === 'slide_mix_rasa' ||
+    block.type === 'orbit_menu_showcase' ||
     block.type === 'training_catalog' ||
     block.type === 'hero_profile'
   ) {

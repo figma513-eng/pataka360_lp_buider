@@ -14,6 +14,7 @@ import type {
   FnbMenuItem,
   InteractiveBoxItem,
   MixRasaFlavorItem,
+  OrbitMenuItem,
   PageTheme,
   PrebuiltSectionCategory,
   ProductBoxRevealItem,
@@ -406,6 +407,224 @@ export const DEFAULT_CULINARY_SPIN_SLIDES: FnbHeroSlideItem[] = [
     gradientTo: '#6EE7B7',
     titleColor: '#1E293B',
     variants: 'Nasi Putih, Nasi Merah, Saus Wijen',
+  },
+];
+
+function buildOrbitPlateSvg(opts: {
+  plateRim: string;
+  plateInner: string;
+  baseLeaf: string;
+  leafHighlight: string;
+  proteinMain: string;
+  proteinShade: string;
+  accentA: string;
+  accentB: string;
+  seedColor: string;
+}): string {
+  return (
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" fill="none">
+      <circle cx="130" cy="130" r="118" fill="${opts.plateRim}"/>
+      <circle cx="130" cy="130" r="106" fill="${opts.plateInner}"/>
+      <circle cx="130" cy="130" r="96" fill="${opts.baseLeaf}"/>
+      <circle cx="96" cy="96" r="34" fill="${opts.leafHighlight}" opacity="0.72"/>
+      <circle cx="164" cy="102" r="30" fill="${opts.leafHighlight}" opacity="0.65"/>
+      <circle cx="102" cy="164" r="32" fill="${opts.leafHighlight}" opacity="0.62"/>
+      <circle cx="162" cy="158" r="28" fill="${opts.leafHighlight}" opacity="0.72"/>
+      <rect x="86" y="76" width="88" height="24" rx="12" transform="rotate(-14 86 76)" fill="${opts.proteinMain}" stroke="${opts.proteinShade}" stroke-width="3"/>
+      <rect x="78" y="114" width="102" height="26" rx="13" transform="rotate(-8 78 114)" fill="${opts.proteinMain}" stroke="${opts.proteinShade}" stroke-width="3"/>
+      <rect x="90" y="152" width="82" height="22" rx="11" transform="rotate(6 90 152)" fill="${opts.proteinMain}" stroke="${opts.proteinShade}" stroke-width="3"/>
+      <circle cx="74" cy="116" r="12" fill="${opts.accentA}"/>
+      <circle cx="186" cy="108" r="13" fill="${opts.accentA}"/>
+      <circle cx="176" cy="172" r="11" fill="${opts.accentA}"/>
+      <circle cx="88" cy="176" r="10" fill="${opts.accentB}"/>
+      <circle cx="152" cy="76" r="11" fill="${opts.accentB}"/>
+      <circle cx="192" cy="146" r="12" fill="${opts.accentB}"/>
+      <circle cx="116" cy="98" r="3" fill="${opts.seedColor}"/>
+      <circle cx="144" cy="124" r="3" fill="${opts.seedColor}"/>
+      <circle cx="128" cy="142" r="3" fill="${opts.seedColor}"/>
+      <circle cx="108" cy="134" r="2.5" fill="${opts.seedColor}"/>
+      <circle cx="154" cy="156" r="2.5" fill="${opts.seedColor}"/>
+    </svg>`)
+  );
+}
+
+export const DEFAULT_ORBIT_MENU_ITEMS: OrbitMenuItem[] = [
+  {
+    id: 'om_1',
+    category: 'SIGNATURE SALAD',
+    title: 'Grilled Chicken Caesar',
+    price: 'Rp 48.000',
+    badge: 'Terlaris',
+    description:
+      'Dada ayam panggang juicy di atas selada romaine renyah, tomat ceri, parmesan, dan saus caesar lembut.',
+    image: buildOrbitPlateSvg({
+      plateRim: '#E2E8F0',
+      plateInner: '#FFFFFF',
+      baseLeaf: '#4D7C0F',
+      leafHighlight: '#84CC16',
+      proteinMain: '#F59E0B',
+      proteinShade: '#B45309',
+      accentA: '#EF4444',
+      accentB: '#FEF08A',
+      seedColor: '#FFFBEB',
+    }),
+    variants: 'Regular, Large, Extra Chicken',
+    accentColor: '#E11D48',
+  },
+  {
+    id: 'om_2',
+    category: 'PROTEIN BOWL',
+    title: 'Crispy Shrimp & Avocado',
+    price: 'Rp 56.000',
+    badge: 'Favorit',
+    description:
+      'Udang panggang berbumbu bawang putih dengan alpukat lembut, jagung manis, dan saus wijen sangrai.',
+    image: buildOrbitPlateSvg({
+      plateRim: '#F1F5F9',
+      plateInner: '#FFFFFF',
+      baseLeaf: '#65A30D',
+      leafHighlight: '#A3E635',
+      proteinMain: '#FB923C',
+      proteinShade: '#C2410C',
+      accentA: '#FACC15',
+      accentB: '#22C55E',
+      seedColor: '#FFFFFF',
+    }),
+    variants: 'Saus Wijen, Saus Pedas, Tanpa Bawang',
+    accentColor: '#EA580C',
+  },
+  {
+    id: 'om_3',
+    category: 'CHEF SPECIAL',
+    title: 'Smoked Beef & Tomato Bowl',
+    price: 'Rp 62.000',
+    badge: 'Pilihan Koki',
+    description:
+      'Irisan daging sapi panggang asap, tomat ceri manis, bawang merah renyah, dan balsamic glaze.',
+    image: buildOrbitPlateSvg({
+      plateRim: '#1E293B',
+      plateInner: '#334155',
+      baseLeaf: '#15803D',
+      leafHighlight: '#4ADE80',
+      proteinMain: '#9A3412',
+      proteinShade: '#431407',
+      accentA: '#F43F5E',
+      accentB: '#FDE047',
+      seedColor: '#FEF3C7',
+    }),
+    variants: 'Medium Well, Well Done, Extra Sauce',
+    accentColor: '#DC2626',
+  },
+  {
+    id: 'om_4',
+    category: 'FRESH & LIGHT',
+    title: 'Tuna Egg Nicoise Salad',
+    price: 'Rp 52.000',
+    badge: 'Sehat',
+    description:
+      'Tuna panggang lembut, telur rebus setengah matang, buncis segar, zaitun hitam, dan lemon herb dressing.',
+    image: buildOrbitPlateSvg({
+      plateRim: '#D6D3D1',
+      plateInner: '#F5F5F4',
+      baseLeaf: '#3F6212',
+      leafHighlight: '#84CC16',
+      proteinMain: '#FCA5A5',
+      proteinShade: '#B91C1C',
+      accentA: '#FEF08A',
+      accentB: '#FFFFFF',
+      seedColor: '#1E293B',
+    }),
+    variants: 'Lemon Herb, Honey Mustard',
+    accentColor: '#059669',
+  },
+  {
+    id: 'om_5',
+    category: 'MEDITERRANEAN',
+    title: 'Herb Roast Chicken & Egg',
+    price: 'Rp 54.000',
+    badge: 'Baru',
+    description:
+      'Ayam panggang rempah thyme, telur rebus omega, timun jepang, dan saus yogurt mint yang segar.',
+    image: buildOrbitPlateSvg({
+      plateRim: '#E5E7EB',
+      plateInner: '#FFFFFF',
+      baseLeaf: '#166534',
+      leafHighlight: '#22C55E',
+      proteinMain: '#D97706',
+      proteinShade: '#78350F',
+      accentA: '#FDE047',
+      accentB: '#EF4444',
+      seedColor: '#FFFBEB',
+    }),
+    variants: 'Yogurt Mint, Olive Oil Lemon',
+    accentColor: '#D97706',
+  },
+  {
+    id: 'om_6',
+    category: 'ASIAN FUSION',
+    title: 'Teriyaki Salmon Crunch',
+    price: 'Rp 68.000',
+    badge: 'Premium',
+    description:
+      'Fillet salmon panggang saus teriyaki, edamame, wortel serut, rumput laut renyah, dan wijen putih.',
+    image: buildOrbitPlateSvg({
+      plateRim: '#0F172A',
+      plateInner: '#1E293B',
+      baseLeaf: '#16A34A',
+      leafHighlight: '#86EFAC',
+      proteinMain: '#FB7185',
+      proteinShade: '#BE123C',
+      accentA: '#FDBA74',
+      accentB: '#A3E635',
+      seedColor: '#FFFFFF',
+    }),
+    variants: 'Nasi Merah, Salad Base',
+    accentColor: '#E11D48',
+  },
+  {
+    id: 'om_7',
+    category: 'GARDEN BOWL',
+    title: 'Avocado Quinoa Harvest',
+    price: 'Rp 46.000',
+    badge: 'Vegan',
+    description:
+      'Quinoa organik, alpukat mentega, ubi panggang madu, bayam muda, dan biji labu panggang.',
+    image: buildOrbitPlateSvg({
+      plateRim: '#E7E5E4',
+      plateInner: '#FAFAF9',
+      baseLeaf: '#4D7C0F',
+      leafHighlight: '#BEF264',
+      proteinMain: '#EAB308',
+      proteinShade: '#A16207',
+      accentA: '#FB923C',
+      accentB: '#16A34A',
+      seedColor: '#FEF9C3',
+    }),
+    variants: 'Tahini Dressing, Balsamic',
+    accentColor: '#16A34A',
+  },
+  {
+    id: 'om_8',
+    category: 'SPICY BOWL',
+    title: 'Spicy Lime Chicken Bowl',
+    price: 'Rp 49.000',
+    badge: 'Pedas Segar',
+    description:
+      'Ayam panggang bumbu jeruk nipis pedas, paprika warna-warni, jagung bakar, dan saus cilantro lime.',
+    image: buildOrbitPlateSvg({
+      plateRim: '#F1F5F9',
+      plateInner: '#FFFFFF',
+      baseLeaf: '#15803D',
+      leafHighlight: '#4ADE80',
+      proteinMain: '#EA580C',
+      proteinShade: '#9A3412',
+      accentA: '#FACC15',
+      accentB: '#EF4444',
+      seedColor: '#ECFCCB',
+    }),
+    variants: 'Level 1, Level 2, Level 3',
+    accentColor: '#F97316',
   },
 ];
 
@@ -1766,6 +1985,7 @@ export const BLOCK_TYPE_NAMES: Record<BlockType, string> = {
   product_box_reveal: 'Kotak Hadiah Buka Otomatis',
   mix_rasa: 'Pilih Campur Rasa',
   slide_mix_rasa: 'Geser Campur Rasa',
+  orbit_menu_showcase: 'Orbit Menu Melingkar',
   category_tabs: 'Tombol Kategori',
   menu_icon: 'Ikon Menu',
   cart_button: 'Tombol Keranjang',
@@ -2584,6 +2804,61 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
         },
       };
 
+    case 'orbit_menu_showcase':
+      return {
+        id: createId('oms'),
+        type: 'orbit_menu_showcase',
+        label: 'Orbit Menu Melingkar',
+        style: {
+          ...baseStyle,
+          minHeight: 420,
+          padding: 0,
+          backgroundColor: '#FFFFFF',
+          borderRadius: 24,
+          borderWidth: 0,
+          shadow: 'md',
+          align: 'center',
+          marginBottom: 18,
+        },
+        content: {
+          orbitMenuItems: DEFAULT_ORBIT_MENU_ITEMS.map((it) => ({
+            ...it,
+            id: createId('om_it'),
+          })),
+          orbitMenuBackdropColor: '#FBEAE0',
+          orbitMenuSurfaceColor: '#FFFFFF',
+          orbitMenuTrackColor: '#B8A398',
+          orbitMenuArrowColor: '#E16B8C',
+          orbitMenuAccentColor: '#E16B8C',
+          orbitMenuHeroSize: 176,
+          orbitMenuThumbSize: 54,
+          orbitMenuDisplayMode: 'screen_priority',
+          orbitMenuVisibleSlots: 'auto',
+          orbitMenuShowTrack: true,
+          orbitMenuShowInfo: true,
+          orbitMenuShowPrice: true,
+          orbitMenuShowDescription: true,
+          orbitMenuShowCartButton: true,
+          orbitMenuAutoplay: false,
+          orbitMenuAutoplaySec: 3.5,
+          orbitMenuWhatsappNumber: '6281234567890',
+          orbitMenuStoreName: 'Salad & Healthy Kitchen',
+          orbitMenuFloatingCartEnabled: true,
+          orbitMenuFloatingCartLabel: 'Lihat Pesanan',
+          orbitMenuFloatingCartBg: '#E16B8C',
+          orbitMenuFloatingCartPosition: 'bottom-floating',
+          catalogProductType: 'physical',
+          catalogCartEnabled: true,
+          catalogWhatsappNumber: '6281234567890',
+          catalogStoreName: 'Salad & Healthy Kitchen',
+          catalogWhatsappIntro: 'Halo, saya ingin memesan menu berikut:',
+          catalogAskCustomerInfo: true,
+          catalogCustomerFields: getDefaultCustomerFields('physical'),
+          catalogShippingEnabled: true,
+          catalogShippingOptions: cloneDefaultCatalogShippingOptions(),
+        },
+      };
+
     case 'floating_product_studio':
       return {
         id: createId('fps'),
@@ -2974,9 +3249,8 @@ export function createBlock(type: BlockType, theme: PageTheme = THEMES[0]): Buil
           cartProductDesc: 'Keterangan singkat produk atau varian',
           cartProductPrice: 'Rp 80.000',
           cartProductImage: PRODUCT_CARD_SVG,
-          cartButtonLabel: 'Tambah',
+          cartButtonLabel: '',
           cartShowProductInfo: true,
-          cartAccentColor: theme.accentColor,
           cartWhatsappNumber: '6281234567890',
           cartStoreName: 'Toko Resmi',
           cartFloatingEnabled: true,
@@ -3486,6 +3760,40 @@ export function createPngImageBlock(theme: PageTheme): BuilderBlock {
       imageOffsetY: 0,
       imageRotate: -12,
       imageHoverFloat3D: true,
+    },
+  };
+}
+
+/**
+ * Alat "Tombol Pesan (Keranjang)": tombol mandiri tanpa bingkai kartu yang langsung
+ * terhubung 100% ke Pengaturan Keranjang / Pusat Atur Pesanan (label, tipe order, warna, ikon, ukuran).
+ */
+export function createOrderButtonBlock(theme: PageTheme): BuilderBlock {
+  const base = createBlock('cart_button', theme);
+  return {
+    ...base,
+    label: 'Tombol Pesan',
+    style: {
+      ...base.style,
+      minHeight: 44,
+      padding: 4,
+      borderRadius: 999,
+      borderWidth: 0,
+      borderColor: 'transparent',
+      backgroundColor: 'transparent',
+      shadow: 'none',
+      align: 'center',
+      marginBottom: 8,
+    },
+    content: {
+      ...base.content,
+      cartProductName: '',
+      cartProductDesc: '',
+      cartProductPrice: '',
+      cartProductImage: '',
+      cartButtonLabel: '',
+      cartShowProductInfo: false,
+      cartAccentColor: undefined,
     },
   };
 }
@@ -4954,6 +5262,23 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
         theme,
         flushInnerCardBlock(createBlock('culinary_spin_slider', theme)),
         { backgroundColor: '#F8FAFC' }
+      ),
+    ],
+  },
+  {
+    id: 'orbit-menu-melingkar',
+    category: 'katalog_store',
+    title: 'Orbit Menu Melingkar',
+    description:
+      'Piring menu berputar melingkar di garis orbit dengan produk utama menonjol di tengah lengkungan — cocok untuk kuliner, salad, kopi & dessert',
+    createBlocks: (theme) => [
+      makeDynamicCardContainer(
+        'Orbit Menu Melingkar',
+        'Menu Spesial',
+        'Lihat Semua',
+        theme,
+        flushInnerCardBlock(createBlock('orbit_menu_showcase', theme)),
+        { backgroundColor: '#FFFFFF' }
       ),
     ],
   },

@@ -90,6 +90,7 @@ const BLOCK_TYPE_READABLE: Partial<Record<BlockType, string>> = {
   product_box_reveal: 'Box Produk Reveal',
   slide_mix_rasa: 'Slide Mix Rasa',
   mix_rasa: 'Mix Rasa',
+  orbit_menu_showcase: 'Orbit Menu Melingkar',
   showcase_card: 'Kartu Produk',
   fnb_catalog: 'Katalog Menu F&B',
   catalog: 'Katalog Produk',
@@ -617,7 +618,8 @@ export function extractCanvasWaItems(project: BuilderProject): CanvasWaItemEntry
         blk.type === 'fnb_hero_slider' ||
         blk.type === 'interactive_box_showcase' ||
         blk.type === 'product_box_reveal' ||
-        blk.type === 'slide_mix_rasa'
+        blk.type === 'slide_mix_rasa' ||
+        blk.type === 'orbit_menu_showcase'
       ) {
         const firstItem =
           blk.type === 'floating_product_studio'
@@ -630,6 +632,8 @@ export function extractCanvasWaItems(project: BuilderProject): CanvasWaItemEntry
             ? c.boxShowcaseItems?.[0]
             : blk.type === 'product_box_reveal'
             ? c.boxRevealItems?.[0]
+            : blk.type === 'orbit_menu_showcase'
+            ? c.orbitMenuItems?.[0]
             : undefined;
         const firstSlideMixFlavor = blk.type === 'slide_mix_rasa' ? c.slideMixFlavors?.[0] : undefined;
         const sampleProduct = firstItem?.title || firstSlideMixFlavor?.name || 'Produk Unggulan';
@@ -701,6 +705,8 @@ export function extractCanvasWaItems(project: BuilderProject): CanvasWaItemEntry
               ? 'fnbSliderWhatsappNumber'
               : blk.type === 'interactive_box_showcase'
               ? 'boxShowcaseWhatsappNumber'
+              : blk.type === 'orbit_menu_showcase'
+              ? 'orbitMenuWhatsappNumber'
               : 'boxRevealWhatsappNumber';
           pushEntry({
             entryId: `${blk.id}::checkout`,
@@ -1948,7 +1954,9 @@ export function resolveItemButtonStyle(
       direct.bgColor ||
       direct.textColor ||
       direct.iconColor ||
-      direct.buttonPosition)
+      direct.buttonPosition ||
+      direct.paddingX !== undefined ||
+      direct.paddingY !== undefined)
   ) {
     return direct;
   }
@@ -1962,7 +1970,9 @@ export function resolveItemButtonStyle(
         fallback.bgColor ||
         fallback.textColor ||
         fallback.iconColor ||
-        fallback.buttonPosition)
+        fallback.buttonPosition ||
+        fallback.paddingX !== undefined ||
+        fallback.paddingY !== undefined)
     ) {
       return fallback;
     }
@@ -2437,6 +2447,24 @@ export function extractOrderableCanvasItems(project: BuilderProject): OrderableC
             blockOrderButtonId,
           });
         }
+      } else if (blk.type === 'orbit_menu_showcase' && Array.isArray(c.orbitMenuItems)) {
+        for (const it of c.orbitMenuItems) {
+          pushItem({
+            key: `${blk.id}::${it.id}`,
+            blockId: blk.id,
+            itemId: it.id,
+            title: it.title?.trim() || 'Menu Orbit',
+            price: it.price?.trim() || '',
+            image: it.image?.trim() || undefined,
+            description: it.description?.trim() || undefined,
+            category: it.category?.trim() || it.badge?.trim() || undefined,
+            groupTitle: blockGroupTitle,
+            ...layerFields,
+            blockTypeLabel: typeLabel,
+            locationLabel,
+            blockOrderButtonId,
+          });
+        }
       } else if (blk.type === 'training_catalog' && Array.isArray(c.trainingPrograms)) {
         for (const it of c.trainingPrograms) {
           pushItem({
@@ -2512,27 +2540,60 @@ export function extractOrderableCanvasItems(project: BuilderProject): OrderableC
         pushItem({
           key: blk.id,
           blockId: blk.id,
-          title: c.cartProductName?.trim() || c.cartButtonLabel?.trim() || 'Tombol Keranjang',
+          title:
+            c.cartProductName?.trim() ||
+            c.cartButtonLabel?.trim() ||
+            blk.label?.trim() ||
+            'Tombol Pesan',
           price: c.cartProductPrice?.trim() || '',
           image: c.cartProductImage?.trim() || undefined,
-          groupTitle: typeLabel,
+          description: c.cartProductDesc?.trim() || undefined,
+          groupTitle: blk.label?.trim() || typeLabel,
+          ...layerFields,
+          blockTypeLabel: c.cartShowProductInfo === false ? 'Tombol Pesan' : typeLabel,
+          locationLabel,
+          blockOrderButtonId,
+        });
+      } else if (blk.type === 'consult_button') {
+        pushItem({
+          key: blk.id,
+          blockId: blk.id,
+          title:
+            c.consultTitle?.trim() ||
+            c.consultButtonLabel?.trim() ||
+            blk.label?.trim() ||
+            'Tombol Konsultasi',
+          price: '',
+          image: c.consultImage?.trim() || undefined,
+          description: c.consultSubtitle?.trim() || undefined,
+          groupTitle: blk.label?.trim() || typeLabel,
           ...layerFields,
           blockTypeLabel: typeLabel,
           locationLabel,
           blockOrderButtonId,
         });
-      } else if (c.universalCartEnabled || c.actionType === 'cart') {
+      } else if (
+        c.universalCartEnabled ||
+        c.actionType === 'cart' ||
+        c.actionType === 'order_type'
+      ) {
         pushItem({
           key: blk.id,
           blockId: blk.id,
           title:
+            c.actionOrderProductName?.trim() ||
             c.universalCartName?.trim() ||
             c.cardTitle?.trim() ||
             c.label?.trim() ||
+            c.menuIconLabel?.trim() ||
             blk.label?.trim() ||
             typeLabel,
-          price: String(c.universalCartPrice ?? c.cardPrice ?? '').trim(),
-          image: (c.universalCartImage || c.cardImage || c.src || '').trim() || undefined,
+          price: String(
+            c.actionOrderProductPrice ?? c.universalCartPrice ?? c.cardPrice ?? ''
+          ).trim(),
+          image:
+            (c.universalCartImage || c.cardImage || c.menuIconImage || c.src || '').trim() ||
+            undefined,
           description: c.cardSubtitle?.trim() || c.text?.trim() || undefined,
           groupTitle: blockGroupTitle,
           ...layerFields,
@@ -3474,6 +3535,7 @@ function pruneBlockTreeForItems(
     ['training_catalog', 'trainingPrograms'],
     ['mix_rasa', 'mixRasaFlavors'],
     ['slide_mix_rasa', 'slideMixFlavors'],
+    ['orbit_menu_showcase', 'orbitMenuItems'],
   ];
 
   for (const [blkType, field] of arrayFieldByType) {

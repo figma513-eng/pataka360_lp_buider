@@ -54,6 +54,7 @@ import {
   MenuIconAction,
   MenuIconSheetPosition,
   MixRasaFlavorItem,
+  OrbitMenuItem,
   PageTheme,
   ProductBoxRevealItem,
   ShowcaseCardVariant,
@@ -86,6 +87,7 @@ import {
   CAROUSEL_SAMPLE_2_SVG,
   CAROUSEL_SAMPLE_3_SVG,
   CULINARY_DISH_NOODLE_SVG,
+  DEFAULT_ORBIT_MENU_ITEMS,
   DEFAULT_STYLE,
   FNB_CUP_CARAMEL_SVG,
   MAPS_LOCATION_SVG,
@@ -141,7 +143,12 @@ import {
 } from './InspectorPrimitives';
 import { ColorLibraryPicker } from './ColorLibraryPicker';
 import { CardActionButtonsEditor } from './CardActionButtonsEditor';
-import { resolveOrderCanvasButtons } from '../../utils/cartCheckoutCenter';
+import {
+  resolveItemOrderButton,
+  resolveOrderCanvasButtons,
+} from '../../utils/cartCheckoutCenter';
+import { resolveStandaloneToolButtonStyle } from '../../utils/cardActionResolver';
+import { resolveBlockAction } from '../../utils/universalLayerHelpers';
 import {
   DEFAULT_CONSULT_FORM_FIELDS,
   DEFAULT_CONSULT_QUESTIONS,
@@ -268,6 +275,7 @@ export function BlockContentTab({
       selectedBlock.type === 'floating_product_studio' ||
       selectedBlock.type === 'interactive_box_showcase' ||
       selectedBlock.type === 'product_box_reveal' ||
+      selectedBlock.type === 'orbit_menu_showcase' ||
       selectedBlock.type === 'training_catalog' ||
       selectedBlock.type === 'category_tabs' ||
       selectedBlock.type === 'social' ||
@@ -1807,6 +1815,9 @@ export function BlockContentTab({
       case 'interactive_box_showcase': {
         const slideMode = c.boxShowcaseSlideMode === 'auto' ? 'auto' : 'manual';
         const intervalSec = c.boxShowcaseAutoIntervalSec ?? 2.5;
+        const lidLogoSize = c.boxShowcaseLidLogoSize ?? 44;
+        const lidLogoPadding = c.boxShowcaseLidLogoPadding ?? 12;
+        const lidLogoFit = c.boxShowcaseLidLogoFit ?? 'contain';
         return (
           <div className="space-y-2.5">
             <div>
@@ -1819,6 +1830,134 @@ export function BlockContentTab({
                 placeholder="Kosongkan untuk menyembunyikan header atas"
                 onChange={(e) => updateContent({ boxShowcaseBrandLabel: e.target.value })}
                 className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+              />
+            </div>
+
+            {/* Logo / Foto Cover Tutup Box (Global - seperti Kotak Hadiah) */}
+            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#17243D]">Foto / Cover Tutup Box</span>
+                {c.boxShowcaseLidLogoImage && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateContent({
+                        boxShowcaseLidLogoPadding: 0,
+                        boxShowcaseLidLogoSize: 100,
+                        boxShowcaseLidLogoFit: 'cover',
+                      })
+                    }
+                    className="text-[11px] font-bold text-[#00A872] hover:underline cursor-pointer"
+                  >
+                    Penuh (0px)
+                  </button>
+                )}
+              </div>
+              <MediaSourceInput
+                label="Foto / Logo Tutup (Default Semua Box)"
+                value={c.boxShowcaseLidLogoImage ?? ''}
+                placeholder="Upload atau tempel URL foto tutup box"
+                onChangeUrl={(url) => updateContent({ boxShowcaseLidLogoImage: url })}
+                onUploadFile={(f) =>
+                  handleCompressAndSet(f, { maxDimension: 512, quality: 0.9 }, (blk, url) => ({
+                    ...blk,
+                    content: { ...blk.content, boxShowcaseLidLogoImage: url },
+                  }))
+                }
+                onClear={
+                  c.boxShowcaseLidLogoImage
+                    ? () => updateContent({ boxShowcaseLidLogoImage: '' })
+                    : undefined
+                }
+              />
+              {c.boxShowcaseLidLogoImage && (
+                <div className="space-y-2 pt-1 border-t border-[#DCE5EF]">
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D] mb-1">
+                      <span>Jarak Tepi Tutup (0px = Penuh)</span>
+                      <span className="tabular-nums">{lidLogoPadding}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={48}
+                      step={1}
+                      value={lidLogoPadding}
+                      onChange={(e) =>
+                        updateContent({ boxShowcaseLidLogoPadding: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#00C98A]"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D] mb-1">
+                      <span>Ukuran Gambar Tutup</span>
+                      <span className="tabular-nums">{lidLogoSize}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      step={2}
+                      value={lidLogoSize}
+                      onChange={(e) =>
+                        updateContent({ boxShowcaseLidLogoSize: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#00C98A]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: 'contain', label: 'Utuh (Contain)' },
+                        { id: 'cover', label: 'Penuhi (Cover)' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => updateContent({ boxShowcaseLidLogoFit: opt.id })}
+                        className={`py-1 px-2 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                          lidLogoFit === opt.id
+                            ? 'bg-[#17243D] text-white border-[#17243D]'
+                            : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Jarak Antar Card / Box */}
+            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#17243D]">Jarak Antar Card</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono font-semibold text-[#51637D] tabular-nums">
+                    {c.boxShowcaseCardGap != null ? `${c.boxShowcaseCardGap}px` : 'Otomatis'}
+                  </span>
+                  {c.boxShowcaseCardGap != null && (
+                    <button
+                      type="button"
+                      onClick={() => updateContent({ boxShowcaseCardGap: undefined })}
+                      className="text-[11px] font-bold text-[#00A872] hover:underline cursor-pointer"
+                    >
+                      Auto
+                    </button>
+                  )}
+                </div>
+              </div>
+              <input
+                type="range"
+                min={8}
+                max={220}
+                step={2}
+                value={c.boxShowcaseCardGap ?? 56}
+                onChange={(e) => updateContent({ boxShowcaseCardGap: Number(e.target.value) })}
+                className="w-full accent-[#00C98A]"
               />
             </div>
 
@@ -1895,6 +2034,91 @@ export function BlockContentTab({
               </div>
             </div>
             {renderAdminCtaControls(c.boxShowcaseWhatsappNumber)}
+          </div>
+        );
+      }
+
+      case 'orbit_menu_showcase': {
+        const autoplay = Boolean(c.orbitMenuAutoplay);
+        const autoplaySec = c.orbitMenuAutoplaySec ?? 3.5;
+        return (
+          <div className="space-y-2.5">
+            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#17243D]">Garis Orbit Putus-Putus</span>
+                <ToggleSwitch
+                  checked={c.orbitMenuShowTrack !== false}
+                  onChange={(val) => updateContent({ orbitMenuShowTrack: val })}
+                  label="Garis Orbit Putus-Putus"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#17243D]">Tampilkan Nama & Badge</span>
+                <ToggleSwitch
+                  checked={c.orbitMenuShowInfo !== false}
+                  onChange={(val) => updateContent({ orbitMenuShowInfo: val })}
+                  label="Tampilkan Nama Menu"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#17243D]">Tampilkan Harga</span>
+                <ToggleSwitch
+                  checked={c.orbitMenuShowPrice !== false}
+                  onChange={(val) => updateContent({ orbitMenuShowPrice: val })}
+                  label="Tampilkan Harga"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#17243D]">Tampilkan Deskripsi</span>
+                <ToggleSwitch
+                  checked={c.orbitMenuShowDescription !== false}
+                  onChange={(val) => updateContent({ orbitMenuShowDescription: val })}
+                  label="Tampilkan Deskripsi"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#17243D]">Tombol Pesan / Keranjang</span>
+                <ToggleSwitch
+                  checked={c.orbitMenuShowCartButton !== false}
+                  onChange={(val) => updateContent({ orbitMenuShowCartButton: val })}
+                  label="Tombol Keranjang"
+                />
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#17243D]">Putar Otomatis (Autoplay)</span>
+                <ToggleSwitch
+                  checked={autoplay}
+                  onChange={(val) => updateContent({ orbitMenuAutoplay: val })}
+                  label="Putar Otomatis"
+                />
+              </div>
+              {autoplay && (
+                <div>
+                  <div className="flex items-center justify-between text-[11px] mb-1">
+                    <span className="font-semibold text-[#51637D]">Jeda Putar</span>
+                    <span className="font-mono font-semibold text-[#17243D] tabular-nums">
+                      {autoplaySec.toFixed(1)} dtk
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={2.0}
+                    max={8.0}
+                    step={0.5}
+                    value={autoplaySec}
+                    onChange={(e) =>
+                      updateContent({ orbitMenuAutoplaySec: Number(e.target.value) })
+                    }
+                    className="w-full accent-[#00C98A]"
+                  />
+                </div>
+              )}
+            </div>
+
+            {renderAdminCtaControls(c.orbitMenuWhatsappNumber)}
           </div>
         );
       }
@@ -3562,8 +3786,120 @@ export function BlockContentTab({
         // Parent Layer: Tampilan Tombol (Teks + Ikon) & Perilaku Klik Universal
         const showText = !textHidden && !textDeleted;
         const showIcon = !iconHidden && !iconDeleted && (c.buttonIcon && c.buttonIcon !== 'none' || Boolean(c.buttonIconUrl));
+        const btnClickAction = resolveBlockAction(selectedBlock);
+        const isCartConnected =
+          btnClickAction.type === 'order_type' || btnClickAction.type === 'cart';
+        const linkedBtnOrder = isCartConnected
+          ? resolveItemOrderButton(cartCheckout, selectedBlock.id, btnClickAction.orderButtonId)
+          : null;
+        const mappedBtnOrderId =
+          cartCheckout?.itemOrderButtonMap?.[selectedBlock.id] || c.actionOrderButtonId || '';
+        const syncCartStyle = c.buttonSyncCartStyle !== false;
+        const activeOrderTypes = resolveOrderCanvasButtons(cartCheckout).filter((b) => b.enabled);
         return (
           <div className="space-y-3">
+            {/* Koneksi Pengaturan Keranjang */}
+            <div
+              className={`p-2.5 rounded-xl border space-y-2 ${
+                isCartConnected
+                  ? 'bg-[#ECFDF5] border-[#A7F3D0]'
+                  : 'bg-[#F8FAFC] border-[#DCE5EF]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <ShoppingBag
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isCartConnected ? 'text-[#059669]' : 'text-[#64748B]'
+                    }`}
+                  />
+                  <span className="text-xs font-bold text-[#17243D] truncate">
+                    Hubungkan ke Keranjang
+                  </span>
+                </div>
+                <ToggleSwitch
+                  checked={isCartConnected}
+                  onChange={(val) => {
+                    if (val) {
+                      updateContent({
+                        actionType: 'order_type',
+                        buttonSyncCartStyle: true,
+                      });
+                    } else {
+                      updateContent({ actionType: 'url' });
+                    }
+                  }}
+                  label="Hubungkan ke Pengaturan Keranjang"
+                />
+              </div>
+              {isCartConnected ? (
+                <div className="space-y-2 pt-1.5 border-t border-[#A7F3D0]/80">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-[#065F46] font-semibold truncate">
+                      {linkedBtnOrder?.label || 'Order Sekarang'} →{' '}
+                      {linkedBtnOrder?.destination === 'direct_wa'
+                        ? 'Langsung WA'
+                        : 'Pop-Up Pesanan'}
+                    </span>
+                    {onOpenWaCheckoutCenter && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenWaCheckoutCenter('terhubung')}
+                        className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#6EE7B7] text-[10px] font-bold text-[#047857] hover:bg-[#D1FAE5] transition-colors cursor-pointer"
+                      >
+                        <Settings2 className="w-3 h-3" />
+                        Pengaturan Keranjang
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    value={mappedBtnOrderId}
+                    onChange={(e) => {
+                      const nextId = e.target.value || undefined;
+                      updateContent({
+                        actionType: 'order_type',
+                        actionOrderButtonId: nextId,
+                      });
+                      if (
+                        onUpdateCartCheckout &&
+                        cartCheckout?.itemOrderButtonMap?.[selectedBlock.id]
+                      ) {
+                        onUpdateCartCheckout((prev) => {
+                          const nextMap = { ...(prev.itemOrderButtonMap ?? {}) };
+                          if (nextId) nextMap[selectedBlock.id] = nextId;
+                          else delete nextMap[selectedBlock.id];
+                          return { ...prev, itemOrderButtonMap: nextMap };
+                        });
+                      }
+                    }}
+                    className="w-full px-2 py-1.5 text-xs font-semibold rounded-lg border border-[#A7F3D0] bg-white text-[#17243D]"
+                  >
+                    <option value="">Ikuti Tipe Utama Pusat</option>
+                    {activeOrderTypes.map((btn) => (
+                      <option key={btn.id} value={btn.id}>
+                        {btn.label} →{' '}
+                        {btn.destination === 'loop_pesanan' ? 'Pop-Up Pesanan' : 'Langsung WA'}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-[#065F46]">
+                      Ikuti Gaya, Ikon &amp; Ukuran Pusat
+                    </span>
+                    <ToggleSwitch
+                      checked={syncCartStyle}
+                      onChange={(val) => updateContent({ buttonSyncCartStyle: val })}
+                      label="Ikuti Gaya & Ukuran Pusat"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <p data-guide-desc="true" className="text-[11px] text-[#51637D] leading-snug">
+                  Aktifkan agar tombol ini otomatis mengikuti tipe pesanan, warna, ikon, dan ukuran dari Pengaturan Keranjang.
+                </p>
+              )}
+            </div>
+
             {/* Teks Tombol */}
             <div className="p-2.5 rounded-xl bg-white border border-[#DCE5EF] space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -3589,7 +3925,11 @@ export function BlockContentTab({
                 <input
                   type="text"
                   value={c.label ?? ''}
-                  placeholder="Contoh: Lihat Semua"
+                  placeholder={
+                    isCartConnected && syncCartStyle
+                      ? `Kosongkan = ikuti "${linkedBtnOrder?.label || 'Order Sekarang'}"`
+                      : 'Contoh: Lihat Semua'
+                  }
                   onChange={(e) => updateContent({ label: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
                 />
@@ -3824,82 +4164,86 @@ export function BlockContentTab({
         const subId = selectedSubLayer?.id;
         const showCartProduct = !subId || subId === 'cart_product';
         const showCartAction = !subId || subId === 'cart_action';
+        const showProductCard = c.cartShowProductInfo !== false;
+        const resolvedCartBtn = resolveStandaloneToolButtonStyle({
+          blockId: selectedBlock.id,
+          blockOrderButtonId: c.actionOrderButtonId,
+          cartCheckout,
+          theme,
+          fallbackLabel: c.cartButtonLabel,
+          fallbackBg: c.cartAccentColor,
+          preferBlockBgOverCenter: Boolean(c.cartAccentColor?.trim()),
+        });
+        const linkedCartOrder = resolvedCartBtn.linkedOrderBtn;
+        const mappedCartOrderId =
+          cartCheckout?.itemOrderButtonMap?.[selectedBlock.id] || c.actionOrderButtonId || '';
+        const hasCustomCartColor = Boolean(c.cartAccentColor?.trim());
         return (
-          <div className="space-y-2.5">
-            {showCartProduct && (
-              <>
-                <MediaSourceInput
-                  label="Foto Produk (Opsional)"
-                  value={c.cartProductImage ?? ''}
-                  placeholder="https://..."
-                  onChangeUrl={(url) => updateContent({ cartProductImage: url })}
-                  onUploadFile={(f) =>
-                    handleCompressAndSet(f, { maxDimension: 640, quality: 0.84 }, (blk, url) => ({
-                      ...blk,
-                      content: { ...blk.content, cartProductImage: url },
-                    }))
-                  }
-                  onClear={c.cartProductImage ? () => updateContent({ cartProductImage: '' }) : undefined}
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                      Nama Produk
-                    </label>
-                    <input
-                      type="text"
-                      value={c.cartProductName ?? 'Produk Pilihan'}
-                      onChange={(e) => updateContent({ cartProductName: e.target.value })}
-                      className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                      Harga
-                    </label>
-                    <input
-                      type="text"
-                      value={c.cartProductPrice ?? 'Rp 50.000'}
-                      onChange={(e) => updateContent({ cartProductPrice: e.target.value })}
-                      className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Keterangan Produk
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={c.cartProductDesc ?? ''}
-                    placeholder="Deskripsi singkat produk..."
-                    onChange={(e) => updateContent({ cartProductDesc: e.target.value })}
-                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white resize-y"
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-xs font-medium text-[#17243D]">
-                    Tampilkan Info Produk & Harga
+          <div className="space-y-3">
+            {/* Status Terhubung ke Pengaturan Keranjang */}
+            <div className="p-2.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <ShoppingBag className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+                  <span className="text-[11px] font-bold text-[#065F46] truncate">
+                    Terhubung ke Pengaturan Keranjang
                   </span>
-                  <ToggleSwitch
-                    checked={c.cartShowProductInfo !== false}
-                    onChange={(val) => updateContent({ cartShowProductInfo: val })}
-                    label="Tampilkan Info Produk"
-                  />
                 </div>
-              </>
-            )}
+                {onOpenWaCheckoutCenter && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenWaCheckoutCenter('terhubung')}
+                    className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#6EE7B7] text-[10px] font-bold text-[#047857] hover:bg-[#D1FAE5] transition-colors cursor-pointer"
+                  >
+                    <Settings2 className="w-3 h-3" />
+                    Atur Pusat
+                  </button>
+                )}
+              </div>
+              <div className="text-[11px] text-[#065F46]/90 leading-snug">
+                Aktif: <span className="font-bold">{linkedCartOrder?.label || 'Order Sekarang'}</span>{' '}
+                → {linkedCartOrder?.destination === 'direct_wa' ? 'Langsung WA' : 'Pop-Up Pesanan'}
+              </div>
+            </div>
+
+            {/* Mode Tampilan: Tombol Saja vs Kartu Produk + Tombol */}
+            <div>
+              <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                Mode Tampilan
+              </label>
+              <SegmentedControl
+                value={showProductCard ? 'card' : 'button_only'}
+                options={[
+                  { id: 'button_only', label: 'Tombol Saja' },
+                  { id: 'card', label: 'Kartu + Tombol' },
+                ]}
+                onChange={(mode) => updateContent({ cartShowProductInfo: mode === 'card' })}
+              />
+            </div>
+
             {showCartAction && (
-              <div className="space-y-2">
+              <div className="p-2.5 rounded-xl bg-white border border-[#DCE5EF] space-y-2.5">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Hubungkan ke Tipe &amp; Aksi Pesanan
+                    Tipe &amp; Aksi Pesanan
                   </label>
                   <select
-                    value={c.actionOrderButtonId ?? ''}
-                    onChange={(e) =>
-                      updateContent({ actionOrderButtonId: e.target.value || undefined })
-                    }
+                    value={mappedCartOrderId}
+                    onChange={(e) => {
+                      const nextId = e.target.value || undefined;
+                      updateContent({ actionOrderButtonId: nextId });
+                      if (
+                        onUpdateCartCheckout &&
+                        cartCheckout?.itemOrderButtonMap?.[selectedBlock.id]
+                      ) {
+                        onUpdateCartCheckout((prev) => {
+                          const nextMap = { ...(prev.itemOrderButtonMap ?? {}) };
+                          if (nextId) nextMap[selectedBlock.id] = nextId;
+                          else delete nextMap[selectedBlock.id];
+                          return { ...prev, itemOrderButtonMap: nextMap };
+                        });
+                      }
+                    }}
                     className="w-full px-2 py-1.5 text-xs font-semibold rounded-lg border border-[#DCE5EF] bg-white text-[#17243D]"
                   >
                     <option value="">Ikuti Tipe Utama Pusat</option>
@@ -3915,23 +4259,109 @@ export function BlockContentTab({
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Label Tombol Tambah
+                    Label Tombol (Opsional)
                   </label>
                   <input
                     type="text"
-                    value={c.cartButtonLabel ?? 'Tambah'}
+                    value={c.cartButtonLabel ?? ''}
+                    placeholder={`Otomatis: ${linkedCartOrder?.label || 'Order Sekarang'}`}
                     onChange={(e) => updateContent({ cartButtonLabel: e.target.value })}
                     className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
                   />
                 </div>
-                <ColorLibraryPicker
-                  label="Warna Tombol"
-                  compact
-                  value={c.cartAccentColor || theme.accentColor || '#059669'}
-                  fallback={theme.accentColor || '#059669'}
-                  recommendedColors={[theme.accentColor, '#059669', '#EA580C', '#2563EB']}
-                  onChange={(hex) => updateContent({ cartAccentColor: hex })}
-                />
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[#17243D]">
+                      {hasCustomCartColor ? 'Warna Tombol (Kustom)' : 'Warna Tombol (Ikuti Pusat)'}
+                    </span>
+                    {hasCustomCartColor && (
+                      <button
+                        type="button"
+                        onClick={() => updateContent({ cartAccentColor: undefined })}
+                        className="inline-flex items-center gap-1 text-[10px] font-bold text-[#059669] hover:text-[#047857] cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Reset Gaya Pusat
+                      </button>
+                    )}
+                  </div>
+                  <ColorLibraryPicker
+                    label=""
+                    compact
+                    value={resolvedCartBtn.bgColor}
+                    fallback={theme.accentColor || '#059669'}
+                    recommendedColors={[theme.accentColor, '#059669', '#EA580C', '#2563EB']}
+                    onChange={(hex) => updateContent({ cartAccentColor: hex })}
+                  />
+                </div>
+              </div>
+            )}
+
+            {showCartProduct && (
+              <div className="p-2.5 rounded-xl bg-white border border-[#DCE5EF] space-y-2">
+                <span className="block text-[11px] font-bold text-[#17243D]">
+                  {showProductCard ? 'Info Produk di Kartu' : 'Produk Cepat (Opsional)'}
+                </span>
+                {!showProductCard && (
+                  <p data-guide-desc="true" className="text-[11px] text-[#51637D] leading-snug">
+                    Kosongkan nama produk untuk langsung membuka keranjang saat diklik, atau isi agar langsung menambahkan item pesanan.
+                  </p>
+                )}
+                {showProductCard && (
+                  <MediaSourceInput
+                    label="Foto Produk (Opsional)"
+                    value={c.cartProductImage ?? ''}
+                    placeholder="https://..."
+                    onChangeUrl={(url) => updateContent({ cartProductImage: url })}
+                    onUploadFile={(f) =>
+                      handleCompressAndSet(f, { maxDimension: 640, quality: 0.84 }, (blk, url) => ({
+                        ...blk,
+                        content: { ...blk.content, cartProductImage: url },
+                      }))
+                    }
+                    onClear={c.cartProductImage ? () => updateContent({ cartProductImage: '' }) : undefined}
+                  />
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                      Nama Produk
+                    </label>
+                    <input
+                      type="text"
+                      value={c.cartProductName ?? ''}
+                      placeholder={showProductCard ? 'Produk Pilihan' : 'Kosong = Buka Keranjang'}
+                      onChange={(e) => updateContent({ cartProductName: e.target.value })}
+                      className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                      Harga
+                    </label>
+                    <input
+                      type="text"
+                      value={c.cartProductPrice ?? ''}
+                      placeholder="Rp 50.000"
+                      onChange={(e) => updateContent({ cartProductPrice: e.target.value })}
+                      className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
+                    />
+                  </div>
+                </div>
+                {showProductCard && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                      Keterangan Produk
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={c.cartProductDesc ?? ''}
+                      placeholder="Deskripsi singkat produk..."
+                      onChange={(e) => updateContent({ cartProductDesc: e.target.value })}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white resize-y"
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -3941,8 +4371,21 @@ export function BlockContentTab({
       case 'consult_button': {
         const questions: ConsultQuestionItem[] = c.consultQuestions ?? DEFAULT_CONSULT_QUESTIONS;
         const formFields: ConsultFormField[] = c.consultFormFields ?? DEFAULT_CONSULT_FORM_FIELDS;
-        const accent = c.consultAccentColor || theme.accentColor || '#059669';
+        const resolvedConsultBtn = resolveStandaloneToolButtonStyle({
+          blockId: selectedBlock.id,
+          blockOrderButtonId: c.actionOrderButtonId,
+          cartCheckout,
+          theme,
+          fallbackLabel: c.consultButtonLabel?.trim() || 'Tanya Admin',
+          fallbackBg: c.consultAccentColor,
+          fallbackIcon: 'message-circle',
+          preferBlockBgOverCenter: Boolean(c.consultAccentColor?.trim()),
+        });
+        const accent = resolvedConsultBtn.bgColor;
         const floatingBg = c.consultFloatingBg || accent;
+        const mappedConsultOrderId =
+          cartCheckout?.itemOrderButtonMap?.[selectedBlock.id] || c.actionOrderButtonId || '';
+        const hasCustomConsultColor = Boolean(c.consultAccentColor?.trim());
         return (
           <div className="space-y-3">
             {/* Info & Tombol Utama */}
@@ -3978,23 +4421,47 @@ export function BlockContentTab({
                   </label>
                   <input
                     type="text"
-                    value={c.consultButtonLabel ?? 'Tanya Admin'}
+                    value={c.consultButtonLabel ?? ''}
                     onChange={(e) => updateContent({ consultButtonLabel: e.target.value })}
-                    placeholder="Konsultasi / Tanya Admin"
+                    placeholder={`Otomatis: ${resolvedConsultBtn.linkedOrderBtn?.label || 'Tanya Admin'}`}
                     className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  Hubungkan ke Tipe &amp; Aksi Pesanan
-                </label>
+              <div className="p-2.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-[#065F46]">
+                    Hubungkan ke Tipe &amp; Aksi Pesanan
+                  </label>
+                  {onOpenWaCheckoutCenter && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenWaCheckoutCenter('terhubung')}
+                      className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#6EE7B7] text-[10px] font-bold text-[#047857] hover:bg-[#D1FAE5] transition-colors cursor-pointer"
+                    >
+                      <Settings2 className="w-3 h-3" />
+                      Pengaturan Keranjang
+                    </button>
+                  )}
+                </div>
                 <select
-                  value={c.actionOrderButtonId ?? ''}
-                  onChange={(e) =>
-                    updateContent({ actionOrderButtonId: e.target.value || undefined })
-                  }
-                  className="w-full px-2 py-1.5 text-xs font-semibold rounded-lg border border-[#DCE5EF] bg-white text-[#17243D]"
+                  value={mappedConsultOrderId}
+                  onChange={(e) => {
+                    const nextId = e.target.value || undefined;
+                    updateContent({ actionOrderButtonId: nextId });
+                    if (
+                      onUpdateCartCheckout &&
+                      cartCheckout?.itemOrderButtonMap?.[selectedBlock.id]
+                    ) {
+                      onUpdateCartCheckout((prev) => {
+                        const nextMap = { ...(prev.itemOrderButtonMap ?? {}) };
+                        if (nextId) nextMap[selectedBlock.id] = nextId;
+                        else delete nextMap[selectedBlock.id];
+                        return { ...prev, itemOrderButtonMap: nextMap };
+                      });
+                    }
+                  }}
+                  className="w-full px-2 py-1.5 text-xs font-semibold rounded-lg border border-[#A7F3D0] bg-white text-[#17243D]"
                 >
                   <option value="">Ikuti WA Utama / Pusat Atur Pesanan</option>
                   {resolveOrderCanvasButtons(cartCheckout)
@@ -4027,14 +4494,31 @@ export function BlockContentTab({
                   label="Tampilkan Info Admin"
                 />
               </div>
-              <ColorLibraryPicker
-                label="Warna Tombol"
-                compact
-                value={accent}
-                fallback="#059669"
-                recommendedColors={[theme.accentColor, '#059669', '#2563EB', '#EA580C']}
-                onChange={(hex) => updateContent({ consultAccentColor: hex })}
-              />
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#17243D]">
+                    {hasCustomConsultColor ? 'Warna Tombol (Kustom)' : 'Warna Tombol (Ikuti Pusat)'}
+                  </span>
+                  {hasCustomConsultColor && (
+                    <button
+                      type="button"
+                      onClick={() => updateContent({ consultAccentColor: undefined })}
+                      className="inline-flex items-center gap-1 text-[10px] font-bold text-[#059669] hover:text-[#047857] cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Reset Gaya Pusat
+                    </button>
+                  )}
+                </div>
+                <ColorLibraryPicker
+                  label=""
+                  compact
+                  value={accent}
+                  fallback="#059669"
+                  recommendedColors={[theme.accentColor, '#059669', '#2563EB', '#EA580C']}
+                  onChange={(hex) => updateContent({ consultAccentColor: hex })}
+                />
+              </div>
             </div>
 
             {/* Tombol Melayang (Floating Bar seperti Keranjang Melayang) */}
@@ -6871,6 +7355,131 @@ export function BlockContentTab({
                   </span>
                 </div>
               </div>
+              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#17243D]">
+                    Foto / Cover Tutup Box (Opsional per Box)
+                  </span>
+                  {(item.lidLogoImage || c.boxShowcaseLidLogoImage) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateBoxItem(item.id, {
+                          lidLogoPadding: 0,
+                          lidLogoSize: 100,
+                          lidLogoFit: 'cover',
+                        })
+                      }
+                      className="text-[11px] font-bold text-[#00A872] hover:underline cursor-pointer shrink-0"
+                    >
+                      Penuh (0px)
+                    </button>
+                  )}
+                </div>
+                <MediaSourceInput
+                  label="Foto / Logo Tutup Box"
+                  value={item.lidLogoImage ?? ''}
+                  placeholder="Kosongkan untuk pakai foto tutup global"
+                  onChangeUrl={(url) => updateBoxItem(item.id, { lidLogoImage: url })}
+                  onUploadFile={(f) =>
+                    handleCompressAndSet(f, { maxDimension: 512, quality: 0.9 }, (blk, url) => ({
+                      ...blk,
+                      content: {
+                        ...blk.content,
+                        boxShowcaseItems: (blk.content.boxShowcaseItems ?? []).map((it) =>
+                          it.id === item.id ? { ...it, lidLogoImage: url } : it
+                        ),
+                      },
+                    }))
+                  }
+                  onClear={
+                    item.lidLogoImage ? () => updateBoxItem(item.id, { lidLogoImage: '' }) : undefined
+                  }
+                />
+                {(item.lidLogoImage || c.boxShowcaseLidLogoImage) && (
+                  <div className="space-y-2 pt-1.5 border-t border-[#DCE5EF]">
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D] mb-0.5">
+                        <span>Jarak Tepi Tutup (0px = Penuh)</span>
+                        <span className="tabular-nums">
+                          {item.lidLogoPadding ?? c.boxShowcaseLidLogoPadding ?? 12}px
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={48}
+                        step={1}
+                        value={item.lidLogoPadding ?? c.boxShowcaseLidLogoPadding ?? 12}
+                        onChange={(e) =>
+                          updateBoxItem(item.id, { lidLogoPadding: Number(e.target.value) })
+                        }
+                        className="w-full accent-[#00C98A]"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#51637D] mb-0.5">
+                        <span>Ukuran Gambar dalam Tutup</span>
+                        <span className="tabular-nums">
+                          {item.lidLogoSize ?? c.boxShowcaseLidLogoSize ?? 44}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={10}
+                        max={100}
+                        step={2}
+                        value={item.lidLogoSize ?? c.boxShowcaseLidLogoSize ?? 44}
+                        onChange={(e) =>
+                          updateBoxItem(item.id, { lidLogoSize: Number(e.target.value) })
+                        }
+                        className="w-full accent-[#00C98A]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          { id: 'contain', label: 'Utuh (Contain)' },
+                          { id: 'cover', label: 'Penuhi (Cover)' },
+                        ] as const
+                      ).map((opt) => {
+                        const activeFit = item.lidLogoFit ?? c.boxShowcaseLidLogoFit ?? 'contain';
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updateBoxItem(item.id, { lidLogoFit: opt.id })}
+                            className={`py-1 px-2 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                              activeFit === opt.id
+                                ? 'bg-[#17243D] text-white border-[#17243D]'
+                                : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {(item.lidLogoPadding !== undefined ||
+                      item.lidLogoSize !== undefined ||
+                      item.lidLogoFit !== undefined) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateBoxItem(item.id, {
+                            lidLogoPadding: undefined,
+                            lidLogoSize: undefined,
+                            lidLogoFit: undefined,
+                          })
+                        }
+                        className="w-full py-1 px-2 rounded-lg border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#51637D] hover:border-[#00C98A] hover:text-[#17243D] cursor-pointer"
+                      >
+                        Ikuti Pengaturan Tutup Global
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           ),
         };
@@ -7016,6 +7625,222 @@ export function BlockContentTab({
                       boxShowcaseItems: removeSelectedItemByIdOrIndex(items, item.id, idx),
                     });
                     if (editingItemKey === `ibs:${item.id}`) setEditingItemKey(null);
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        ),
+      };
+    }
+
+    // --- ORBIT MENU SHOWCASE (CIRCULAR ORBIT CAROUSEL) ---
+    if (selectedBlock.type === 'orbit_menu_showcase') {
+      const items: OrbitMenuItem[] = c.orbitMenuItems ?? [];
+      const accentCol = c.orbitMenuAccentColor || '#E16B8C';
+
+      const updateOrbitItem = (id: string, patch: Partial<OrbitMenuItem>) => {
+        updateContent({
+          orbitMenuItems: items.map((it) => (it.id === id ? { ...it, ...patch } : it)),
+        });
+      };
+
+      if (editingItemKey?.startsWith('oms:')) {
+        const targetId = editingItemKey.slice('oms:'.length);
+        const item = items.find((it) => it.id === targetId);
+        if (!item) return { badge: items.length, body: renderDrillHeader('Menu Orbit') };
+        return {
+          badge: items.length,
+          body: (
+            <div className="space-y-2.5">
+              {renderDrillHeader(
+                item.title || 'Detail Menu Orbit',
+                items.length > 1
+                  ? () => {
+                      updateContent({
+                        orbitMenuItems: removeSelectedItemByIdOrIndex(items, item.id),
+                      });
+                      setEditingItemKey(null);
+                    }
+                  : undefined
+              )}
+              <MediaSourceInput
+                label="Foto Piring / Menu (Disarankan PNG / Bulat)"
+                value={item.image ?? ''}
+                placeholder="https://... atau upload foto menu"
+                onChangeUrl={(url) => updateOrbitItem(item.id, { image: url })}
+                onUploadFile={(f) =>
+                  handleCompressAndSet(f, { maxDimension: 720, quality: 0.88 }, (blk, url) => ({
+                    ...blk,
+                    content: {
+                      ...blk.content,
+                      orbitMenuItems: (blk.content.orbitMenuItems ?? []).map((it) =>
+                        it.id === item.id ? { ...it, image: url } : it
+                      ),
+                    },
+                  }))
+                }
+                onClear={item.image ? () => updateOrbitItem(item.id, { image: '' }) : undefined}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Nama Menu
+                  </label>
+                  <input
+                    type="text"
+                    value={item.title}
+                    onChange={(e) => updateOrbitItem(item.id, { title: e.target.value })}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Harga
+                  </label>
+                  <input
+                    type="text"
+                    value={item.price}
+                    onChange={(e) => updateOrbitItem(item.id, { price: e.target.value })}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Kategori
+                  </label>
+                  <input
+                    type="text"
+                    value={item.category ?? ''}
+                    placeholder="SIGNATURE SALAD"
+                    onChange={(e) => updateOrbitItem(item.id, { category: e.target.value })}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Badge / Label
+                  </label>
+                  <input
+                    type="text"
+                    value={item.badge ?? ''}
+                    placeholder="Terlaris"
+                    onChange={(e) => updateOrbitItem(item.id, { badge: e.target.value })}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                  Deskripsi Singkat
+                </label>
+                <textarea
+                  rows={2}
+                  value={item.description ?? ''}
+                  placeholder="Tulis deskripsi singkat menu..."
+                  onChange={(e) => updateOrbitItem(item.id, { description: e.target.value })}
+                  className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white resize-y outline-none focus:border-[#00C98A]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                  Varian / Pilihan (pisahkan koma)
+                </label>
+                <input
+                  type="text"
+                  value={item.variants ?? ''}
+                  placeholder="Contoh: Regular, Large, Extra Sauce"
+                  onChange={(e) => updateOrbitItem(item.id, { variants: e.target.value })}
+                  className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                />
+              </div>
+            </div>
+          ),
+        };
+      }
+
+      return {
+        badge: items.length,
+        body: (
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                const sample =
+                  DEFAULT_ORBIT_MENU_ITEMS[items.length % DEFAULT_ORBIT_MENU_ITEMS.length];
+                const nextItem: OrbitMenuItem = {
+                  id: createId('om_it'),
+                  category: sample?.category || 'MENU SPESIAL',
+                  title: `Menu Orbit #${items.length + 1}`,
+                  price: 'Rp 48.000',
+                  badge: 'Baru',
+                  description: sample?.description || 'Deskripsi singkat menu pilihan.',
+                  image: sample?.image || CULINARY_DISH_NOODLE_SVG,
+                  variants: 'Regular, Large',
+                  accentColor: accentCol,
+                };
+                updateContent({ orbitMenuItems: [...items, nextItem] });
+                setEditingItemKey(`oms:${nextItem.id}`);
+              }}
+              className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-[#17243D] text-white text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#00C98A]" />
+              <span>Tambah Menu ({items.length})</span>
+            </button>
+
+            {items.map((item, idx) => (
+              <div
+                key={item.id}
+                onClick={() => setEditingItemKey(`oms:${item.id}`)}
+                className="p-2 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] flex items-center gap-2 cursor-pointer"
+              >
+                <div
+                  style={{ backgroundColor: c.orbitMenuBackdropColor || '#FBEAE0' }}
+                  className="w-10 h-10 rounded-full border border-[#DCE5EF] overflow-hidden shrink-0 flex items-center justify-center p-0.5"
+                >
+                  {item.image ? (
+                    <img
+                      src={item.image}
+                      alt={item.title}
+                      className="w-full h-full object-contain rounded-full"
+                    />
+                  ) : (
+                    <span className="text-[10px] font-bold text-[#64748B]">MENU</span>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold text-[#17243D] truncate">{item.title}</div>
+                  <div className="text-[11px] text-[#8FA4BF] truncate tabular-nums">
+                    {item.price}
+                    {item.badge ? ` · ${item.badge}` : ''}
+                  </div>
+                </div>
+                <ItemOverflowMenu
+                  onEdit={() => setEditingItemKey(`oms:${item.id}`)}
+                  onDuplicate={() => {
+                    const dup: OrbitMenuItem = {
+                      ...item,
+                      id: createId('om_it'),
+                      title: `${item.title} Salinan`,
+                    };
+                    const copy = [...items];
+                    copy.splice(idx + 1, 0, dup);
+                    updateContent({ orbitMenuItems: copy });
+                  }}
+                  onMoveUp={() =>
+                    updateContent({ orbitMenuItems: moveArrayItem(items, idx, -1) })
+                  }
+                  onMoveDown={() =>
+                    updateContent({ orbitMenuItems: moveArrayItem(items, idx, 1) })
+                  }
+                  disableMoveUp={idx === 0}
+                  disableMoveDown={idx === items.length - 1}
+                  onDelete={() => {
+                    if (items.length <= 1) return;
+                    updateContent({
+                      orbitMenuItems: removeSelectedItemByIdOrIndex(items, item.id, idx),
+                    });
+                    if (editingItemKey === `oms:${item.id}`) setEditingItemKey(null);
                   }}
                 />
               </div>
@@ -11914,6 +12739,7 @@ export function BlockContentTab({
       case 'culinary_spin_slider':
       case 'floating_product_studio':
       case 'interactive_box_showcase':
+      case 'orbit_menu_showcase':
       case 'cart_button':
       case 'consult_button':
         return null;
@@ -12483,7 +13309,8 @@ export function BlockContentTab({
       selectedBlock.type === 'floating_product_studio' ||
       selectedBlock.type === 'interactive_box_showcase' ||
       selectedBlock.type === 'product_box_reveal' ||
-      selectedBlock.type === 'slide_mix_rasa') &&
+      selectedBlock.type === 'slide_mix_rasa' ||
+      selectedBlock.type === 'orbit_menu_showcase') &&
       Boolean(c.adminCtaEnabled));
 
   const supportsGlobalCartShortcut =
@@ -12496,6 +13323,7 @@ export function BlockContentTab({
     (selectedBlock.type === 'product_box_reveal' && c.boxRevealShowCartButton !== false) ||
     selectedBlock.type === 'mix_rasa' ||
     selectedBlock.type === 'slide_mix_rasa' ||
+    (selectedBlock.type === 'orbit_menu_showcase' && c.orbitMenuShowCartButton !== false) ||
     (selectedBlock.type === 'showcase_card' && Boolean(c.cardEnableCart)) ||
     selectedBlock.type === 'cart_button' ||
     c.actionType === 'cart' ||
@@ -12513,7 +13341,8 @@ export function BlockContentTab({
     selectedBlock.type === 'interactive_box_showcase' ||
     selectedBlock.type === 'product_box_reveal' ||
     selectedBlock.type === 'mix_rasa' ||
-    selectedBlock.type === 'slide_mix_rasa';
+    selectedBlock.type === 'slide_mix_rasa' ||
+    selectedBlock.type === 'orbit_menu_showcase';
 
   return (
     <div className="px-2.5 pt-2 pb-1 space-y-2 bg-[#F4F7FB]">

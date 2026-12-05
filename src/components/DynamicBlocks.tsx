@@ -1236,75 +1236,136 @@ export function FnbCatalogCard({
                       )}
 
                       <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
-                        {showInfoLayer && (
-                          <div
-                            data-canvas-sublayer={`fnb_info_${itemKey}`}
-                            className="space-y-1"
-                          >
-                            {(item.badge || '').trim() && (
-                              <span
-                                style={{
-                                  backgroundColor: itemBadgeBg,
-                                  color: itemBadgeText,
-                                }}
-                                className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold"
-                              >
-                                {item.badge}
-                              </span>
-                            )}
-                            <div
-                              style={{ fontSize: `${titleSize}px`, lineHeight: 1.25 }}
-                              className="font-bold break-words"
-                            >
-                              {item.title}
-                            </div>
-                            {(item.description || '').trim() && (
-                              <p
-                                style={{ fontSize: `${descSize}px`, lineHeight: 1.4 }}
-                                className="m-0 opacity-70 line-clamp-2 break-words"
-                              >
-                                {item.description}
-                              </p>
-                            )}
-                          </div>
-                        )}
+                        {(() => {
+                          const hasActionBtns =
+                            !unifiedButtons.isCardClickMode &&
+                            (unifiedButtons.primary.enabled || unifiedButtons.secondary.enabled);
+                          const isSingleAction =
+                            hasActionBtns && !unifiedButtons.secondary.enabled;
+                          const btnPos = unifiedButtons.buttonPosition;
+                          const isTopPos =
+                            isSingleAction &&
+                            (btnPos === 'top-left' ||
+                              btnPos === 'top-center' ||
+                              btnPos === 'top-right');
+                          const isMiddleCenter = isSingleAction && btnPos === 'middle-center';
+                          const isInlinePriceRight =
+                            isSingleAction &&
+                            (!btnPos ||
+                              btnPos === 'middle-right' ||
+                              btnPos === 'bottom-right');
+                          const isInlinePriceLeft =
+                            isSingleAction && btnPos === 'middle-left';
+                          const isBelowPriceStacked =
+                            hasActionBtns &&
+                            !isTopPos &&
+                            !isMiddleCenter &&
+                            !isInlinePriceRight &&
+                            !isInlinePriceLeft;
 
-                        {showActionLayer && (
-                          <div
-                            data-canvas-sublayer={`fnb_action_${itemKey}`}
-                            className={`pt-0.5 ${
-                              unifiedButtons.secondary.enabled || unifiedButtons.layout === 'full'
-                                ? 'space-y-1.5'
-                                : 'flex items-center justify-between gap-2'
-                            }`}
-                          >
-                            <div
-                              style={{ color: itemAccent }}
-                              className="text-sm font-extrabold tabular-nums truncate"
-                            >
-                              {item.price || 'Rp 0'}
-                            </div>
+                          const renderActionBar = (inlineMode: boolean) => (
+                            <UnifiedCardActionBar
+                              buttons={unifiedButtons}
+                              qty={qty}
+                              dense
+                              inline={inlineMode}
+                              className={inlineMode ? 'shrink-0' : 'w-full'}
+                              onPrimaryClick={triggerPrimary}
+                              onIncrement={() => onIncrementItem(item)}
+                              onDecrement={() => onDecrementItem(item)}
+                              onSecondaryClick={triggerSecondary}
+                            />
+                          );
 
-                            {!unifiedButtons.isCardClickMode &&
-                              (unifiedButtons.primary.enabled || unifiedButtons.secondary.enabled) && (
-                                <UnifiedCardActionBar
-                                  buttons={unifiedButtons}
-                                  qty={qty}
-                                  dense
-                                  className={
-                                    unifiedButtons.secondary.enabled ||
-                                    unifiedButtons.layout === 'full'
-                                      ? 'w-full'
-                                      : 'shrink-0'
-                                  }
-                                  onPrimaryClick={triggerPrimary}
-                                  onIncrement={() => onIncrementItem(item)}
-                                  onDecrement={() => onDecrementItem(item)}
-                                  onSecondaryClick={triggerSecondary}
-                                />
+                          return (
+                            <>
+                              {showInfoLayer && (
+                                <div
+                                  data-canvas-sublayer={`fnb_info_${itemKey}`}
+                                  className="space-y-1"
+                                >
+                                  {showActionLayer &&
+                                    isTopPos &&
+                                    (btnPos === 'top-left' || btnPos === 'top-center') && (
+                                      <div
+                                        className={`flex mb-1 ${
+                                          btnPos === 'top-center'
+                                            ? 'justify-center'
+                                            : 'justify-start'
+                                        }`}
+                                      >
+                                        {renderActionBar(true)}
+                                      </div>
+                                    )}
+                                  {(item.badge || '').trim() && (
+                                    <span
+                                      style={{
+                                        backgroundColor: itemBadgeBg,
+                                        color: itemBadgeText,
+                                      }}
+                                      className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold"
+                                    >
+                                      {item.badge}
+                                    </span>
+                                  )}
+                                  <div
+                                    className={
+                                      showActionLayer && isTopPos && btnPos === 'top-right'
+                                        ? 'flex items-start justify-between gap-2'
+                                        : undefined
+                                    }
+                                  >
+                                    <div
+                                      style={{ fontSize: `${titleSize}px`, lineHeight: 1.25 }}
+                                      className="font-bold break-words min-w-0 flex-1"
+                                    >
+                                      {item.title}
+                                    </div>
+                                    {showActionLayer && isTopPos && btnPos === 'top-right' && (
+                                      <div className="shrink-0">{renderActionBar(true)}</div>
+                                    )}
+                                  </div>
+                                  {(item.description || '').trim() && (
+                                    <p
+                                      style={{ fontSize: `${descSize}px`, lineHeight: 1.4 }}
+                                      className="m-0 opacity-70 line-clamp-2 break-words"
+                                    >
+                                      {item.description}
+                                    </p>
+                                  )}
+                                  {showActionLayer && isMiddleCenter && (
+                                    <div className="flex justify-center pt-1">
+                                      {renderActionBar(true)}
+                                    </div>
+                                  )}
+                                </div>
                               )}
-                          </div>
-                        )}
+
+                              {showActionLayer && (
+                                <div
+                                  data-canvas-sublayer={`fnb_action_${itemKey}`}
+                                  className={`pt-0.5 ${
+                                    isInlinePriceRight || isInlinePriceLeft
+                                      ? 'flex items-center justify-between gap-2'
+                                      : isBelowPriceStacked
+                                      ? 'space-y-1.5'
+                                      : 'flex items-center justify-between gap-2'
+                                  }`}
+                                >
+                                  {isInlinePriceLeft && renderActionBar(true)}
+                                  <div
+                                    style={{ color: itemAccent }}
+                                    className="text-sm font-extrabold tabular-nums truncate"
+                                  >
+                                    {item.price || 'Rp 0'}
+                                  </div>
+                                  {isInlinePriceRight && renderActionBar(true)}
+                                  {isBelowPriceStacked && renderActionBar(false)}
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
                   );

@@ -1235,6 +1235,8 @@ export function WaAndCheckoutPage({
       if (merged.bgColor !== undefined && !merged.bgColor.trim()) delete merged.bgColor;
       if (merged.textColor !== undefined && !merged.textColor.trim()) delete merged.textColor;
       if (merged.iconColor !== undefined && !merged.iconColor.trim()) delete merged.iconColor;
+      if (merged.paddingX === undefined || !Number.isFinite(merged.paddingX)) delete merged.paddingX;
+      if (merged.paddingY === undefined || !Number.isFinite(merged.paddingY)) delete merged.paddingY;
 
       if (Object.keys(merged).length === 0) {
         delete nextMap[itemKey];
@@ -1288,6 +1290,8 @@ export function WaAndCheckoutPage({
         if (merged.bgColor !== undefined && !merged.bgColor.trim()) delete merged.bgColor;
         if (merged.textColor !== undefined && !merged.textColor.trim()) delete merged.textColor;
         if (merged.iconColor !== undefined && !merged.iconColor.trim()) delete merged.iconColor;
+        if (merged.paddingX === undefined || !Number.isFinite(merged.paddingX)) delete merged.paddingX;
+        if (merged.paddingY === undefined || !Number.isFinite(merged.paddingY)) delete merged.paddingY;
         if (Object.keys(merged).length === 0) {
           delete nextMap[k];
         } else {
@@ -1299,6 +1303,71 @@ export function WaAndCheckoutPage({
         cartCheckout: {
           ...current,
           itemButtonStyleMap: nextMap,
+          updatedAt: Date.now(),
+        },
+      };
+    });
+  };
+
+  const handleUpdateDefaultButtonSize = (
+    patch: { paddingX?: number; paddingY?: number },
+    applyUniformToAll = true
+  ) => {
+    onUpdateProject((prev) => {
+      const current = resolveGlobalCartCheckout(prev);
+      const nextDefault: ItemOrderButtonStyle = {
+        ...(current.defaultOrderButtonStyle ?? {}),
+        ...patch,
+      };
+      if (nextDefault.paddingX === undefined || !Number.isFinite(nextDefault.paddingX)) {
+        delete nextDefault.paddingX;
+      }
+      if (nextDefault.paddingY === undefined || !Number.isFinite(nextDefault.paddingY)) {
+        delete nextDefault.paddingY;
+      }
+
+      let nextItemMap = current.itemButtonStyleMap;
+      if (applyUniformToAll && current.itemButtonStyleMap) {
+        const cleaned: Record<string, ItemOrderButtonStyle> = {};
+        for (const [k, st] of Object.entries(current.itemButtonStyleMap)) {
+          if (!st) continue;
+          const copy: ItemOrderButtonStyle = { ...st };
+          if ('paddingX' in patch) delete copy.paddingX;
+          if ('paddingY' in patch) delete copy.paddingY;
+          if (Object.keys(copy).length > 0) cleaned[k] = copy;
+        }
+        nextItemMap = cleaned;
+      }
+
+      const nextBlocks = applyUniformToAll
+        ? prev.blocks.map((b) => {
+            const ov = b.content.cardActionButtons?.primaryStyleOverride;
+            if (!ov || (ov.paddingX === undefined && ov.paddingY === undefined)) return b;
+            const nextOv: ItemOrderButtonStyle = { ...ov };
+            if ('paddingX' in patch) delete nextOv.paddingX;
+            if ('paddingY' in patch) delete nextOv.paddingY;
+            return {
+              ...b,
+              content: {
+                ...b.content,
+                cardActionButtons: {
+                  ...b.content.cardActionButtons,
+                  primaryStyleOverride:
+                    Object.keys(nextOv).length > 0 ? nextOv : undefined,
+                },
+              },
+            };
+          })
+        : prev.blocks;
+
+      return {
+        ...prev,
+        blocks: nextBlocks,
+        cartCheckout: {
+          ...current,
+          defaultOrderButtonStyle:
+            Object.keys(nextDefault).length > 0 ? nextDefault : undefined,
+          itemButtonStyleMap: nextItemMap,
           updatedAt: Date.now(),
         },
       };
@@ -4202,6 +4271,86 @@ export function WaAndCheckoutPage({
                     </div>
                   ) : (
                     <div className="space-y-2.5">
+                      {/* Global Uniform Button Size Control (Lebar Kiri/Kanan & Tinggi Atas/Bawah) */}
+                      {(() => {
+                        const globalPx = checkout.defaultOrderButtonStyle?.paddingX;
+                        const globalPy = checkout.defaultOrderButtonStyle?.paddingY;
+                        const hasGlobalSize = globalPx !== undefined || globalPy !== undefined;
+                        return (
+                          <div className="rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] px-3 py-2.5 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="text-[11px] font-bold text-[#17243D]">
+                                Seragamkan Ukuran Semua Tombol
+                              </div>
+                              {hasGlobalSize && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTombolPreviewFocus({ type: 'all' });
+                                    handleUpdateDefaultButtonSize(
+                                      { paddingX: undefined, paddingY: undefined },
+                                      true
+                                    );
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#5B708B] hover:text-[#17243D] cursor-pointer"
+                                >
+                                  <RotateCcw className="w-2.5 h-2.5" />
+                                  <span>Reset</span>
+                                </button>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between text-[10px] font-semibold text-[#5B708B]">
+                                  <span>Lebar Kiri / Kanan</span>
+                                  <span className="font-mono text-[#17243D]">
+                                    {globalPx !== undefined ? `${globalPx}px` : 'Otomatis'}
+                                  </span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min={4}
+                                  max={72}
+                                  step={1}
+                                  value={globalPx ?? 24}
+                                  onChange={(e) => {
+                                    setTombolPreviewFocus({ type: 'all' });
+                                    handleUpdateDefaultButtonSize(
+                                      { paddingX: Number(e.target.value) },
+                                      true
+                                    );
+                                  }}
+                                  className="w-full h-1.5 accent-[#00C98A] cursor-pointer"
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between text-[10px] font-semibold text-[#5B708B]">
+                                  <span>Tinggi Atas / Bawah</span>
+                                  <span className="font-mono text-[#17243D]">
+                                    {globalPy !== undefined ? `${globalPy}px` : 'Otomatis'}
+                                  </span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min={2}
+                                  max={24}
+                                  step={1}
+                                  value={globalPy ?? 9}
+                                  onChange={(e) => {
+                                    setTombolPreviewFocus({ type: 'all' });
+                                    handleUpdateDefaultButtonSize(
+                                      { paddingY: Number(e.target.value) },
+                                      true
+                                    );
+                                  }}
+                                  className="w-full h-1.5 accent-[#00C98A] cursor-pointer"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                     {tombolGroupCards.map((group) => {
                       const isExpanded =
                         Boolean(expandedTombolGroups[group.groupId]) ||
@@ -4814,6 +4963,103 @@ export function WaAndCheckoutPage({
                                               </div>
                                             </div>
                                           )}
+                                        </div>
+
+                                        {/* Ukuran Tombol Grup (Lebar Kiri/Kanan & Tinggi Atas/Bawah) */}
+                                        <div className="rounded-lg border border-[#DCE5EF] bg-white p-2 space-y-1.5">
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[10px] font-semibold text-[#5B708B]">
+                                              Ukuran Tombol Grup
+                                            </span>
+                                            {(firstItemStyle?.paddingX !== undefined ||
+                                              firstItemStyle?.paddingY !== undefined) && (
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setTombolPreviewFocus({
+                                                    type: 'group',
+                                                    groupId: group.groupId,
+                                                  });
+                                                  handleUpdateGroupButtonStyle(groupKeys, {
+                                                    paddingX: undefined,
+                                                    paddingY: undefined,
+                                                  });
+                                                }}
+                                                className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#5B708B] hover:text-[#17243D] cursor-pointer"
+                                              >
+                                                <RotateCcw className="w-2.5 h-2.5" />
+                                                <span>Ikuti Global</span>
+                                              </button>
+                                            )}
+                                          </div>
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            <div className="space-y-1">
+                                              <div className="flex items-center justify-between text-[10px] font-medium text-[#5B708B]">
+                                                <span>Kiri / Kanan</span>
+                                                <span className="font-mono text-[#17243D]">
+                                                  {firstItemStyle?.paddingX !== undefined
+                                                    ? `${firstItemStyle.paddingX}px`
+                                                    : checkout.defaultOrderButtonStyle?.paddingX !== undefined
+                                                    ? `${checkout.defaultOrderButtonStyle.paddingX}px (Global)`
+                                                    : 'Otomatis'}
+                                                </span>
+                                              </div>
+                                              <input
+                                                type="range"
+                                                min={4}
+                                                max={72}
+                                                step={1}
+                                                value={
+                                                  firstItemStyle?.paddingX ??
+                                                  checkout.defaultOrderButtonStyle?.paddingX ??
+                                                  16
+                                                }
+                                                onChange={(e) => {
+                                                  setTombolPreviewFocus({
+                                                    type: 'group',
+                                                    groupId: group.groupId,
+                                                  });
+                                                  handleUpdateGroupButtonStyle(groupKeys, {
+                                                    paddingX: Number(e.target.value),
+                                                  });
+                                                }}
+                                                className="w-full h-1.5 accent-[#00C98A] cursor-pointer"
+                                              />
+                                            </div>
+                                            <div className="space-y-1">
+                                              <div className="flex items-center justify-between text-[10px] font-medium text-[#5B708B]">
+                                                <span>Atas / Bawah</span>
+                                                <span className="font-mono text-[#17243D]">
+                                                  {firstItemStyle?.paddingY !== undefined
+                                                    ? `${firstItemStyle.paddingY}px`
+                                                    : checkout.defaultOrderButtonStyle?.paddingY !== undefined
+                                                    ? `${checkout.defaultOrderButtonStyle.paddingY}px (Global)`
+                                                    : 'Otomatis'}
+                                                </span>
+                                              </div>
+                                              <input
+                                                type="range"
+                                                min={2}
+                                                max={24}
+                                                step={1}
+                                                value={
+                                                  firstItemStyle?.paddingY ??
+                                                  checkout.defaultOrderButtonStyle?.paddingY ??
+                                                  8
+                                                }
+                                                onChange={(e) => {
+                                                  setTombolPreviewFocus({
+                                                    type: 'group',
+                                                    groupId: group.groupId,
+                                                  });
+                                                  handleUpdateGroupButtonStyle(groupKeys, {
+                                                    paddingY: Number(e.target.value),
+                                                  });
+                                                }}
+                                                className="w-full h-1.5 accent-[#00C98A] cursor-pointer"
+                                              />
+                                            </div>
+                                          </div>
                                         </div>
                                       </div>
                                     )}
@@ -5462,6 +5708,106 @@ export function WaAndCheckoutPage({
                                                 </div>
                                               </div>
                                             )}
+                                          </div>
+
+                                          {/* Row 4: Ukuran Tombol (Kiri/Kanan & Atas/Bawah) */}
+                                          <div className="rounded-lg border border-[#DCE5EF] bg-white p-2 space-y-1.5">
+                                            <div className="flex items-center justify-between gap-2">
+                                              <span className="text-[10px] font-semibold text-[#5B708B]">
+                                                Ukuran Tombol
+                                              </span>
+                                              {(customStyle?.paddingX !== undefined ||
+                                                customStyle?.paddingY !== undefined) && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setTombolPreviewFocus({
+                                                      type: 'item',
+                                                      groupId: group.groupId,
+                                                      itemKey: item.key,
+                                                    });
+                                                    handleUpdateItemButtonStyle(item.key, {
+                                                      paddingX: undefined,
+                                                      paddingY: undefined,
+                                                    });
+                                                  }}
+                                                  className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#5B708B] hover:text-[#17243D] cursor-pointer"
+                                                >
+                                                  <RotateCcw className="w-2.5 h-2.5" />
+                                                  <span>Reset Ukuran</span>
+                                                </button>
+                                              )}
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                              <div className="space-y-1">
+                                                <div className="flex items-center justify-between text-[10px] font-medium text-[#5B708B]">
+                                                  <span>Kiri / Kanan</span>
+                                                  <span className="font-mono text-[#17243D]">
+                                                    {customStyle?.paddingX !== undefined
+                                                      ? `${customStyle.paddingX}px`
+                                                      : checkout.defaultOrderButtonStyle?.paddingX !== undefined
+                                                      ? `${checkout.defaultOrderButtonStyle.paddingX}px`
+                                                      : 'Otomatis'}
+                                                  </span>
+                                                </div>
+                                                <input
+                                                  type="range"
+                                                  min={4}
+                                                  max={72}
+                                                  step={1}
+                                                  value={
+                                                    customStyle?.paddingX ??
+                                                    checkout.defaultOrderButtonStyle?.paddingX ??
+                                                    16
+                                                  }
+                                                  onChange={(e) => {
+                                                    setTombolPreviewFocus({
+                                                      type: 'item',
+                                                      groupId: group.groupId,
+                                                      itemKey: item.key,
+                                                    });
+                                                    handleUpdateItemButtonStyle(item.key, {
+                                                      paddingX: Number(e.target.value),
+                                                    });
+                                                  }}
+                                                  className="w-full h-1.5 accent-[#00C98A] cursor-pointer"
+                                                />
+                                              </div>
+                                              <div className="space-y-1">
+                                                <div className="flex items-center justify-between text-[10px] font-medium text-[#5B708B]">
+                                                  <span>Atas / Bawah</span>
+                                                  <span className="font-mono text-[#17243D]">
+                                                    {customStyle?.paddingY !== undefined
+                                                      ? `${customStyle.paddingY}px`
+                                                      : checkout.defaultOrderButtonStyle?.paddingY !== undefined
+                                                      ? `${checkout.defaultOrderButtonStyle.paddingY}px`
+                                                      : 'Otomatis'}
+                                                  </span>
+                                                </div>
+                                                <input
+                                                  type="range"
+                                                  min={2}
+                                                  max={24}
+                                                  step={1}
+                                                  value={
+                                                    customStyle?.paddingY ??
+                                                    checkout.defaultOrderButtonStyle?.paddingY ??
+                                                    8
+                                                  }
+                                                  onChange={(e) => {
+                                                    setTombolPreviewFocus({
+                                                      type: 'item',
+                                                      groupId: group.groupId,
+                                                      itemKey: item.key,
+                                                    });
+                                                    handleUpdateItemButtonStyle(item.key, {
+                                                      paddingY: Number(e.target.value),
+                                                    });
+                                                  }}
+                                                  className="w-full h-1.5 accent-[#00C98A] cursor-pointer"
+                                                />
+                                              </div>
+                                            </div>
                                           </div>
                                         </div>
                                       )}

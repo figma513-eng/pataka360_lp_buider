@@ -45,6 +45,7 @@ const CARD_AND_SECTION_TYPES = new Set<BlockType>([
   'culinary_spin_slider',
   'floating_product_studio',
   'interactive_box_showcase',
+  'orbit_menu_showcase',
   'training_catalog',
   'social_feed',
   'form',

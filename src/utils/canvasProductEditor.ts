@@ -8,6 +8,7 @@ import type {
   FnbMenuItem,
   InteractiveBoxItem,
   MixRasaFlavorItem,
+  OrbitMenuItem,
   ProductBoxRevealItem,
 } from '../types/builder';
 import { resolveGlobalCartCheckout } from './cartCheckoutCenter';
@@ -68,6 +69,7 @@ const PRODUCT_BLOCK_LABELS: Partial<Record<BlockType, string>> = {
   training_catalog: 'Katalog Pelatihan',
   mix_rasa: 'Mix Rasa',
   slide_mix_rasa: 'Slide Mix Rasa',
+  orbit_menu_showcase: 'Orbit Menu Melingkar',
   showcase_card: 'Kartu Produk',
   cart_button: 'Tombol Keranjang',
 };
@@ -380,6 +382,31 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             supportsHidden: false,
             canAddSibling: true,
             canDelete: c.boxRevealItems.length > 1,
+          });
+        }
+      } else if (blk.type === 'orbit_menu_showcase' && Array.isArray(c.orbitMenuItems)) {
+        for (const it of c.orbitMenuItems) {
+          push({
+            ...common,
+            key: `${blk.id}::${it.id}`,
+            itemId: it.id,
+            title: it.title ?? '',
+            price: it.price ?? '',
+            category: it.category ?? '',
+            badge: it.badge ?? '',
+            description: it.description ?? '',
+            image: it.image ?? '',
+            variants: it.variants ?? '',
+            supportsOriginalPrice: false,
+            supportsSubtitle: false,
+            supportsDescription: true,
+            supportsCategory: true,
+            supportsBadge: true,
+            supportsImage: true,
+            supportsVariants: true,
+            supportsHidden: false,
+            canAddSibling: true,
+            canDelete: c.orbitMenuItems.length > 1,
           });
         }
       } else if (blk.type === 'training_catalog' && Array.isArray(c.trainingPrograms)) {
@@ -700,6 +727,29 @@ export function updateCanvasProductInProject(
       };
     }
 
+    if (blk.type === 'orbit_menu_showcase' && target.itemId && Array.isArray(c.orbitMenuItems)) {
+      return {
+        ...blk,
+        content: {
+          ...c,
+          orbitMenuItems: c.orbitMenuItems.map((it) =>
+            it.id !== target.itemId
+              ? it
+              : {
+                  ...it,
+                  ...(patch.title !== undefined ? { title: patch.title } : {}),
+                  ...(patch.price !== undefined ? { price: patch.price } : {}),
+                  ...(patch.category !== undefined ? { category: patch.category } : {}),
+                  ...(patch.badge !== undefined ? { badge: patch.badge } : {}),
+                  ...(patch.description !== undefined ? { description: patch.description } : {}),
+                  ...(patch.image !== undefined ? { image: patch.image } : {}),
+                  ...(patch.variants !== undefined ? { variants: patch.variants } : {}),
+                }
+          ),
+        },
+      };
+    }
+
     if (blk.type === 'training_catalog' && target.itemId && Array.isArray(c.trainingPrograms)) {
       return {
         ...blk,
@@ -953,6 +1003,21 @@ export function addCanvasProductToBlock(
       return { ...blk, content: { ...c, slideMixFlavors: [...existing, newItem] } };
     }
 
+    if (blk.type === 'orbit_menu_showcase') {
+      const id = createId('om_it');
+      createdKey = `${blk.id}::${id}`;
+      const existing = c.orbitMenuItems ?? [];
+      const newItem: OrbitMenuItem = {
+        id,
+        title: `Menu Orbit ${existing.length + 1}`,
+        price: 'Rp 48.000',
+        category: existing[0]?.category || 'MENU SPESIAL',
+        description: 'Deskripsi singkat menu pilihan.',
+        image: existing[0]?.image || '',
+      };
+      return { ...blk, content: { ...c, orbitMenuItems: [...existing, newItem] } };
+    }
+
     return blk;
   });
 
@@ -1041,6 +1106,16 @@ export function deleteCanvasProductFromBlock(
       return {
         ...blk,
         content: { ...c, slideMixFlavors: c.slideMixFlavors.filter((it) => it.id !== itemId) },
+      };
+    }
+    if (
+      blk.type === 'orbit_menu_showcase' &&
+      Array.isArray(c.orbitMenuItems) &&
+      c.orbitMenuItems.length > 1
+    ) {
+      return {
+        ...blk,
+        content: { ...c, orbitMenuItems: c.orbitMenuItems.filter((it) => it.id !== itemId) },
       };
     }
     return blk;

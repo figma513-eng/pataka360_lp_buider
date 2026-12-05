@@ -13,6 +13,8 @@ interface UnifiedCardActionBarProps {
   darkSurface?: boolean;
   /** Compact padding variant for dense grids (catalog / fnb_catalog) */
   dense?: boolean;
+  /** True when rendered inline beside a price/title on horizontal list cards */
+  inline?: boolean;
   /** True when rendered inside the non-interactive builder canvas */
   isEditor?: boolean;
   className?: string;
@@ -29,7 +31,7 @@ interface UnifiedCardActionBarProps {
  * - All 4 layouts: 'full' | 'side_by_side' | 'compact' | 'card_click'
  * - Live quantity stepper (- 1 +) when destination === 'loop_pesanan' and activeQty > 0
  * - Out-of-stock disablement synced with Catatan & Stok
- * - Default uniform color/icon from Pusat Atur Pesanan + optional per-card manual override
+ * - Default uniform color/icon/size from Pusat Atur Pesanan + optional per-card manual override
  */
 export function UnifiedCardActionBar({
   buttons,
@@ -39,6 +41,7 @@ export function UnifiedCardActionBar({
   outOfStockLabel = 'Stok Habis',
   darkSurface = false,
   dense = false,
+  inline = false,
   isEditor = false,
   className = '',
   onPrimaryClick,
@@ -118,8 +121,30 @@ export function UnifiedCardActionBar({
     }
 
     const isPrimaryIconOnly = Boolean(primary.iconOnly) && !isOutOfStock;
+    const hasCustomPadX = primary.paddingX !== undefined;
+    const hasCustomPadY = primary.paddingY !== undefined;
+    const primaryPaddingStyle: React.CSSProperties = {
+      ...(hasCustomPadX
+        ? { paddingLeft: `${primary.paddingX}px`, paddingRight: `${primary.paddingX}px` }
+        : {}),
+      ...(hasCustomPadY
+        ? { paddingTop: `${primary.paddingY}px`, paddingBottom: `${primary.paddingY}px` }
+        : {}),
+    };
 
     if (isPrimaryIconOnly) {
+      const iconOnlyStyle: React.CSSProperties = {
+        backgroundColor: primary.bgColor,
+        color: primary.textColor,
+        ...(hasCustomPadX || hasCustomPadY
+          ? {
+              minWidth: `${Math.max(28, 16 + (primary.paddingX ?? (dense ? 8 : 10)) * 2)}px`,
+              height: `${Math.max(28, 16 + (primary.paddingY ?? (dense ? 8 : 10)) * 2)}px`,
+              paddingLeft: hasCustomPadX ? `${Math.max(4, Math.round(primary.paddingX! * 0.5))}px` : undefined,
+              paddingRight: hasCustomPadX ? `${Math.max(4, Math.round(primary.paddingX! * 0.5))}px` : undefined,
+            }
+          : {}),
+      };
       return (
         <button
           type="button"
@@ -131,12 +156,9 @@ export function UnifiedCardActionBar({
           onPointerDown={stopProp}
           title={primary.label}
           aria-label={primary.label}
-          style={{
-            backgroundColor: primary.bgColor,
-            color: primary.textColor,
-          }}
+          style={iconOnlyStyle}
           className={`inline-flex items-center justify-center rounded-full font-bold shadow-sm transition-all active:scale-95 cursor-pointer hover:opacity-95 shrink-0 ${
-            dense ? 'w-8 h-8' : 'w-9 h-9'
+            hasCustomPadX || hasCustomPadY ? '' : dense ? 'w-8 h-8' : 'w-9 h-9'
           }`}
         >
           <OrderButtonIcon
@@ -148,7 +170,7 @@ export function UnifiedCardActionBar({
       );
     }
 
-    if (layout === 'compact') {
+    if (layout === 'compact' || inline) {
       return (
         <button
           type="button"
@@ -163,16 +185,19 @@ export function UnifiedCardActionBar({
           style={{
             backgroundColor: isOutOfStock ? '#94A3B8' : primary.bgColor,
             color: primary.textColor,
+            ...primaryPaddingStyle,
           }}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-full font-bold shadow-sm transition-transform active:scale-95 ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-full font-bold shadow-sm transition-transform active:scale-95 whitespace-nowrap ${
             isOutOfStock ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer hover:opacity-95'
-          } ${dense ? 'px-2.5 py-1 text-[11px]' : 'px-3.5 py-1.5 text-xs'} ${extraClass}`}
+          } ${dense ? 'px-3 py-1.5 text-[11px]' : 'px-3.5 py-1.5 text-xs'} ${extraClass}`}
         >
-          <OrderButtonIcon
-            icon={primary.icon === 'none' ? 'plus' : primary.icon}
-            color={primary.iconColor}
-            size={dense ? 12 : 13}
-          />
+          {primary.icon !== 'none' && (
+            <OrderButtonIcon
+              icon={primary.icon}
+              color={primary.iconColor}
+              size={dense ? 12 : 13}
+            />
+          )}
           <span className="truncate max-w-[140px]">
             {isOutOfStock ? outOfStockLabel : primary.label}
           </span>
@@ -193,6 +218,7 @@ export function UnifiedCardActionBar({
         style={{
           backgroundColor: isOutOfStock ? '#94A3B8' : primary.bgColor,
           color: primary.textColor,
+          ...primaryPaddingStyle,
         }}
         className={`inline-flex items-center justify-center gap-1.5 rounded-full font-bold shadow-sm transition-all active:scale-[0.98] ${
           isOutOfStock ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer hover:opacity-95'
@@ -212,6 +238,16 @@ export function UnifiedCardActionBar({
 
   const renderSecondaryControl = (extraClass = '') => {
     if (!secondary.enabled) return null;
+    const secHasPadX = secondary.paddingX !== undefined;
+    const secHasPadY = secondary.paddingY !== undefined;
+    const secondaryPaddingStyle: React.CSSProperties = {
+      ...(secHasPadX
+        ? { paddingLeft: `${secondary.paddingX}px`, paddingRight: `${secondary.paddingX}px` }
+        : {}),
+      ...(secHasPadY
+        ? { paddingTop: `${secondary.paddingY}px`, paddingBottom: `${secondary.paddingY}px` }
+        : {}),
+    };
     if (secondary.iconOnly) {
       return (
         <button
@@ -227,9 +263,15 @@ export function UnifiedCardActionBar({
           style={{
             backgroundColor: secondary.bgColor,
             color: secondary.textColor,
+            ...(secHasPadX || secHasPadY
+              ? {
+                  minWidth: `${Math.max(28, 16 + (secondary.paddingX ?? (dense ? 8 : 10)) * 2)}px`,
+                  height: `${Math.max(28, 16 + (secondary.paddingY ?? (dense ? 8 : 10)) * 2)}px`,
+                }
+              : {}),
           }}
           className={`inline-flex items-center justify-center rounded-full font-semibold shadow-xs transition-all active:scale-95 cursor-pointer hover:opacity-95 shrink-0 ${
-            dense ? 'w-8 h-8' : 'w-9 h-9'
+            secHasPadX || secHasPadY ? '' : dense ? 'w-8 h-8' : 'w-9 h-9'
           }`}
         >
           <OrderButtonIcon
@@ -252,9 +294,10 @@ export function UnifiedCardActionBar({
         style={{
           backgroundColor: secondary.bgColor,
           color: secondary.textColor,
+          ...secondaryPaddingStyle,
         }}
         className={`inline-flex items-center justify-center gap-1.5 rounded-full font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer hover:opacity-95 ${
-          layout === 'compact'
+          layout === 'compact' || inline
             ? dense
               ? 'px-2.5 py-1 text-[11px]'
               : 'px-3 py-1.5 text-xs'
@@ -294,14 +337,29 @@ export function UnifiedCardActionBar({
       ? 'items-end'
       : 'items-center';
 
+  if (inline) {
+    return (
+      <div
+        onClick={stopProp}
+        onPointerDown={stopProp}
+        className={`inline-flex items-center gap-1.5 shrink-0 ${className}`}
+      >
+        {renderPrimaryControl()}
+        {renderSecondaryControl()}
+      </div>
+    );
+  }
+
+  const useUniformCustomWidth = primary.paddingX !== undefined;
+
   if (layout === 'side_by_side') {
     const bothIconOnly = Boolean(primary.iconOnly && (!secondary.enabled || secondary.iconOnly));
-    if (bothIconOnly) {
+    if (bothIconOnly || useUniformCustomWidth) {
       return (
         <div
           onClick={stopProp}
           onPointerDown={stopProp}
-          className={`w-full flex items-center ${justifyCls} gap-2 ${dense ? 'pt-1' : 'pt-1.5'} ${className}`}
+          className={`w-full flex flex-wrap items-center ${justifyCls} gap-2 ${dense ? 'pt-1' : 'pt-1.5'} ${className}`}
         >
           {renderPrimaryControl()}
           {renderSecondaryControl()}
@@ -343,7 +401,7 @@ export function UnifiedCardActionBar({
     );
   }
 
-  // Default: 'full' (1 Penuh — full-width primary button, or aligned circular button when iconOnly)
+  // Default: 'full' (1 Penuh — full-width primary button, or aligned auto-width button when iconOnly or custom uniform paddingX is set)
   const isSingleIconOnly = Boolean(primary.iconOnly && (!secondary.enabled || secondary.iconOnly));
   if (isSingleIconOnly) {
     return (
@@ -357,14 +415,15 @@ export function UnifiedCardActionBar({
       </div>
     );
   }
+  const widthCls = useUniformCustomWidth ? 'w-auto max-w-full' : 'w-full';
   return (
     <div
       onClick={stopProp}
       onPointerDown={stopProp}
       className={`w-full flex flex-col ${itemsCls} gap-1.5 ${dense ? 'pt-1' : 'pt-1.5'} ${className}`}
     >
-      {renderPrimaryControl('w-full')}
-      {renderSecondaryControl('w-full')}
+      {renderPrimaryControl(widthCls)}
+      {renderSecondaryControl(secondary.paddingX !== undefined ? 'w-auto max-w-full' : widthCls)}
     </div>
   );
 }

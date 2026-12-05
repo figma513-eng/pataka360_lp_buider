@@ -124,6 +124,18 @@ export function extractBlockCards(block: BuilderBlock): CategoryCardTarget[] {
         });
       });
       break;
+    case 'orbit_menu_showcase':
+      (c.orbitMenuItems ?? []).forEach((it, idx) => {
+        const itemId = it.id || `orbit_${idx}`;
+        out.push({
+          key: `${bid}::${itemId}`,
+          blockId: bid,
+          itemId,
+          title: (it.title || `Menu ${idx + 1}`).trim(),
+          subtitle: it.category || it.price || undefined,
+        });
+      });
+      break;
     case 'fnb_catalog':
       (c.fnbItems ?? []).forEach((it, idx) => {
         const itemId = it.id || `fnb_${idx}`;
@@ -244,6 +256,15 @@ export function extractBlockPrimaryTitle(block: BuilderBlock): string {
     }
     case 'product_box_reveal': {
       const items = c.boxRevealItems ?? [];
+      if (items.length > 0 && items[0].title?.trim()) {
+        return items.length > 1
+          ? `${items[0].title.trim()} (+${items.length - 1})`
+          : items[0].title.trim();
+      }
+      break;
+    }
+    case 'orbit_menu_showcase': {
+      const items = c.orbitMenuItems ?? [];
       if (items.length > 0 && items[0].title?.trim()) {
         return items.length > 1
           ? `${items[0].title.trim()} (+${items.length - 1})`
@@ -499,6 +520,15 @@ export function filterBlockCardsForCategory(
         (it) => `${it.title || ''} ${it.description || ''}`
       );
       if (filtered !== c.boxRevealItems) nextContent = { ...c, boxRevealItems: filtered };
+      break;
+    }
+    case 'orbit_menu_showcase': {
+      const filtered = shouldFilterList(
+        c.orbitMenuItems,
+        'orbit',
+        (it) => `${it.title || ''} ${it.category || ''} ${it.badge || ''} ${it.description || ''}`
+      );
+      if (filtered !== c.orbitMenuItems) nextContent = { ...c, orbitMenuItems: filtered };
       break;
     }
     case 'fnb_catalog': {

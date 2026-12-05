@@ -188,6 +188,12 @@ export function findFallbackShareImageFromBlocks(blocks: BuilderBlock[]): string
         if (img) return img;
       }
     }
+    if (blk.type === 'orbit_menu_showcase' && Array.isArray(c.orbitMenuItems)) {
+      for (const item of c.orbitMenuItems) {
+        const img = isShareableImageCandidate(item?.image);
+        if (img) return img;
+      }
+    }
     if (blk.type === 'menu_icon') {
       const img = isShareableImageCandidate(c.menuIconImage);
       if (img) return img;

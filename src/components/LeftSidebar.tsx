@@ -74,6 +74,7 @@ import {
   PREBUILT_SECTIONS,
   PrebuiltSection,
   createBlock,
+  createOrderButtonBlock,
   createPngImageBlock,
   makeSectionHeaderRow,
 } from '../data/presets';
@@ -82,7 +83,7 @@ import { SocialGlyph } from './SocialIcon';
 import { HomePageSettings } from './inspector/HomePageSettings';
 import { ItemPreviewModal, ItemPreviewPayload } from './modals/ItemPreviewModal';
 import { countNestedBlocks } from '../utils/itemTemplateStorage';
-import { clearActiveDragSession, writeNewToolDrag } from '../utils/dragHelpers';
+import { ToolBlockPreset, clearActiveDragSession, writeNewToolDrag } from '../utils/dragHelpers';
 import { MULTI_ITEM_CONTENT_KEYS } from '../utils/treeHelpers';
 
 type SidebarTab = 'alat' | 'blok' | 'tema' | 'layer';
@@ -112,7 +113,7 @@ function hasBlockInTree(nodes: BuilderBlock[] | undefined, targetId: string): bo
 }
 
 interface LeftSidebarProps {
-  onAddBlock: (type: BlockType, toolPreset?: 'png' | 'section_header') => void;
+  onAddBlock: (type: BlockType, toolPreset?: ToolBlockPreset) => void;
   onAddSection: (section: PrebuiltSection) => void;
   itemTemplates?: SavedItemTemplate[];
   onAddItemTemplate?: (template: SavedItemTemplate) => void;
@@ -164,7 +165,7 @@ interface LeftSidebarProps {
     type: BlockType,
     targetId?: string,
     position?: 'before' | 'after' | 'inside',
-    toolPreset?: 'png' | 'section_header'
+    toolPreset?: ToolBlockPreset
   ) => void;
   onDropSection?: (
     sectionId: string,
@@ -187,7 +188,7 @@ interface LeftSidebarProps {
     zone: 'top' | 'item',
     itemId: string | null,
     type: BlockType,
-    toolPreset?: 'png' | 'section_header'
+    toolPreset?: ToolBlockPreset
   ) => void;
   onMoveBlockToZone?: (
     draggedId: string,
@@ -226,7 +227,7 @@ interface LeftSidebarProps {
 export interface ToolPaletteItem {
   key: string;
   type: BlockType;
-  toolPreset?: 'png' | 'section_header';
+  toolPreset?: ToolBlockPreset;
   sectionId?: string;
   label: string;
   desc: string;
@@ -265,14 +266,22 @@ export const TOOL_ITEMS: ToolPaletteItem[] = [
     key: 'button',
     type: 'button',
     label: 'Tombol Tautan',
-    desc: 'Tombol klik menuju WhatsApp atau halaman lain',
+    desc: 'Tombol klik menuju tautan, WhatsApp, atau pengaturan keranjang',
     icon: <MousePointerClick className="w-4 h-4" strokeWidth={1.85} />,
+  },
+  {
+    key: 'order_button',
+    type: 'cart_button',
+    toolPreset: 'order_button',
+    label: 'Tombol Pesan',
+    desc: 'Tombol mandiri terhubung otomatis ke Pengaturan Keranjang & Tipe Order',
+    icon: <ShoppingBag className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'cart_button',
     type: 'cart_button',
     label: 'Tombol Keranjang',
-    desc: 'Tombol tambah pesanan ke keranjang belanja',
+    desc: 'Kartu produk + tombol keranjang terhubung ke Pengaturan Keranjang',
     icon: <ShoppingCart className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
@@ -461,6 +470,7 @@ export function getBlockTypePaletteIcon(type: BlockType): React.ReactNode {
     case 'fnb_hero_slider':
       return <Coffee className="w-4 h-4" strokeWidth={1.85} />;
     case 'culinary_spin_slider':
+    case 'orbit_menu_showcase':
       return <Disc3 className="w-4 h-4" strokeWidth={1.85} />;
     case 'floating_product_studio':
       return <Shirt className="w-4 h-4" strokeWidth={1.85} />;
@@ -710,6 +720,8 @@ export function LeftSidebar({
         ? createPngImageBlock(theme)
         : item.toolPreset === 'section_header'
         ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', theme)
+        : item.toolPreset === 'order_button'
+        ? createOrderButtonBlock(theme)
         : createBlock(item.type, theme);
     setPreviewItem({
       title: displayLabel,
@@ -719,6 +731,8 @@ export function LeftSidebar({
           ? 'Gambar Tanpa Latar'
           : item.toolPreset === 'section_header'
           ? 'Header Bagian'
+          : item.toolPreset === 'order_button'
+          ? 'Terhubung Keranjang'
           : 'Bagian Dasar',
       icon: item.icon,
       blocks: [previewBlock],

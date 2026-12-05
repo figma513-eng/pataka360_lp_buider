@@ -1937,6 +1937,82 @@ export function extractBlockSubLayers(block: BuilderBlock): ExtractedSubLayer[] 
       break;
     }
 
+    case 'orbit_menu_showcase': {
+      const items = c.orbitMenuItems ?? [];
+      pushIfNotDeleted({
+        id: 'oms_orbit_ring',
+        label: 'Lintasan Orbit & Mini Menu',
+        typeLabel: `${items.length} menu · Garis ${c.orbitMenuShowTrack !== false ? 'Aktif' : 'Tersembunyi'}`,
+        kind: 'part',
+        icon: 'sliders',
+        canDelete: false,
+        contentSections: ['main'],
+        designSections: ['specific'],
+      });
+      pushIfNotDeleted({
+        id: 'oms_nav_arrows',
+        label: 'Tombol Panah Putar Kiri/Kanan',
+        typeLabel: c.orbitMenuArrowColor || '#E16B8C',
+        kind: 'part',
+        icon: 'sliders',
+        canDelete: false,
+        contentSections: ['main'],
+        designSections: ['specific'],
+      });
+      items.forEach((item, idx) => {
+        const key = String(item.id || idx);
+        layers.push({
+          id: `oms_${key}`,
+          label: item.title?.trim() || `Menu Orbit #${idx + 1}`,
+          typeLabel:
+            [item.category?.trim() || item.badge?.trim(), item.price?.trim()]
+              .filter(Boolean)
+              .join(' · ') || 'Menu Orbit',
+          kind: 'item',
+          icon: 'image',
+          itemKey: `oms:${item.id}`,
+          thumbnailUrl: item.image?.trim() || undefined,
+          canDelete: items.length > 1,
+          canToggleVisibility: false,
+          canLock: true,
+          isLocked: isSubLayerLocked(block, `oms_${key}`),
+          contentSections: ['items'],
+          designSections: ['specific', 'visual'],
+          children: [
+            {
+              id: `oms_img_${key}`,
+              label: 'Foto Piring Menu',
+              typeLabel: `${c.orbitMenuHeroSize ?? 176}px`,
+              kind: 'item',
+              icon: 'image',
+              itemKey: `oms:${item.id}`,
+              canDelete: Boolean(item.image),
+              canToggleVisibility: false,
+              canLock: true,
+              isLocked: isSubLayerLocked(block, `oms_img_${key}`),
+              contentSections: ['items'],
+              designSections: ['specific'],
+            },
+            {
+              id: `oms_info_${key}`,
+              label: 'Judul, Harga & Deskripsi',
+              typeLabel: item.price?.trim() || 'Detail Menu',
+              kind: 'item',
+              icon: 'text',
+              itemKey: `oms:${item.id}`,
+              canDelete: false,
+              canToggleVisibility: false,
+              canLock: true,
+              isLocked: isSubLayerLocked(block, `oms_info_${key}`),
+              contentSections: ['items'],
+              designSections: ['specific', 'typo'],
+            },
+          ],
+        });
+      });
+      break;
+    }
+
     case 'product_box_reveal': {
       const items = c.boxRevealItems ?? [];
       const boxSize = c.boxRevealBoxSize ?? 220;

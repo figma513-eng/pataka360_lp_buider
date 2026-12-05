@@ -9,6 +9,7 @@ const SELF_CARDED_BLOCK_TYPES = new Set<BlockType>([
   'product_box_reveal',
   'mix_rasa',
   'slide_mix_rasa',
+  'orbit_menu_showcase',
   'showcase_card',
 ]);
 
@@ -715,6 +716,17 @@ export function resolveCardSurfaceStyle(
       const gradCss = buildLinearGradientCss(block.style);
       const bg = c.slideMixBgColor?.trim() || styleBg || '#FFFFFF';
       return makeSolidResult(bg, { cardBgImage: gradCss || undefined });
+    }
+
+    case 'orbit_menu_showcase': {
+      const topBg = c.orbitMenuBackdropColor?.trim() || '#FBEAE0';
+      const bodyBg = c.orbitMenuSurfaceColor?.trim() || styleBg || '#FFFFFF';
+      return makeSolidResult(bodyBg, {
+        headerBg: topBg,
+        isDarkHeader: isDarkHexColor(topBg),
+        isDarkBody: isDarkHexColor(bodyBg),
+        seamlessTopArch: true,
+      });
     }
 
     case 'showcase_card': {
