@@ -10,6 +10,11 @@ import {
 } from './publishingHelpers.ts';
 import { resolveBottomNavbar, resolveNavbarMetrics } from '../data/presets.ts';
 import {
+  computeCurvedNotchGeometry,
+  getCurvedNavActivePercent,
+  shouldShowCurvedNotchTopStroke,
+} from './curvedNavbarGeometry.ts';
+import {
   buildGoogleFontsHref,
   collectProjectFontIds,
   resolveCssFontFamily,
@@ -269,6 +274,31 @@ export function generateProjectHtml(
           const sheetId = `sheet_nav_${safeId}`;
           const sheetTitle = it.sheetTitle?.trim() || it.label || 'Info';
           const sheetPos = it.sheetPosition ?? 'bottom';
+          const isFloatingCard = navMetrics.sheetGapBottom > 0 || navMetrics.sheetMarginX > 0;
+          const navBottomClearance =
+            navMetrics.navBarVisualHeight + navMetrics.bottomOffset + navMetrics.sheetGapBottom;
+          const backdropStyle =
+            sheetPos === 'bottom'
+              ? ` style="z-index: 8790; padding-bottom: calc(${navBottomClearance}px + env(safe-area-inset-bottom, 0px)); padding-left: ${navMetrics.sheetMarginX}px; padding-right: ${navMetrics.sheetMarginX}px; box-sizing: border-box;"`
+              : sheetPos === 'top'
+              ? ` style="padding-top: ${
+                  navMetrics.sheetGapBottom > 0 ? Math.min(32, navMetrics.sheetGapBottom) : 0
+                }px; padding-left: ${navMetrics.sheetMarginX}px; padding-right: ${
+                  navMetrics.sheetMarginX
+                }px; box-sizing: border-box;"`
+              : '';
+          const panelExtraStyle =
+            sheetPos === 'bottom'
+              ? isFloatingCard
+                ? ` border-radius: 20px; border: 1px solid ${project.theme.borderColor}; max-height: calc(100vh - ${
+                    navBottomClearance + 24
+                  }px);`
+                : ` border-top: 1px solid ${project.theme.borderColor}; max-height: calc(100vh - ${
+                    navBottomClearance + 16
+                  }px);`
+              : sheetPos === 'top' && isFloatingCard
+              ? ` border-radius: 20px; border: 1px solid ${project.theme.borderColor};`
+              : ` border-top: 1px solid ${project.theme.borderColor};`;
           const inner = (it.children ?? [])
             .map((child) =>
               renderBlockHtml(
@@ -284,12 +314,12 @@ export function generateProjectHtml(
             )
             .filter(Boolean)
             .join('\n');
-          return `  <div id="${sheetId}" data-bottom-sheet data-sheet-pos="${sheetPos}" class="lynk-sheet-backdrop lynk-sheet-pos-${sheetPos}" role="dialog" aria-modal="true" aria-label="${escapeHtml(
+          return `  <div id="${sheetId}" data-bottom-sheet data-nav-sheet="1" data-sheet-pos="${sheetPos}" class="lynk-sheet-backdrop lynk-sheet-pos-${sheetPos}"${backdropStyle} role="dialog" aria-modal="true" aria-label="${escapeHtml(
             sheetTitle
           )}">
     <div class="lynk-sheet-panel" style="background-color: ${project.theme.cardBg}; color: ${
             project.theme.textColor
-          }; border-top: 1px solid ${project.theme.borderColor};">
+          };${panelExtraStyle}">
       <div class="lynk-sheet-header" style="border-bottom: 1px solid ${project.theme.borderColor};">
         <div class="lynk-sheet-handle"></div>
         <div style="width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
@@ -299,7 +329,7 @@ export function generateProjectHtml(
           <button type="button" data-sheet-close aria-label="Tutup Bottom Sheet" style="width: 30px; height: 30px; border-radius: 9999px; border: 0; background: rgba(148, 163, 184, 0.16); color: inherit; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">&#10005;</button>
         </div>
       </div>
-      <div class="lynk-sheet-body">
+      <div class="lynk-sheet-body" style="padding: ${navMetrics.sheetPadding}px;">
 ${inner || `        <div style="padding: 28px 0; text-align: center; font-size: 12px; opacity: 0.65;">Belum ada konten di dalam Bottom Sheet.</div>`}
       </div>
     </div>
@@ -307,6 +337,14 @@ ${inner || `        <div style="padding: 28px 0; text-align: center; font-size: 
         })
         .join('\n')
     : '';
+
+  const resolveNavTriggerAttr = (item: BottomNavbarItem, sheetId: string): string => {
+    if (item.action === 'scroll_top') return 'data-nav-home="1"';
+    if (item.action === 'page') return `data-open-page="${escapeHtml(item.targetPageId || 'home')}"`;
+    if (item.action === 'cart') return 'data-open-cart="1"';
+    if (item.action === 'card') return `data-jump-block="${escapeHtml(item.targetBlockId || '')}"`;
+    return `data-sheet-open="${sheetId}"`;
+  };
 
   const bottomNavbarHtml = showBottomNavbar
     ? navMetrics.layoutStyle === 'icon_tiles'
@@ -350,8 +388,7 @@ ${enabledNavItems
         ${iconSvg}${labelHtml}
       </a>`;
     }
-    const triggerAttr =
-      item.action === 'scroll_top' ? 'data-nav-home="1"' : `data-sheet-open="${sheetId}"`;
+    const triggerAttr = resolveNavTriggerAttr(item, sheetId);
     return `      <button type="button" ${triggerAttr} aria-label="${escapeHtml(
       item.label || 'Menu'
     )}" title="${escapeHtml(item.label || 'Menu')}" style="${tileStyle}">
@@ -361,6 +398,176 @@ ${enabledNavItems
   .join('\n')}
     </div>
   </nav>`
+      : navMetrics.layoutStyle === 'curved_notch'
+      ? (() => {
+          const geom = computeCurvedNotchGeometry({
+            orbSize: navMetrics.notchOrbSize,
+            notchDepth: navMetrics.notchDepth,
+            notchGap: navMetrics.notchGap,
+            barPaddingY: navMetrics.barPaddingY,
+            iconSize: navMetrics.iconSize,
+            showLabels: navMetrics.showLabels,
+            labelSize: navMetrics.labelSize,
+            animStyle: navMetrics.notchAnimStyle,
+          });
+          const initialActiveId =
+            (bottomNavbar.activeItemId &&
+              enabledNavItems.some((i) => i.id === bottomNavbar.activeItemId) &&
+              bottomNavbar.activeItemId) ||
+            enabledNavItems.find((i) => i.action === 'scroll_top' || i.id === 'nav_home')?.id ||
+            enabledNavItems[0].id;
+          const activeIdx = Math.max(
+            0,
+            enabledNavItems.findIndex((i) => i.id === initialActiveId)
+          );
+          const activePct = getCurvedNavActivePercent(activeIdx, enabledNavItems.length);
+          const activeCenterY = geom.orbTopOffset + geom.orbSize / 2;
+          const inactiveCenterY = navMetrics.showLabels
+            ? Math.max(18, Math.round((geom.barHeight - navMetrics.labelSize - 8) / 2))
+            : Math.round(geom.barHeight / 2);
+          const dropShadowFilter =
+            navMetrics.barShadow === 'none'
+              ? 'none'
+              : navMetrics.barShadow === 'sm'
+              ? 'drop-shadow(0 -2px 6px rgba(15, 23, 42, 0.07))'
+              : navMetrics.barShadow === 'lg'
+              ? 'drop-shadow(0 -5px 16px rgba(15, 23, 42, 0.18))'
+              : 'drop-shadow(0 -3px 10px rgba(15, 23, 42, 0.11))';
+          const orbShadow =
+            navMetrics.barShadow === 'none'
+              ? '0 2px 6px rgba(15, 23, 42, 0.08)'
+              : navMetrics.barShadow === 'sm'
+              ? '0 4px 12px rgba(15, 23, 42, 0.10), 0 1px 3px rgba(15, 23, 42, 0.05)'
+              : navMetrics.barShadow === 'lg'
+              ? '0 10px 24px rgba(15, 23, 42, 0.20), 0 3px 8px rgba(15, 23, 42, 0.08)'
+              : '0 6px 18px rgba(15, 23, 42, 0.14), 0 2px 5px rgba(15, 23, 42, 0.06)';
+          const hasRadius = navMetrics.borderRadius > 0;
+          const safeAreaBottomBar =
+            !navMetrics.floating && navMetrics.bottomOffset === 0 && navMetrics.borderRadius === 0
+              ? `\n    <div aria-hidden="true" style="width: 100%; height: env(safe-area-inset-bottom, 0px); background-color: ${bottomNavbar.barBg};"></div>`
+              : '';
+          const strokePathHtml = shouldShowCurvedNotchTopStroke(
+            bottomNavbar.barBg,
+            bottomNavbar.borderColor
+          )
+            ? `<path d="${geom.topStrokePath}" fill="none" stroke="${escapeHtml(
+                bottomNavbar.borderColor
+              )}" stroke-width="1" opacity="0.7"/>`
+            : '';
+          return `
+  <nav class="lynk-bottom-nav lynk-bottom-nav-curved" data-chrome-bottom="bottom-nav" data-curved-nav="1" data-curved-count="${
+            enabledNavItems.length
+          }" data-curved-active-y="${activeCenterY}" data-curved-inactive-y="${inactiveCenterY}" data-curved-active-color="${escapeHtml(
+            navMetrics.notchActiveIconColor
+          )}" data-curved-inactive-color="${escapeHtml(
+            bottomNavbar.textColor
+          )}" data-curved-ripple="${navMetrics.notchTouchRipple ? '1' : '0'}" data-curved-orb-size="${
+            geom.orbSize
+          }" aria-label="Navigasi Bawah" style="width: min(${
+            navMetrics.barWidthPercent
+          }%, ${Math.round((576 * navMetrics.barWidthPercent) / 100)}px); left: 50%; transform: translateX(-50%); bottom: ${
+            navMetrics.bottomOffset
+          }px; background: transparent; border: 0; box-shadow: none; padding: 0; overflow: visible;">
+    <div style="position: relative; width: 100%; height: ${geom.barHeight}px; border-radius: ${
+            navMetrics.borderRadius
+          }px; overflow: visible;">
+      <div style="position: absolute; left: 0; right: 0; bottom: 0; top: ${
+        hasRadius ? 0 : -geom.shadowPadTop
+      }px; pointer-events: none; filter: ${dropShadowFilter};">
+        <div style="position: absolute; inset: 0; overflow: hidden;${
+          hasRadius ? ` border-radius: ${navMetrics.borderRadius}px;` : ''
+        }">
+          <div data-curved-svg-anchor="1" style="position: absolute; top: ${
+            hasRadius ? -geom.shadowPadTop : 0
+          }px; bottom: 0; left: ${activePct}%; width: 0; transition: left ${
+            geom.transitionCss
+          };">
+            <svg width="${geom.svgWidth}" height="${geom.svgHeight}" viewBox="0 0 ${geom.svgWidth} ${
+              geom.svgHeight
+            }" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; left: ${-geom.cx}px; top: 0; width: ${
+              geom.svgWidth
+            }px; height: ${geom.svgHeight}px; display: block;">
+              <path d="${geom.fillPath}" fill="${escapeHtml(bottomNavbar.barBg)}"/>
+              ${strokePathHtml}
+            </svg>
+          </div>
+        </div>
+      </div>
+      <div data-curved-orb="1" aria-hidden="true" style="position: absolute; left: ${activePct}%; top: ${
+        geom.orbTopOffset
+      }px; width: ${geom.orbSize}px; height: ${
+            geom.orbSize
+          }px; transform: translateX(-50%); border-radius: 9999px; background-color: ${escapeHtml(
+            navMetrics.notchOrbColor
+          )}; box-shadow: ${orbShadow}; transition: left ${
+            geom.transitionCss
+          }; pointer-events: none; z-index: 2;"></div>
+      <div style="position: relative; z-index: 3; height: 100%; display: grid; grid-template-columns: repeat(${
+        enabledNavItems.length
+      }, minmax(0, 1fr));">
+${enabledNavItems
+  .map((item, idx) => {
+    const safeId = item.id.replace(/[^a-zA-Z0-9_-]/g, '');
+    const sheetId = `sheet_nav_${safeId}`;
+    const isActive = idx === activeIdx;
+    const iconId = resolveButtonIcon(item.icon, item.label);
+    const passiveGlyphId = iconId === 'none' ? 'info' : iconId;
+    const hasExplicitActive = Boolean(item.activeIcon && item.activeIcon !== 'none');
+    const activeGlyphId = hasExplicitActive ? item.activeIcon! : passiveGlyphId;
+    const activeIconUrl = item.activeIconUrl || (hasExplicitActive ? '' : item.iconUrl);
+    const activeVariant = item.activeIconStyle ?? navMetrics.activeIconStyle;
+    const passiveVariant = item.iconStyle ?? navMetrics.inactiveIconStyle;
+    const fallbackSvg = `<svg viewBox="0 0 24 24" width="${navMetrics.iconSize}" height="${navMetrics.iconSize}" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>`;
+    const activeIconSvg =
+      renderButtonIconSvgString(activeGlyphId, navMetrics.iconSize, activeIconUrl, activeVariant) ||
+      fallbackSvg;
+    const passiveIconSvg =
+      renderButtonIconSvgString(passiveGlyphId, navMetrics.iconSize, item.iconUrl, passiveVariant) ||
+      fallbackSvg;
+    const iconSpan = `<span data-curved-icon="1" style="position: absolute; left: 50%; top: ${
+      isActive ? activeCenterY : inactiveCenterY
+    }px; transform: translate(-50%, -50%) scale(${
+      isActive ? 1.06 : 1
+    }); color: ${escapeHtml(
+      isActive ? navMetrics.notchActiveIconColor : bottomNavbar.textColor
+    )}; transition: top ${geom.transitionCss}, transform ${
+      geom.transitionCss
+    }, color 220ms ease; display: flex; align-items: center; justify-content: center; pointer-events: none;"><span data-curved-icon-active="1" style="display:${
+      isActive ? 'inline-flex' : 'none'
+    }; align-items:center; justify-content:center;">${activeIconSvg}</span><span data-curved-icon-passive="1" style="display:${
+      isActive ? 'none' : 'inline-flex'
+    }; align-items:center; justify-content:center;">${passiveIconSvg}</span></span>`;
+    const labelSpan = navMetrics.showLabels
+      ? `<span data-curved-label="1" style="position: absolute; left: 4px; right: 4px; bottom: 4px; font-size: ${
+          navMetrics.labelSize
+        }px; color: ${escapeHtml(bottomNavbar.textColor)}; opacity: ${
+          isActive ? 1 : 0.85
+        }; font-weight: ${
+          isActive ? 700 : 600
+        }; text-align: center; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;">${escapeHtml(
+          item.label || 'Menu'
+        )}</span>`
+      : '';
+    if (item.action === 'link') {
+      const safeHref = escapeHtml(sanitizeExternalUrl(item.linkUrl, '#'));
+      return `        <a href="${safeHref}" target="_blank" rel="noopener noreferrer" data-curved-item-idx="${idx}" aria-label="${escapeHtml(
+        item.label || 'Menu'
+      )}" title="${escapeHtml(
+        item.label || 'Menu'
+      )}" style="position: relative; height: 100%; display: block; text-decoration: none; cursor: pointer;">${iconSpan}${labelSpan}</a>`;
+    }
+    const triggerAttr = resolveNavTriggerAttr(item, sheetId);
+    return `        <button type="button" data-curved-item-idx="${idx}" ${triggerAttr} aria-label="${escapeHtml(
+      item.label || 'Menu'
+    )}" title="${escapeHtml(
+      item.label || 'Menu'
+    )}" style="position: relative; height: 100%; width: 100%; border: 0; background: transparent; padding: 0; cursor: pointer;">${iconSpan}${labelSpan}</button>`;
+  })
+  .join('\n')}
+      </div>
+    </div>${safeAreaBottomBar}
+  </nav>`;
+        })()
       : `
   <nav class="lynk-bottom-nav" data-chrome-bottom="bottom-nav" aria-label="Navigasi Bawah" style="width: min(${
       navMetrics.barWidthPercent
@@ -386,10 +593,18 @@ ${enabledNavItems
       bottomNavbar.centerStyle === 'elevated' &&
       (item.action === 'scroll_top' || item.id === 'nav_home');
     const iconId = resolveButtonIcon(item.icon, item.label);
-    const glyphId = iconId === 'none' ? 'info' : iconId;
+    const passiveGlyphId = iconId === 'none' ? 'info' : iconId;
+    const hasExplicitActive = Boolean(item.activeIcon && item.activeIcon !== 'none');
+    const glyphId = isCenterHome && hasExplicitActive ? item.activeIcon! : passiveGlyphId;
+    const glyphUrl = isCenterHome
+      ? item.activeIconUrl || (hasExplicitActive ? '' : item.iconUrl)
+      : item.iconUrl;
+    const glyphVariant = isCenterHome
+      ? item.activeIconStyle ?? navMetrics.activeIconStyle
+      : item.iconStyle ?? navMetrics.inactiveIconStyle;
     const glyphSize = isCenterHome ? navMetrics.fabIconSize : navMetrics.iconSize;
     const iconSvg =
-      renderButtonIconSvgString(glyphId, glyphSize, item.iconUrl) ||
+      renderButtonIconSvgString(glyphId, glyphSize, glyphUrl, glyphVariant) ||
       `<svg viewBox="0 0 24 24" width="${glyphSize}" height="${glyphSize}" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>`;
     const iconWrapHtml = isCenterHome
       ? `<span class="lynk-bottom-nav-home-fab" style="background-color: ${bottomNavbar.accentColor}; border-color: ${bottomNavbar.barBg}; width: ${navMetrics.fabBoxSize}px; height: ${navMetrics.fabBoxSize}px; margin-top: ${navMetrics.fabMarginTop}px;">${iconSvg}</span>`
@@ -413,8 +628,7 @@ ${enabledNavItems
         ${iconWrapHtml}${labelSpanHtml}
       </a>`;
     }
-    const triggerAttr =
-      item.action === 'scroll_top' ? 'data-nav-home="1"' : `data-sheet-open="${sheetId}"`;
+    const triggerAttr = resolveNavTriggerAttr(item, sheetId);
     return `      <button type="button" class="lynk-bottom-nav-btn" aria-label="${escapeHtml(
       item.label || 'Menu'
     )}" title="${escapeHtml(item.label || 'Menu')}" ${triggerAttr}>
@@ -1282,6 +1496,17 @@ ${backBarHtml}${
       text-overflow: ellipsis;
       white-space: nowrap;
       opacity: 0.88;
+    }
+    @keyframes lynkCurvedNavRipple {
+      0% { transform: translate(-50%, -50%) scale(0.62); opacity: 0.52; }
+      100% { transform: translate(-50%, -50%) scale(1.32); opacity: 0; }
+    }
+    .lynk-curved-ripple {
+      position: absolute;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.38);
+      pointer-events: none;
+      animation: lynkCurvedNavRipple 420ms cubic-bezier(0, 0, 0.2, 1) forwards;
     }
     .lynk-sheet-backdrop {
       position: fixed;
@@ -2565,6 +2790,61 @@ ${bodyBlocks}
             return;
           }
           window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+      document.querySelectorAll('[data-curved-nav]').forEach(function (curvedNav) {
+        var count = Math.max(1, parseInt(curvedNav.getAttribute('data-curved-count') || '1', 10));
+        var activeY = curvedNav.getAttribute('data-curved-active-y') || '8';
+        var inactiveY = curvedNav.getAttribute('data-curved-inactive-y') || '30';
+        var activeColor = curvedNav.getAttribute('data-curved-active-color') || '#475569';
+        var inactiveColor = curvedNav.getAttribute('data-curved-inactive-color') || '#FFFFFF';
+        var rippleEnabled = curvedNav.getAttribute('data-curved-ripple') === '1';
+        var orbSize = parseInt(curvedNav.getAttribute('data-curved-orb-size') || '50', 10);
+        var anchorEl = curvedNav.querySelector('[data-curved-svg-anchor]');
+        var orbEl = curvedNav.querySelector('[data-curved-orb]');
+        var navBtns = curvedNav.querySelectorAll('[data-curved-item-idx]');
+        function setCurvedActive(targetIdx) {
+          var pct = (((targetIdx + 0.5) / count) * 100) + '%';
+          if (anchorEl) anchorEl.style.left = pct;
+          if (orbEl) orbEl.style.left = pct;
+          navBtns.forEach(function (itemEl) {
+            var itemIdx = parseInt(itemEl.getAttribute('data-curved-item-idx') || '0', 10);
+            var isAct = itemIdx === targetIdx;
+            var iconEl = itemEl.querySelector('[data-curved-icon]');
+            if (iconEl) {
+              iconEl.style.top = (isAct ? activeY : inactiveY) + 'px';
+              iconEl.style.transform = 'translate(-50%, -50%) scale(' + (isAct ? '1.06' : '1') + ')';
+              iconEl.style.color = isAct ? activeColor : inactiveColor;
+              var actIconWrap = iconEl.querySelector('[data-curved-icon-active]');
+              var pasIconWrap = iconEl.querySelector('[data-curved-icon-passive]');
+              if (actIconWrap) actIconWrap.style.display = isAct ? 'inline-flex' : 'none';
+              if (pasIconWrap) pasIconWrap.style.display = isAct ? 'none' : 'inline-flex';
+            }
+            var lblEl = itemEl.querySelector('[data-curved-label]');
+            if (lblEl) {
+              lblEl.style.opacity = isAct ? '1' : '0.85';
+              lblEl.style.fontWeight = isAct ? '700' : '600';
+            }
+          });
+        }
+        navBtns.forEach(function (itemEl) {
+          itemEl.addEventListener('click', function () {
+            var idx = parseInt(itemEl.getAttribute('data-curved-item-idx') || '0', 10);
+            setCurvedActive(idx);
+            if (rippleEnabled) {
+              var rip = document.createElement('span');
+              rip.className = 'lynk-curved-ripple';
+              var sz = Math.round(orbSize * 0.92);
+              rip.style.width = sz + 'px';
+              rip.style.height = sz + 'px';
+              rip.style.left = '50%';
+              rip.style.top = activeY + 'px';
+              itemEl.appendChild(rip);
+              setTimeout(function () {
+                if (rip.parentNode) rip.parentNode.removeChild(rip);
+              }, 440);
+            }
+          });
         });
       });
       document.addEventListener('keydown', function (ev) {

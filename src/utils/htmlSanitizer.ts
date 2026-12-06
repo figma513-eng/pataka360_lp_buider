@@ -2096,10 +2096,45 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
         textColor: sanitizeCssColor(raw.bottomNavbar.textColor, '#0F172A'),
         accentColor: sanitizeCssColor(raw.bottomNavbar.accentColor, '#10B981'),
         borderColor: sanitizeCssColor(raw.bottomNavbar.borderColor, '#E2E8F0'),
+        activeIconStyle:
+          raw.bottomNavbar.activeIconStyle === 'outline' ||
+          raw.bottomNavbar.activeIconStyle === 'fill'
+            ? raw.bottomNavbar.activeIconStyle
+            : undefined,
+        inactiveIconStyle:
+          raw.bottomNavbar.inactiveIconStyle === 'outline' ||
+          raw.bottomNavbar.inactiveIconStyle === 'fill'
+            ? raw.bottomNavbar.inactiveIconStyle
+            : undefined,
+        sheetGapBottom:
+          typeof raw.bottomNavbar.sheetGapBottom === 'number' &&
+          Number.isFinite(raw.bottomNavbar.sheetGapBottom)
+            ? Math.max(0, Math.min(80, Math.round(raw.bottomNavbar.sheetGapBottom)))
+            : undefined,
+        sheetMarginX:
+          typeof raw.bottomNavbar.sheetMarginX === 'number' &&
+          Number.isFinite(raw.bottomNavbar.sheetMarginX)
+            ? Math.max(0, Math.min(32, Math.round(raw.bottomNavbar.sheetMarginX)))
+            : undefined,
+        sheetPadding:
+          typeof raw.bottomNavbar.sheetPadding === 'number' &&
+          Number.isFinite(raw.bottomNavbar.sheetPadding)
+            ? Math.max(8, Math.min(28, Math.round(raw.bottomNavbar.sheetPadding)))
+            : undefined,
         items: Array.isArray(raw.bottomNavbar.items)
           ? raw.bottomNavbar.items.map((it) => ({
               ...it,
               iconUrl: it.iconUrl ? sanitizeImageOrMediaUrl(it.iconUrl) : it.iconUrl,
+              iconStyle:
+                it.iconStyle === 'outline' || it.iconStyle === 'fill' ? it.iconStyle : undefined,
+              activeIcon: it.activeIcon && it.activeIcon !== 'none' ? it.activeIcon : undefined,
+              activeIconUrl: it.activeIconUrl
+                ? sanitizeImageOrMediaUrl(it.activeIconUrl)
+                : it.activeIconUrl,
+              activeIconStyle:
+                it.activeIconStyle === 'outline' || it.activeIconStyle === 'fill'
+                  ? it.activeIconStyle
+                  : undefined,
               linkUrl: it.linkUrl ? sanitizeExternalUrl(it.linkUrl, '#') : it.linkUrl,
               sheetPosition:
                 it.sheetPosition === 'bottom' ||

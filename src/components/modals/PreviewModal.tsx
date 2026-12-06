@@ -35,6 +35,7 @@ import {
 } from '../../types/builder';
 import { resolveBottomNavbar, resolveNavbarMetrics } from '../../data/presets';
 import { AnimatedCardWrapper3D } from '../AnimatedCardWrapper3D';
+import { CurvedNotchNavbar } from '../CurvedNotchNavbar';
 import { StackedCardDeck3D } from '../StackedCardDeck3D';
 import { generateProjectHtml, resolveBlockTextColor, shadowToCss } from '../../utils/htmlExporter';
 import { SOCIAL_PLATFORMS, resolveSocialMetrics } from '../../utils/socialIcons';
@@ -526,6 +527,7 @@ export function PageRuntimeRenderer({
   const [openToggles, setOpenToggles] = useState<Record<string, boolean>>({});
   const [activeSheetBlockId, setActiveSheetBlockId] = useState<string | null>(null);
   const [activeNavSheetId, setActiveNavSheetId] = useState<string | null>(null);
+  const [activeCurvedNavId, setActiveCurvedNavId] = useState<string | null>(null);
   const [sheetEntered, setSheetEntered] = useState(false);
   const [subPage, setSubPage] = useState<PreviewSubPage>({ type: 'home' });
   const [pageHistory, setPageHistory] = useState<string[]>(['home']);
@@ -739,6 +741,7 @@ export function PageRuntimeRenderer({
     title: string;
     children: BuilderBlock[];
     position: MenuIconSheetPosition;
+    isNavSheet?: boolean;
   } | null = activeSheetBlock
     ? activeSheetBlock.type === 'bottom_sheet' || activeSheetBlock.type === 'menu_icon'
       ? {
@@ -766,6 +769,7 @@ export function PageRuntimeRenderer({
           activeNavSheetItem.sheetTitle?.trim() || activeNavSheetItem.label || 'Menu',
         children: activeNavSheetItem.children,
         position: activeNavSheetItem.sheetPosition ?? 'bottom',
+        isNavSheet: true,
       }
     : null;
 
@@ -7960,6 +7964,13 @@ export function PageRuntimeRenderer({
 
           {activeSheetContent && (() => {
             const pos = activeSheetContent.position;
+            const isNavSheet = Boolean(activeSheetContent.isNavSheet);
+            const navMetrics = isNavSheet ? resolveNavbarMetrics(bottomNavbar) : null;
+            const isNavBottom = Boolean(isNavSheet && navMetrics && pos === 'bottom');
+            const isNavTop = Boolean(isNavSheet && navMetrics && pos === 'top');
+            const isFloatingCard = Boolean(
+              navMetrics && (navMetrics.sheetGapBottom > 0 || navMetrics.sheetMarginX > 0)
+            );
             const backdropAlign =
               pos === 'top'
                 ? 'items-start justify-center'
@@ -7970,11 +7981,17 @@ export function PageRuntimeRenderer({
                 : 'items-end justify-center';
             const panelShape =
               pos === 'top'
-                ? 'w-full max-h-[84%] rounded-b-[22px] border-b'
+                ? isNavTop && isFloatingCard
+                  ? 'w-full max-w-[576px] max-h-[80%] rounded-[20px] border'
+                  : 'w-full max-h-[84%] rounded-b-[22px] border-b'
                 : pos === 'right'
                 ? 'w-[86%] max-w-[360px] h-full rounded-l-[22px] border-l'
                 : pos === 'left'
                 ? 'w-[86%] max-w-[360px] h-full rounded-r-[22px] border-r'
+                : isNavBottom && isFloatingCard
+                ? 'w-full max-w-[576px] max-h-[72%] rounded-[20px] border'
+                : isNavBottom
+                ? 'w-full max-w-[576px] max-h-[72%] rounded-t-[22px] border-t'
                 : 'w-full max-h-[84%] rounded-t-[22px] border-t';
             const panelTransform = sheetEntered
               ? 'translate-x-0 translate-y-0'
@@ -7985,12 +8002,33 @@ export function PageRuntimeRenderer({
               : pos === 'left'
               ? '-translate-x-full'
               : 'translate-y-full';
+            const backdropSpacingStyle: React.CSSProperties | undefined =
+              isNavBottom && navMetrics
+                ? {
+                    paddingBottom: `${
+                      navMetrics.navBarVisualHeight +
+                      navMetrics.bottomOffset +
+                      navMetrics.sheetGapBottom
+                    }px`,
+                    paddingLeft: `${navMetrics.sheetMarginX}px`,
+                    paddingRight: `${navMetrics.sheetMarginX}px`,
+                  }
+                : isNavTop && navMetrics
+                ? {
+                    paddingTop: `${
+                      navMetrics.sheetGapBottom > 0 ? Math.min(32, navMetrics.sheetGapBottom) : 0
+                    }px`,
+                    paddingLeft: `${navMetrics.sheetMarginX}px`,
+                    paddingRight: `${navMetrics.sheetMarginX}px`,
+                  }
+                : undefined;
 
             return (
               <div
                 onClick={closeBottomSheet}
                 data-preview-sheet-pos={pos}
-                className={`${overlayPos} inset-0 z-30 flex ${backdropAlign} transition-colors duration-200 ${
+                style={backdropSpacingStyle}
+                className={`${overlayPos} inset-0 ${isNavBottom ? 'z-[25]' : 'z-30'} flex ${backdropAlign} transition-colors duration-200 ${
                   sheetEntered ? 'bg-slate-950/55 backdrop-blur-[2px]' : 'bg-slate-950/0'
                 }`}
               >
@@ -8022,7 +8060,10 @@ export function PageRuntimeRenderer({
                       </button>
                     </div>
                   </div>
-                  <div className="flex-1 overflow-y-auto p-4">
+                  <div
+                    style={navMetrics ? { padding: `${navMetrics.sheetPadding}px` } : undefined}
+                    className={`flex-1 overflow-y-auto ${navMetrics ? '' : 'p-4'}`}
+                  >
                     {activeSheetContent.children.length > 0 ? (
                       activeSheetContent.children.map((child) =>
                         renderPreviewBlock(child, 1)
@@ -8042,11 +8083,55 @@ export function PageRuntimeRenderer({
           {bottomNavbar.enabled && enabledNavItems.length > 0 && (() => {
             const navMetrics = resolveNavbarMetrics(bottomNavbar);
             const isRoundedOrFloating = navMetrics.floating || navMetrics.borderRadius > 0;
+            const handleNavItemAction = (item: (typeof enabledNavItems)[number]) => {
+              setActiveCurvedNavId(item.id);
+              if (item.action === 'scroll_top') {
+                closeBottomSheet();
+                setSubPage({ type: 'home' });
+                setTimeout(scrollToTop, 10);
+              } else if (item.action === 'page') {
+                openCustomPage(item.targetPageId || 'home');
+              } else if (item.action === 'cart') {
+                openCartPage();
+              } else if (item.action === 'card') {
+                closeBottomSheet();
+                if (item.targetBlockId) {
+                  jumpToBlockId(item.targetBlockId);
+                } else {
+                  showToast('Bagian tujuan belum dipilih');
+                }
+              } else if (item.action === 'sheet') {
+                if (activeNavSheetId === item.id) {
+                  closeBottomSheet();
+                } else {
+                  openNavBottomSheet(item.id);
+                }
+              }
+            };
+            const resolvedActiveCurvedId =
+              (activeCurvedNavId &&
+                enabledNavItems.some((i) => i.id === activeCurvedNavId) &&
+                activeCurvedNavId) ||
+              (currentCustomPageId &&
+                enabledNavItems.find(
+                  (i) => i.action === 'page' && i.targetPageId === currentCustomPageId
+                )?.id) ||
+              (subPage.type === 'cart' &&
+                enabledNavItems.find((i) => i.action === 'cart')?.id) ||
+              (bottomNavbar.activeItemId &&
+                enabledNavItems.some((i) => i.id === bottomNavbar.activeItemId) &&
+                bottomNavbar.activeItemId) ||
+              enabledNavItems.find((i) => i.action === 'scroll_top' || i.id === 'nav_home')?.id ||
+              enabledNavItems[0].id;
             return (
               <div
                 data-live-bottom-nav="1"
                 style={{ paddingBottom: `${navMetrics.bottomOffset}px` }}
-                className={`pointer-events-none ${overlayPos} inset-x-0 bottom-0 z-20 flex justify-center`}
+                className={`pointer-events-none ${overlayPos} inset-x-0 bottom-0 ${
+                  activeSheetContent?.isNavSheet && activeSheetContent.position === 'bottom'
+                    ? 'z-[28]'
+                    : 'z-20'
+                } flex justify-center`}
               >
                 {navMetrics.layoutStyle === 'icon_tiles' ? (
                   <nav
@@ -8056,19 +8141,28 @@ export function PageRuntimeRenderer({
                     {enabledNavItems.map((item) => {
                       const isSheetOpen =
                         activeNavSheetId === item.id && item.action === 'sheet';
-                      const isHome = item.action === 'scroll_top' || item.id === 'nav_home';
-                      const iconId = resolveButtonIcon(item.icon, item.label);
-                      const displayIcon = iconId === 'none' ? 'info' : iconId;
+                      const isItemActive =
+                        isSheetOpen || resolvedActiveCurvedId === item.id;
+                      const baseIconId = resolveButtonIcon(item.icon, item.label);
+                      const passiveIcon = baseIconId === 'none' ? 'info' : baseIconId;
+                      const hasExplicitActive = Boolean(
+                        item.activeIcon && item.activeIcon !== 'none'
+                      );
+                      const displayIcon =
+                        isItemActive && hasExplicitActive ? item.activeIcon! : passiveIcon;
+                      const displayIconUrl = isItemActive
+                        ? item.activeIconUrl || (hasExplicitActive ? '' : item.iconUrl)
+                        : item.iconUrl;
+                      const displayVariant = isItemActive
+                        ? item.activeIconStyle ?? navMetrics.activeIconStyle
+                        : item.iconStyle ?? navMetrics.inactiveIconStyle;
                       const tileStyle: React.CSSProperties = {
                         minWidth: `${navMetrics.tileSize}px`,
                         minHeight: `${navMetrics.tileSize}px`,
                         padding: navMetrics.showLabels ? '6px 10px' : '0px',
                         borderRadius: `${navMetrics.borderRadius}px`,
                         backgroundColor: bottomNavbar.barBg,
-                        color:
-                          isSheetOpen || isHome
-                            ? bottomNavbar.accentColor
-                            : bottomNavbar.textColor,
+                        color: isItemActive ? bottomNavbar.accentColor : bottomNavbar.textColor,
                         border: `1px solid ${bottomNavbar.borderColor}`,
                         boxShadow: navMetrics.shadowCss,
                       };
@@ -8076,7 +8170,8 @@ export function PageRuntimeRenderer({
                         <>
                           <ButtonGlyph
                             icon={displayIcon}
-                            iconUrl={item.iconUrl}
+                            iconUrl={displayIconUrl}
+                            variant={displayVariant}
                             style={{
                               width: `${navMetrics.iconSize}px`,
                               height: `${navMetrics.iconSize}px`,
@@ -8118,17 +8213,7 @@ export function PageRuntimeRenderer({
                           title={item.label || 'Menu'}
                           aria-label={item.label || 'Menu'}
                           style={tileStyle}
-                          onClick={() => {
-                            if (item.action === 'scroll_top') {
-                              closeBottomSheet();
-                              setSubPage({ type: 'home' });
-                              setTimeout(scrollToTop, 10);
-                            } else if (activeNavSheetId === item.id) {
-                              closeBottomSheet();
-                            } else {
-                              openNavBottomSheet(item.id);
-                            }
-                          }}
+                          onClick={() => handleNavItemAction(item)}
                           className="pointer-events-auto flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-transform hover:scale-[1.04] active:scale-95"
                         >
                           {tileInner}
@@ -8136,6 +8221,19 @@ export function PageRuntimeRenderer({
                       );
                     })}
                   </nav>
+                ) : navMetrics.layoutStyle === 'curved_notch' ? (
+                  <CurvedNotchNavbar
+                    bottomNavbar={bottomNavbar}
+                    navMetrics={navMetrics}
+                    items={enabledNavItems}
+                    activeItemId={resolvedActiveCurvedId}
+                    widthStyle={`min(${navMetrics.barWidthPercent}%, ${Math.round(
+                      (576 * navMetrics.barWidthPercent) / 100
+                    )}px)`}
+                    maxWidthStyle="576px"
+                    asLiveLinks
+                    onItemClick={(item) => handleNavItemAction(item)}
+                  />
                 ) : (
                   <nav
                     style={{
@@ -8165,8 +8263,21 @@ export function PageRuntimeRenderer({
                           (item.action === 'scroll_top' || item.id === 'nav_home');
                         const isSheetOpen =
                           activeNavSheetId === item.id && item.action === 'sheet';
-                        const iconId = resolveButtonIcon(item.icon, item.label);
-                        const displayIcon = iconId === 'none' ? 'info' : iconId;
+                        const isItemActive =
+                          isSheetOpen || isCenterHome || resolvedActiveCurvedId === item.id;
+                        const baseIconId = resolveButtonIcon(item.icon, item.label);
+                        const passiveIcon = baseIconId === 'none' ? 'info' : baseIconId;
+                        const hasExplicitActive = Boolean(
+                          item.activeIcon && item.activeIcon !== 'none'
+                        );
+                        const displayIcon =
+                          isItemActive && hasExplicitActive ? item.activeIcon! : passiveIcon;
+                        const displayIconUrl = isItemActive
+                          ? item.activeIconUrl || (hasExplicitActive ? '' : item.iconUrl)
+                          : item.iconUrl;
+                        const displayVariant = isItemActive
+                          ? item.activeIconStyle ?? navMetrics.activeIconStyle
+                          : item.iconStyle ?? navMetrics.inactiveIconStyle;
 
                         const innerContent = (
                           <>
@@ -8183,7 +8294,8 @@ export function PageRuntimeRenderer({
                               >
                                 <ButtonGlyph
                                   icon={displayIcon}
-                                  iconUrl={item.iconUrl}
+                                  iconUrl={displayIconUrl}
+                                  variant={displayVariant}
                                   style={{
                                     width: `${navMetrics.fabIconSize}px`,
                                     height: `${navMetrics.fabIconSize}px`,
@@ -8194,7 +8306,7 @@ export function PageRuntimeRenderer({
                             ) : (
                               <span
                                 style={{
-                                  ...(isSheetOpen ? { color: bottomNavbar.accentColor } : undefined),
+                                  ...(isItemActive ? { color: bottomNavbar.accentColor } : undefined),
                                   width: `${Math.max(20, navMetrics.iconSize + 6)}px`,
                                   height: `${Math.max(20, navMetrics.iconSize + 6)}px`,
                                 }}
@@ -8202,7 +8314,8 @@ export function PageRuntimeRenderer({
                               >
                                 <ButtonGlyph
                                   icon={displayIcon}
-                                  iconUrl={item.iconUrl}
+                                  iconUrl={displayIconUrl}
+                                  variant={displayVariant}
                                   style={{
                                     width: `${navMetrics.iconSize}px`,
                                     height: `${navMetrics.iconSize}px`,
@@ -8214,7 +8327,7 @@ export function PageRuntimeRenderer({
                             {navMetrics.showLabels && (
                               <span
                                 style={{
-                                  ...(isSheetOpen || isCenterHome
+                                  ...(isItemActive
                                     ? { color: bottomNavbar.accentColor }
                                     : undefined),
                                   fontSize: `${navMetrics.labelSize}px`,
@@ -8251,17 +8364,7 @@ export function PageRuntimeRenderer({
                             key={item.id}
                             type="button"
                             title={item.label || 'Menu'}
-                            onClick={() => {
-                              if (item.action === 'scroll_top') {
-                                closeBottomSheet();
-                                setSubPage({ type: 'home' });
-                                setTimeout(scrollToTop, 10);
-                              } else if (activeNavSheetId === item.id) {
-                                closeBottomSheet();
-                              } else {
-                                openNavBottomSheet(item.id);
-                              }
-                            }}
+                            onClick={() => handleNavItemAction(item)}
                             className="flex flex-col items-center justify-end gap-0.5 py-0.5 px-1 rounded-xl cursor-pointer transition-opacity hover:opacity-90 min-w-0"
                           >
                             {innerContent}

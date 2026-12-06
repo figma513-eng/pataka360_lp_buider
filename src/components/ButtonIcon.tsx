@@ -1,16 +1,18 @@
 import React from 'react';
-import { ButtonIconId } from '../types/builder';
+import { ButtonIconId, ButtonIconStyle } from '../types/builder';
 import { BUTTON_ICONS_MAP, sanitizeIconUrl } from '../utils/buttonIcons';
 
 export function ButtonGlyph({
   icon,
   iconUrl,
+  variant = 'outline',
   className = 'w-4 h-4 shrink-0',
   strokeWidth = 2,
   style,
 }: {
   icon: ButtonIconId;
   iconUrl?: string;
+  variant?: ButtonIconStyle;
   className?: string;
   strokeWidth?: number;
   style?: React.CSSProperties;
@@ -30,7 +32,23 @@ export function ButtonGlyph({
 
   if (!icon || icon === 'none') return null;
   const meta = BUTTON_ICONS_MAP[icon];
-  if (!meta || !meta.svgInner) return null;
+  if (!meta) return null;
+
+  if (variant === 'fill' && meta.svgFillInner) {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        stroke="none"
+        className={className}
+        style={style}
+        aria-hidden="true"
+        dangerouslySetInnerHTML={{ __html: meta.svgFillInner }}
+      />
+    );
+  }
+
+  if (!meta.svgInner) return null;
 
   return (
     <svg

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import { ButtonIconId } from '../types/builder';
+import { ButtonIconId, ButtonIconStyle } from '../types/builder';
 import {
   BUTTON_ICON_CATEGORIES,
   BUTTON_ICON_LIST,
@@ -14,6 +14,10 @@ import { MediaSourceInput } from './inspector/InspectorPrimitives';
 interface IconPickerProps {
   selectedIcon: ButtonIconId;
   iconUrl?: string;
+  /** Current visual style ('outline' | 'fill') to preview/render icons in the picker */
+  iconStyle?: ButtonIconStyle;
+  /** Optional callback to switch between Outline & Fill directly inside the picker */
+  onChangeIconStyle?: (style: ButtonIconStyle) => void;
   allowNone?: boolean;
   accentVariant?: 'blue' | 'emerald';
   onSelectIcon: (icon: ButtonIconId) => void;
@@ -23,6 +27,8 @@ interface IconPickerProps {
 export function IconPicker({
   selectedIcon,
   iconUrl = '',
+  iconStyle,
+  onChangeIconStyle,
   allowNone = true,
   accentVariant = 'emerald',
   onSelectIcon,
@@ -30,6 +36,9 @@ export function IconPicker({
 }: IconPickerProps) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ButtonIconCategory>('Semua');
+  const [localPreviewStyle, setLocalPreviewStyle] = useState<ButtonIconStyle>('outline');
+
+  const effectiveStyle: ButtonIconStyle = iconStyle ?? localPreviewStyle;
 
   const icons = useMemo(() => {
     const base = allowNone ? BUTTON_ICON_LIST : BUTTON_ICON_LIST.filter((ic) => ic.id !== 'none');
@@ -55,26 +64,66 @@ export function IconPicker({
 
   return (
     <div className="space-y-2">
-      {/* Pencarian ikon cepat */}
-      <div className="relative">
-        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cari ikon (mis. chat, wa, toko, promo)..."
-          className={`w-full pl-8 pr-7 py-1 text-[11px] rounded-lg border border-slate-200 bg-white outline-none ${focusBorderCls}`}
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => setQuery('')}
-            aria-label="Hapus pencarian"
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-          >
-            <X className="w-3 h-3" />
-          </button>
-        )}
+      {/* Baris pencarian + Switcher Outline / Fill */}
+      <div className="flex items-center gap-1.5">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Cari ikon (home, chat, promo...)"
+            className={`w-full pl-8 pr-7 py-1 text-[11px] rounded-lg border border-slate-200 bg-white outline-none ${focusBorderCls}`}
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Hapus pencarian"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+
+        {/* Toggle Gaya Outline / Fill */}
+        <div
+          className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200 shrink-0"
+          role="group"
+          aria-label="Gaya ikon Outline atau Fill"
+        >
+          {(
+            [
+              { id: 'outline', label: 'Outline' },
+              { id: 'fill', label: 'Fill' },
+            ] as const
+          ).map((st) => {
+            const isSel = effectiveStyle === st.id;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => {
+                  if (onChangeIconStyle) {
+                    onChangeIconStyle(st.id);
+                  } else {
+                    setLocalPreviewStyle(st.id);
+                  }
+                }}
+                title={`Gaya ikon ${st.label}`}
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                  isSel
+                    ? 'bg-[#17243D] text-white shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <ButtonGlyph icon="home" variant={st.id} className="w-3 h-3 shrink-0" />
+                <span>{st.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Filter Kategori Ikon */}
@@ -99,7 +148,7 @@ export function IconPicker({
       </div>
 
       {/* Grid Ikon */}
-      <div className="grid grid-cols-4 gap-1 max-h-[176px] overflow-y-auto pr-0.5">
+      <div className="grid grid-cols-4 gap-1 max-h-[192px] overflow-y-auto pr-0.5">
         {icons.map((ic) => {
           const isActive = !hasCustomUrl && selectedIcon === ic.id;
           return (
@@ -117,9 +166,9 @@ export function IconPicker({
               {ic.id === 'none' ? (
                 <span className="h-3.5 leading-3.5 text-[11px] font-bold">—</span>
               ) : (
-                <ButtonGlyph icon={ic.id} className="w-3.5 h-3.5" />
+                <ButtonGlyph icon={ic.id} variant={effectiveStyle} className="w-4 h-4" />
               )}
-              <span className="truncate max-w-full">{ic.label}</span>
+              <span className="truncate max-w-full text-[10px]">{ic.label}</span>
             </button>
           );
         })}

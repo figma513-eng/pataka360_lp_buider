@@ -32,6 +32,7 @@ import {
   getDefaultCustomerFields,
   getDefaultTrainingFormFields,
 } from '../utils/cartHelpers.ts';
+import { computeCurvedNotchGeometry } from '../utils/curvedNavbarGeometry.ts';
 
 let idCounter = 100;
 export function createId(prefix = 'blk'): string {
@@ -3561,17 +3562,26 @@ export function resolveBottomNavbar(project: BuilderProject): BottomNavbarConfig
     return createDefaultBottomNavbar(project.theme, Boolean(existing?.enabled));
   }
   const floating = Boolean(existing.floating);
-  const layoutStyle = existing.layoutStyle === 'icon_tiles' ? 'icon_tiles' : 'bar';
+  const layoutStyle =
+    existing.layoutStyle === 'icon_tiles'
+      ? 'icon_tiles'
+      : existing.layoutStyle === 'curved_notch'
+      ? 'curved_notch'
+      : 'bar';
   const showLabels =
     typeof existing.showLabels === 'boolean'
       ? existing.showLabels
-      : layoutStyle === 'icon_tiles'
+      : layoutStyle === 'icon_tiles' || layoutStyle === 'curved_notch'
       ? false
       : true;
+  const notchAnimStyle =
+    existing.notchAnimStyle === 'elastic' || existing.notchAnimStyle === 'snappy'
+      ? existing.notchAnimStyle
+      : 'smooth';
   return {
     enabled: Boolean(existing.enabled),
-    barBg: existing.barBg || project.theme.cardBg,
-    textColor: existing.textColor || project.theme.textColor,
+    barBg: existing.barBg || (layoutStyle === 'curved_notch' ? '#22B567' : project.theme.cardBg),
+    textColor: existing.textColor || (layoutStyle === 'curved_notch' ? '#FFFFFF' : project.theme.textColor),
     accentColor: existing.accentColor || project.theme.accentColor,
     borderColor: existing.borderColor || project.theme.borderColor,
     centerStyle: existing.centerStyle === 'inline' ? 'inline' : 'elevated',
@@ -3579,9 +3589,12 @@ export function resolveBottomNavbar(project: BuilderProject): BottomNavbarConfig
     showLabels,
     tileSize: Math.max(38, Math.min(72, existing.tileSize ?? 52)),
     tileGap: Math.max(4, Math.min(24, existing.tileGap ?? 10)),
-    iconSize: Math.max(12, Math.min(32, existing.iconSize ?? (layoutStyle === 'icon_tiles' ? 22 : 18))),
+    iconSize: Math.max(
+      12,
+      Math.min(32, existing.iconSize ?? (layoutStyle === 'icon_tiles' ? 22 : layoutStyle === 'curved_notch' ? 20 : 18))
+    ),
     labelSize: Math.max(8, Math.min(16, existing.labelSize ?? 10)),
-    barPaddingY: Math.max(2, Math.min(24, existing.barPaddingY ?? 8)),
+    barPaddingY: Math.max(2, Math.min(24, existing.barPaddingY ?? (layoutStyle === 'curved_notch' ? 8 : 8))),
     barWidthPercent: Math.max(
       70,
       Math.min(100, existing.barWidthPercent ?? (floating ? 94 : 100))
@@ -3596,27 +3609,74 @@ export function resolveBottomNavbar(project: BuilderProject): BottomNavbarConfig
       Math.min(32, existing.borderRadius ?? (layoutStyle === 'icon_tiles' ? 18 : floating ? 20 : 0))
     ),
     barShadow: existing.barShadow ?? 'md',
+    activeIconStyle:
+      existing.activeIconStyle === 'outline' || existing.activeIconStyle === 'fill'
+        ? existing.activeIconStyle
+        : 'fill',
+    inactiveIconStyle:
+      existing.inactiveIconStyle === 'fill' || existing.inactiveIconStyle === 'outline'
+        ? existing.inactiveIconStyle
+        : 'outline',
+    notchOrbColor: existing.notchOrbColor || '#FFFFFF',
+    notchActiveIconColor: existing.notchActiveIconColor || '#475569',
+    notchOrbSize: Math.max(40, Math.min(64, existing.notchOrbSize ?? 50)),
+    notchDepth: Math.max(28, Math.min(48, existing.notchDepth ?? 38)),
+    notchGap: Math.max(3, Math.min(12, existing.notchGap ?? 7)),
+    notchAnimStyle,
+    notchTouchRipple: existing.notchTouchRipple !== false,
+    activeItemId: typeof existing.activeItemId === 'string' ? existing.activeItemId : undefined,
+    sheetGapBottom:
+      typeof existing.sheetGapBottom === 'number' && Number.isFinite(existing.sheetGapBottom)
+        ? Math.max(0, Math.min(80, Math.round(existing.sheetGapBottom)))
+        : undefined,
+    sheetMarginX:
+      typeof existing.sheetMarginX === 'number' && Number.isFinite(existing.sheetMarginX)
+        ? Math.max(0, Math.min(32, Math.round(existing.sheetMarginX)))
+        : undefined,
+    sheetPadding:
+      typeof existing.sheetPadding === 'number' && Number.isFinite(existing.sheetPadding)
+        ? Math.max(8, Math.min(28, Math.round(existing.sheetPadding)))
+        : undefined,
     items: existing.items.map((it) => ({
       id: it.id || createId('nav'),
       label: typeof it.label === 'string' ? it.label : 'Menu',
       icon: it.icon || 'info',
       iconUrl: typeof it.iconUrl === 'string' ? it.iconUrl : '',
+      iconStyle:
+        it.iconStyle === 'outline' || it.iconStyle === 'fill' ? it.iconStyle : undefined,
+      activeIcon: it.activeIcon && it.activeIcon !== 'none' ? it.activeIcon : undefined,
+      activeIconUrl: typeof it.activeIconUrl === 'string' ? it.activeIconUrl : '',
+      activeIconStyle:
+        it.activeIconStyle === 'outline' || it.activeIconStyle === 'fill'
+          ? it.activeIconStyle
+          : undefined,
       enabled: it.enabled !== false,
       action:
-        it.action === 'scroll_top'
-          ? 'scroll_top'
-          : it.action === 'link'
-          ? 'link'
+        it.action === 'scroll_top' ||
+        it.action === 'link' ||
+        it.action === 'page' ||
+        it.action === 'cart' ||
+        it.action === 'card'
+          ? it.action
           : 'sheet',
       linkUrl: typeof it.linkUrl === 'string' ? it.linkUrl : '',
+      targetPageId: typeof it.targetPageId === 'string' ? it.targetPageId : undefined,
+      targetBlockId: typeof it.targetBlockId === 'string' ? it.targetBlockId : undefined,
       sheetTitle: typeof it.sheetTitle === 'string' ? it.sheetTitle : it.label || 'Info',
+      sheetPosition:
+        it.sheetPosition === 'top' ||
+        it.sheetPosition === 'right' ||
+        it.sheetPosition === 'left' ||
+        it.sheetPosition === 'bottom'
+          ? it.sheetPosition
+          : undefined,
       children: Array.isArray(it.children) ? it.children : [],
     })),
   };
 }
 
 export interface ResolvedNavbarMetrics {
-  layoutStyle: 'bar' | 'icon_tiles';
+  layoutStyle: 'bar' | 'icon_tiles' | 'curved_notch';
   showLabels: boolean;
   tileSize: number;
   tileGap: number;
@@ -3632,19 +3692,40 @@ export interface ResolvedNavbarMetrics {
   borderRadius: number;
   barShadow: ShadowPreset;
   shadowCss: string;
+  activeIconStyle: 'outline' | 'fill';
+  inactiveIconStyle: 'outline' | 'fill';
+  notchOrbColor: string;
+  notchActiveIconColor: string;
+  notchOrbSize: number;
+  notchDepth: number;
+  notchGap: number;
+  notchAnimStyle: 'smooth' | 'elastic' | 'snappy';
+  notchTouchRipple: boolean;
+  sheetGapBottom: number;
+  sheetMarginX: number;
+  sheetPadding: number;
+  navBarVisualHeight: number;
 }
 
 export function resolveNavbarMetrics(nav: BottomNavbarConfig): ResolvedNavbarMetrics {
-  const layoutStyle = nav.layoutStyle === 'icon_tiles' ? 'icon_tiles' : 'bar';
+  const layoutStyle =
+    nav.layoutStyle === 'icon_tiles'
+      ? 'icon_tiles'
+      : nav.layoutStyle === 'curved_notch'
+      ? 'curved_notch'
+      : 'bar';
   const showLabels =
     typeof nav.showLabels === 'boolean'
       ? nav.showLabels
-      : layoutStyle === 'icon_tiles'
+      : layoutStyle === 'icon_tiles' || layoutStyle === 'curved_notch'
       ? false
       : true;
   const tileSize = Math.max(38, Math.min(72, nav.tileSize ?? 52));
   const tileGap = Math.max(4, Math.min(24, nav.tileGap ?? 10));
-  const iconSize = Math.max(12, Math.min(32, nav.iconSize ?? (layoutStyle === 'icon_tiles' ? 22 : 18)));
+  const iconSize = Math.max(
+    12,
+    Math.min(32, nav.iconSize ?? (layoutStyle === 'icon_tiles' ? 22 : layoutStyle === 'curved_notch' ? 20 : 18))
+  );
   const fabIconSize = Math.min(34, Math.round(iconSize * 1.2));
   const fabBoxSize = Math.max(36, Math.round(iconSize * 2.15) + 6);
   const fabMarginTop = -Math.round(fabBoxSize * 0.45);
@@ -3664,6 +3745,55 @@ export function resolveNavbarMetrics(nav: BottomNavbarConfig): ResolvedNavbarMet
     Math.min(32, nav.borderRadius ?? (layoutStyle === 'icon_tiles' ? 18 : floating ? 20 : 0))
   );
   const barShadow = nav.barShadow ?? 'md';
+  const activeIconStyle: 'outline' | 'fill' =
+    nav.activeIconStyle === 'outline' ? 'outline' : 'fill';
+  const inactiveIconStyle: 'outline' | 'fill' =
+    nav.inactiveIconStyle === 'fill' ? 'fill' : 'outline';
+  const notchOrbColor = nav.notchOrbColor || '#FFFFFF';
+  const notchActiveIconColor = nav.notchActiveIconColor || '#475569';
+  const notchOrbSize = Math.max(40, Math.min(64, nav.notchOrbSize ?? 50));
+  const notchDepth = Math.max(28, Math.min(48, nav.notchDepth ?? 38));
+  const notchGap = Math.max(3, Math.min(12, nav.notchGap ?? 7));
+  const notchAnimStyle =
+    nav.notchAnimStyle === 'elastic' || nav.notchAnimStyle === 'snappy'
+      ? nav.notchAnimStyle
+      : 'smooth';
+  const notchTouchRipple = nav.notchTouchRipple !== false;
+
+  const curvedGeom =
+    layoutStyle === 'curved_notch'
+      ? computeCurvedNotchGeometry({
+          orbSize: notchOrbSize,
+          notchDepth,
+          notchGap,
+          barPaddingY,
+          iconSize,
+          showLabels,
+          labelSize,
+          animStyle: notchAnimStyle,
+        })
+      : null;
+
+  const defaultSheetGapBottom = curvedGeom
+    ? Math.min(80, Math.max(24, Math.max(0, -curvedGeom.orbTopOffset) + 12))
+    : 10;
+  const sheetGapBottom =
+    typeof nav.sheetGapBottom === 'number' && Number.isFinite(nav.sheetGapBottom)
+      ? Math.max(0, Math.min(80, Math.round(nav.sheetGapBottom)))
+      : defaultSheetGapBottom;
+  const sheetMarginX =
+    typeof nav.sheetMarginX === 'number' && Number.isFinite(nav.sheetMarginX)
+      ? Math.max(0, Math.min(32, Math.round(nav.sheetMarginX)))
+      : 8;
+  const sheetPadding =
+    typeof nav.sheetPadding === 'number' && Number.isFinite(nav.sheetPadding)
+      ? Math.max(8, Math.min(28, Math.round(nav.sheetPadding)))
+      : 14;
+  const navBarVisualHeight = curvedGeom
+    ? curvedGeom.barHeight
+    : layoutStyle === 'icon_tiles'
+    ? tileSize + (showLabels ? 10 : 0)
+    : barPaddingY * 2 + iconSize + (showLabels ? labelSize + 10 : 8);
 
   let shadowCss = 'none';
   if (barShadow === 'sm') {
@@ -3700,6 +3830,19 @@ export function resolveNavbarMetrics(nav: BottomNavbarConfig): ResolvedNavbarMet
     borderRadius,
     barShadow,
     shadowCss,
+    activeIconStyle,
+    inactiveIconStyle,
+    notchOrbColor,
+    notchActiveIconColor,
+    notchOrbSize,
+    notchDepth,
+    notchGap,
+    notchAnimStyle,
+    notchTouchRipple,
+    sheetGapBottom,
+    sheetMarginX,
+    sheetPadding,
+    navBarVisualHeight,
   };
 }
 

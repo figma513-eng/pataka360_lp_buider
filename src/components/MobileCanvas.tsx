@@ -50,6 +50,7 @@ import {
 } from '../types/builder';
 import { BLOCK_TYPE_NAMES, resolveNavbarMetrics } from '../data/presets';
 import { AnimatedCardWrapper3D } from './AnimatedCardWrapper3D';
+import { CurvedNotchNavbar } from './CurvedNotchNavbar';
 import { StackedCardDeck3D } from './StackedCardDeck3D';
 import { resolveBlockTextColor, shadowToCss } from '../utils/htmlExporter';
 import { SOCIAL_PLATFORMS, resolveSocialMetrics } from '../utils/socialIcons';
@@ -435,6 +436,7 @@ export function MobileCanvas({
   const [openToggles, setOpenToggles] = useState<Record<string, boolean>>({});
   const [openSheets, setOpenSheets] = useState<Record<string, boolean>>({});
   const [openNavSheetId, setOpenNavSheetId] = useState<string | null>(null);
+  const [activeCurvedNavId, setActiveCurvedNavId] = useState<string | null>(null);
   const [activeCategoryTabIds, setActiveCategoryTabIds] = useState<Record<string, string>>({});
   const [activeCanvasCategoryFilter, setActiveCanvasCategoryFilter] = useState<{
     tabBlockId: string;
@@ -5032,7 +5034,7 @@ export function MobileCanvas({
       <div
         onClick={(e) => e.stopPropagation()}
         data-canvas-toolbar="1"
-        className="h-12 px-4 sm:px-5 bg-white border-b border-slate-200/80 flex items-center justify-between gap-4 text-[12px] text-slate-700 shrink-0 relative z-20"
+        className="h-12 px-4 sm:px-5 bg-white border-b border-[#DCE5EF] flex items-center justify-between gap-4 text-[12px] text-slate-700 shrink-0 relative z-20"
       >
         {/* Kiri: Navigasi Halaman */}
         <div
@@ -6263,8 +6265,15 @@ export function MobileCanvas({
                           backgroundColor: theme.cardBg,
                           color: theme.textColor,
                           borderColor: theme.borderColor,
+                          marginBottom: `${navMetrics.sheetGapBottom}px`,
+                          marginLeft: `${navMetrics.sheetMarginX}px`,
+                          marginRight: `${navMetrics.sheetMarginX}px`,
                         }}
-                        className="pointer-events-auto mx-1.5 mb-2 rounded-t-[20px] rounded-b-2xl border shadow-2xl overflow-hidden"
+                        className={`pointer-events-auto border shadow-2xl overflow-hidden transition-[margin] duration-150 ${
+                          navMetrics.sheetGapBottom > 0 || navMetrics.sheetMarginX > 0
+                            ? 'rounded-[20px]'
+                            : 'rounded-t-[20px] rounded-b-none'
+                        }`}
                       >
                         <div
                           className="pt-2 pb-2 px-3.5 border-b flex flex-col items-center gap-1.5"
@@ -6295,7 +6304,10 @@ export function MobileCanvas({
                             </button>
                           </div>
                         </div>
-                        <div className="max-h-[340px] overflow-y-auto p-3 space-y-2">
+                        <div
+                          style={{ padding: `${navMetrics.sheetPadding}px` }}
+                          className="max-h-[340px] overflow-y-auto space-y-2"
+                        >
                           {activeEditorNavItem.children.length > 0 ? (
                             activeEditorNavItem.children.map((child) =>
                               renderBlockContent(child, 1)
@@ -6323,14 +6335,30 @@ export function MobileCanvas({
                           const isSheetOpen =
                             activeEditorNavItem?.id === item.id && item.action === 'sheet';
                           const isHome = item.action === 'scroll_top' || item.id === 'nav_home';
-                          const iconId = resolveButtonIcon(item.icon, item.label);
-                          const displayIcon = iconId === 'none' ? 'info' : iconId;
+                          const isItemActive =
+                            isSheetOpen ||
+                            (!activeEditorNavItem && isHome) ||
+                            activeCurvedNavId === item.id;
+                          const baseIconId = resolveButtonIcon(item.icon, item.label);
+                          const passiveIcon = baseIconId === 'none' ? 'info' : baseIconId;
+                          const hasExplicitActive = Boolean(
+                            item.activeIcon && item.activeIcon !== 'none'
+                          );
+                          const displayIcon =
+                            isItemActive && hasExplicitActive ? item.activeIcon! : passiveIcon;
+                          const displayIconUrl = isItemActive
+                            ? item.activeIconUrl || (hasExplicitActive ? '' : item.iconUrl)
+                            : item.iconUrl;
+                          const displayVariant = isItemActive
+                            ? item.activeIconStyle ?? navMetrics.activeIconStyle
+                            : item.iconStyle ?? navMetrics.inactiveIconStyle;
                           return (
                             <button
                               key={item.id}
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                setActiveCurvedNavId(item.id);
                                 onOpenNavbarSettings(item.id);
                                 if (item.action === 'scroll_top') {
                                   setOpenNavSheetId(null);
@@ -6351,7 +6379,7 @@ export function MobileCanvas({
                                 padding: navMetrics.showLabels ? '6px 10px' : '0px',
                                 borderRadius: `${navMetrics.borderRadius}px`,
                                 backgroundColor: bottomNavbar.barBg,
-                                color: isSheetOpen ? bottomNavbar.accentColor : bottomNavbar.textColor,
+                                color: isItemActive ? bottomNavbar.accentColor : bottomNavbar.textColor,
                                 border: `1px solid ${bottomNavbar.borderColor}`,
                                 boxShadow: navMetrics.shadowCss,
                               }}
@@ -6363,14 +6391,14 @@ export function MobileCanvas({
                             >
                               <ButtonGlyph
                                 icon={displayIcon}
-                                iconUrl={item.iconUrl}
+                                iconUrl={displayIconUrl}
+                                variant={displayVariant}
                                 style={{
                                   width: `${navMetrics.iconSize}px`,
                                   height: `${navMetrics.iconSize}px`,
-                                  color:
-                                    isSheetOpen || isHome
-                                      ? bottomNavbar.accentColor
-                                      : bottomNavbar.textColor,
+                                  color: isItemActive
+                                    ? bottomNavbar.accentColor
+                                    : bottomNavbar.textColor,
                                 }}
                                 className="shrink-0"
                               />
@@ -6392,6 +6420,43 @@ export function MobileCanvas({
                           );
                         })}
                       </nav>
+                    ) : navMetrics.layoutStyle === 'curved_notch' ? (
+                      <CurvedNotchNavbar
+                        bottomNavbar={bottomNavbar}
+                        navMetrics={navMetrics}
+                        items={enabledNavItems}
+                        activeItemId={
+                          (activeCurvedNavId &&
+                            enabledNavItems.some((i) => i.id === activeCurvedNavId) &&
+                            activeCurvedNavId) ||
+                          (bottomNavbar.activeItemId &&
+                            enabledNavItems.some((i) => i.id === bottomNavbar.activeItemId) &&
+                            bottomNavbar.activeItemId) ||
+                          enabledNavItems.find(
+                            (i) => i.action === 'scroll_top' || i.id === 'nav_home'
+                          )?.id ||
+                          enabledNavItems[0].id
+                        }
+                        widthStyle={`${navMetrics.barWidthPercent}%`}
+                        maxWidthStyle="540px"
+                        onNavClick={(e) => {
+                          e.stopPropagation();
+                          onOpenNavbarSettings();
+                        }}
+                        onItemClick={(item, e) => {
+                          e.stopPropagation();
+                          setActiveCurvedNavId(item.id);
+                          onOpenNavbarSettings(item.id);
+                          if (item.action === 'scroll_top') {
+                            setOpenNavSheetId(null);
+                            scrollAreaRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                          } else if (item.action === 'sheet') {
+                            setOpenNavSheetId((prev) => (prev === item.id ? null : item.id));
+                          } else {
+                            setOpenNavSheetId(null);
+                          }
+                        }}
+                      />
                     ) : (
                       <nav
                         onClick={(e) => {
@@ -6429,8 +6494,23 @@ export function MobileCanvas({
                               (item.action === 'scroll_top' || item.id === 'nav_home');
                             const isSheetOpen =
                               activeEditorNavItem?.id === item.id && item.action === 'sheet';
-                            const iconId = resolveButtonIcon(item.icon, item.label);
-                            const displayIcon = iconId === 'none' ? 'info' : iconId;
+                            const isItemActive =
+                              isSheetOpen ||
+                              isCenterHome ||
+                              activeCurvedNavId === item.id;
+                            const baseIconId = resolveButtonIcon(item.icon, item.label);
+                            const passiveIcon = baseIconId === 'none' ? 'info' : baseIconId;
+                            const hasExplicitActive = Boolean(
+                              item.activeIcon && item.activeIcon !== 'none'
+                            );
+                            const displayIcon =
+                              isItemActive && hasExplicitActive ? item.activeIcon! : passiveIcon;
+                            const displayIconUrl = isItemActive
+                              ? item.activeIconUrl || (hasExplicitActive ? '' : item.iconUrl)
+                              : item.iconUrl;
+                            const displayVariant = isItemActive
+                              ? item.activeIconStyle ?? navMetrics.activeIconStyle
+                              : item.iconStyle ?? navMetrics.inactiveIconStyle;
 
                             return (
                               <button
@@ -6438,6 +6518,7 @@ export function MobileCanvas({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  setActiveCurvedNavId(item.id);
                                   onOpenNavbarSettings(item.id);
                                   if (item.action === 'scroll_top') {
                                     setOpenNavSheetId(null);
@@ -6466,7 +6547,8 @@ export function MobileCanvas({
                                   >
                                     <ButtonGlyph
                                       icon={displayIcon}
-                                      iconUrl={item.iconUrl}
+                                      iconUrl={displayIconUrl}
+                                      variant={displayVariant}
                                       style={{
                                         width: `${navMetrics.fabIconSize}px`,
                                         height: `${navMetrics.fabIconSize}px`,
@@ -6477,7 +6559,7 @@ export function MobileCanvas({
                                 ) : (
                                   <span
                                     style={{
-                                      ...(isSheetOpen
+                                      ...(isItemActive
                                         ? { color: bottomNavbar.accentColor }
                                         : undefined),
                                       width: `${Math.max(20, navMetrics.iconSize + 6)}px`,
@@ -6487,7 +6569,8 @@ export function MobileCanvas({
                                   >
                                     <ButtonGlyph
                                       icon={displayIcon}
-                                      iconUrl={item.iconUrl}
+                                      iconUrl={displayIconUrl}
+                                      variant={displayVariant}
                                       style={{
                                         width: `${navMetrics.iconSize}px`,
                                         height: `${navMetrics.iconSize}px`,

@@ -143,6 +143,7 @@ interface LeftSidebarProps {
   onUpdateAdvanceOptions: (patch: Partial<AdvanceOptions>) => void;
   onUpdateBottomNavbar: (updater: (prev: BottomNavbarConfig) => BottomNavbarConfig) => void;
   onSelectNavItem: (id: string) => void;
+  onOpenNavbarSettings?: (itemId?: string) => void;
   onSelectBlock: (id: string | null) => void;
   onSelectSubLayer?: (blockId: string, subLayerId: string | null) => void;
   onToggleSubLayerVisibility?: (blockId: string, subLayerId: string) => void;
@@ -534,6 +535,7 @@ export function LeftSidebar({
   onUpdateAdvanceOptions,
   onUpdateBottomNavbar,
   onSelectNavItem,
+  onOpenNavbarSettings,
   onSelectBlock,
   onSelectSubLayer,
   onToggleSubLayerVisibility,
@@ -1006,7 +1008,7 @@ export function LeftSidebar({
       <div
         role="tablist"
         aria-label="Navigasi Panel Kiri"
-        className="grid grid-cols-4 border-b border-[#DCE5EF] bg-white shrink-0"
+        className="h-12 grid grid-cols-4 border-b border-[#DCE5EF] bg-white shrink-0"
       >
         {(
           [
@@ -1024,7 +1026,7 @@ export function LeftSidebar({
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center justify-center gap-1 py-2.5 px-1 text-[11px] font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+              className={`h-full flex items-center justify-center gap-1 px-1 text-[11px] font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                 active
                   ? 'border-[#00C98A] text-[#17243D] bg-[#F0F5FA]/45'
                   : 'border-transparent text-[#8FA4BF] hover:text-[#17243D] hover:bg-[#F0F5FA]/30'
@@ -1156,7 +1158,25 @@ export function LeftSidebar({
           onUpdateAdvanceOptions={onUpdateAdvanceOptions}
           onUpdateBottomNavbar={onUpdateBottomNavbar}
           onSelectNavItem={onSelectNavItem}
+          onOpenNavbarSettings={onOpenNavbarSettings}
           onSelectBlock={onSelectBlock}
+          onAddBlock={onAddBlock}
+          onAddSection={onAddSection}
+          previewBeforeInsert={previewBeforeInsert}
+          topHeaderToolItems={TOOL_ITEMS.filter((t) => t.key === 'section_header').map((t) => ({
+            key: t.key,
+            type: t.type,
+            toolPreset: t.toolPreset,
+            label: t.label,
+            desc: t.desc,
+          }))}
+          onPreviewHeaderTool={(toolKey, displayLabel) => {
+            const match = TOOL_ITEMS.find((t) => t.key === toolKey);
+            if (match) openToolPreview(match, displayLabel);
+          }}
+          onPreviewHeaderSection={(section, displayTitle) =>
+            openSectionPreview(section, displayTitle)
+          }
           onSelectSubLayer={onSelectSubLayer}
           onToggleSubLayerVisibility={onToggleSubLayerVisibility}
           onToggleSubLayerLock={onToggleSubLayerLock}

@@ -3828,6 +3828,7 @@ export default function App() {
           onUpdateBottomNavbar={handleUpdateBottomNavbar}
           onSelectNavItem={setActiveNavItemId}
           onSelectBlock={handleSelectBlock}
+          onOpenNavbarSettings={handleOpenNavbarSettings}
           onSelectSubLayer={handleSelectSubLayer}
           onToggleSubLayerVisibility={handleToggleSubLayerVisibility}
           onToggleSubLayerLock={handleToggleSubLayerLock}
@@ -3986,6 +3987,7 @@ export default function App() {
           onAddChildToActionSheet={handleAddChildToActionSheet}
           onAddChildToCardFooter={handleAddChildToCardFooter}
           theme={project.theme}
+          onSelectTheme={handleSelectTheme}
           whatsappCenter={project.whatsappCenter}
           cartCheckout={project.cartCheckout}
           onUpdateCartCheckout={(updater) =>

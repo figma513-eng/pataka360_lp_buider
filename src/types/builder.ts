@@ -171,7 +171,8 @@ export type HeroProfileVariant = 'compact' | 'banner' | 'brand_bar';
 export type HeroBarRole = 'primary' | 'secondary';
 export type HeroBrandDisplay = 'logo_text' | 'image_only' | 'text_only';
 export type HeroBarRightAction = 'auto' | 'cart' | 'wa' | 'consult' | 'both' | 'none';
-export type BottomNavbarLayoutStyle = 'bar' | 'icon_tiles';
+export type BottomNavbarLayoutStyle = 'bar' | 'icon_tiles' | 'curved_notch';
+export type BottomNavbarNotchAnimStyle = 'smooth' | 'elastic' | 'snappy';
 export type FloatingCartPosition =
   | 'bottom-floating'
   | 'bottom-docked'
@@ -341,14 +342,28 @@ export interface SocialFollowerAccount {
 export type TextAlign = 'left' | 'center' | 'right';
 export type ShadowPreset = 'none' | 'sm' | 'md' | 'lg';
 export type BlockLayoutMode = 'default' | 'grid' | 'large-image' | 'compact';
+export type ButtonIconStyle = 'outline' | 'fill';
 export type ButtonIconId =
   | 'none'
   | 'home'
+  | 'compass'
+  | 'search'
+  | 'grid'
+  | 'menu'
+  | 'layers'
+  | 'bookmark'
+  | 'flame'
+  | 'zap'
+  | 'rocket'
+  | 'crown'
   | 'message-circle'
+  | 'message-square'
   | 'whatsapp'
   | 'phone'
   | 'mail'
   | 'send'
+  | 'megaphone'
+  | 'headphones'
   | 'map-pin'
   | 'navigation'
   | 'shopping-bag'
@@ -356,31 +371,54 @@ export type ButtonIconId =
   | 'store'
   | 'tag'
   | 'ticket'
+  | 'percent'
   | 'gift'
   | 'credit-card'
   | 'wallet'
   | 'truck'
   | 'package'
+  | 'briefcase'
+  | 'coffee'
+  | 'utensils'
+  | 'cake'
   | 'image'
   | 'camera'
   | 'play'
+  | 'video'
   | 'music'
+  | 'palette'
+  | 'wand'
   | 'file-text'
   | 'book-open'
+  | 'newspaper'
+  | 'qr-code'
   | 'graduation-cap'
   | 'award'
+  | 'trophy'
   | 'calendar'
   | 'clock'
   | 'users'
   | 'user'
+  | 'user-circle'
   | 'star'
   | 'heart'
+  | 'thumbs-up'
   | 'sparkles'
   | 'shield-check'
+  | 'badge-check'
+  | 'check-circle'
+  | 'plus-circle'
   | 'bell'
   | 'info'
   | 'help-circle'
   | 'eye'
+  | 'settings'
+  | 'sliders'
+  | 'lock'
+  | 'key'
+  | 'wifi'
+  | 'sun'
+  | 'moon'
   | 'globe'
   | 'share-2'
   | 'download'
@@ -635,16 +673,26 @@ export interface AdvanceOptions {
   mobileFitScale?: number;
 }
 
-export type BottomNavbarItemAction = 'sheet' | 'scroll_top' | 'link';
+export type BottomNavbarItemAction = 'sheet' | 'scroll_top' | 'link' | 'page' | 'cart' | 'card';
 
 export interface BottomNavbarItem {
   id: string;
   label: string;
   icon: ButtonIconId;
   iconUrl?: string;
+  /** Optional per-item override for passive icon style ('outline' | 'fill') */
+  iconStyle?: ButtonIconStyle;
+  /** Optional different icon when this menu item is active */
+  activeIcon?: ButtonIconId;
+  /** Optional custom icon URL when this menu item is active */
+  activeIconUrl?: string;
+  /** Optional per-item override for active icon style ('outline' | 'fill') */
+  activeIconStyle?: ButtonIconStyle;
   enabled: boolean;
   action: BottomNavbarItemAction;
   linkUrl?: string;
+  targetPageId?: string;
+  targetBlockId?: string;
   sheetTitle: string;
   sheetPosition?: MenuIconSheetPosition;
   children: BuilderBlock[];
@@ -669,6 +717,32 @@ export interface BottomNavbarConfig {
   bottomOffset?: number;
   borderRadius?: number;
   barShadow?: ShadowPreset;
+  /** Global icon rendering style when a menu item is active ('fill' | 'outline') */
+  activeIconStyle?: ButtonIconStyle;
+  /** Global icon rendering style when a menu item is passive ('outline' | 'fill') */
+  inactiveIconStyle?: ButtonIconStyle;
+  /** Curved notch: floating active circle color (default #FFFFFF) */
+  notchOrbColor?: string;
+  /** Curved notch: active icon color inside the floating circle */
+  notchActiveIconColor?: string;
+  /** Curved notch: diameter of floating circle in px (40-64, default 50) */
+  notchOrbSize?: number;
+  /** Curved notch: depth of curved cutout in px (28-48, default 38) */
+  notchDepth?: number;
+  /** Curved notch: gap between circle and curved wall in px (3-12, default 7) */
+  notchGap?: number;
+  /** Curved notch: sliding curve easing preset */
+  notchAnimStyle?: BottomNavbarNotchAnimStyle;
+  /** Curved notch: soft circular touch ripple feedback on tap */
+  notchTouchRipple?: boolean;
+  /** Default active menu item ID for curved_notch */
+  activeItemId?: string;
+  /** Gap in px between bottom sheet panel and bottom navbar (0-80) */
+  sheetGapBottom?: number;
+  /** Horizontal side margin in px for bottom sheet panel (0-32) */
+  sheetMarginX?: number;
+  /** Inner body padding in px inside bottom sheet (8-28) */
+  sheetPadding?: number;
   items: BottomNavbarItem[];
 }
 

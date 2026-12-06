@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronsUpDown,
   Coffee,
   Columns2,
@@ -72,20 +73,18 @@ import {
   BlockType,
   BottomNavbarConfig,
   BottomNavbarItem,
-  BottomNavbarItemAction,
   BuilderBlock,
   BuilderSubPage,
   FullscreenButtonPosition,
-  MenuIconSheetPosition,
   MobileFitMode,
   PageTheme,
   SavedWebTemplate,
-  ShadowPreset,
 } from '../../types/builder';
 import {
   BLOCK_TYPE_NAMES,
+  PREBUILT_SECTIONS,
+  PrebuiltSection,
   THEMES,
-  createBlock,
   resolveNavbarMetrics,
 } from '../../data/presets';
 import { resolveButtonIcon } from '../../utils/buttonIcons';
@@ -112,6 +111,7 @@ import {
   isToolBlockPreset,
   readUnifiedDragPayload,
   writeExistingBlockDrag,
+  writeNewToolDrag,
 } from '../../utils/dragHelpers';
 import {
   ExtractedSubLayer,
@@ -128,7 +128,6 @@ import {
 } from '../../utils/fnbHelpers';
 import { getBlockThemeStatus } from '../../utils/blockThemeHelpers';
 import { ButtonGlyph } from '../ButtonIcon';
-import { IconPicker } from '../IconPicker';
 import { SocialGlyph } from '../SocialIcon';
 import { AccordionSection, SliderRow, ToggleSwitch } from './InspectorPrimitives';
 import { ColorLibraryPicker } from './ColorLibraryPicker';
@@ -155,7 +154,20 @@ interface HomePageSettingsProps {
   onUpdateAdvanceOptions: (patch: Partial<AdvanceOptions>) => void;
   onUpdateBottomNavbar: (updater: (prev: BottomNavbarConfig) => BottomNavbarConfig) => void;
   onSelectNavItem: (id: string) => void;
+  onOpenNavbarSettings?: (itemId?: string) => void;
   onSelectBlock: (id: string | null) => void;
+  onAddBlock?: (type: BlockType, toolPreset?: ToolBlockPreset) => void;
+  onAddSection?: (section: PrebuiltSection) => void;
+  previewBeforeInsert?: boolean;
+  topHeaderToolItems?: Array<{
+    key: string;
+    type: BlockType;
+    toolPreset?: ToolBlockPreset;
+    label: string;
+    desc: string;
+  }>;
+  onPreviewHeaderTool?: (toolKey: string, displayLabel: string) => void;
+  onPreviewHeaderSection?: (section: PrebuiltSection, displayTitle: string) => void;
   onSelectSubLayer?: (blockId: string, subLayerId: string | null) => void;
   onToggleSubLayerVisibility?: (blockId: string, subLayerId: string) => void;
   onToggleSubLayerLock?: (blockId: string, subLayerId: string) => void;
@@ -514,6 +526,13 @@ export function HomePageSettings({
   onUpdateAdvanceOptions,
   onUpdateBottomNavbar,
   onSelectNavItem,
+  onOpenNavbarSettings,
+  onAddBlock,
+  onAddSection,
+  previewBeforeInsert = false,
+  topHeaderToolItems = [],
+  onPreviewHeaderTool,
+  onPreviewHeaderSection,
   onSelectBlock,
   onSelectSubLayer,
   onToggleSubLayerVisibility,
@@ -557,12 +576,13 @@ export function HomePageSettings({
   const showTema = panelMode === 'all' || panelMode === 'tema';
   const showLayer = panelMode === 'all' || panelMode === 'layer';
   const [openSections, setOpenSections] = useState<Record<HomeSectionId, boolean>>({
+    top: true,
+    bottom: true,
     temaGlobal: false,
-    webTemplates: true,
-    pages: true,
-    top: false,
-    bottom: false,
+    webTemplates: false,
+    pages: false,
   });
+  const [showTopAdvanced, setShowTopAdvanced] = useState(false);
 
   const [expandedLayerGroups, setExpandedLayerGroups] = useState<Record<string, boolean>>(() =>
     resolveExpandedLayerGroupsForSelection(
@@ -806,84 +826,100 @@ export function HomePageSettings({
   const fullscreenButtonPosition: FullscreenButtonPosition =
     advanceOptions.fullscreenButtonPosition ?? 'top_auto_hide';
 
-  // --- Navbar helpers ---
+  // --- Header (Hero) & Navbar item helpers ---
   const navItems = bottomNavbar.items;
-  const activeNavItem = navItems.find((it) => it.id === activeNavItemId) ?? navItems[0] ?? null;
   const navMetrics = resolveNavbarMetrics(bottomNavbar);
 
-  const updateNavItem = (itemId: string, patch: Partial<BottomNavbarItem>) => {
-    onUpdateBottomNavbar((prev) => ({
-      ...prev,
-      items: prev.items.map((it) => (it.id === itemId ? { ...it, ...patch } : it)),
-    }));
-  };
-
-  const applyNavSheetTemplate = (
-    itemId: string,
-    tpl: 'galeri' | 'belanja' | 'kontak' | 'alamat' | 'form'
-  ) => {
-    let nextTitle = 'Informasi';
-    let nextChildren: BuilderBlock[] = [];
-    if (tpl === 'galeri') {
-      nextTitle = 'Galeri Foto & Karya';
-      const blk = createBlock('carousel', theme);
-      nextChildren = [{ ...blk, style: { ...blk.style, marginBottom: 0 } }];
-    } else if (tpl === 'belanja') {
-      nextTitle = 'Belanja & Produk';
-      const blk = createBlock('catalog', theme);
-      nextChildren = [{ ...blk, style: { ...blk.style, marginBottom: 0 } }];
-    } else if (tpl === 'kontak') {
-      nextTitle = 'Hubungi Kami';
-      const txt = createBlock('text', theme);
-      const btn = createBlock('button', theme);
-      const soc = createBlock('social', theme);
-      nextChildren = [
-        {
-          ...txt,
-          label: 'Info Kontak',
-          style: { ...txt.style, align: 'left', marginBottom: 10 },
-          content: {
-            text: 'Pilih saluran tercepat untuk terhubung langsung dengan tim kami.',
-            variant: 'body',
-            fontWeight: 'normal',
-          },
-        },
-        {
-          ...btn,
-          label: 'Tombol WhatsApp',
-          style: { ...btn.style, marginBottom: 12 },
-          content: {
-            label: 'Chat via WhatsApp',
-            url: 'https://wa.me/6281234567890',
-            buttonBg: '#059669',
-            buttonText: '#FFFFFF',
-            buttonIcon: 'phone',
-          },
-        },
-        { ...soc, style: { ...soc.style, marginBottom: 0 } },
-      ];
-    } else if (tpl === 'alamat') {
-      nextTitle = 'Alamat & Lokasi Maps';
-      const blk = createBlock('maps_place', theme);
-      nextChildren = [{ ...blk, style: { ...blk.style, marginBottom: 0 } }];
-    } else {
-      nextTitle = 'Formulir Pesan';
-      const blk = createBlock('form', theme);
-      nextChildren = [{ ...blk, style: { ...blk.style, marginBottom: 0 } }];
+  const TOP_HEADER_PRIORITY = [
+    'hero-brand-bar-primary',
+    'hero-brand-bar-secondary',
+    'hero-profil-kompak',
+    'hero-profil-banner',
+    'hero-profile',
+  ];
+  const topHeaderSections = PREBUILT_SECTIONS.filter((sec) => sec.category === 'hero_profil').sort(
+    (a, b) => {
+      const ia = TOP_HEADER_PRIORITY.indexOf(a.id);
+      const ib = TOP_HEADER_PRIORITY.indexOf(b.id);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     }
-    updateNavItem(itemId, {
-      action: 'sheet',
-      sheetTitle: nextTitle,
-      children: nextChildren,
-    });
+  );
+  const topHeaderTotalCount = topHeaderSections.length + topHeaderToolItems.length;
+
+  const getHeaderSectionIcon = (sectionId: string): React.ReactNode => {
+    if (sectionId === 'hero-brand-bar-primary' || sectionId === 'hero-brand-bar-secondary') {
+      return <PanelTop className="w-4 h-4" strokeWidth={1.85} />;
+    }
+    if (sectionId === 'hero-profil-kompak') {
+      return <UserCheck className="w-4 h-4" strokeWidth={1.85} />;
+    }
+    if (sectionId === 'hero-profil-banner') {
+      return <ImageIcon className="w-4 h-4" strokeWidth={1.85} />;
+    }
+    if (sectionId === 'hero-profile') {
+      return <BadgeCheck className="w-4 h-4" strokeWidth={1.85} />;
+    }
+    return <PanelTop className="w-4 h-4" strokeWidth={1.85} />;
   };
 
-  const slotLabel = (idx: number) => {
-    if (idx === 0) return 'Menu Kiri 1';
-    if (idx === 1) return 'Menu Kiri 2';
-    if (idx === 2) return 'Menu Tengah (Home)';
-    if (idx === 3) return 'Menu Kanan 1';
-    return 'Menu Kanan 2';
+  const describeNavAction = (item: BottomNavbarItem): string => {
+    if (item.action === 'scroll_top') return 'Ke Atas / Beranda';
+    if (item.action === 'page') return 'Buka Sub-Halaman';
+    if (item.action === 'cart') return 'Buka Keranjang Pesanan';
+    if (item.action === 'card') return 'Lompat ke Bagian / Card';
+    if (item.action === 'link') return 'Tautan / Link WA';
+    return `Bottom Sheet · ${(item.children ?? []).length} elemen`;
+  };
+
+  const selectBottomModel = (modelId: 'bar' | 'icon_tiles' | 'curved_notch') => {
+    onUpdateBottomNavbar((prev) =>
+      modelId === 'icon_tiles'
+        ? {
+            ...prev,
+            enabled: true,
+            layoutStyle: 'icon_tiles',
+            floating: true,
+            showLabels: false,
+            tileSize: prev.tileSize ?? 52,
+            tileGap: prev.tileGap ?? 10,
+            iconSize: Math.max(20, prev.iconSize ?? 22),
+            borderRadius:
+              prev.borderRadius === undefined || prev.borderRadius === 0 ? 18 : prev.borderRadius,
+            bottomOffset:
+              prev.bottomOffset === undefined || prev.bottomOffset === 0 ? 14 : prev.bottomOffset,
+            barShadow: prev.barShadow ?? 'md',
+          }
+        : modelId === 'curved_notch'
+        ? {
+            ...prev,
+            enabled: true,
+            layoutStyle: 'curved_notch',
+            floating: false,
+            showLabels: false,
+            barBg: prev.layoutStyle === 'curved_notch' ? prev.barBg : '#22B567',
+            textColor: prev.layoutStyle === 'curved_notch' ? prev.textColor : '#FFFFFF',
+            notchOrbColor: prev.notchOrbColor || '#FFFFFF',
+            notchActiveIconColor: prev.notchActiveIconColor || '#475569',
+            notchOrbSize: prev.notchOrbSize ?? 50,
+            notchDepth: prev.notchDepth ?? 38,
+            notchGap: prev.notchGap ?? 7,
+            notchAnimStyle: prev.notchAnimStyle ?? 'smooth',
+            notchTouchRipple: prev.notchTouchRipple !== false,
+            iconSize: prev.layoutStyle === 'curved_notch' ? prev.iconSize ?? 20 : 20,
+            barPaddingY: prev.layoutStyle === 'curved_notch' ? prev.barPaddingY ?? 8 : 8,
+            barWidthPercent: 100,
+            bottomOffset: 0,
+            borderRadius: 0,
+            barShadow: prev.barShadow ?? 'md',
+          }
+        : {
+            ...prev,
+            enabled: true,
+            layoutStyle: 'bar',
+            showLabels: true,
+          }
+    );
+    onOpenNavbarSettings?.();
   };
 
   const countLayerTree = (nodes: BuilderBlock[]): number =>
@@ -2552,7 +2588,557 @@ export function HomePageSettings({
 
   return (
     <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-2.5 space-y-2 bg-[#F0F5FA]/50">
-      {/* 1. Tema Global */}
+      {/* 1. Top Header (Paling Atas — Daftar Item Header / Hero dari Blok & Alat) */}
+      {showTema && isVisible('home.sec.top') && (
+        <AccordionSection
+          id="top"
+          title={label('home.sec.top', 'Top Header')}
+          icon={<PanelTop className="w-3.5 h-3.5" />}
+          badge={`${topHeaderTotalCount} item`}
+          isOpen={openSections.top}
+          onToggle={() => toggleSection('top')}
+        >
+          <div className="space-y-2.5">
+            {isVisible('home.desc.top') && (
+              <div className="text-[11px] text-[#51637D] leading-snug">
+                {label(
+                  'home.desc.top',
+                  'Pilih item header / hero dari Alat & Blok untuk dipasang di bagian atas halaman.'
+                )}
+              </div>
+            )}
+
+            {/* Daftar Item Header (Hero) — disusun seperti tab Blok */}
+            <div className="flex flex-col gap-1">
+              {topHeaderSections.map((section) => {
+                const displayTitle = label(`blok.sec.${section.id}`, section.title);
+                return (
+                  <div
+                    key={section.id}
+                    draggable
+                    onDragStart={(e) => {
+                      writeNewToolDrag(e.dataTransfer, {
+                        sectionId: section.id,
+                        label: displayTitle,
+                      });
+                    }}
+                    onDragEnd={() => clearActiveDragSession()}
+                    className="w-full flex items-center rounded-lg border border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] hover:border-[#00C98A] transition-colors group min-w-0 overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      title={
+                        previewBeforeInsert
+                          ? `Preview ${displayTitle} — ${section.description}`
+                          : `${displayTitle} — ${section.description}`
+                      }
+                      onClick={() => {
+                        if (previewBeforeInsert && onPreviewHeaderSection) {
+                          onPreviewHeaderSection(section, displayTitle);
+                        } else if (onAddSection) {
+                          onAddSection(section);
+                        } else if (onDropSection) {
+                          onDropSection(section.id);
+                        }
+                      }}
+                      className="flex-1 flex items-center gap-2 pl-2 pr-1 py-2 text-left cursor-pointer min-w-0"
+                    >
+                      <span className="w-6 h-6 rounded-md bg-[#F0F5FA] group-hover:bg-[#ECFDF6] text-[#8FA4BF] group-hover:text-[#00C98A] shrink-0 flex items-center justify-center transition-colors">
+                        {getHeaderSectionIcon(section.id)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold text-[#17243D] truncate">
+                          {displayTitle}
+                        </div>
+                        <div className="text-[11px] text-[#8FA4BF] truncate mt-0.5">
+                          {section.description}
+                        </div>
+                        <div className="flex items-center gap-1 mt-1 flex-wrap">
+                          <span className="inline-block px-1.5 py-0.5 rounded bg-[#F0F5FA] text-[10px] font-semibold text-[#5B708B]">
+                            Blok · Hero
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                    {onPreviewHeaderSection && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPreviewHeaderSection(section, displayTitle);
+                        }}
+                        title={`Preview ${displayTitle}`}
+                        aria-label={`Preview ${displayTitle}`}
+                        className="p-1.5 mr-1 rounded-md text-[#94A3B8] hover:text-[#00A873] hover:bg-[#ECFDF6] transition-colors cursor-pointer shrink-0"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+
+              {topHeaderToolItems.map((tool) => {
+                const displayLabel = label(`alat.tool.${tool.key}`, tool.label);
+                return (
+                  <div
+                    key={tool.key}
+                    draggable
+                    onDragStart={(e) => {
+                      writeNewToolDrag(e.dataTransfer, {
+                        blockType: tool.type,
+                        preset: tool.toolPreset,
+                        label: displayLabel,
+                      });
+                    }}
+                    onDragEnd={() => clearActiveDragSession()}
+                    className="w-full flex items-center rounded-lg border border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] hover:border-[#00C98A] transition-colors group min-w-0 overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      title={
+                        previewBeforeInsert
+                          ? `Preview ${displayLabel} — ${tool.desc}`
+                          : `${displayLabel} — ${tool.desc}`
+                      }
+                      onClick={() => {
+                        if (previewBeforeInsert && onPreviewHeaderTool) {
+                          onPreviewHeaderTool(tool.key, displayLabel);
+                        } else if (onAddBlock) {
+                          onAddBlock(tool.type, tool.toolPreset);
+                        } else if (onDropNewBlock) {
+                          onDropNewBlock(tool.type, undefined, 'inside', tool.toolPreset);
+                        }
+                      }}
+                      className="flex-1 flex items-center gap-2 pl-2 pr-1 py-2 text-left cursor-pointer min-w-0"
+                    >
+                      <span className="w-6 h-6 rounded-md bg-[#F0F5FA] group-hover:bg-[#ECFDF6] text-[#8FA4BF] group-hover:text-[#00C98A] shrink-0 flex items-center justify-center transition-colors">
+                        <PanelTop className="w-4 h-4" strokeWidth={1.85} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold text-[#17243D] truncate">
+                          {displayLabel}
+                        </div>
+                        <div className="text-[11px] text-[#8FA4BF] truncate mt-0.5">
+                          {tool.desc}
+                        </div>
+                        <div className="flex items-center gap-1 mt-1 flex-wrap">
+                          <span className="inline-block px-1.5 py-0.5 rounded bg-[#ECFDF6] text-[10px] font-semibold text-[#008F63]">
+                            Alat · Header
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                    {onPreviewHeaderTool && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPreviewHeaderTool(tool.key, displayLabel);
+                        }}
+                        title={`Preview ${displayLabel}`}
+                        aria-label={`Preview ${displayLabel}`}
+                        className="p-1.5 mr-1 rounded-md text-[#94A3B8] hover:text-[#00A873] hover:bg-[#ECFDF6] transition-colors cursor-pointer shrink-0"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Pengaturan Tambahan Atas & Layar HP (ringkas) */}
+            <div className="pt-1.5 border-t border-[#DCE5EF]">
+              <button
+                type="button"
+                onClick={() => setShowTopAdvanced((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[#F0F5FA]/70 hover:bg-[#F0F5FA] text-[11px] font-semibold text-[#51637D] cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3 h-3 text-[#00A873]" />
+                  <span>Pengaturan Atas &amp; Layar HP</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#8FA4BF]">
+                  <span>{pageTopPadding}px</span>
+                  <ChevronDown
+                    className={`w-3 h-3 transition-transform ${showTopAdvanced ? 'rotate-180' : ''}`}
+                  />
+                </span>
+              </button>
+
+              {showTopAdvanced && (
+                <div className="mt-2 space-y-2.5 p-2 rounded-lg border border-[#DCE5EF] bg-white">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { val: 0, label: '0px Rapat' },
+                      { val: 12, label: '12px Rapi' },
+                      { val: 24, label: '24px Lega' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => onUpdateAdvanceOptions({ pageTopPadding: opt.val })}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          pageTopPadding === opt.val
+                            ? 'bg-[#17243D] text-white border-[#17243D]'
+                            : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <SliderRow
+                    label={label('home.field.jarakAtas', 'Jarak Atas Halaman')}
+                    value={`${pageTopPadding}px`}
+                    min={0}
+                    max={48}
+                    step={2}
+                    current={pageTopPadding}
+                    onChange={(val) => onUpdateAdvanceOptions({ pageTopPadding: val })}
+                  />
+                  {blocks[0] && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectBlock(blocks[0].id)}
+                      className="w-full py-1.5 px-2.5 rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/70 hover:bg-[#F0F5FA] text-[11px] font-semibold text-[#17243D] cursor-pointer truncate"
+                    >
+                      Pilih Blok Teratas (
+                      {blocks[0].label ||
+                        label(`komponen.type.${blocks[0].type}`, BLOCK_TYPE_NAMES[blocks[0].type])}
+                      )
+                    </button>
+                  )}
+
+                  {/* Penyesuaian Layar HP (Auto-Fit) */}
+                  <div className="pt-2 border-t border-[#DCE5EF] space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[#17243D]">
+                        Penyesuaian Layar HP
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#ECFDF6] text-[#059669] text-[10px] font-bold">
+                        {mobileFitMode === 'auto'
+                          ? 'Auto 440px'
+                          : mobileFitMode === 'compact'
+                          ? 'Ramping 480px'
+                          : mobileFitMode === 'custom'
+                          ? `${mobileFitScale}%`
+                          : 'Asli'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(
+                        [
+                          { id: 'auto', label: 'Auto-Fit (440px)' },
+                          { id: 'compact', label: 'Ramping (480px)' },
+                          { id: 'custom', label: 'Skala Kustom %' },
+                          { id: 'normal', label: 'Ukuran Asli HP' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onUpdateAdvanceOptions({ mobileFitMode: opt.id })}
+                          className={`py-1 px-1.5 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer ${
+                            mobileFitMode === opt.id
+                              ? 'bg-[#17243D] text-white border-[#17243D]'
+                              : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    {mobileFitMode === 'custom' && (
+                      <SliderRow
+                        label="Skala Tampilan di HP"
+                        value={`${mobileFitScale}%`}
+                        min={75}
+                        max={100}
+                        step={1}
+                        current={mobileFitScale}
+                        onChange={(val) => onUpdateAdvanceOptions({ mobileFitScale: val })}
+                      />
+                    )}
+                  </div>
+
+                  {/* Posisi Tombol Lihat Penuh */}
+                  <div className="pt-2 border-t border-[#DCE5EF] space-y-1.5">
+                    <div className="text-[11px] font-bold text-[#17243D]">
+                      Posisi Tombol &ldquo;Lihat Penuh&rdquo;
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(
+                        [
+                          { id: 'top_auto_hide', label: 'Atas (Auto)' },
+                          { id: 'bottom_right', label: 'Bawah Kanan' },
+                          { id: 'bottom_left', label: 'Bawah Kiri' },
+                          { id: 'hidden', label: 'Sembunyikan' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateAdvanceOptions({ fullscreenButtonPosition: opt.id })
+                          }
+                          className={`py-1 px-1.5 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer ${
+                            fullscreenButtonPosition === opt.id
+                              ? 'bg-[#17243D] text-white border-[#17243D]'
+                              : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </AccordionSection>
+      )}
+
+      {/* 2. Bottom (Tepat di Bawah Top Header — Daftar Item Bottom, Pengaturan di Inspector) */}
+      {showTema && isVisible('home.sec.bottom') && (
+        <AccordionSection
+          id="bottom"
+          title={label('home.sec.bottom', 'Bottom')}
+          icon={<PanelBottom className="w-3.5 h-3.5" />}
+          badge={bottomNavbar.enabled ? 'Aktif' : 'Nonaktif'}
+          isOpen={openSections.bottom}
+          onToggle={() => toggleSection('bottom')}
+        >
+          <div className="space-y-2.5">
+            {/* Bar Status + Tombol Buka Inspector */}
+            <div className="flex items-center justify-between gap-2 p-2 rounded-lg border border-[#DCE5EF] bg-white">
+              <div className="flex items-center gap-2 min-w-0">
+                <ToggleSwitch
+                  checked={bottomNavbar.enabled}
+                  onChange={(checked) => {
+                    onUpdateBottomNavbar((prev) => ({ ...prev, enabled: checked }));
+                    if (checked) onOpenNavbarSettings?.();
+                  }}
+                  label="Aktifkan Navbar Bawah"
+                />
+                <span className="text-[11px] font-bold text-[#17243D] truncate">
+                  {bottomNavbar.enabled ? 'Navbar Aktif' : 'Navbar Nonaktif'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenNavbarSettings?.()}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#ECFDF6] hover:bg-[#D1FAE5] border border-[#00C98A]/40 text-[10px] font-bold text-[#065F46] cursor-pointer shrink-0 transition-colors"
+              >
+                <SlidersHorizontal className="w-2.5 h-2.5" />
+                <span>Atur di Inspector</span>
+              </button>
+            </div>
+
+            {/* Model Navbar Bawah (Susunan seperti Blok) */}
+            <div className="space-y-1">
+              <div className="px-0.5 text-[10px] font-bold uppercase tracking-wide text-[#8FA4BF]">
+                Model Navbar Bawah
+              </div>
+              <div className="flex flex-col gap-1">
+                {(
+                  [
+                    {
+                      id: 'bar',
+                      title: 'Bar Standar',
+                      desc: 'Navbar bawah klasik dengan tombol tengah menonjol & teks label',
+                      badge: 'Standar',
+                      icon: <PanelBottom className="w-4 h-4" strokeWidth={1.85} />,
+                    },
+                    {
+                      id: 'icon_tiles',
+                      title: 'Ikon Melayang',
+                      desc: 'Deretan kotak ikon melayang rapi di bagian bawah layar',
+                      badge: 'Floating',
+                      icon: <LayoutGrid className="w-4 h-4" strokeWidth={1.85} />,
+                    },
+                    {
+                      id: 'curved_notch',
+                      title: 'Cekung Cair (IDEA)',
+                      desc: 'Navbar lengkung halus dengan lingkaran aktif melayang & animasi geser',
+                      badge: 'IDEA',
+                      icon: <Sparkles className="w-4 h-4" strokeWidth={1.85} />,
+                    },
+                  ] as const
+                ).map((model) => {
+                  const isActiveModel = bottomNavbar.enabled && navMetrics.layoutStyle === model.id;
+                  return (
+                    <button
+                      key={model.id}
+                      type="button"
+                      onClick={() => selectBottomModel(model.id)}
+                      className={`w-full flex items-center gap-2 px-2 py-2 rounded-lg border text-left transition-colors group cursor-pointer ${
+                        isActiveModel
+                          ? 'border-[#00C98A] bg-[#ECFDF6]/70'
+                          : 'border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] hover:border-[#00C98A]'
+                      }`}
+                    >
+                      <span
+                        className={`w-6 h-6 rounded-md shrink-0 flex items-center justify-center transition-colors ${
+                          isActiveModel
+                            ? 'bg-[#00C98A] text-white'
+                            : 'bg-[#F0F5FA] text-[#8FA4BF] group-hover:bg-[#ECFDF6] group-hover:text-[#00C98A]'
+                        }`}
+                      >
+                        {model.icon}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-semibold text-[#17243D] truncate">
+                            {model.title}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded text-[9px] font-bold uppercase shrink-0 ${
+                              isActiveModel
+                                ? 'bg-[#00C98A] text-white'
+                                : 'bg-[#F0F5FA] text-[#5B708B]'
+                            }`}
+                          >
+                            {isActiveModel ? 'Dipakai' : model.badge}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#8FA4BF] truncate mt-0.5">
+                          {model.desc}
+                        </div>
+                      </div>
+                      <ChevronRight className="w-3.5 h-3.5 text-[#8FA4BF] group-hover:text-[#00A873] shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Daftar Item Menu Bawah (Klik → Buka Pengaturan di Inspector) */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-[#8FA4BF]">
+                  Item Menu Bawah ({navItems.length})
+                </span>
+                <span className="text-[10px] text-[#8FA4BF]">Klik untuk atur</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                {navItems.map((it) => {
+                  const isCurNav = it.id === activeNavItemId;
+                  const icId = resolveButtonIcon(it.icon, it.label);
+                  const glyph = icId === 'none' ? 'info' : icId;
+                  return (
+                    <button
+                      key={it.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectNavItem(it.id);
+                        onOpenNavbarSettings?.(it.id);
+                      }}
+                      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg border text-left transition-colors group cursor-pointer ${
+                        isCurNav
+                          ? 'border-[#00C98A] bg-[#ECFDF6]/60'
+                          : 'border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] hover:border-[#00C98A]'
+                      } ${it.enabled === false ? 'opacity-55' : ''}`}
+                    >
+                      <span
+                        className={`w-6 h-6 rounded-md shrink-0 flex items-center justify-center transition-colors ${
+                          isCurNav
+                            ? 'bg-[#17243D] text-white'
+                            : 'bg-[#F0F5FA] text-[#51637D] group-hover:bg-[#ECFDF6] group-hover:text-[#00A873]'
+                        }`}
+                      >
+                        <ButtonGlyph icon={glyph} iconUrl={it.iconUrl} className="w-3.5 h-3.5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-semibold text-[#17243D] truncate">
+                            {it.label || 'Menu'}
+                          </span>
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              it.enabled !== false ? 'bg-[#00C98A]' : 'bg-[#94A3B8]'
+                            }`}
+                          />
+                        </div>
+                        <div className="text-[10px] text-[#8FA4BF] truncate">
+                          {describeNavAction(it)}
+                        </div>
+                      </div>
+                      <ChevronRight className="w-3.5 h-3.5 text-[#8FA4BF] group-hover:text-[#00A873] shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Lapisan Modal Navbar Bawah (jika ada isi modal) */}
+            {isVisible('home.sec.navSheetLayers') && navSheetLayers.length > 0 && (
+              <div className="p-2 rounded-lg border border-[#DCE5EF] bg-white space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-[#51637D]">
+                    {label('home.sec.navSheetLayers', 'Lapisan Modal Navbar')}
+                  </div>
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#F0F5FA] text-[#51637D] text-[10px] font-semibold">
+                    {navSheetLayerCount}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {navSheetLayers.map(({ navItem, children }) => {
+                    const navGroupKey = `nav:${navItem.id}`;
+                    const isNavExpanded = Boolean(expandedLayerGroups[navGroupKey]);
+                    return (
+                      <div key={navItem.id} className="space-y-1">
+                        <div className="flex items-center gap-1 px-1.5 py-1 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
+                          <button
+                            type="button"
+                            data-layer-dropdown-toggle={navGroupKey}
+                            aria-expanded={isNavExpanded}
+                            onClick={() => toggleLayerGroup(navGroupKey)}
+                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                              isNavExpanded
+                                ? 'bg-[#00C98A] text-white'
+                                : 'bg-white text-[#51637D] hover:bg-[#DCE5EF]'
+                            }`}
+                          >
+                            <ChevronDown
+                              className={`w-2.5 h-2.5 transition-transform duration-150 ${
+                                isNavExpanded ? 'rotate-0' : '-rotate-90'
+                              }`}
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              toggleLayerGroup(navGroupKey);
+                              onSelectNavItem(navItem.id);
+                              onOpenNavbarSettings?.(navItem.id);
+                            }}
+                            className="flex-1 min-w-0 text-left text-[11px] font-semibold text-[#17243D] hover:text-[#00A873] truncate cursor-pointer"
+                          >
+                            Navbar: {navItem.label || navItem.sheetTitle || 'Menu'} (
+                            {children.length})
+                          </button>
+                        </div>
+                        {isNavExpanded && (
+                          <div className="space-y-1 border-l-2 border-[#00C98A]/35 ml-2 pl-1.5">
+                            {children.map((ch, cIdx) =>
+                              renderLayerNode(ch, cIdx, children.length, 1)
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </AccordionSection>
+      )}
+
+      {/* 3. Tema Global */}
       {showTema && isVisible('home.sec.temaGlobal') && (
         <AccordionSection
           id="temaGlobal"
@@ -2894,155 +3480,6 @@ export function HomePageSettings({
       </AccordionSection>
       )}
 
-      {/* 2. Top */}
-      {showTema && isVisible('home.sec.top') && (
-        <AccordionSection
-          id="top"
-          title={label('home.sec.top', 'Top')}
-          icon={<PanelTop className="w-3.5 h-3.5" />}
-          badge={`${pageTopPadding}px`}
-          isOpen={openSections.top}
-          onToggle={() => toggleSection('top')}
-        >
-        <div className="space-y-2">
-          {isVisible('home.desc.top') && (
-            <div className="text-[11px] text-[#51637D]">
-              {label(
-                'home.desc.top',
-                'Jarak ruang di bagian paling atas kanvas halaman sebelum blok pertama.'
-              )}
-            </div>
-          )}
-          <div className="grid grid-cols-3 gap-1.5">
-            {[
-              { val: 0, label: '0px Rapat' },
-              { val: 12, label: '12px Rapi' },
-              { val: 24, label: '24px Lega' },
-            ].map((opt) => (
-              <button
-                key={opt.val}
-                type="button"
-                onClick={() => onUpdateAdvanceOptions({ pageTopPadding: opt.val })}
-                className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                  pageTopPadding === opt.val
-                    ? 'bg-[#17243D] text-white border-[#17243D]'
-                    : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          <SliderRow
-            label={label('home.field.jarakAtas', 'Jarak Atas Halaman')}
-            value={`${pageTopPadding}px`}
-            min={0}
-            max={48}
-            step={2}
-            current={pageTopPadding}
-            onChange={(val) => onUpdateAdvanceOptions({ pageTopPadding: val })}
-          />
-          {blocks[0] && (
-            <button
-              type="button"
-              onClick={() => onSelectBlock(blocks[0].id)}
-              className="w-full py-1.5 px-3 rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/70 hover:bg-[#F0F5FA] text-xs font-semibold text-[#17243D] cursor-pointer"
-            >
-              Pilih Blok Teratas ({blocks[0].label || label(`komponen.type.${blocks[0].type}`, BLOCK_TYPE_NAMES[blocks[0].type])})
-            </button>
-          )}
-
-          {/* Penyesuaian Layar HP (Auto-Fit CSS / Viewport) */}
-          <div className="pt-2.5 mt-2 border-t border-[#DCE5EF] space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[#17243D]">
-                Penyesuaian Layar HP (Auto-Fit)
-              </span>
-              <span className="px-1.5 py-0.5 rounded bg-[#ECFDF6] text-[#059669] text-[11px] font-bold">
-                {mobileFitMode === 'auto'
-                  ? 'Auto 440px'
-                  : mobileFitMode === 'compact'
-                  ? 'Ramping 480px'
-                  : mobileFitMode === 'custom'
-                  ? `${mobileFitScale}%`
-                  : 'Asli'}
-              </span>
-            </div>
-            <p className="text-[11px] text-[#51637D] leading-snug">
-              Menyesuaikan skala tampilan secara proporsional di HP agar tidak terlihat kebesaran atau terpotong.
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  { id: 'auto', label: 'Auto-Fit (440px)' },
-                  { id: 'compact', label: 'Ramping (480px)' },
-                  { id: 'custom', label: 'Skala Kustom %' },
-                  { id: 'normal', label: 'Ukuran Asli HP' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onUpdateAdvanceOptions({ mobileFitMode: opt.id })}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                    mobileFitMode === opt.id
-                      ? 'bg-[#17243D] text-white border-[#17243D]'
-                      : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            {mobileFitMode === 'custom' && (
-              <SliderRow
-                label="Skala Tampilan di HP"
-                value={`${mobileFitScale}%`}
-                min={75}
-                max={100}
-                step={1}
-                current={mobileFitScale}
-                onChange={(val) => onUpdateAdvanceOptions({ mobileFitScale: val })}
-              />
-            )}
-          </div>
-
-          {/* Posisi Tombol Lihat Penuh */}
-          <div className="pt-2.5 mt-2 border-t border-[#DCE5EF] space-y-2">
-            <div className="text-xs font-bold text-[#17243D]">
-              Posisi Tombol &ldquo;Lihat Penuh&rdquo;
-            </div>
-            <p className="text-[11px] text-[#51637D] leading-snug">
-              Default otomatis sembunyi saat halaman di-scroll agar tidak menutupi menu kategori di atas.
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  { id: 'top_auto_hide', label: 'Atas (Auto-Sembunyi)' },
-                  { id: 'bottom_right', label: 'Bawah Kanan' },
-                  { id: 'bottom_left', label: 'Bawah Kiri' },
-                  { id: 'hidden', label: 'Sembunyikan' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onUpdateAdvanceOptions({ fullscreenButtonPosition: opt.id })}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                    fullscreenButtonPosition === opt.id
-                      ? 'bg-[#17243D] text-white border-[#17243D]'
-                      : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </AccordionSection>
-      )}
-
       {/* 3. Daftar Lapisan Halaman — langsung tampil di Tab Layer tanpa bungkus Body (Lapisan) */}
       {showLayer && (
         <div className="space-y-1.5" data-all-layers-list>
@@ -3105,766 +3542,6 @@ export function HomePageSettings({
             </div>
           )}
         </div>
-      )}
-
-      {/* 4. Bottom (Navbar Bawah & Lapisan Modal Navbar Bawah) */}
-      {showTema && isVisible('home.sec.bottom') && (
-        <AccordionSection
-          id="bottom"
-          title={label('home.sec.bottom', 'Bottom (Navbar Bawah)')}
-          icon={<PanelBottom className="w-3.5 h-3.5" />}
-          badge={bottomNavbar.enabled ? 'Aktif' : 'Nonaktif'}
-          isOpen={openSections.bottom}
-          onToggle={() => toggleSection('bottom')}
-        >
-        <div className="space-y-3">
-          {/* Status & Layout Navbar */}
-          <div className="p-2.5 rounded-xl border border-[#DCE5EF] bg-white space-y-3">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#DCE5EF]">
-              <div>
-                <div className="text-xs font-bold text-[#17243D]">
-                  {label('home.field.navbarBawah', 'Navbar Bawah')}
-                </div>
-                {isVisible('home.desc.navbarBawah') && (
-                  <div className="text-[11px] text-[#8FA4BF]">
-                    {label('home.desc.navbarBawah', 'Menu mengambang & Modal Bottom Sheet')}
-                  </div>
-                )}
-              </div>
-              <ToggleSwitch
-                checked={bottomNavbar.enabled}
-                onChange={(checked) =>
-                  onUpdateBottomNavbar((prev) => ({ ...prev, enabled: checked }))
-                }
-                label="Aktifkan Navbar Bawah"
-              />
-            </div>
-
-            <div>
-              <div className="text-xs font-semibold text-[#17243D] mb-1.5">
-                Model Navbar Bawah
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(
-                  [
-                    { id: 'bar', label: 'Bar Standar' },
-                    { id: 'icon_tiles', label: 'Ikon Mengambang' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateBottomNavbar((prev) =>
-                        opt.id === 'icon_tiles'
-                          ? {
-                              ...prev,
-                              layoutStyle: 'icon_tiles',
-                              floating: true,
-                              showLabels: false,
-                              tileSize: prev.tileSize ?? 52,
-                              tileGap: prev.tileGap ?? 10,
-                              iconSize: Math.max(20, prev.iconSize ?? 22),
-                              borderRadius:
-                                prev.borderRadius === undefined || prev.borderRadius === 0
-                                  ? 18
-                                  : prev.borderRadius,
-                              bottomOffset:
-                                prev.bottomOffset === undefined || prev.bottomOffset === 0
-                                  ? 14
-                                  : prev.bottomOffset,
-                              barShadow: prev.barShadow ?? 'md',
-                            }
-                          : {
-                              ...prev,
-                              layoutStyle: 'bar',
-                              showLabels: true,
-                            }
-                      )
-                    }
-                    className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                      navMetrics.layoutStyle === opt.id
-                        ? 'bg-[#17243D] text-white border-[#17243D]'
-                        : 'bg-[#F0F5FA] text-[#51637D] border-[#DCE5EF] hover:bg-[#DCE5EF]/50'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#F0F5FA]/60 border border-[#DCE5EF]">
-              <div>
-                <div className="text-xs font-semibold text-[#17243D]">Tampilkan Teks Label</div>
-                <div className="text-[11px] text-[#8FA4BF]">
-                  Default nonaktif pada mode Ikon Mengambang
-                </div>
-              </div>
-              <ToggleSwitch
-                checked={navMetrics.showLabels}
-                onChange={(checked) =>
-                  onUpdateBottomNavbar((prev) => ({ ...prev, showLabels: checked }))
-                }
-                label="Tampilkan teks di bawah ikon"
-              />
-            </div>
-
-            {navMetrics.layoutStyle === 'bar' && (
-              <>
-                <div>
-                  <div className="text-xs font-semibold text-[#17243D] mb-1.5">
-                    {label('home.field.posisiNavbar', 'Posisi Navbar')}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(
-                      [
-                        { id: false, label: 'Menempel Bawah' },
-                        { id: true, label: 'Mengambang (Floating)' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={String(opt.id)}
-                        type="button"
-                        onClick={() =>
-                          onUpdateBottomNavbar((prev) =>
-                            opt.id
-                              ? {
-                                  ...prev,
-                                  floating: true,
-                                  barWidthPercent:
-                                    prev.barWidthPercent === undefined || prev.barWidthPercent === 100
-                                      ? 94
-                                      : prev.barWidthPercent,
-                                  bottomOffset:
-                                    prev.bottomOffset === undefined || prev.bottomOffset === 0
-                                      ? 12
-                                      : prev.bottomOffset,
-                                  borderRadius:
-                                    prev.borderRadius === undefined || prev.borderRadius === 0
-                                      ? 20
-                                      : prev.borderRadius,
-                                  barShadow: prev.barShadow ?? 'md',
-                                }
-                              : {
-                                  ...prev,
-                                  floating: false,
-                                  barWidthPercent: 100,
-                                  bottomOffset: 0,
-                                  borderRadius: 0,
-                                }
-                          )
-                        }
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                          navMetrics.floating === opt.id
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-[#F0F5FA] text-[#51637D] border-[#DCE5EF] hover:bg-[#DCE5EF]/50'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-xs font-semibold text-[#17243D] mb-1.5">
-                    {label('home.field.gayaTombolTengah', 'Gaya Tombol Tengah (Home)')}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(
-                      [
-                        { id: 'elevated', label: 'Menonjol (Bulat)' },
-                        { id: 'inline', label: 'Sejajar Rata' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateBottomNavbar((prev) => ({ ...prev, centerStyle: opt.id }))
-                        }
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                          bottomNavbar.centerStyle === opt.id
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-[#F0F5FA] text-[#51637D] border-[#DCE5EF] hover:bg-[#DCE5EF]/50'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-
-            {/* Ukuran, Posisi Naik/Turun & Shadow */}
-            <div className="p-2.5 rounded-xl bg-[#F0F5FA]/60 border border-[#DCE5EF] space-y-2.5">
-              <div className="text-[11px] font-bold text-[#17243D]">
-                {label('home.field.ukuranPosisiShadow', 'Ukuran, Posisi Naik/Turun & Shadow')}
-              </div>
-
-              <SliderRow
-                label="Ukuran Ikon"
-                value={`${navMetrics.iconSize}px`}
-                min={12}
-                max={32}
-                current={navMetrics.iconSize}
-                onChange={(val) => onUpdateBottomNavbar((prev) => ({ ...prev, iconSize: val }))}
-              />
-              {navMetrics.showLabels && (
-                <SliderRow
-                  label="Ukuran Teks"
-                  value={`${navMetrics.labelSize}px`}
-                  min={8}
-                  max={16}
-                  current={navMetrics.labelSize}
-                  onChange={(val) => onUpdateBottomNavbar((prev) => ({ ...prev, labelSize: val }))}
-                />
-              )}
-              {navMetrics.layoutStyle === 'icon_tiles' ? (
-                <>
-                  <SliderRow
-                    label="Ukuran Kotak Ikon"
-                    value={`${navMetrics.tileSize}px`}
-                    min={38}
-                    max={72}
-                    current={navMetrics.tileSize}
-                    onChange={(val) => onUpdateBottomNavbar((prev) => ({ ...prev, tileSize: val }))}
-                  />
-                  <SliderRow
-                    label="Jarak Antar Kotak"
-                    value={`${navMetrics.tileGap}px`}
-                    min={4}
-                    max={24}
-                    current={navMetrics.tileGap}
-                    onChange={(val) => onUpdateBottomNavbar((prev) => ({ ...prev, tileGap: val }))}
-                  />
-                </>
-              ) : (
-                <>
-                  <SliderRow
-                    label="Tinggi / Tebal Navbar"
-                    value={`${navMetrics.barPaddingY}px`}
-                    min={2}
-                    max={24}
-                    current={navMetrics.barPaddingY}
-                    onChange={(val) =>
-                      onUpdateBottomNavbar((prev) => ({ ...prev, barPaddingY: val }))
-                    }
-                  />
-                  <SliderRow
-                    label="Lebar Navbar"
-                    value={`${navMetrics.barWidthPercent}%`}
-                    min={70}
-                    max={100}
-                    current={navMetrics.barWidthPercent}
-                    onChange={(val) =>
-                      onUpdateBottomNavbar((prev) => ({ ...prev, barWidthPercent: val }))
-                    }
-                  />
-                </>
-              )}
-              <SliderRow
-                label="Naik / Turun dari Bawah"
-                value={`${navMetrics.bottomOffset}px`}
-                min={0}
-                max={48}
-                step={2}
-                current={navMetrics.bottomOffset}
-                onChange={(val) =>
-                  onUpdateBottomNavbar((prev) => ({ ...prev, bottomOffset: val }))
-                }
-              />
-              <SliderRow
-                label="Sudut Melengkung"
-                value={`${navMetrics.borderRadius}px`}
-                min={0}
-                max={32}
-                step={2}
-                current={navMetrics.borderRadius}
-                onChange={(val) =>
-                  onUpdateBottomNavbar((prev) => ({ ...prev, borderRadius: val }))
-                }
-              />
-
-              <div>
-                <div className="text-[11px] font-medium text-[#51637D] mb-1">
-                  Bayangan (Shadow)
-                </div>
-                <div className="grid grid-cols-4 gap-1">
-                  {(
-                    [
-                      { id: 'none', label: 'Tanpa' },
-                      { id: 'sm', label: 'Halus' },
-                      { id: 'md', label: 'Sedang' },
-                      { id: 'lg', label: 'Tebal' },
-                    ] as { id: ShadowPreset; label: string }[]
-                  ).map((sh) => (
-                    <button
-                      key={sh.id}
-                      type="button"
-                      onClick={() =>
-                        onUpdateBottomNavbar((prev) => ({ ...prev, barShadow: sh.id }))
-                      }
-                      className={`py-1 px-1.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
-                        navMetrics.barShadow === sh.id
-                          ? 'bg-[#17243D] text-white border-[#17243D]'
-                          : 'bg-white text-[#51637D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
-                      }`}
-                    >
-                      {sh.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#17243D]">
-                  {label('home.field.warnaNavbar', 'Warna Navbar')}
-                </span>
-                <div className="flex items-center gap-2">
-                  {navMetrics.layoutStyle === 'icon_tiles' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateBottomNavbar((prev) => ({
-                          ...prev,
-                          barBg: '#222222',
-                          textColor: '#FFFFFF',
-                          accentColor: '#FFFFFF',
-                          borderColor: '#3A3A3A',
-                        }))
-                      }
-                      className="text-[11px] font-semibold text-[#17243D] hover:underline cursor-pointer"
-                    >
-                      Gaya Gelap
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateBottomNavbar((prev) => ({
-                        ...prev,
-                        barBg: theme.cardBg,
-                        textColor: theme.textColor,
-                        accentColor: theme.accentColor,
-                        borderColor: theme.borderColor,
-                      }))
-                    }
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00A873] hover:underline cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Samakan Tema</span>
-                  </button>
-                </div>
-              </div>
-              <div className="space-y-2">
-                {(
-                  [
-                    { key: 'barBg', label: 'Latar Bar' },
-                    { key: 'textColor', label: 'Teks & Ikon' },
-                    { key: 'accentColor', label: 'Aksen (Home)' },
-                    { key: 'borderColor', label: 'Garis Atas' },
-                  ] as const
-                ).map((cField) => (
-                  <ColorLibraryPicker
-                    key={cField.key}
-                    label={cField.label}
-                    compact
-                    value={bottomNavbar[cField.key]}
-                    fallback={theme.accentColor}
-                    recommendedColors={[
-                      theme.canvasBg,
-                      theme.cardBg,
-                      theme.textColor,
-                      theme.accentColor,
-                      theme.borderColor,
-                    ]}
-                    onChange={(hex) =>
-                      onUpdateBottomNavbar((prev) => ({
-                        ...prev,
-                        [cField.key]: hex,
-                      }))
-                    }
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* 5 Menu Selector + Editor */}
-          <div className="p-2.5 rounded-xl border border-[#DCE5EF] bg-white space-y-3">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#DCE5EF]">
-              <h4 className="text-xs font-bold text-[#17243D]">
-                {label('home.field.menuNavbar', '5 Menu Navbar')}
-              </h4>
-              <span className="text-[11px] text-[#8FA4BF]">Klik menu untuk edit</span>
-            </div>
-
-            <div className="grid grid-cols-5 gap-1">
-              {navItems.map((it) => {
-                const isSelectedNav = activeNavItem?.id === it.id;
-                const icId = resolveButtonIcon(it.icon, it.label);
-                const glyph = icId === 'none' ? 'info' : icId;
-                return (
-                  <button
-                    key={it.id}
-                    type="button"
-                    onClick={() => onSelectNavItem(it.id)}
-                    className={`relative flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg border text-center transition-all cursor-pointer min-w-0 ${
-                      isSelectedNav
-                        ? 'bg-[#17243D] text-white border-[#17243D] shadow-xs'
-                        : 'bg-[#F0F5FA] text-[#17243D] border-[#DCE5EF] hover:border-[#8FA4BF]'
-                    } ${it.enabled === false ? 'opacity-50' : ''}`}
-                  >
-                    <span
-                      className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${
-                        it.enabled !== false
-                          ? isSelectedNav
-                            ? 'bg-[#00C98A]'
-                            : 'bg-[#00C98A]'
-                          : 'bg-[#8FA4BF]'
-                      }`}
-                    />
-                    <ButtonGlyph icon={glyph} iconUrl={it.iconUrl} className="w-3.5 h-3.5 shrink-0" />
-                    <span className="text-[11px] font-semibold truncate max-w-full">
-                      {it.label || 'Menu'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {activeNavItem && (() => {
-              const activeIdx = navItems.findIndex((i) => i.id === activeNavItem.id);
-              const activeIcon = resolveButtonIcon(activeNavItem.icon, activeNavItem.label);
-              return (
-                <div className="pt-2 border-t border-[#DCE5EF] space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-bold text-[#17243D]">
-                        {activeNavItem.label || 'Menu'}
-                      </div>
-                      <div className="text-[11px] text-[#8FA4BF]">{slotLabel(activeIdx)}</div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-medium text-[#51637D]">
-                        {activeNavItem.enabled !== false ? 'Aktif' : 'Nonaktif'}
-                      </span>
-                      <ToggleSwitch
-                        checked={activeNavItem.enabled !== false}
-                        onChange={(checked) => updateNavItem(activeNavItem.id, { enabled: checked })}
-                        label={`Aktifkan menu ${activeNavItem.label}`}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#17243D] mb-1">
-                      Label Menu
-                    </label>
-                    <input
-                      type="text"
-                      value={activeNavItem.label}
-                      onChange={(e) => updateNavItem(activeNavItem.id, { label: e.target.value })}
-                      placeholder="Contoh: Galeri"
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="text-xs font-medium text-[#17243D] mb-1.5">Pilih Ikon</div>
-                    <IconPicker
-                      selectedIcon={activeIcon === 'none' ? 'info' : activeIcon}
-                      iconUrl={activeNavItem.iconUrl ?? ''}
-                      allowNone={false}
-                      accentVariant="emerald"
-                      onSelectIcon={(icon) => updateNavItem(activeNavItem.id, { icon })}
-                      onChangeIconUrl={(iconUrl) => updateNavItem(activeNavItem.id, { iconUrl })}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#17243D] mb-1">
-                      Aksi Saat Diklik
-                    </label>
-                    <select
-                      value={activeNavItem.action}
-                      onChange={(e) =>
-                        updateNavItem(activeNavItem.id, {
-                          action: e.target.value as BottomNavbarItemAction,
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
-                    >
-                      <option value="sheet">Buka Modal Bottom Sheet</option>
-                      <option value="scroll_top">Ke Atas / Beranda (Home)</option>
-                      <option value="link">Buka Tautan / Link WA</option>
-                    </select>
-                  </div>
-
-                  {activeNavItem.action === 'link' && (
-                    <div className="p-2.5 rounded-xl bg-[#F0F5FA]/60 border border-[#DCE5EF] space-y-1.5">
-                      <label className="block text-[11px] font-semibold text-[#17243D]">
-                        URL Tautan / WhatsApp
-                      </label>
-                      <input
-                        type="url"
-                        value={activeNavItem.linkUrl ?? ''}
-                        onChange={(e) =>
-                          updateNavItem(activeNavItem.id, { linkUrl: e.target.value })
-                        }
-                        placeholder="https://wa.me/62812... atau https://..."
-                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
-                      />
-                    </div>
-                  )}
-
-                  {activeNavItem.action === 'sheet' && (
-                    <div className="p-2.5 rounded-xl bg-[#F0F5FA]/60 border border-[#DCE5EF] space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#17243D]">
-                          Isi Modal Bottom Sheet
-                        </span>
-                        <span className="text-[11px] text-[#8FA4BF] tabular-nums">
-                          {activeNavItem.children.length} elemen
-                        </span>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-medium text-[#51637D] mb-1">
-                          Judul Modal Sheet
-                        </label>
-                        <input
-                          type="text"
-                          value={activeNavItem.sheetTitle}
-                          onChange={(e) =>
-                            updateNavItem(activeNavItem.id, { sheetTitle: e.target.value })
-                          }
-                          placeholder={activeNavItem.label}
-                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="text-[11px] font-medium text-[#51637D] mb-1">
-                          Arah Buka Sheet
-                        </div>
-                        <div className="grid grid-cols-4 gap-1">
-                          {(
-                            [
-                              { id: 'bottom', label: 'Bawah' },
-                              { id: 'top', label: 'Atas' },
-                              { id: 'right', label: 'Kanan' },
-                              { id: 'left', label: 'Kiri' },
-                            ] as { id: MenuIconSheetPosition; label: string }[]
-                          ).map((pos) => {
-                            const activePos = (activeNavItem.sheetPosition ?? 'bottom') === pos.id;
-                            return (
-                              <button
-                                key={pos.id}
-                                type="button"
-                                onClick={() =>
-                                  updateNavItem(activeNavItem.id, { sheetPosition: pos.id })
-                                }
-                                className={`py-1 px-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                                  activePos
-                                    ? 'bg-[#17243D] text-white border-[#17243D]'
-                                    : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#8FA4BF]'
-                                }`}
-                              >
-                                {pos.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="text-[11px] font-semibold text-[#51637D] mb-1.5">
-                          Isi Cepat Template
-                        </div>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {(
-                            [
-                              { id: 'galeri', label: 'Galeri Foto' },
-                              { id: 'belanja', label: 'Katalog Belanja' },
-                              { id: 'kontak', label: 'Kontak & WA' },
-                              { id: 'alamat', label: 'Alamat & Maps' },
-                              { id: 'form', label: 'Form Isian' },
-                            ] as const
-                          ).map((tpl) => (
-                            <button
-                              key={tpl.id}
-                              type="button"
-                              onClick={() => applyNavSheetTemplate(activeNavItem.id, tpl.id)}
-                              className="py-1.5 px-2 rounded-lg bg-white border border-[#DCE5EF] hover:border-[#00C98A] text-[11px] font-medium text-[#17243D] cursor-pointer text-left truncate transition-colors"
-                            >
-                              {tpl.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="text-[11px] font-semibold text-[#51637D] mb-1.5">
-                          Elemen di Dalam Modal
-                        </div>
-                        {activeNavItem.children.length > 0 ? (
-                          <div className="space-y-1.5">
-                            {activeNavItem.children.map((child, cIdx) => (
-                              <div
-                                key={child.id}
-                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-white"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => onSelectBlock(child.id)}
-                                  className="min-w-0 flex-1 text-left cursor-pointer hover:text-[#00A873]"
-                                >
-                                  <div className="text-xs font-semibold text-[#17243D] truncate">
-                                    {cIdx + 1}. {child.label.trim() || label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type])}
-                                  </div>
-                                  <div className="text-[11px] text-[#8FA4BF] truncate">
-                                    {label(`komponen.type.${child.type}`, BLOCK_TYPE_NAMES[child.type])} · Klik untuk edit
-                                  </div>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateNavItem(activeNavItem.id, {
-                                      children: activeNavItem.children.filter(
-                                        (ch) => ch.id !== child.id
-                                      ),
-                                    })
-                                  }
-                                  title="Hapus elemen dari modal"
-                                  className="p-1 rounded hover:bg-red-50 text-[#8FA4BF] hover:text-red-600 cursor-pointer shrink-0"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="py-3 px-2.5 rounded-lg border border-dashed border-[#DCE5EF] bg-white text-center text-[11px] text-[#8FA4BF]">
-                            Modal sheet ini masih kosong.
-                          </div>
-                        )}
-                      </div>
-
-                      <div>
-                        <div className="text-[11px] font-semibold text-[#51637D] mb-1.5">
-                          + Tambah Elemen ke Modal
-                        </div>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {(
-                            [
-                              { type: 'carousel', label: 'Galeri Foto' },
-                              { type: 'catalog', label: 'Katalog Produk' },
-                              { type: 'maps_place', label: 'Maps & Ulasan' },
-                              { type: 'button', label: 'Tombol CTA' },
-                              { type: 'text', label: 'Teks / Info' },
-                              { type: 'social', label: 'Ikon Sosmed' },
-                              { type: 'image', label: 'Gambar' },
-                              { type: 'form', label: 'Form Isian' },
-                            ] as { type: BlockType; label: string }[]
-                          ).map((opt) => (
-                            <button
-                              key={opt.type}
-                              type="button"
-                              onClick={() => onAddChildToContainer(activeNavItem.id, opt.type)}
-                              className="flex items-center gap-1 py-1.5 px-2 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[11px] font-medium text-[#17243D] cursor-pointer truncate transition-colors"
-                            >
-                              <Plus className="w-3 h-3 text-[#00C98A] shrink-0" />
-                              <span className="truncate">{opt.label}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* Lapisan Modal Navbar Bawah */}
-          {isVisible('home.sec.navSheetLayers') && (
-          <div className="p-2.5 rounded-xl border border-[#DCE5EF] bg-white space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-[11px] font-bold uppercase tracking-wide text-[#51637D]">
-                {label('home.sec.navSheetLayers', 'Lapisan Modal Navbar Bawah')}
-              </div>
-              <span className="px-1.5 py-0.5 rounded-full bg-[#F0F5FA] text-[#51637D] text-[11px] font-semibold">
-                {navSheetLayerCount}
-              </span>
-            </div>
-            {navSheetLayers.length === 0 ? (
-              isVisible('home.desc.navSheetEmpty') ? (
-                <div className="py-2.5 px-2 rounded-lg border border-dashed border-[#DCE5EF] bg-[#F0F5FA]/50 text-center text-[11px] text-[#8FA4BF]">
-                  {label(
-                    'home.desc.navSheetEmpty',
-                    'Belum ada lapisan modal pada menu navbar bawah.'
-                  )}
-                </div>
-              ) : null
-            ) : (
-              <div className="space-y-1.5">
-                {navSheetLayers.map(({ navItem, children }) => {
-                  const navGroupKey = `nav:${navItem.id}`;
-                  const isNavExpanded = Boolean(expandedLayerGroups[navGroupKey]);
-                  return (
-                    <div key={navItem.id} className="space-y-1">
-                      <div className="flex items-center gap-1 px-1.5 py-1 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
-                        <button
-                          type="button"
-                          data-layer-dropdown-toggle={navGroupKey}
-                          aria-expanded={isNavExpanded}
-                          onClick={() => toggleLayerGroup(navGroupKey)}
-                          className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                            isNavExpanded
-                              ? 'bg-[#00C98A] text-white'
-                              : 'bg-white text-[#51637D] hover:bg-[#DCE5EF]'
-                          }`}
-                        >
-                          <ChevronDown
-                            className={`w-2.5 h-2.5 transition-transform duration-150 ${
-                              isNavExpanded ? 'rotate-0' : '-rotate-90'
-                            }`}
-                          />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            toggleLayerGroup(navGroupKey);
-                            onSelectNavItem(navItem.id);
-                            setOpenSections((prev) => ({ ...prev, bottom: true }));
-                          }}
-                          className="flex-1 min-w-0 text-left text-[11px] font-semibold text-[#17243D] hover:text-[#00A873] truncate cursor-pointer"
-                        >
-                          Navbar: {navItem.label || navItem.sheetTitle || 'Menu'} ({children.length})
-                        </button>
-                      </div>
-                      {isNavExpanded && (
-                        <div className="space-y-1 border-l-2 border-[#00C98A]/35 ml-2 pl-1.5">
-                          {children.map((ch, cIdx) =>
-                            renderLayerNode(ch, cIdx, children.length, 1)
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          )}
-        </div>
-      </AccordionSection>
       )}
     </div>
   );
