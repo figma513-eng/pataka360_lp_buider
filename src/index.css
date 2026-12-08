@@ -493,6 +493,282 @@ html[data-live-site="1"] *::-webkit-scrollbar,
   transition: transform 0.18s ease, opacity 0.18s ease;
 }
 
+/* ==========================================================================
+   Pusat Atur Pesanan — Scoped Executive Clean Teal & Soft Aqua Design System
+   (Terkurung di dalam .order-hub-shell agar Kanvas Builder utama tetap netral)
+   ========================================================================== */
+.order-hub-shell {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 11px;
+  color: #1F1D48;
+  --hub-teal: #1F9D97;
+  --hub-teal-hover: #17827D;
+  --hub-indigo: #1F1D48;
+  --hub-canvas: #DCEAEA;
+  --hub-border: #C5DCDC;
+  --hub-divider: #D5E6E6;
+  --hub-aqua-soft: #E4F7F6;
+  --hub-yellow: #FDE068;
+  --hub-yellow-hover: #FAD341;
+  --hub-coral: #F7B7C4;
+}
+
+.order-hub-shell h1,
+.order-hub-shell h2,
+.order-hub-shell h3 {
+  color: #1F1D48;
+  letter-spacing: -0.01em;
+}
+
+.order-hub-shell .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature Seamless Cutout Active Tab pada Sidebar Teal */
+.order-hub-nav-cutout {
+  position: relative;
+  background-color: #DCEAEA;
+  color: #1F1D48;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
+}
+
+.order-hub-nav-cutout::before,
+.order-hub-nav-cutout::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+
+.order-hub-nav-cutout::before {
+  top: -20px;
+  background: radial-gradient(circle at 0 0, transparent 20px, #DCEAEA 20.5px);
+}
+
+.order-hub-nav-cutout::after {
+  bottom: -20px;
+  background: radial-gradient(circle at 0 20px, transparent 20px, #DCEAEA 20.5px);
+}
+
+/* Uniform Profil Usaha Card Elevation (Pure White floating cards, thin bottom-only shadow) di seluruh menu Pusat Pesanan */
+.order-hub-editor-pane > section.bg-white,
+.order-hub-editor-pane > div.bg-white[class*="rounded-xl"],
+.order-hub-editor-pane > div.bg-white[class*="rounded-2xl"],
+.order-hub-admin-panel section.bg-white[class*="rounded-"],
+.order-hub-workspace .order-hub-card {
+  border-width: 1px;
+  border-style: solid;
+  border-color: #C5DCDC;
+  border-radius: 1rem;
+  box-shadow: 0 2px 4px -1px rgba(31, 29, 72, 0.06);
+}
+
+/* Penyelarasan jenis & ukuran font Pusat Pesanan agar sama persis dengan EDITOR (Plus Jakarta Sans: 11px base/input/nav, 10.5px label), tidak menyentuh pratinjau pembeli */
+.order-hub-admin-panel {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.order-hub-admin-panel h2:not(.order-hub-preview-isolation *) {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.order-hub-admin-panel h3:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel h4:not(.order-hub-preview-isolation *) {
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.order-hub-admin-panel label:not(.order-hub-preview-isolation *) {
+  font-size: 10.5px;
+}
+
+.order-hub-admin-panel input[type="text"]:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel input[type="tel"]:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel input[type="number"]:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel input[type="url"]:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel input[type="email"]:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel input[type="date"]:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel input[type="time"]:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel select:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel textarea:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel p:not(.order-hub-preview-isolation *) {
+  font-size: 11px;
+}
+
+.order-hub-admin-panel .text-xs:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel .text-\[12px\]:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel .text-\[12\.5px\]:not(.order-hub-preview-isolation *) {
+  font-size: 11px;
+}
+
+.order-hub-admin-panel .text-sm:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel .text-\[13px\]:not(.order-hub-preview-isolation *),
+.order-hub-admin-panel .text-\[13\.5px\]:not(.order-hub-preview-isolation *) {
+  font-size: 11.5px;
+}
+
+.order-hub-admin-panel .order-hub-kpi-value {
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+/* Scoped Interior Palette Harmonization (hanya untuk panel admin merchant, TIDAK menyentuh .order-hub-preview-isolation) */
+.order-hub-shell {
+  --color-emerald-50: #E4F7F6;
+  --color-emerald-100: #C8EEEC;
+  --color-emerald-200: #9CE0DC;
+  --color-emerald-300: #6CCEC9;
+  --color-emerald-400: #3DBAB4;
+  --color-emerald-500: #24A6A0;
+  --color-emerald-600: #1F9D97;
+  --color-emerald-700: #17827D;
+  --color-emerald-800: #136B67;
+  --color-emerald-900: #1F1D48;
+  --color-blue-50: #ECFAF9;
+  --color-blue-100: #D2F3F2;
+  --color-blue-200: #A7E7E5;
+  --color-blue-500: #25ABA5;
+  --color-blue-600: #1F9D97;
+  --color-blue-700: #17827D;
+  --color-blue-900: #1F1D48;
+}
+
+.order-hub-preview-isolation {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065f46;
+  --color-emerald-900: #064e3b;
+  --color-blue-50: #eff6ff;
+  --color-blue-100: #dbeafe;
+  --color-blue-200: #bfdbfe;
+  --color-blue-500: #3b82f6;
+  --color-blue-600: #2563eb;
+  --color-blue-700: #1d4ed8;
+  --color-blue-900: #1e3a8a;
+}
+
+/* Harmonisasi border, latar lembut, fokus input, dan tombol primer di dalam panel editor merchant */
+.order-hub-admin-panel input[type="text"],
+.order-hub-admin-panel input[type="tel"],
+.order-hub-admin-panel input[type="number"],
+.order-hub-admin-panel input[type="url"],
+.order-hub-admin-panel input[type="email"],
+.order-hub-admin-panel select,
+.order-hub-admin-panel textarea {
+  border-color: #C5DCDC;
+  color: #1F1D48;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.order-hub-admin-panel input[type="text"]:focus,
+.order-hub-admin-panel input[type="tel"]:focus,
+.order-hub-admin-panel input[type="number"]:focus,
+.order-hub-admin-panel input[type="url"]:focus,
+.order-hub-admin-panel input[type="email"]:focus,
+.order-hub-admin-panel select:focus,
+.order-hub-admin-panel textarea:focus {
+  border-color: #1F9D97;
+  box-shadow: 0 0 0 3px rgba(31, 157, 151, 0.14);
+  outline: none;
+}
+
+.order-hub-admin-panel .border-\[\#DCE5EF\] {
+  border-color: #C5DCDC;
+}
+
+.order-hub-admin-panel .border-\[\#EEF3F8\] {
+  border-color: #D5E6E6;
+}
+
+.order-hub-admin-panel .bg-\[\#F8FBFE\],
+.order-hub-admin-panel .bg-\[\#F0F5FA\] {
+  background-color: #F4FAFA;
+}
+
+.order-hub-admin-panel .bg-\[\#ECFDF6\] {
+  background-color: #E4F7F6;
+}
+
+.order-hub-admin-panel .text-\[\#17243D\] {
+  color: #1F1D48;
+}
+
+.order-hub-admin-panel .text-\[\#00A873\],
+.order-hub-admin-panel .text-\[\#059669\] {
+  color: #1F9D97;
+}
+
+.order-hub-admin-panel .bg-\[\#00C98A\],
+.order-hub-admin-panel .bg-\[\#00A873\] {
+  background-color: #1F9D97;
+}
+
+.order-hub-admin-panel .hover\:bg-\[\#00B37B\]:hover,
+.order-hub-admin-panel .hover\:bg-\[\#00A873\]:hover {
+  background-color: #17827D;
+}
+
+/* Pill Buttons */
+.order-hub-btn-teal {
+  background-color: #1F9D97;
+  color: #FFFFFF;
+  border-radius: 9999px;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.order-hub-btn-teal:hover {
+  background-color: #178580;
+}
+
+.order-hub-btn-yellow {
+  background-color: #FDE068;
+  color: #1F1D48;
+  border-radius: 9999px;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.order-hub-btn-yellow:hover {
+  background-color: #FAD341;
+}
+
+/* Subtle Teal Scrollbars inside Pusat Atur Pesanan */
+.order-hub-shell ::-webkit-scrollbar-thumb {
+  background: #BFD8D8;
+  border-radius: 9999px;
+}
+
+.order-hub-shell ::-webkit-scrollbar-thumb:hover {
+  background: #8EBABA;
+}
+
+.order-hub-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.order-hub-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.48);
+}
+
+/* Minimalist Preview & Toggle Panduan (?): default tersembunyi sampai lapisan terdalam, kecuali di pratinjau pembeli */
+.order-hub-shell[data-hub-guides="hidden"] [data-hub-guide="true"]:not(.order-hub-preview-isolation [data-hub-guide="true"]),
+.order-hub-shell[data-hub-guides="hidden"] [data-guide-desc]:not([data-guide-keep="true"]):not(.order-hub-preview-isolation *),
+.order-hub-shell[data-hub-guides="hidden"] .order-hub-editor-pane section > div:first-child p:not([data-guide-keep="true"]) {
+  display: none !important;
+}
+
 
 
 

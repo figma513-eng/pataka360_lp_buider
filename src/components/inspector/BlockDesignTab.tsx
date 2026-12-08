@@ -32,6 +32,7 @@ import {
   CarouselAspectRatio,
   CatalogCartButtonSize,
   CategoryScrollMode,
+  CategoryVisualVariant,
   FnbImageShape,
   FnbMenuItem,
   HeroProfileVariant,
@@ -855,9 +856,77 @@ export function BlockDesignTab({
       }
 
       case 'category_tabs': {
-        const scrollMode: CategoryScrollMode = c.categoryScrollMode ?? 'vertical';
+        const variant: CategoryVisualVariant = c.categoryVisualVariant ?? 'pill';
+        const scrollMode: CategoryScrollMode =
+          c.categoryScrollMode ??
+          (variant === 'vertical_icon_card'
+            ? 'horizontal'
+            : variant === 'horizontal_icon_chip'
+            ? 'wrap'
+            : 'vertical');
+
+        const handleVariantChange = (nextVariant: CategoryVisualVariant) => {
+          if (nextVariant === 'vertical_icon_card') {
+            updateContent({
+              categoryVisualVariant: 'vertical_icon_card',
+              categoryScrollMode: 'horizontal',
+              categoryActiveBg: '#FCD35D',
+              categoryActiveText: '#1F2937',
+              categoryActiveBorderColor: 'transparent',
+              categoryInactiveBg: '#FFFFFF',
+              categoryInactiveText: '#374151',
+              categoryIconBoxBg: '#FAFAFA',
+              categoryRadius: 16,
+              categoryFontSize: 12,
+              categoryGap: 10,
+            });
+          } else if (nextVariant === 'horizontal_icon_chip') {
+            updateContent({
+              categoryVisualVariant: 'horizontal_icon_chip',
+              categoryScrollMode: 'wrap',
+              categoryActiveBg: '#FFF1EB',
+              categoryActiveText: '#EA580C',
+              categoryActiveBorderColor: '#FB923C',
+              categoryInactiveBg: '#FFFFFF',
+              categoryInactiveText: '#4B5563',
+              categoryIconBoxBg: '#F3F5F9',
+              categoryRadius: 14,
+              categoryFontSize: 12,
+              categoryGap: 10,
+            });
+          } else {
+            updateContent({
+              categoryVisualVariant: 'pill',
+              categoryActiveBg: theme.accentColor || '#EA580C',
+              categoryActiveText: '#FFFFFF',
+              categoryActiveBorderColor: 'transparent',
+              categoryInactiveBg: '#F1F5F9',
+              categoryInactiveText: '#334155',
+              categoryRadius: 9999,
+              categoryFontSize: 13,
+              categoryGap: 8,
+            });
+          }
+        };
+
         return (
           <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#17243D] mb-1.5">
+                Gaya UI Kategori
+              </label>
+              <SegmentedControl<CategoryVisualVariant>
+                columns={3}
+                value={variant}
+                onChange={handleVariantChange}
+                options={[
+                  { id: 'pill', title: 'Tombol Pil', label: 'Pil' },
+                  { id: 'vertical_icon_card', title: 'Kartu Ikon Vertikal', label: 'Kartu' },
+                  { id: 'horizontal_icon_chip', title: 'Chip Ikon Horizontal', label: 'Chip' },
+                ]}
+              />
+            </div>
+
             <div>
               <label className="block text-xs font-semibold text-[#17243D] mb-1.5">
                 {label('desain.field.layoutKategori', 'Arah Geser')}
@@ -879,61 +948,79 @@ export function BlockDesignTab({
                 label="Tinggi Area Slide Vertikal"
                 value={`${c.categoryMaxHeight ?? 112}px`}
                 min={48}
-                max={320}
+                max={360}
                 current={c.categoryMaxHeight ?? 112}
                 onChange={(val) => updateContent({ categoryMaxHeight: val })}
               />
             )}
 
             <SliderRow
-              label="Ukuran Font Tombol"
-              value={`${c.categoryFontSize ?? 13}px`}
+              label="Ukuran Font Label"
+              value={`${c.categoryFontSize ?? (variant === 'pill' ? 13 : 12)}px`}
               min={10}
               max={20}
-              current={c.categoryFontSize ?? 13}
+              current={c.categoryFontSize ?? (variant === 'pill' ? 13 : 12)}
               onChange={(val) => updateContent({ categoryFontSize: val })}
             />
+            {variant === 'pill' && (
+              <>
+                <SliderRow
+                  label="Lebar Tombol (Padding X)"
+                  value={`${c.categoryButtonPaddingX ?? 16}px`}
+                  min={8}
+                  max={32}
+                  current={c.categoryButtonPaddingX ?? 16}
+                  onChange={(val) => updateContent({ categoryButtonPaddingX: val })}
+                />
+                <SliderRow
+                  label="Tinggi Tombol (Padding Y)"
+                  value={`${c.categoryButtonPaddingY ?? 8}px`}
+                  min={4}
+                  max={18}
+                  current={c.categoryButtonPaddingY ?? 8}
+                  onChange={(val) => updateContent({ categoryButtonPaddingY: val })}
+                />
+              </>
+            )}
             <SliderRow
-              label="Lebar Tombol (Padding X)"
-              value={`${c.categoryButtonPaddingX ?? 16}px`}
-              min={8}
-              max={32}
-              current={c.categoryButtonPaddingX ?? 16}
-              onChange={(val) => updateContent({ categoryButtonPaddingX: val })}
-            />
-            <SliderRow
-              label="Tinggi Tombol (Padding Y)"
-              value={`${c.categoryButtonPaddingY ?? 8}px`}
-              min={4}
-              max={18}
-              current={c.categoryButtonPaddingY ?? 8}
-              onChange={(val) => updateContent({ categoryButtonPaddingY: val })}
-            />
-            <SliderRow
-              label="Lengkung Sudut Tombol"
-              value={`${c.categoryRadius ?? 9999}px`}
+              label="Lengkung Sudut"
+              value={`${c.categoryRadius ?? (variant === 'vertical_icon_card' ? 16 : variant === 'horizontal_icon_chip' ? 14 : 9999)}px`}
               min={0}
               max={32}
-              current={Math.min(32, c.categoryRadius ?? 24)}
-              onChange={(val) => updateContent({ categoryRadius: val >= 28 ? 9999 : val })}
+              current={Math.min(
+                32,
+                c.categoryRadius ?? (variant === 'vertical_icon_card' ? 16 : variant === 'horizontal_icon_chip' ? 14 : 24)
+              )}
+              onChange={(val) =>
+                updateContent({
+                  categoryRadius: variant === 'pill' && val >= 28 ? 9999 : val,
+                })
+              }
             />
             <SliderRow
-              label="Jarak Antar Tombol"
-              value={`${c.categoryGap ?? 8}px`}
+              label="Jarak Antar Item"
+              value={`${c.categoryGap ?? (variant === 'pill' ? 8 : 10)}px`}
               min={4}
               max={20}
-              current={c.categoryGap ?? 8}
+              current={c.categoryGap ?? (variant === 'pill' ? 8 : 10)}
               onChange={(val) => updateContent({ categoryGap: val })}
             />
 
             <div className="grid grid-cols-2 gap-2 pt-1">
               <div>
                 <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
-                  Tombol Aktif
+                  Latar Aktif
                 </label>
                 <input
                   type="color"
-                  value={c.categoryActiveBg ?? theme.accentColor ?? '#EA580C'}
+                  value={
+                    c.categoryActiveBg ??
+                    (variant === 'vertical_icon_card'
+                      ? '#FCD35D'
+                      : variant === 'horizontal_icon_chip'
+                      ? '#FFF1EB'
+                      : theme.accentColor ?? '#EA580C')
+                  }
                   onChange={(e) => updateAccentContent({ categoryActiveBg: e.target.value })}
                   className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
                 />
@@ -944,18 +1031,25 @@ export function BlockDesignTab({
                 </label>
                 <input
                   type="color"
-                  value={c.categoryActiveText ?? '#FFFFFF'}
+                  value={
+                    c.categoryActiveText ??
+                    (variant === 'vertical_icon_card'
+                      ? '#1F2937'
+                      : variant === 'horizontal_icon_chip'
+                      ? '#EA580C'
+                      : '#FFFFFF')
+                  }
                   onChange={(e) => updateContent({ categoryActiveText: e.target.value })}
                   className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
                 />
               </div>
               <div>
                 <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
-                  Tombol Normal
+                  Latar Normal
                 </label>
                 <input
                   type="color"
-                  value={c.categoryInactiveBg ?? '#F1F5F9'}
+                  value={c.categoryInactiveBg ?? (variant === 'pill' ? '#F1F5F9' : '#FFFFFF')}
                   onChange={(e) => updateContent({ categoryInactiveBg: e.target.value })}
                   className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
                 />
@@ -966,11 +1060,44 @@ export function BlockDesignTab({
                 </label>
                 <input
                   type="color"
-                  value={c.categoryInactiveText ?? '#334155'}
+                  value={c.categoryInactiveText ?? (variant === 'pill' ? '#334155' : '#4B5563')}
                   onChange={(e) => updateContent({ categoryInactiveText: e.target.value })}
                   className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
                 />
               </div>
+              {variant !== 'pill' && (
+                <>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
+                      Bingkai Aktif
+                    </label>
+                    <input
+                      type="color"
+                      value={
+                        c.categoryActiveBorderColor && c.categoryActiveBorderColor !== 'transparent'
+                          ? c.categoryActiveBorderColor
+                          : '#FB923C'
+                      }
+                      onChange={(e) => updateContent({ categoryActiveBorderColor: e.target.value })}
+                      className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
+                      Kotak Ikon
+                    </label>
+                    <input
+                      type="color"
+                      value={
+                        c.categoryIconBoxBg ??
+                        (variant === 'horizontal_icon_chip' ? '#F3F5F9' : '#FAFAFA')
+                      }
+                      onChange={(e) => updateContent({ categoryIconBoxBg: e.target.value })}
+                      className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                    />
+                  </div>
+                </>
+              )}
             </div>
           </div>
         );

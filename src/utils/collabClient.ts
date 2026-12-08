@@ -106,6 +106,10 @@ export type IncomingCollabEvent =
       timestamp: number;
     }
   | {
+      type: 'collab:pong';
+      ts: number;
+    }
+  | {
       type: 'collab:error';
       code: string;
       message: string;
@@ -113,6 +117,7 @@ export type IncomingCollabEvent =
 
 export interface CollabClientHandlers {
   onSelfConnected?: (connectionId: string) => void;
+  onDisconnected?: () => void;
   onPresenceUpdate?: (projectId: string, peers: CollabPeer[]) => void;
   onCursorUpdate?: (event: Extract<IncomingCollabEvent, { type: 'cursor:update' }>) => void;
   onCanvasSynced?: (event: Extract<IncomingCollabEvent, { type: 'canvas:synced' }>) => void;
@@ -131,19 +136,75 @@ interface QueuedCanvasPatch {
   touchedBlockId?: string | null;
 }
 
+function getOrCreateCollabTabId(): string {
+  if (typeof window === 'undefined') {
+    return `tab-${Math.random().toString(36).slice(2, 10)}`;
+  }
+  const storageKey = 'lynk_collab_tab_id';
+  try {
+    const existing = window.sessionStorage.getItem(storageKey);
+    if (existing && existing.trim()) return existing.trim().slice(0, 80);
+    const created =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    window.sessionStorage.setItem(storageKey, created);
+    return created;
+  } catch {
+    return `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
 export class CollabSocketClient {
   private ws: WebSocket | null = null;
   private disposed = false;
   private reconnectTimer: number | null = null;
+  private pingTimer: number | null = null;
   private reconnectDelayMs = 1000;
   private hasConnectedOnce = false;
   private activeProjectId: string | null = null;
   private activeBlockId: string | null = null;
   private pendingPatch: QueuedCanvasPatch | null = null;
   private handlers: CollabClientHandlers;
+  private readonly tabId: string;
+  private readonly handlePageHideBound: () => void;
 
   constructor(handlers: CollabClientHandlers) {
     this.handlers = handlers;
+    this.tabId = getOrCreateCollabTabId();
+    this.handlePageHideBound = () => {
+      this.sendRaw({ type: 'room:leave' });
+      if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+        try {
+          this.ws.close(1000, 'pagehide');
+        } catch {
+          // ignore
+        }
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', this.handlePageHideBound);
+      window.addEventListener('beforeunload', this.handlePageHideBound);
+    }
+  }
+
+  private startPingLoop(): void {
+    this.stopPingLoop();
+    if (typeof window === 'undefined') return;
+    this.pingTimer = window.setInterval(() => {
+      if (this.disposed) {
+        this.stopPingLoop();
+        return;
+      }
+      this.sendRaw({ type: 'collab:ping' });
+    }, 12_000);
+  }
+
+  private stopPingLoop(): void {
+    if (this.pingTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
   }
 
   updateHandlers(handlers: CollabClientHandlers): void {
@@ -161,20 +222,21 @@ export class CollabSocketClient {
     }
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${protocol}//${window.location.host}/ws/collab`;
+    const url = `${protocol}//${window.location.host}/ws/collab?tabId=${encodeURIComponent(this.tabId)}`;
 
     try {
       const socket = new WebSocket(url);
       this.ws = socket;
 
       socket.onopen = () => {
-        if (this.disposed) {
+        if (this.disposed || this.ws !== socket) {
           socket.close();
           return;
         }
         const wasReconnect = this.hasConnectedOnce;
         this.hasConnectedOnce = true;
         this.reconnectDelayMs = 1000;
+        this.startPingLoop();
         if (this.activeProjectId) {
           this.sendRaw({
             type: 'room:join',
@@ -199,7 +261,7 @@ export class CollabSocketClient {
       };
 
       socket.onmessage = (msg) => {
-        if (this.disposed || typeof msg.data !== 'string') return;
+        if (this.disposed || this.ws !== socket || typeof msg.data !== 'string') return;
         let parsed: IncomingCollabEvent | null = null;
         try {
           parsed = JSON.parse(msg.data) as IncomingCollabEvent;
@@ -211,6 +273,8 @@ export class CollabSocketClient {
         switch (parsed.type) {
           case 'collab:connected':
             this.handlers.onSelfConnected?.(parsed.self.connectionId);
+            break;
+          case 'collab:pong':
             break;
           case 'presence:update':
             this.handlers.onPresenceUpdate?.(parsed.projectId, parsed.peers);
@@ -246,9 +310,11 @@ export class CollabSocketClient {
       socket.onclose = () => {
         if (this.ws === socket) {
           this.ws = null;
-        }
-        if (!this.disposed) {
-          this.scheduleReconnect();
+          this.stopPingLoop();
+          if (!this.disposed) {
+            this.handlers.onDisconnected?.();
+            this.scheduleReconnect();
+          }
         }
       };
 
@@ -355,13 +421,19 @@ export class CollabSocketClient {
   dispose(): void {
     this.disposed = true;
     this.pendingPatch = null;
+    this.stopPingLoop();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', this.handlePageHideBound);
+      window.removeEventListener('beforeunload', this.handlePageHideBound);
+    }
     if (this.reconnectTimer !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
     if (this.ws) {
+      this.sendRaw({ type: 'room:leave' });
       try {
-        this.ws.close();
+        this.ws.close(1000, 'dispose');
       } catch {
         // ignore
       }

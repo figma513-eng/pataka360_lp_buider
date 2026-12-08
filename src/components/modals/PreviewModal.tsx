@@ -73,6 +73,24 @@ import {
 import { BuyerCourierEstimatorWidget } from '../CourierMapComponents';
 import { sanitizeExternalUrl } from '../../utils/urlHelpers';
 import { DevicePreset } from '../../utils/devicePresets';
+import { FlowScreenId } from '../../types/builder';
+import {
+  BuyerTransactionSession,
+  clearTransactionSession,
+  generateOrderCode,
+  getSplashSeenSessionKey,
+  loadTransactionSession,
+  resolveProjectFlowConfig,
+  saveTransactionSession,
+  shouldSkipSplashForLiveVisit,
+} from '../../utils/flowConfig';
+import {
+  FlowPaymentConfirmScreen,
+  FlowPaymentMethodScreen,
+  FlowPaymentSuccessScreen,
+  FlowPendingTransactionBanner,
+  FlowSplashOverlay,
+} from '../FlowRuntimeScreens';
 import { trackAnalyticsEvent } from '../../utils/analyticsClient';
 import {
   extractBlockSearchText,
@@ -212,8 +230,8 @@ import {
 } from '../../utils/whatsappFormatRenderer';
 import type { BuilderSubPage } from '../../types/builder';
 import {
-  parseCssColor,
-  rgbToHex,
+  deepScanTopEdgeColor,
+  resolveTopSurfaceHexFromBlockConfig,
   sampleTopEdgePhotoColor,
 } from '../../utils/mobileBrowserChrome';
 
@@ -221,8 +239,12 @@ type PreviewSubPage =
   | { type: 'home' }
   | { type: 'detail'; blockId: string; itemId: string }
   | { type: 'cart'; blockId?: string }
+  | { type: 'payment_method' }
+  | { type: 'payment_confirm' }
+  | { type: 'payment_success' }
   | { type: 'consult'; block?: BuilderBlock | null }
-  | { type: 'combined'; focus?: 'belanja' | 'konsultasi' };
+  | { type: 'combined'; focus?: 'belanja' | 'konsultasi' }
+  | { type: 'business_profile'; blockId?: string };
 
 function findBlockById(
   blocks: BuilderBlock[],
@@ -484,6 +506,12 @@ export interface PageRuntimeRendererProps {
     totalAmount: number;
     orderTypeSummary: FloatingOrderTypeSummaryItem[];
   };
+  /** Optional initial sub-page ID for multi-screen Flow Board rendering */
+  initialSubPageId?: string | null;
+  /** Optional Flow screen lock/jump for Flow Board & Editor iOS/Android interactive preview */
+  previewFlowScreen?: FlowScreenId | null;
+  /** Increment to replay Splash Screen transition in iOS/Android/Preview */
+  replaySplashNonce?: number;
 }
 
 export function PageRuntimeRenderer({
@@ -502,12 +530,34 @@ export function PageRuntimeRenderer({
   onNavigationStateChange,
   alwaysShowFloatingPreview = false,
   previewFloatingCapsuleOverride,
+  initialSubPageId = null,
+  previewFlowScreen = null,
+  replaySplashNonce = 0,
 }: PageRuntimeRendererProps) {
   const isLive = mode === 'live';
   const isItemPreview = mode === 'item_preview';
   const isEmbeddedPreview = mode === 'embedded_preview';
   const isPreviewModal = mode === 'preview' || isEmbeddedPreview;
   const overlayPos = isLive ? 'fixed' : 'absolute';
+  const flowConfig = useMemo(() => resolveProjectFlowConfig(project), [project]);
+  const [activeTxSession, setActiveTxSession] = useState<BuyerTransactionSession | null>(() => {
+    if (!isLive) return null;
+    return loadTransactionSession(projectId);
+  });
+  const [selectedFlowPaymentId, setSelectedFlowPaymentId] = useState<string>(() => {
+    const enabled = flowConfig.paymentMethods.filter((m) => m.enabled);
+    return enabled[0]?.id || flowConfig.paymentMethods[0]?.id || 'pay_bank_bca';
+  });
+  const [splashVisible, setSplashVisible] = useState<boolean>(() => {
+    if (previewFlowScreen === 'splash') return true;
+    if (previewFlowScreen) return false;
+    if (!flowConfig.splash.enabled) return false;
+    if (isLive) {
+      return !shouldSkipSplashForLiveVisit(projectId, flowConfig.splash);
+    }
+    return false;
+  });
+  const [splashFading, setSplashFading] = useState(false);
   const [submittedForms, setSubmittedForms] = useState<Record<string, boolean>>({});
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('mobile-440');
   const [previewSize, setPreviewSize] = useState<{ width: number; height: number }>(() => {
@@ -529,8 +579,22 @@ export function PageRuntimeRenderer({
   const [activeNavSheetId, setActiveNavSheetId] = useState<string | null>(null);
   const [activeCurvedNavId, setActiveCurvedNavId] = useState<string | null>(null);
   const [sheetEntered, setSheetEntered] = useState(false);
-  const [subPage, setSubPage] = useState<PreviewSubPage>({ type: 'home' });
-  const [pageHistory, setPageHistory] = useState<string[]>(['home']);
+  const [subPage, setSubPage] = useState<PreviewSubPage>(() => {
+    if (previewFlowScreen === 'checkout') return { type: 'cart' };
+    if (previewFlowScreen === 'payment_method') return { type: 'payment_method' };
+    if (previewFlowScreen === 'payment_confirm') return { type: 'payment_confirm' };
+    if (previewFlowScreen === 'payment_success') return { type: 'payment_success' };
+    if (isLive) {
+      const savedTx = loadTransactionSession(projectId);
+      if (savedTx && (savedTx.step === 'payment_method' || savedTx.step === 'payment_confirm')) {
+        return { type: savedTx.step };
+      }
+    }
+    return { type: 'home' };
+  });
+  const [pageHistory, setPageHistory] = useState<string[]>(() =>
+    initialSubPageId ? ['home', initialSubPageId] : ['home']
+  );
   const cartStorageKey = `idea_cart_v1_${projectId || 'default'}`;
   const [activeItemIdByBlockId, setActiveItemIdByBlockId] = useState<Record<string, string>>({});
   const [cart, setCart] = useState<CartEntry[]>(() => {
@@ -614,6 +678,83 @@ export function PageRuntimeRenderer({
     [bottomNavbar.items]
   );
 
+  // Sync Splash Screen lifecycle (Live Web auto fade-out + Editor replay support)
+  useEffect(() => {
+    if (previewFlowScreen === 'splash') {
+      setSplashVisible(true);
+      setSplashFading(false);
+      return;
+    }
+    if (!splashVisible) return;
+    const duration = Math.max(500, Math.min(3500, flowConfig.splash.durationMs || 1100));
+    const fadeTimer = window.setTimeout(() => setSplashFading(true), duration);
+    const hideTimer = window.setTimeout(() => {
+      setSplashVisible(false);
+      setSplashFading(false);
+      if (isLive && flowConfig.splash.oncePerSession) {
+        try {
+          window.sessionStorage.setItem(getSplashSeenSessionKey(projectId), '1');
+        } catch {
+          // ignore
+        }
+      }
+    }, duration + 320);
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, [splashVisible, previewFlowScreen, flowConfig.splash.durationMs, flowConfig.splash.oncePerSession, isLive, projectId]);
+
+  const lastReplaySplashRef = useRef(replaySplashNonce);
+  useEffect(() => {
+    if (replaySplashNonce === lastReplaySplashRef.current) return;
+    lastReplaySplashRef.current = replaySplashNonce;
+    setSplashFading(false);
+    setSplashVisible(true);
+  }, [replaySplashNonce]);
+
+  // Sync external previewFlowScreen & initialSubPageId changes (Flow Board & Editor iOS/Android switcher)
+  useEffect(() => {
+    if (!previewFlowScreen) return;
+    if (previewFlowScreen === 'splash') {
+      setSubPage({ type: 'home' });
+      setSplashVisible(true);
+      setSplashFading(false);
+      return;
+    }
+    setSplashVisible(false);
+    setSplashFading(false);
+    if (previewFlowScreen === 'checkout') {
+      setSubPage({ type: 'cart' });
+    } else if (previewFlowScreen === 'payment_method') {
+      setSubPage({ type: 'payment_method' });
+    } else if (previewFlowScreen === 'payment_confirm') {
+      setSubPage({ type: 'payment_confirm' });
+    } else if (previewFlowScreen === 'payment_success') {
+      setSubPage({ type: 'payment_success' });
+    } else {
+      setSubPage({ type: 'home' });
+    }
+  }, [previewFlowScreen]);
+
+  useEffect(() => {
+    if (initialSubPageId) {
+      setPageHistory(['home', initialSubPageId]);
+    } else if (previewFlowScreen && previewFlowScreen !== 'subpages') {
+      setPageHistory(['home']);
+    }
+  }, [initialSubPageId, previewFlowScreen]);
+
+  const persistTxSession = (next: BuyerTransactionSession | null) => {
+    setActiveTxSession(next);
+    if (!isLive) return;
+    if (next) {
+      saveTransactionSession(projectId, next);
+    } else {
+      clearTransactionSession(projectId);
+    }
+  };
+
   useEffect(() => {
     return () => {
       if (sheetCloseTimerRef.current !== null) {
@@ -690,7 +831,7 @@ export function PageRuntimeRenderer({
     const clean = (targetPageId || 'home').trim();
     closeBottomSheet();
     setSubPage({ type: 'home' });
-    if (clean === 'home') {
+    if (clean === 'home' || !flowConfig.screens.subpages) {
       setPageHistory(['home']);
     } else if (projectPages.some((p) => p.id === clean)) {
       setPageHistory((prev) =>
@@ -1108,6 +1249,17 @@ export function PageRuntimeRenderer({
     document.body.appendChild(a);
     a.click();
     a.remove();
+  };
+
+  const openHeroBarProfile = (heroBlk: BuilderBlock) => {
+    const customPageId = (heroBlk.content.heroBarProfilePageId || '').trim();
+    if (customPageId && projectPages.some((p) => p.id === customPageId)) {
+      openCustomPage(customPageId);
+      return;
+    }
+    closeBottomSheet();
+    setSubPage({ type: 'business_profile', blockId: heroBlk.id });
+    setTimeout(scrollToTop, 10);
   };
 
   const totalCartAmount = useMemo(
@@ -1746,61 +1898,119 @@ export function PageRuntimeRenderer({
                 </div>
               )}
             </div>
-            {ucQty > 0 ? (
-              <div
-                style={{ borderColor: uc.accentColor }}
-                className="inline-flex items-center gap-1 rounded-full border bg-white px-1 py-0.5 shadow-xs"
-              >
-                <button
-                  type="button"
-                  onClick={() => updateCartQty(`${block.id}::${uc.itemId}::`, -1)}
-                  className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"
-                >
-                  <Minus className="w-3 h-3" />
-                </button>
-                <span className="text-xs font-bold min-w-[18px] text-center tabular-nums">
-                  {ucQty}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => addToCart(block.id, ucCatalogItem, '', 1)}
-                  style={{ backgroundColor: uc.accentColor }}
-                  className="w-6 h-6 rounded-full text-white flex items-center justify-center cursor-pointer"
-                >
-                  <Plus className="w-3 h-3" />
-                </button>
-              </div>
-            ) : (
-              (() => {
-                const ucBtnStyle = resolveItemButtonStyle(globalCartCheckout, block.id);
-                const ucBg = ucBtnStyle?.bgColor?.trim() || uc.accentColor;
-                const ucText =
-                  ucBtnStyle?.textColor?.trim() || resolveButtonContrastText(ucBg, '#FFFFFF');
-                const ucIconColor = ucBtnStyle?.iconColor?.trim() || ucText;
+            {(() => {
+              const ucSynced = resolveStandaloneToolButtonStyle({
+                blockId: block.id,
+                blockOrderButtonId: block.content.actionOrderButtonId,
+                cartCheckout: globalCartCheckout,
+                theme: project.theme,
+                fallbackLabel: uc.buttonLabel,
+                fallbackBg: uc.accentColor,
+                fallbackIcon: 'shopping-cart',
+                preferBlockBgOverCenter: Boolean(block.content.universalCartAccentColor?.trim()),
+              });
+              if (!ucSynced.enabled) return null;
+              const triggerUniversalCartAction = () => {
+                if (ucSynced.destination === 'direct_wa') {
+                  const waContact = resolveItemWaContact(
+                    globalCartCheckout,
+                    block.id,
+                    resolveWhatsappCenter(project).mainPhone,
+                    block.id,
+                    ucSynced.linkedOrderBtn?.id
+                  );
+                  const rawPhone =
+                    waContact.phone?.trim() ||
+                    resolveWhatsappCenter(project).mainPhone ||
+                    '6281234567890';
+                  const digits = normalizeWhatsappNumber(rawPhone);
+                  const msg = buildDirectWaOrderMessage({
+                    template:
+                      block.content.actionOrderMessage ||
+                      ucSynced.linkedOrderBtn?.waMessageTemplate,
+                    orderTypeLabel: ucSynced.linkedOrderBtn?.label || ucSynced.label,
+                    productTitle: uc.name,
+                    productPrice: uc.price,
+                    storeName: globalCartCheckout.storeName?.trim() || project.title,
+                  });
+                  const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+                  const numericPrice = Number(String(uc.price || '').replace(/[^\d]/g, '')) || undefined;
+                  recordPreviewWaClick(`${ucSynced.label} · ${uc.name}`, waHref, numericPrice);
+                  const a = document.createElement('a');
+                  a.href = waHref;
+                  a.target = '_blank';
+                  a.rel = 'noopener noreferrer';
+                  a.click();
+                  return;
+                }
+                addToCart(block.id, ucCatalogItem, '', 1);
+              };
+              if (ucQty > 0 && ucSynced.destination !== 'direct_wa') {
                 return (
-                  <button
-                    type="button"
-                    onClick={() => addToCart(block.id, ucCatalogItem, '', 1)}
-                    style={{ backgroundColor: ucBg, color: ucText }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold shadow-xs cursor-pointer"
+                  <div
+                    style={{ borderColor: ucSynced.bgColor }}
+                    className="inline-flex items-center gap-1 rounded-full border bg-white px-1 py-0.5 shadow-xs"
                   >
-                    {ucBtnStyle?.icon ? (
-                      <OrderButtonIcon
-                        icon={ucBtnStyle.icon}
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={{ color: ucIconColor }}
-                      />
-                    ) : (
-                      <ShoppingCart
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={{ color: ucIconColor }}
-                      />
-                    )}
-                    <span>{ucBtnStyle?.label?.trim() || uc.buttonLabel}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => updateCartQty(`${block.id}::${uc.itemId}::`, -1)}
+                      className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <span className="text-xs font-bold min-w-[18px] text-center tabular-nums">
+                      {ucQty}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={triggerUniversalCartAction}
+                      style={{ backgroundColor: ucSynced.bgColor, color: ucSynced.textColor }}
+                      className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
                 );
-              })()
-            )}
+              }
+              const ucHasPad = ucSynced.paddingX !== undefined || ucSynced.paddingY !== undefined;
+              const ucBtnStyle: React.CSSProperties = {
+                backgroundColor: ucSynced.bgColor,
+                color: ucSynced.textColor,
+                ...(ucSynced.iconOnly
+                  ? ucHasPad
+                    ? {
+                        paddingLeft: ucSynced.paddingX ?? 10,
+                        paddingRight: ucSynced.paddingX ?? 10,
+                        paddingTop: ucSynced.paddingY ?? 10,
+                        paddingBottom: ucSynced.paddingY ?? 10,
+                      }
+                    : { width: 34, height: 34, padding: 0 }
+                  : {
+                      paddingLeft: ucSynced.paddingX ?? 12,
+                      paddingRight: ucSynced.paddingX ?? 12,
+                      paddingTop: ucSynced.paddingY ?? 6,
+                      paddingBottom: ucSynced.paddingY ?? 6,
+                    }),
+              };
+              return (
+                <button
+                  type="button"
+                  aria-label={ucSynced.label}
+                  onClick={triggerUniversalCartAction}
+                  style={ucBtnStyle}
+                  className="inline-flex items-center justify-center gap-1 rounded-full text-xs font-bold shadow-xs cursor-pointer"
+                >
+                  {ucSynced.icon !== 'none' && (
+                    <OrderButtonIcon
+                      icon={ucSynced.icon}
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: ucSynced.iconColor }}
+                    />
+                  )}
+                  {!ucSynced.iconOnly && <span>{ucSynced.label}</span>}
+                </button>
+              );
+            })()}
           </div>
         )}
         {flowFooterTools.length > 0 && (
@@ -2955,6 +3165,9 @@ export function PageRuntimeRenderer({
             preferBlockBgOverCenter: false,
           })
         : null;
+      if (cartSync && !cartSync.enabled) {
+        return null;
+      }
       const btnLabel =
         cartSync && (cartSync.hasCustomItemStyle || !block.content.label?.trim())
           ? cartSync.label
@@ -4153,6 +4366,7 @@ export function PageRuntimeRenderer({
       return (
         <div key={block.id} style={style}>
           <TrainingCatalogCard
+            blockId={block.id}
             content={block.content}
             borderRadius={s.borderRadius}
             cardBg={project.theme.cardBg}
@@ -4160,6 +4374,8 @@ export function PageRuntimeRenderer({
             textColor={resolvedTextColor}
             accentColor={project.theme.accentColor}
             align={s.align}
+            cartCheckout={globalCartCheckout}
+            theme={project.theme}
             onTrackWaClick={(label, href, orderVal) =>
               recordPreviewWaClick(label, href, orderVal)
             }
@@ -4210,6 +4426,7 @@ export function PageRuntimeRenderer({
             onOpenCart={() => setSubPage({ type: 'cart' })}
             onOpenWa={() => openHeroBarWa(block)}
             onOpenConsult={() => openFirstConsultOrWa(block)}
+            onOpenProfile={() => openHeroBarProfile(block)}
           />
         </div>
       );
@@ -4880,58 +5097,60 @@ export function PageRuntimeRenderer({
                 </div>
               </div>
             )}
-            <div
-              className={`shrink-0 flex items-center ${
-                !showInfo ? `w-full ${standaloneJustify}` : ''
-              }`}
-            >
-              {qty > 0 && linkedOrderBtn?.destination !== 'direct_wa' ? (
-                <div
-                  style={{ borderColor: accent }}
-                  className="inline-flex items-center gap-1.5 rounded-full border bg-white px-1.5 py-1 shadow-xs"
-                >
-                  <button
-                    type="button"
-                    onClick={() => updateCartQty(`${block.id}::${itemId}::`, -1)}
-                    className="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer"
-                    aria-label="Kurangi"
+            {synced.enabled && (
+              <div
+                className={`shrink-0 flex items-center ${
+                  !showInfo ? `w-full ${standaloneJustify}` : ''
+                }`}
+              >
+                {qty > 0 && linkedOrderBtn?.destination !== 'direct_wa' ? (
+                  <div
+                    style={{ borderColor: accent }}
+                    className="inline-flex items-center gap-1.5 rounded-full border bg-white px-1.5 py-1 shadow-xs"
                   >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <span className="text-xs font-bold text-slate-900 min-w-[18px] text-center tabular-nums">
-                    {qty}
-                  </span>
+                    <button
+                      type="button"
+                      onClick={() => updateCartQty(`${block.id}::${itemId}::`, -1)}
+                      className="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer"
+                      aria-label="Kurangi"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <span className="text-xs font-bold text-slate-900 min-w-[18px] text-center tabular-nums">
+                      {qty}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={triggerCartButtonAction}
+                      style={{ backgroundColor: accent, color: synced.textColor }}
+                      className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
+                      aria-label="Tambah"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
+                    aria-label={btnLabel}
                     onClick={triggerCartButtonAction}
-                    style={{ backgroundColor: accent, color: synced.textColor }}
-                    className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
-                    aria-label="Tambah"
+                    style={actionBtnStyle}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
+                      !showInfo && !synced.iconOnly && synced.paddingX === undefined ? 'w-full' : ''
+                    }`}
                   >
-                    <Plus className="w-3 h-3" />
+                    {synced.icon !== 'none' && (
+                      <OrderButtonIcon
+                        icon={synced.icon}
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: synced.iconColor }}
+                      />
+                    )}
+                    {!synced.iconOnly && <span>{btnLabel}</span>}
                   </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  aria-label={btnLabel}
-                  onClick={triggerCartButtonAction}
-                  style={actionBtnStyle}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
-                    !showInfo && !synced.iconOnly && synced.paddingX === undefined ? 'w-full' : ''
-                  }`}
-                >
-                  {synced.icon !== 'none' && (
-                    <OrderButtonIcon
-                      icon={synced.icon}
-                      className="w-3.5 h-3.5 shrink-0"
-                      style={{ color: synced.iconColor }}
-                    />
-                  )}
-                  {!synced.iconOnly && <span>{btnLabel}</span>}
-                </button>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       );
@@ -5677,6 +5896,7 @@ export function PageRuntimeRenderer({
                   onOpenCart={() => setSubPage({ type: 'cart' })}
                   onOpenWa={() => openHeroBarWa(secondaryHeroBar)}
                   onOpenConsult={() => openFirstConsultOrWa(secondaryHeroBar)}
+                  onOpenProfile={() => openHeroBarProfile(secondaryHeroBar)}
                 />
               </div>
             );
@@ -5703,6 +5923,7 @@ export function PageRuntimeRenderer({
                   onOpenCart={() => setSubPage({ type: 'cart' })}
                   onOpenWa={() => openHeroBarWa(secondaryHeroBar)}
                   onOpenConsult={() => openFirstConsultOrWa(secondaryHeroBar)}
+                  onOpenProfile={() => openHeroBarProfile(secondaryHeroBar)}
                 />
               </div>
             </div>
@@ -5814,6 +6035,17 @@ export function PageRuntimeRenderer({
                   : ''
               }`}
             >
+              {activeTxSession &&
+                (activeTxSession.step === 'payment_method' ||
+                  activeTxSession.step === 'payment_confirm') &&
+                !previewFlowScreen && (
+                  <FlowPendingTransactionBanner
+                    session={activeTxSession}
+                    accentColor={project.theme.accentColor}
+                    onResume={() => setSubPage({ type: activeTxSession.step })}
+                    onDismiss={() => persistTxSession(null)}
+                  />
+                )}
               {currentCustomPage && currentCustomPage.showBackButton !== false && (
                 <div
                   style={{ top: !isLive && topSafeInsetPx > 0 ? `${topSafeInsetPx}px` : '0px' }}
@@ -6227,6 +6459,185 @@ export function PageRuntimeRenderer({
                     )}
                   </div>
                 </div>
+              </div>
+            );
+          })()}
+
+          {subPage.type === 'business_profile' && (() => {
+            const heroBlk = subPage.blockId
+              ? findBlockById(project.blocks, subPage.blockId, bottomNavbar.items, projectPages)
+              : project.blocks.find((b) => b.type === 'hero_profile') ?? null;
+            const storeName =
+              globalCartCheckout.storeName?.trim() ||
+              heroBlk?.content.heroTitle?.trim() ||
+              project.title ||
+              'Profil Usaha';
+            const logoUrl = heroBlk?.content.heroLogoImage?.trim() || '';
+            const monogram = storeName
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((w) => w[0]?.toUpperCase() || '')
+              .join('') || 'PU';
+            const subtitle =
+              heroBlk?.content.heroSubtitle?.trim() ||
+              'Informasi lengkap usaha, jam operasional, lokasi, dan kontak resmi kami.';
+            const hours = heroBlk?.content.heroHours?.trim() || '';
+            const rating = heroBlk?.content.heroRating?.trim() || '';
+            const storeLoc = globalCartCheckout.storeLocation;
+            const address =
+              storeLoc?.address?.trim() ||
+              storeLoc?.label?.trim() ||
+              heroBlk?.content.heroLocation?.trim() ||
+              '';
+            const mapHref =
+              storeLoc && typeof storeLoc.lat === 'number' && typeof storeLoc.lng === 'number'
+                ? `https://www.google.com/maps/search/?api=1&query=${storeLoc.lat},${storeLoc.lng}`
+                : address
+                ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+                : '';
+            const accent = project.theme.accentColor || '#00A873';
+            const waCenter = resolveWhatsappCenter(project);
+            const primaryWa =
+              heroBlk?.content.heroBarWaNumber?.trim() ||
+              globalCartCheckout.whatsappNumber?.trim() ||
+              waCenter.mainPhone ||
+              '';
+            const waContacts = (globalCartCheckout.waContacts ?? []).filter((w) =>
+              Boolean(w.phone?.trim())
+            );
+
+            return (
+              <div className={`app-container w-full max-w-[576px] mx-auto box-border ${containerPaddingClass} pb-10 space-y-4`}>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubPage({ type: 'home' });
+                      scrollToTop();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-2xs cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Kembali</span>
+                  </button>
+                  <span className="text-xs font-bold text-slate-500">Profil Usaha</span>
+                </div>
+
+                {/* Kartu Profil Utama */}
+                <div className="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
+                  <div
+                    style={{ backgroundColor: heroBlk?.content.heroBarBg || accent }}
+                    className="h-20 relative"
+                  />
+                  <div className="px-4 pb-5 -mt-9 relative">
+                    <div
+                      style={{
+                        backgroundColor: logoUrl ? '#FFFFFF' : heroBlk?.content.heroLogoBg || '#0F172A',
+                        color: heroBlk?.content.heroLogoColor || '#FFFFFF',
+                      }}
+                      className="w-16 h-16 rounded-2xl border-4 border-white shadow-md overflow-hidden flex items-center justify-center font-black text-lg"
+                    >
+                      {logoUrl ? (
+                        <img
+                          src={logoUrl}
+                          alt={storeName}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span>{monogram}</span>
+                      )}
+                    </div>
+
+                    <div className="mt-3 space-y-1">
+                      <h2 className="text-lg font-extrabold text-slate-900 leading-tight">
+                        {storeName}
+                      </h2>
+                      <p className="text-xs text-slate-600 leading-relaxed">{subtitle}</p>
+                    </div>
+
+                    {(hours || rating) && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {rating && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-[11px] font-bold text-amber-700">
+                            ★ {rating}
+                          </span>
+                        )}
+                        {hours && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-semibold text-emerald-700">
+                            {hours}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Lokasi & Alamat Usaha */}
+                {address && (
+                  <div className="rounded-2xl bg-white border border-slate-200/80 p-4 space-y-2.5 shadow-2xs">
+                    <div className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">
+                      Lokasi Usaha
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">{address}</p>
+                    {mapHref && (
+                      <a
+                        href={mapHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: accent, borderColor: `${accent}44`, backgroundColor: `${accent}10` }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold"
+                      >
+                        <span>Buka di Google Maps →</span>
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                {/* Kontak Resmi / Admin WhatsApp */}
+                {(primaryWa || waContacts.length > 0) && (
+                  <div className="rounded-2xl bg-white border border-slate-200/80 p-4 space-y-2.5 shadow-2xs">
+                    <div className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">
+                      Hubungi Kami
+                    </div>
+                    <div className="space-y-2">
+                      {waContacts.length > 0 ? (
+                        waContacts.map((ct) => {
+                          const cleanPhone = normalizeWhatsappNumber(ct.phone);
+                          const waHref = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                            `Halo ${storeName}, saya ingin bertanya.`
+                          )}`;
+                          return (
+                            <a
+                              key={ct.id}
+                              href={waHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ backgroundColor: accent }}
+                              className="w-full py-2.5 px-3.5 rounded-xl text-white text-xs font-bold flex items-center justify-between gap-2 shadow-xs"
+                            >
+                              <span className="truncate">{ct.name || 'Admin WhatsApp'}</span>
+                              <span className="text-[11px] opacity-90 shrink-0">Chat WA →</span>
+                            </a>
+                          );
+                        })
+                      ) : (
+                        <a
+                          href={`https://wa.me/${normalizeWhatsappNumber(primaryWa)}?text=${encodeURIComponent(
+                            `Halo ${storeName}, saya ingin bertanya.`
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ backgroundColor: accent }}
+                          className="w-full py-2.5 px-3.5 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
+                        >
+                          <span>Hubungi via WhatsApp</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -6974,7 +7385,9 @@ export function PageRuntimeRenderer({
                                         </div>
                                       )}
 
-                                      {activeOpt.courierEstimator?.enabled && (
+                                      {globalCartCheckout.storeLocation?.enabled !== false &&
+                                        globalCartCheckout.storeLocation?.shippingEstimatorEnabled !== false &&
+                                        activeOpt.courierEstimator?.enabled && (
                                         <BuyerCourierEstimatorWidget
                                           config={resolveCourierEstimatorConfig(
                                             activeOpt,
@@ -7713,8 +8126,137 @@ export function PageRuntimeRenderer({
                       };
 
                       const primaryGroup = cartStoreGroups[0];
+                      const needsAppPaymentStep =
+                        flowConfig.screens.payment_method || flowConfig.screens.payment_confirm;
+                      const enabledPayMethods = flowConfig.paymentMethods.filter((m) => m.enabled);
+                      const chosenPayMethod =
+                        enabledPayMethods.find((m) => m.id === selectedFlowPaymentId) ??
+                        enabledPayMethods[0];
+
+                      const buildOrderSession = (
+                        step: BuyerTransactionSession['step']
+                      ): BuyerTransactionSession => ({
+                        orderId: activeTxSession?.orderId || generateOrderCode(),
+                        step,
+                        totalAmount: totalCartAmount,
+                        itemCount: totalCartCount,
+                        selectedPaymentId: chosenPayMethod?.id || 'pay_bank_bca',
+                        selectedPaymentLabel: chosenPayMethod?.label || 'Transfer Bank',
+                        customerName:
+                          customFieldValues.name ||
+                          customFieldValues.nama ||
+                          customer.name ||
+                          '',
+                        senderName:
+                          activeTxSession?.senderName ||
+                          customFieldValues.name ||
+                          customFieldValues.nama ||
+                          customer.name ||
+                          '',
+                        waUrl: cartWaUrl,
+                        waMessage: primaryGroup?.waMessage || '',
+                        createdAt: activeTxSession?.createdAt || Date.now(),
+                        updatedAt: Date.now(),
+                      });
+
                       return cartStoreGroups.length <= 1 ? (
                         <div className="space-y-2">
+                          {/* Inline Payment Method selector in Checkout when app_payment is ON and dedicated payment_method screen is OFF */}
+                          {flowConfig.screens.payment_confirm &&
+                            !flowConfig.screens.payment_method &&
+                            enabledPayMethods.length > 0 && (
+                              <div className="space-y-1.5 pb-1">
+                                <div className="text-[11px] font-bold opacity-80">
+                                  Metode Pembayaran
+                                </div>
+                                <div className="grid grid-cols-1 gap-1.5">
+                                  {enabledPayMethods.map((m) => {
+                                    const active = m.id === chosenPayMethod?.id;
+                                    return (
+                                      <button
+                                        key={m.id}
+                                        type="button"
+                                        onClick={() => setSelectedFlowPaymentId(m.id)}
+                                        style={{
+                                          borderColor: active
+                                            ? project.theme.accentColor
+                                            : project.theme.borderColor,
+                                        }}
+                                        className={`w-full px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 text-[11px] cursor-pointer transition-all ${
+                                          active
+                                            ? 'bg-emerald-50/70 font-bold text-slate-900'
+                                            : 'bg-white/60 opacity-85 hover:opacity-100'
+                                        }`}
+                                      >
+                                        <span className="truncate">{m.label}</span>
+                                        {m.bankOrProvider && (
+                                          <span className="text-[10px] opacity-65 shrink-0">
+                                            {m.bankOrProvider}
+                                          </span>
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                          {needsAppPaymentStep ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!validateCheckout(primaryGroup?.rawPhone)) return;
+                                if (isItemPreview) {
+                                  showToast('Alur pembayaran siap digunakan (Pratinjau Item)');
+                                  return;
+                                }
+                                if (flowConfig.screens.payment_method) {
+                                  const nextTx = buildOrderSession('payment_method');
+                                  persistTxSession(nextTx);
+                                  setSubPage({ type: 'payment_method' });
+                                  scrollToTop();
+                                  return;
+                                }
+                                if (
+                                  chosenPayMethod?.type === 'cod' ||
+                                  chosenPayMethod?.type === 'wa_confirm'
+                                ) {
+                                  const nextTx = buildOrderSession('payment_success');
+                                  persistTxSession(nextTx);
+                                  recordPreviewWaClick(
+                                    `Order ${chosenPayMethod.label} (${totalCartCount} item)`,
+                                    cartWaUrl,
+                                    totalCartAmount
+                                  );
+                                  setCartOrderSent(true);
+                                  if (flowConfig.screens.payment_success) {
+                                    setSubPage({ type: 'payment_success' });
+                                    scrollToTop();
+                                  }
+                                  return;
+                                }
+                                const nextTx = buildOrderSession('payment_confirm');
+                                persistTxSession(nextTx);
+                                setSubPage({ type: 'payment_confirm' });
+                                scrollToTop();
+                              }}
+                              style={
+                                useGlobalCheckout && globalCartCheckout.checkoutAccentColor
+                                  ? { backgroundColor: globalCartCheckout.checkoutAccentColor }
+                                  : { backgroundColor: project.theme.accentColor }
+                              }
+                              className="w-full py-3 px-4 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm hover:opacity-95 transition-all cursor-pointer"
+                            >
+                              <ShoppingCart className="w-4 h-4" />
+                              <span>
+                                {flowConfig.screens.payment_method
+                                  ? 'Pilih Metode Pembayaran'
+                                  : chosenPayMethod?.type === 'cod'
+                                  ? 'Pesan Sekarang (Bayar di Tempat)'
+                                  : 'Lanjut ke Pembayaran'}
+                              </span>
+                            </button>
+                          ) : (
                           <a
                             href={cartWaUrl}
                             target="_blank"
@@ -7736,6 +8278,12 @@ export function PageRuntimeRenderer({
                                 totalCartAmount
                               );
                               setCartOrderSent(true);
+                              if (flowConfig.screens.payment_success) {
+                                const nextTx = buildOrderSession('payment_success');
+                                persistTxSession(nextTx);
+                                setSubPage({ type: 'payment_success' });
+                                scrollToTop();
+                              }
                             }}
                             style={
                               useGlobalCheckout && globalCartCheckout.checkoutAccentColor
@@ -7751,6 +8299,7 @@ export function PageRuntimeRenderer({
                                 : 'Kirim Pesanan via WhatsApp'}
                             </span>
                           </a>
+                          )}
                           {primaryGroup && (() => {
                             const isPreviewOpen = expandedWaPreviewKey === 'single';
                             const waMetrics = analyzeWhatsappMessageMetrics(primaryGroup.waMessage);
@@ -7958,6 +8507,216 @@ export function PageRuntimeRenderer({
                   </div>
                 </>
               )}
+            </div>
+          )}
+
+          {/* Dedicated Payment Method Screen (when enabled in Flow) */}
+          {subPage.type === 'payment_method' && (
+            <div className="app-container w-full max-w-[576px] mx-auto">
+              <FlowPaymentMethodScreen
+                theme={project.theme}
+                flowConfig={flowConfig}
+                totalAmount={activeTxSession?.totalAmount ?? totalCartAmount}
+                itemCount={activeTxSession?.itemCount ?? (totalCartCount || 1)}
+                selectedMethodId={selectedFlowPaymentId}
+                onSelectMethod={(id) => {
+                  setSelectedFlowPaymentId(id);
+                  const chosen = flowConfig.paymentMethods.find((m) => m.id === id);
+                  if (activeTxSession && chosen) {
+                    persistTxSession({
+                      ...activeTxSession,
+                      selectedPaymentId: chosen.id,
+                      selectedPaymentLabel: chosen.label,
+                    });
+                  }
+                }}
+                onBack={() => {
+                  setSubPage({ type: 'cart' });
+                  scrollToTop();
+                }}
+                onContinue={() => {
+                  const enabled = flowConfig.paymentMethods.filter((m) => m.enabled);
+                  const chosen =
+                    enabled.find((m) => m.id === selectedFlowPaymentId) ?? enabled[0];
+                  const baseSession: BuyerTransactionSession = activeTxSession ?? {
+                    orderId: generateOrderCode(),
+                    step: 'payment_confirm',
+                    totalAmount: totalCartAmount || 50000,
+                    itemCount: totalCartCount || 1,
+                    selectedPaymentId: chosen?.id || 'pay_bank_bca',
+                    selectedPaymentLabel: chosen?.label || 'Transfer Bank',
+                    waUrl: cartWaUrl,
+                    waMessage: '',
+                    createdAt: Date.now(),
+                    updatedAt: Date.now(),
+                  };
+                  if (chosen?.type === 'cod' || chosen?.type === 'wa_confirm') {
+                    persistTxSession({
+                      ...baseSession,
+                      step: 'payment_success',
+                      selectedPaymentId: chosen.id,
+                      selectedPaymentLabel: chosen.label,
+                    });
+                    setSubPage({ type: 'payment_success' });
+                    scrollToTop();
+                    return;
+                  }
+                  persistTxSession({
+                    ...baseSession,
+                    step: 'payment_confirm',
+                    selectedPaymentId: chosen?.id || baseSession.selectedPaymentId,
+                    selectedPaymentLabel: chosen?.label || baseSession.selectedPaymentLabel,
+                  });
+                  setSubPage({ type: 'payment_confirm' });
+                  scrollToTop();
+                }}
+              />
+            </div>
+          )}
+
+          {/* Resilient Payment & Confirmation Screen (auto-persisted across reload / m-Banking) */}
+          {subPage.type === 'payment_confirm' && (() => {
+            const enabled = flowConfig.paymentMethods.filter((m) => m.enabled);
+            const fallbackMethod =
+              enabled.find((m) => m.id === selectedFlowPaymentId) ?? enabled[0];
+            const sessionForRender: BuyerTransactionSession = activeTxSession ?? {
+              orderId: 'INV-DEMO-01',
+              step: 'payment_confirm',
+              totalAmount: totalCartAmount || 45000,
+              itemCount: totalCartCount || 1,
+              selectedPaymentId: fallbackMethod?.id || 'pay_bank_bca',
+              selectedPaymentLabel: fallbackMethod?.label || 'Transfer Bank',
+              customerName: customer.name || '',
+              senderName: '',
+              waUrl: cartWaUrl,
+              waMessage: '',
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            };
+            return (
+              <div className="app-container w-full max-w-[576px] mx-auto">
+                <FlowPaymentConfirmScreen
+                  theme={project.theme}
+                  flowConfig={flowConfig}
+                  session={sessionForRender}
+                  onChangeSession={(patch) => {
+                    const merged = { ...sessionForRender, ...patch, updatedAt: Date.now() };
+                    if (patch.selectedPaymentId) {
+                      setSelectedFlowPaymentId(patch.selectedPaymentId);
+                    }
+                    persistTxSession(merged);
+                  }}
+                  onBack={() => {
+                    setSubPage(
+                      flowConfig.screens.payment_method
+                        ? { type: 'payment_method' }
+                        : { type: 'cart' }
+                    );
+                    scrollToTop();
+                  }}
+                  onConfirmAndSendWa={() => {
+                    const confirmLines = [
+                      `Konfirmasi Pembayaran ${sessionForRender.orderId}`,
+                      `Metode: ${sessionForRender.selectedPaymentLabel}`,
+                      sessionForRender.totalAmount > 0
+                        ? `Total: ${formatRupiah(sessionForRender.totalAmount)}`
+                        : '',
+                      sessionForRender.senderName?.trim()
+                        ? `Pengirim: ${sessionForRender.senderName.trim()}`
+                        : '',
+                      sessionForRender.proofFileName
+                        ? `Bukti: ${sessionForRender.proofFileName}`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join('\n');
+                    const finalMsg = sessionForRender.waMessage
+                      ? `${sessionForRender.waMessage}\n\n---\n${confirmLines}`
+                      : confirmLines;
+                    const primaryPhone =
+                      cartStoreGroups[0]?.normalizedPhone ||
+                      normalizeWhatsappNumber(
+                        project.whatsappCenter?.mainPhone || globalCartCheckout.whatsappNumber || ''
+                      );
+                    const finalWaUrl = primaryPhone
+                      ? `https://wa.me/${primaryPhone}?text=${encodeURIComponent(finalMsg)}`
+                      : sessionForRender.waUrl;
+                    const nextTx: BuyerTransactionSession = {
+                      ...sessionForRender,
+                      step: 'payment_success',
+                      waUrl: finalWaUrl,
+                      waMessage: finalMsg,
+                      updatedAt: Date.now(),
+                    };
+                    persistTxSession(nextTx);
+                    if (finalWaUrl && isLive) {
+                      const anchor = document.createElement('a');
+                      anchor.href = finalWaUrl;
+                      anchor.target = '_blank';
+                      anchor.rel = 'noopener noreferrer';
+                      anchor.click();
+                    }
+                    setCartOrderSent(true);
+                    if (flowConfig.screens.payment_success) {
+                      setSubPage({ type: 'payment_success' });
+                      scrollToTop();
+                    } else {
+                      showToast('Konfirmasi pembayaran siap dikirim ke WA');
+                    }
+                  }}
+                  onCancelOrder={() => {
+                    persistTxSession(null);
+                    setSubPage({ type: 'home' });
+                    scrollToTop();
+                  }}
+                />
+              </div>
+            );
+          })()}
+
+          {/* Payment / Order Success Screen */}
+          {subPage.type === 'payment_success' && (
+            <div className="app-container w-full max-w-[576px] mx-auto">
+              <FlowPaymentSuccessScreen
+                theme={project.theme}
+                flowConfig={flowConfig}
+                session={
+                  activeTxSession ?? {
+                    orderId: 'INV-DEMO-01',
+                    step: 'payment_success',
+                    totalAmount: totalCartAmount || 45000,
+                    itemCount: totalCartCount || 1,
+                    selectedPaymentId: selectedFlowPaymentId,
+                    selectedPaymentLabel:
+                      flowConfig.paymentMethods.find((m) => m.id === selectedFlowPaymentId)
+                        ?.label || 'WhatsApp / Transfer',
+                    waUrl: cartWaUrl,
+                    waMessage: '',
+                    createdAt: Date.now(),
+                    updatedAt: Date.now(),
+                  }
+                }
+                onOpenWa={
+                  activeTxSession?.waUrl || cartWaUrl
+                    ? () => {
+                        const targetUrl = activeTxSession?.waUrl || cartWaUrl;
+                        if (!targetUrl) return;
+                        const anchor = document.createElement('a');
+                        anchor.href = targetUrl;
+                        anchor.target = '_blank';
+                        anchor.rel = 'noopener noreferrer';
+                        anchor.click();
+                      }
+                    : undefined
+                }
+                onBackHome={() => {
+                  persistTxSession(null);
+                  setCart([]);
+                  setCartOrderSent(false);
+                  setSubPage({ type: 'home' });
+                  scrollToTop();
+                }}
+              />
             </div>
           )}
           </div>
@@ -8439,7 +9198,10 @@ export function PageRuntimeRenderer({
                     }}
                   />
                 )}
-                {showShopFloat && floatingCartConfig && (() => {
+                {showShopFloat &&
+                  floatingCartConfig &&
+                  (flowConfig.screens.order_popup || alwaysShowFloatingPreview) &&
+                  (() => {
                   const liveOrderTypeSummary: FloatingOrderTypeSummaryItem[] =
                     globalOrderTypeBuckets.map((bucket) => {
                       const bCount = bucket.entries.reduce((s, e) => s + e.qty, 0);
@@ -8532,8 +9294,12 @@ export function PageRuntimeRenderer({
         </div>
       )}
 
-      {/* Floating Keranjang Bar (Standard catalog, hidden when Floating Cart Capsule is active) */}
+      {/* Floating Keranjang Bar (Standard catalog, hidden when Floating Cart Capsule or payment screens active) */}
       {subPage.type !== 'cart' &&
+        subPage.type !== 'payment_method' &&
+        subPage.type !== 'payment_confirm' &&
+        subPage.type !== 'payment_success' &&
+        flowConfig.screens.order_popup &&
         hasCartFeature &&
         totalCartCount > 0 &&
         !floatingCartConfig && (
@@ -8560,6 +9326,24 @@ export function PageRuntimeRenderer({
             </button>
           </div>
         )}
+
+      {/* Branded Splash Screen Overlay (instant loading cover on Live Web & previewable in Flow/iOS/Android) */}
+      {(splashVisible || previewFlowScreen === 'splash') && (
+        <FlowSplashOverlay
+          splash={flowConfig.splash}
+          fadingOut={previewFlowScreen === 'splash' ? false : splashFading}
+          positionMode={isLive ? 'fixed' : 'absolute'}
+          compactPreview={isEmbeddedPreview && (viewportWidth ?? 400) < 320}
+          onSkip={
+            previewFlowScreen === 'splash'
+              ? undefined
+              : () => {
+                  setSplashFading(true);
+                  window.setTimeout(() => setSplashVisible(false), 200);
+                }
+          }
+        />
+      )}
     </div>
   );
 
@@ -8615,7 +9399,15 @@ export function PageRuntimeRenderer({
       subPage.type === 'detail'
         ? 'Detail Produk'
         : subPage.type === 'cart'
-        ? 'Keranjang WA'
+        ? 'Checkout'
+        : subPage.type === 'payment_method'
+        ? 'Metode Pembayaran'
+        : subPage.type === 'payment_confirm'
+        ? 'Pembayaran & Konfirmasi'
+        : subPage.type === 'payment_success'
+        ? 'Pesanan Berhasil'
+        : subPage.type === 'business_profile'
+        ? 'Profil Usaha'
         : subPage.type === 'consult'
         ? globalConsultCenter.pageTitle || 'Konsultasi'
         : subPage.type === 'combined'
@@ -8656,6 +9448,21 @@ export function PageRuntimeRenderer({
       if (currentCustomPage && currentCustomPage.showBackButton !== false) {
         return project.theme.cardBg || '#FFFFFF';
       }
+      const firstHomeBlk = !currentCustomPage
+        ? project.blocks.find(
+            (b) =>
+              b.style?.visibility !== 'hidden' &&
+              !(
+                b.type === 'hero_profile' &&
+                b.content.heroVariant === 'brand_bar' &&
+                b.content.heroBarRole === 'secondary'
+              )
+          ) ?? null
+        : currentCustomPage.blocks.find((b) => b.style?.visibility !== 'hidden') ?? null;
+      const topPad = project.advanceOptions.pageTopPadding ?? (firstHomeBlk?.style.fullBleed ? 0 : 12);
+      const configTopHex = resolveTopSurfaceHexFromBlockConfig(firstHomeBlk, topPad);
+      if (configTopHex) return configTopHex;
+
       const container = scrollBodyRef.current;
       if (!container) return canvasFallback;
       const cRect = container.getBoundingClientRect();
@@ -8665,24 +9472,15 @@ export function PageRuntimeRenderer({
         const src = img.currentSrc || img.src;
         if (!src) continue;
         const r = img.getBoundingClientRect();
-        if (r.width >= cRect.width * 0.65 && r.height >= 48 && r.top - cRect.top <= 28 && r.bottom > cRect.top + 10) {
+        if (r.width >= cRect.width * 0.55 && r.height >= 48 && r.top - cRect.top <= 28 && r.bottom > cRect.top + 10) {
           const sampled = await sampleTopEdgePhotoColor(src);
           if (sampled) return sampled;
           break;
         }
       }
-      // Check opaque background of the topmost element inside scroll container
-      const firstBlock = container.querySelector<HTMLElement>('[data-block-id]');
-      if (firstBlock) {
-        const r = firstBlock.getBoundingClientRect();
-        if (r.top - cRect.top <= 24) {
-          const bg = window.getComputedStyle(firstBlock).backgroundColor;
-          const parsed = parseCssColor(bg);
-          if (parsed && parsed.a >= 0.85) {
-            return rgbToHex(parsed.r, parsed.g, parsed.b);
-          }
-        }
-      }
+      // Deep DOM scan of topmost visible surface inside scroll container
+      const deepTop = deepScanTopEdgeColor(container, 7);
+      if (deepTop) return deepTop;
       return canvasFallback;
     };
 

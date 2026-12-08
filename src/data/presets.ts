@@ -5272,6 +5272,111 @@ export const PREBUILT_SECTIONS: PrebuiltSection[] = [
     createBlocks: (theme) => [createBlock('category_tabs', theme)],
   },
   {
+    id: 'kategori-kartu-ikon-vertikal',
+    category: 'menu_layout',
+    title: 'UI Kategori Kartu Ikon (Geser)',
+    description: 'Kartu kategori vertikal bergaya minimalis dengan kotak ikon di atas & sorotan kuning hangat saat aktif',
+    createBlocks: (theme) => {
+      const base = createBlock('category_tabs', theme);
+      const hotId = createId('catbtn');
+      return [
+        {
+          ...base,
+          label: 'UI Kategori Kartu Vertikal',
+          style: {
+            ...base.style,
+            backgroundMode: 'solid',
+            backgroundColor: 'transparent',
+            borderWidth: 0,
+            paddingTop: 6,
+            paddingBottom: 6,
+            paddingLeft: 4,
+            paddingRight: 4,
+            marginBottom: 8,
+          },
+          content: {
+            ...base.content,
+            categoryVisualVariant: 'vertical_icon_card',
+            categoryScrollMode: 'horizontal',
+            categoryShowScrollbar: false,
+            categoryActiveId: hotId,
+            categoryActiveBg: '#FCD35D',
+            categoryActiveText: '#1F2937',
+            categoryActiveBorderColor: 'transparent',
+            categoryInactiveBg: '#FFFFFF',
+            categoryInactiveText: '#374151',
+            categoryIconBoxBg: '#FAFAFA',
+            categoryRadius: 16,
+            categoryFontSize: 12,
+            categoryGap: 10,
+            categoryButtons: [
+              { id: hotId, label: 'Hot', iconKey: 'flame', isShowAll: true },
+              { id: createId('catbtn'), label: 'Burger', iconKey: 'burger' },
+              { id: createId('catbtn'), label: 'Pizza', iconKey: 'pizza' },
+              { id: createId('catbtn'), label: 'Snack', iconKey: 'fries' },
+              { id: createId('catbtn'), label: 'Soft Drink', iconKey: 'drink' },
+              { id: createId('catbtn'), label: 'Coffee', iconKey: 'coffee' },
+              { id: createId('catbtn'), label: 'Ice Cream', iconKey: 'ice_cream' },
+            ],
+          },
+        },
+      ];
+    },
+  },
+  {
+    id: 'kategori-kartu-ikon-horizontal',
+    category: 'menu_layout',
+    title: 'UI Kategori Chip Ikon (Grid)',
+    description: 'Kartu kategori horizontal berwarna dengan ikon makanan & bingkai oranye lembut saat terpilih',
+    createBlocks: (theme) => {
+      const base = createBlock('category_tabs', theme);
+      const burgerId = createId('catbtn');
+      return [
+        {
+          ...base,
+          label: 'UI Kategori Chip Horizontal',
+          style: {
+            ...base.style,
+            backgroundMode: 'solid',
+            backgroundColor: 'transparent',
+            borderWidth: 0,
+            paddingTop: 6,
+            paddingBottom: 6,
+            paddingLeft: 4,
+            paddingRight: 4,
+            marginBottom: 8,
+          },
+          content: {
+            ...base.content,
+            categoryVisualVariant: 'horizontal_icon_chip',
+            categoryScrollMode: 'wrap',
+            categoryShowScrollbar: false,
+            categoryActiveId: burgerId,
+            categoryActiveBg: '#FFF1EB',
+            categoryActiveText: '#EA580C',
+            categoryActiveBorderColor: '#FB923C',
+            categoryInactiveBg: '#FFFFFF',
+            categoryInactiveText: '#4B5563',
+            categoryIconBoxBg: '#F3F5F9',
+            categoryRadius: 14,
+            categoryFontSize: 12,
+            categoryGap: 10,
+            categoryButtons: [
+              { id: createId('catbtn'), label: 'Donuts', emoji: '🍩', iconKey: 'donut', isShowAll: true },
+              { id: burgerId, label: 'Burger', emoji: '🍔', iconKey: 'burger' },
+              { id: createId('catbtn'), label: 'Ice', emoji: '🍦', iconKey: 'ice_cream' },
+              { id: createId('catbtn'), label: 'Potato', emoji: '🍟', iconKey: 'fries' },
+              { id: createId('catbtn'), label: 'Fuchka', emoji: '🧆', iconKey: 'utensils' },
+              { id: createId('catbtn'), label: 'Pizza', emoji: '🍕', iconKey: 'pizza' },
+              { id: createId('catbtn'), label: 'Hot dog', emoji: '🌭', iconKey: 'hotdog' },
+              { id: createId('catbtn'), label: 'Chicken', emoji: '🍗', iconKey: 'chicken' },
+            ],
+          },
+        },
+      ];
+    },
+  },
+  {
     id: 'row-slide-horizontal',
     category: 'menu_layout',
     title: 'Kartu Geser Samping (5 Kotak)',

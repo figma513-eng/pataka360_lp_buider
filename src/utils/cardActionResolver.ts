@@ -67,6 +67,8 @@ export function resolveCenterDefaultButtonStyle(
   cartCheckout: GlobalCartCheckoutConfig | undefined,
   theme?: PageTheme
 ): {
+  enabled?: boolean;
+  label?: string;
   bgColor: string;
   textColor: string;
   icon: OrderButtonIconId;
@@ -75,13 +77,17 @@ export function resolveCenterDefaultButtonStyle(
   buttonPosition?: CardButtonPosition;
   paddingX?: number;
   paddingY?: number;
+  hasExplicitBg: boolean;
 } {
   const def = cartCheckout?.defaultOrderButtonStyle;
+  const hasExplicitBg = Boolean(def?.bgColor?.trim());
   const bgColor = def?.bgColor?.trim() || theme?.accentColor || '#059669';
   const textColor = def?.textColor?.trim() || resolveButtonContrastText(bgColor, '#FFFFFF');
   const icon: OrderButtonIconId = def?.icon || 'shopping-bag';
   const iconColor = def?.iconColor?.trim() || textColor;
   const iconOnly = def?.iconOnly;
+  const enabled = typeof def?.enabled === 'boolean' ? def.enabled : undefined;
+  const label = def?.label?.trim() || undefined;
   const buttonPosition = def?.buttonPosition;
   const paddingX =
     typeof def?.paddingX === 'number' && Number.isFinite(def.paddingX)
@@ -91,7 +97,19 @@ export function resolveCenterDefaultButtonStyle(
     typeof def?.paddingY === 'number' && Number.isFinite(def.paddingY)
       ? Math.max(2, Math.min(32, Math.round(def.paddingY)))
       : undefined;
-  return { bgColor, textColor, icon, iconColor, iconOnly, buttonPosition, paddingX, paddingY };
+  return {
+    enabled,
+    label,
+    bgColor,
+    textColor,
+    icon,
+    iconColor,
+    iconOnly,
+    buttonPosition,
+    paddingX,
+    paddingY,
+    hasExplicitBg,
+  };
 }
 
 /**
@@ -168,7 +186,7 @@ function resolveLegacyPrimaryEnabled(blockType: BlockType, c: BlockContent): boo
     case 'interactive_box_showcase':
       return c.boxShowcaseShowCartButton !== false;
     case 'product_box_reveal':
-      return c.boxRevealShowCartButton !== false && c.boxRevealFloatingCartEnabled !== false;
+      return c.boxRevealShowCartButton !== false;
     case 'mix_rasa':
       return c.mixRasaFloatingCartEnabled !== false;
     case 'slide_mix_rasa':
@@ -178,6 +196,8 @@ function resolveLegacyPrimaryEnabled(blockType: BlockType, c: BlockContent): boo
     case 'catalog':
       return c.catalogCartEnabled !== false;
     case 'fnb_catalog':
+      return true;
+    case 'training_catalog':
       return true;
     case 'showcase_card':
       return Boolean(c.cardEnableCart);
@@ -328,53 +348,78 @@ export function resolveUnifiedCardButtons(
   const layout: CardActionLayoutStyle = cfg.layout ?? 'full';
   const isCardClickMode = layout === 'card_click';
 
-  const itemId = options?.itemId;
+  // Resolve itemId fallback for multi-flavor blocks (mix_rasa / slide_mix_rasa) when caller didn't pass itemId
+  const fallbackFlavorId =
+    !options?.itemId && block.type === 'mix_rasa'
+      ? c.mixRasaFlavors?.[0]?.id
+      : !options?.itemId && block.type === 'slide_mix_rasa'
+      ? c.slideMixFlavors?.[0]?.id
+      : undefined;
+  const itemId = options?.itemId || fallbackFlavorId;
   const itemKey = itemId ? `${block.id}::${itemId}` : block.id;
   const centerDefault = resolveCenterDefaultButtonStyle(cartCheckout, theme);
   const trackDefaults = resolveTrackPrimaryButtonDefaults(cartCheckout);
-
-  // --- PRIMARY BUTTON ---
-  const primaryHiddenKey = getHiddenSubLayerIdForPrimary(block.type);
-  const isPrimaryHiddenSub = Boolean(primaryHiddenKey && hiddenSet.has(primaryHiddenKey));
-  const rawPrimaryEnabled =
-    cfg.primaryEnabled !== undefined
-      ? cfg.primaryEnabled
-      : resolveLegacyPrimaryEnabled(block.type, c);
-  const primaryEnabled = !isCardClickMode && rawPrimaryEnabled && !isPrimaryHiddenSub;
 
   const primaryOrderButton = resolveItemOrderButton(cartCheckout, itemKey, cfg.orderButtonId);
   const primaryItemStyle =
     options?.itemStyleOverride ?? resolveItemButtonStyle(cartCheckout, itemKey, block.id);
   const primaryOverride = cfg.primaryStyleOverride;
 
+  // --- PRIMARY BUTTON ---
+  // Priority for ON/OFF visibility:
+  // 1) Explicit Pusat Atur Pesanan item/group override (primaryItemStyle.enabled) ALWAYS wins (fixes pre-update designs!)
+  // 2) Block cardActionButtons.primaryEnabled / legacy *ShowCartButton flags & hiddenSubLayers
+  // 3) Global defaultOrderButtonStyle.enabled when block has no explicit cfg.primaryEnabled
+  const primaryHiddenKey = getHiddenSubLayerIdForPrimary(block.type);
+  const isPrimaryHiddenSub = Boolean(primaryHiddenKey && hiddenSet.has(primaryHiddenKey));
+  const rawPrimaryEnabled =
+    cfg.primaryEnabled !== undefined
+      ? cfg.primaryEnabled
+      : centerDefault.enabled !== undefined
+      ? centerDefault.enabled
+      : resolveLegacyPrimaryEnabled(block.type, c);
+  const primaryEnabled =
+    typeof primaryItemStyle?.enabled === 'boolean'
+      ? primaryItemStyle.enabled
+      : !isCardClickMode && rawPrimaryEnabled && !isPrimaryHiddenSub;
+
   const primaryDest: OrderButtonDestination =
     primaryOrderButton?.destination ?? 'loop_pesanan';
+
+  // Priority for style attributes:
+  // 1) Pusat Atur Pesanan per-item/group style (primaryItemStyle) -> ALWAYS reflects edits in Pusat Atur Pesanan
+  // 2) Block-level inspector override (cfg.primaryLabel / primaryOverride)
+  // 3) Pusat Atur Pesanan global default (centerDefault) -> orderButton label -> legacy/theme fallback
   const primaryLabel =
+    primaryItemStyle?.label?.trim() ||
     cfg.primaryLabel?.trim() ||
     primaryOverride?.label?.trim() ||
-    primaryItemStyle?.label?.trim() ||
+    centerDefault.label ||
     primaryOrderButton?.label?.trim() ||
     options?.legacyPrimaryLabel?.trim() ||
     trackDefaults.label;
 
   const primaryBg =
-    primaryOverride?.bgColor?.trim() ||
     primaryItemStyle?.bgColor?.trim() ||
+    primaryOverride?.bgColor?.trim() ||
     centerDefault.bgColor ||
     options?.defaultPrimaryBg ||
     '#059669';
   const primaryText =
-    primaryOverride?.textColor?.trim() ||
     primaryItemStyle?.textColor?.trim() ||
-    resolveButtonContrastText(primaryBg, '#FFFFFF');
-  const primaryIconOnly = Boolean(
-    primaryOverride?.iconOnly !== undefined
-      ? primaryOverride.iconOnly
-      : primaryItemStyle?.iconOnly
-  );
+    primaryOverride?.textColor?.trim() ||
+    (!primaryItemStyle?.bgColor?.trim() && !primaryOverride?.bgColor?.trim()
+      ? centerDefault.textColor
+      : resolveButtonContrastText(primaryBg, '#FFFFFF'));
+  const primaryIconOnly =
+    primaryItemStyle?.iconOnly !== undefined
+      ? Boolean(primaryItemStyle.iconOnly)
+      : primaryOverride?.iconOnly !== undefined
+      ? Boolean(primaryOverride.iconOnly)
+      : Boolean(centerDefault.iconOnly);
   const rawPrimaryIcon: OrderButtonIconId =
-    primaryOverride?.icon ??
     primaryItemStyle?.icon ??
+    primaryOverride?.icon ??
     (primaryDest === 'direct_wa' ? 'message-circle' : centerDefault.icon);
   const primaryIcon: OrderButtonIconId =
     primaryIconOnly && rawPrimaryIcon === 'none'
@@ -383,11 +428,17 @@ export function resolveUnifiedCardButtons(
         : 'shopping-bag'
       : rawPrimaryIcon;
   const primaryIconColor =
-    primaryOverride?.iconColor?.trim() || primaryItemStyle?.iconColor?.trim() || primaryText;
+    primaryItemStyle?.iconColor?.trim() ||
+    primaryOverride?.iconColor?.trim() ||
+    (primaryItemStyle?.textColor?.trim() || primaryOverride?.textColor?.trim()
+      ? primaryText
+      : !primaryItemStyle?.bgColor?.trim() && !primaryOverride?.bgColor?.trim() && centerDefault.iconColor
+      ? centerDefault.iconColor
+      : primaryText);
   const rawPrimaryPadX =
-    primaryOverride?.paddingX ?? primaryItemStyle?.paddingX ?? centerDefault.paddingX;
+    primaryItemStyle?.paddingX ?? primaryOverride?.paddingX ?? centerDefault.paddingX;
   const rawPrimaryPadY =
-    primaryOverride?.paddingY ?? primaryItemStyle?.paddingY ?? centerDefault.paddingY;
+    primaryItemStyle?.paddingY ?? primaryOverride?.paddingY ?? centerDefault.paddingY;
   const primaryPaddingX =
     typeof rawPrimaryPadX === 'number' && Number.isFinite(rawPrimaryPadX)
       ? Math.max(4, Math.min(80, Math.round(rawPrimaryPadX)))
@@ -481,8 +532,9 @@ export function resolveUnifiedCardButtons(
     '';
 
   const resolvedButtonPosition: CardButtonPosition | undefined =
-    cfg.buttonPosition ||
     primaryItemStyle?.buttonPosition ||
+    cfg.buttonPosition ||
+    centerDefault.buttonPosition ||
     c.cardPopoutCartPosition ||
     (block.type === 'showcase_card' && c.cardVariant === 'popout_product'
       ? 'bottom-left'
@@ -491,7 +543,7 @@ export function resolveUnifiedCardButtons(
   return {
     layout,
     buttonPosition: resolvedButtonPosition,
-    isCardClickMode,
+    isCardClickMode: isCardClickMode && primaryItemStyle?.enabled !== true,
     hasVisibleButtons: primaryEnabled || secondaryEnabled,
     primary: {
       enabled: primaryEnabled,
@@ -607,7 +659,9 @@ export function buildDirectWaOrderMessage(params: {
 }
 
 export interface ResolvedToolCartButtonStyle {
+  enabled: boolean;
   linkedOrderBtn: OrderCanvasButton | null;
+  destination: OrderButtonDestination;
   label: string;
   bgColor: string;
   textColor: string;
@@ -622,11 +676,12 @@ export interface ResolvedToolCartButtonStyle {
 
 /**
  * Resolves unified Pengaturan Keranjang / Pusat Atur Pesanan button styling & order type
- * for standalone Alat button blocks (`cart_button`, `button`, `consult_button`).
- * Priority: itemButtonStyleMap[blockId] -> block override (if set) -> defaultOrderButtonStyle -> theme fallback.
+ * for standalone Alat button blocks (`cart_button`, `button`, `consult_button`, `universalCart`, `training_catalog`).
+ * Priority: itemButtonStyleMap[itemKey|blockId] -> defaultOrderButtonStyle (when explicitly set) -> block fallback -> theme fallback.
  */
 export function resolveStandaloneToolButtonStyle(params: {
   blockId: string;
+  itemId?: string;
   blockOrderButtonId?: string;
   cartCheckout?: GlobalCartCheckoutConfig;
   theme?: PageTheme;
@@ -638,6 +693,7 @@ export function resolveStandaloneToolButtonStyle(params: {
 }): ResolvedToolCartButtonStyle {
   const {
     blockId,
+    itemId,
     blockOrderButtonId,
     cartCheckout,
     theme,
@@ -648,13 +704,24 @@ export function resolveStandaloneToolButtonStyle(params: {
     preferBlockBgOverCenter = false,
   } = params;
 
-  const linkedOrderBtn = resolveItemOrderButton(cartCheckout, blockId, blockOrderButtonId);
+  const lookupKey = itemId ? `${blockId}::${itemId}` : blockId;
+  const linkedOrderBtn = resolveItemOrderButton(cartCheckout, lookupKey, blockOrderButtonId);
+  const destination: OrderButtonDestination = linkedOrderBtn?.destination ?? 'loop_pesanan';
   const centerDef = resolveCenterDefaultButtonStyle(cartCheckout, theme);
-  const itemStyle = resolveItemButtonStyle(cartCheckout, blockId);
+  const itemStyle = resolveItemButtonStyle(cartCheckout, lookupKey, blockId);
   const cleanBlockBg = fallbackBg?.trim() || '';
 
+  const enabled =
+    typeof itemStyle?.enabled === 'boolean'
+      ? itemStyle.enabled
+      : typeof centerDef.enabled === 'boolean'
+      ? centerDef.enabled
+      : true;
+
+  // Explicit center default bgColor wins over legacy block accent when user configured default style in Pusat Atur Pesanan
   const bgColor =
     itemStyle?.bgColor?.trim() ||
+    (centerDef.hasExplicitBg ? centerDef.bgColor : '') ||
     (preferBlockBgOverCenter && cleanBlockBg ? cleanBlockBg : '') ||
     centerDef.bgColor ||
     cleanBlockBg ||
@@ -662,7 +729,7 @@ export function resolveStandaloneToolButtonStyle(params: {
     '#059669';
 
   const bgChangedFromCenter = Boolean(
-    itemStyle?.bgColor?.trim() || (preferBlockBgOverCenter && cleanBlockBg)
+    itemStyle?.bgColor?.trim() || (!centerDef.hasExplicitBg && preferBlockBgOverCenter && cleanBlockBg)
   );
   const textColor =
     itemStyle?.textColor?.trim() ||
@@ -678,12 +745,26 @@ export function resolveStandaloneToolButtonStyle(params: {
       ? centerDef.iconColor
       : textColor);
 
-  const icon: OrderButtonIconId =
-    itemStyle?.icon ?? centerDef.icon ?? fallbackIcon ?? 'shopping-bag';
+  const rawIcon: OrderButtonIconId =
+    itemStyle?.icon ??
+    (destination === 'direct_wa' && !cartCheckout?.defaultOrderButtonStyle?.icon
+      ? 'message-circle'
+      : centerDef.icon) ??
+    fallbackIcon ??
+    'shopping-bag';
   const iconOnly =
     itemStyle?.iconOnly !== undefined ? Boolean(itemStyle.iconOnly) : Boolean(centerDef.iconOnly);
+  const icon: OrderButtonIconId =
+    iconOnly && rawIcon === 'none'
+      ? destination === 'direct_wa'
+        ? 'message-circle'
+        : fallbackIcon && fallbackIcon !== 'none'
+        ? fallbackIcon
+        : 'shopping-bag'
+      : rawIcon;
   const label =
     itemStyle?.label?.trim() ||
+    centerDef.label ||
     fallbackLabel?.trim() ||
     linkedOrderBtn?.label?.trim() ||
     'Order Sekarang';
@@ -692,7 +773,9 @@ export function resolveStandaloneToolButtonStyle(params: {
   const buttonPosition = itemStyle?.buttonPosition ?? centerDef.buttonPosition;
 
   return {
+    enabled,
     linkedOrderBtn,
+    destination,
     label,
     bgColor,
     textColor,
@@ -704,5 +787,171 @@ export function resolveStandaloneToolButtonStyle(params: {
     paddingY,
     hasCustomItemStyle: Boolean(itemStyle),
   };
+}
+
+/**
+ * Produces a BlockContent patch that synchronizes legacy per-block cart visibility flags,
+ * `cardActionButtons.primaryEnabled`, `cardActionButtons.layout` (exiting `card_click` when enabling),
+ * and `hiddenSubLayers` so pre-update designs immediately respond to ON/OFF toggles from Pusat Atur Pesanan.
+ */
+export function syncBlockPrimaryVisibilityPatch(
+  block: Pick<BuilderBlock, 'type' | 'content'>,
+  enabled: boolean
+): Partial<BlockContent> {
+  const c = block.content ?? {};
+  const primaryHiddenKey = getHiddenSubLayerIdForPrimary(block.type);
+  const legacyHiddenAliases =
+    block.type === 'floating_product_studio'
+      ? ['studio_cta', 'fps_cart']
+      : block.type === 'interactive_box_showcase'
+      ? ['ibs_cta', 'ibs_cart']
+      : primaryHiddenKey
+      ? [primaryHiddenKey]
+      : [];
+  const currentHidden = Array.isArray(c.hiddenSubLayers) ? c.hiddenSubLayers : [];
+  const nextHidden = primaryHiddenKey
+    ? enabled
+      ? currentHidden.filter((k) => !legacyHiddenAliases.includes(k))
+      : currentHidden.includes(primaryHiddenKey)
+      ? currentHidden
+      : [...currentHidden, primaryHiddenKey]
+    : currentHidden;
+
+  const nextCab: CardActionButtonsConfig = {
+    ...(c.cardActionButtons ?? {}),
+    primaryEnabled: enabled,
+    ...(enabled && c.cardActionButtons?.layout === 'card_click' ? { layout: 'full' } : {}),
+  };
+
+  const patch: Partial<BlockContent> = {
+    cardActionButtons: nextCab,
+    ...(primaryHiddenKey ? { hiddenSubLayers: nextHidden } : {}),
+  };
+
+  switch (block.type) {
+    case 'floating_product_studio':
+      patch.studioShowCartButton = enabled;
+      break;
+    case 'interactive_box_showcase':
+      patch.boxShowcaseShowCartButton = enabled;
+      break;
+    case 'product_box_reveal':
+      patch.boxRevealShowCartButton = enabled;
+      if (enabled) patch.boxRevealFloatingCartEnabled = true;
+      break;
+    case 'culinary_spin_slider':
+      patch.culinaryShowCartButton = enabled;
+      break;
+    case 'fnb_hero_slider':
+      patch.fnbSliderEnableCart = enabled;
+      break;
+    case 'orbit_menu_showcase':
+      patch.orbitMenuShowCartButton = enabled;
+      if (enabled) patch.orbitMenuFloatingCartEnabled = true;
+      break;
+    case 'mix_rasa':
+      patch.mixRasaFloatingCartEnabled = enabled;
+      break;
+    case 'slide_mix_rasa':
+      patch.slideMixFloatingCartEnabled = enabled;
+      break;
+    case 'catalog':
+      patch.catalogCartEnabled = enabled;
+      break;
+    case 'showcase_card':
+      patch.cardEnableCart = enabled;
+      break;
+    default:
+      break;
+  }
+
+  return patch;
+}
+
+/**
+ * Resolves whether a given orderable item (card item OR standalone tool) currently has its
+ * primary order button visible, accounting for Pusat Atur Pesanan overrides AND legacy pre-update flags.
+ */
+export function resolveOrderableItemButtonVisible(
+  block: Pick<BuilderBlock, 'id' | 'type' | 'content'> | undefined,
+  itemKey: string,
+  cartCheckout: GlobalCartCheckoutConfig | undefined,
+  theme?: PageTheme
+): boolean {
+  const itemId = itemKey.includes('::') ? itemKey.split('::').slice(1).join('::') : undefined;
+  if (!block) {
+    const st = resolveItemButtonStyle(cartCheckout, itemKey);
+    if (typeof st?.enabled === 'boolean') return st.enabled;
+    return cartCheckout?.defaultOrderButtonStyle?.enabled !== false;
+  }
+  if (
+    block.type === 'cart_button' ||
+    block.type === 'consult_button' ||
+    block.type === 'button' ||
+    block.type === 'training_catalog' ||
+    Boolean(block.content?.universalCartEnabled)
+  ) {
+    return resolveStandaloneToolButtonStyle({
+      blockId: block.id,
+      itemId,
+      cartCheckout,
+      theme,
+    }).enabled;
+  }
+  return resolveUnifiedCardButtons({
+    blockType: block.type,
+    blockId: block.id,
+    content: block.content,
+    cartCheckout,
+    theme,
+    itemId,
+  }).primary.enabled;
+}
+
+/**
+ * Checks whether a product block has at least one visible primary order button
+ * across all its items (used by exporter catalog config collector & floating cart checks).
+ */
+export function isBlockAnyOrderButtonEnabled(
+  block: BuilderBlock,
+  cartCheckout?: GlobalCartCheckoutConfig,
+  theme?: PageTheme
+): boolean {
+  const c = block.content ?? {};
+  const extractIds = (): string[] => {
+    switch (block.type) {
+      case 'floating_product_studio':
+        return (c.floatingStudioItems ?? []).map((it) => it.id);
+      case 'interactive_box_showcase':
+        return (c.boxShowcaseItems ?? []).map((it) => it.id);
+      case 'product_box_reveal':
+        return (c.boxRevealItems ?? []).map((it) => it.id);
+      case 'culinary_spin_slider':
+        return (c.culinarySpinItems ?? []).map((it) => it.id);
+      case 'fnb_hero_slider':
+        return (c.fnbSliderItems ?? []).map((it) => it.id);
+      case 'orbit_menu_showcase':
+        return (c.orbitMenuItems ?? []).map((it) => it.id);
+      case 'mix_rasa':
+        return (c.mixRasaFlavors ?? []).map((it) => it.id);
+      case 'slide_mix_rasa':
+        return (c.slideMixFlavors ?? []).map((it) => it.id);
+      case 'catalog':
+        return (c.catalogItems ?? []).map((it) => it.id);
+      case 'fnb_catalog':
+        return (c.fnbItems ?? []).map((it) => it.id);
+      case 'training_catalog':
+        return (c.trainingPrograms ?? []).map((it) => it.id);
+      default:
+        return [];
+    }
+  };
+  const ids = extractIds();
+  if (ids.length === 0) {
+    return resolveOrderableItemButtonVisible(block, block.id, cartCheckout, theme);
+  }
+  return ids.some((id) =>
+    resolveOrderableItemButtonVisible(block, `${block.id}::${id}`, cartCheckout, theme)
+  );
 }
 

@@ -14,6 +14,7 @@ import type {
   WhatsappCheckoutFormatConfig,
 } from '../types/builder.ts';
 import { renderButtonIconSvgString, resolveButtonIcon } from './buttonIcons.ts';
+import { renderCategoryLineIconSvgHtml } from './categoryIcons.ts';
 import { SOCIAL_PLATFORMS, resolveSocialMetrics } from './socialIcons.ts';
 import {
   type VideoEmbedPlatform,
@@ -68,6 +69,7 @@ import {
 } from './cartCheckoutCenter.ts';
 import {
   buildDirectWaOrderMessage,
+  isBlockAnyOrderButtonEnabled,
   resolveCenterDefaultButtonStyle,
   resolveStandaloneToolButtonStyle,
   resolveUnifiedCardButtons,
@@ -133,6 +135,86 @@ function resolveToolButtonAlignCss(pos?: string): 'flex-start' | 'center' | 'fle
   if (pos === 'top-left' || pos === 'middle-left' || pos === 'bottom-left') return 'flex-start';
   if (pos === 'top-right' || pos === 'middle-right' || pos === 'bottom-right') return 'flex-end';
   return 'center';
+}
+
+interface ExportItemPrimaryBtn {
+  on: boolean;
+  label: string;
+  bg: string;
+  fg: string;
+  iconColor: string;
+  iconSvg: string;
+  iconOnly: boolean;
+  px: number | null;
+  py: number | null;
+  dest: 'loop_pesanan' | 'direct_wa';
+  waHref: string;
+}
+
+function buildExportItemPrimaryBtn(params: {
+  blockType: BuilderBlock['type'];
+  blockId: string;
+  itemId: string;
+  itemTitle?: string;
+  itemPrice?: string;
+  content: BuilderBlock['content'];
+  cartCheckout?: GlobalCartCheckoutConfig;
+  themeAccent: string;
+  fallbackWaNumber?: string;
+  iconSize?: number;
+}): ExportItemPrimaryBtn {
+  const unified = resolveUnifiedCardButtons({
+    blockType: params.blockType,
+    blockId: params.blockId,
+    itemId: params.itemId,
+    content: params.content,
+    cartCheckout: params.cartCheckout,
+    themeAccent: params.themeAccent,
+    fallbackWaNumber: params.fallbackWaNumber,
+  });
+  const p = unified.primary;
+  const on = p.enabled && !unified.isCardClickMode;
+  const bg = sanitizeCssColor(p.bgColor, params.themeAccent);
+  const fg = sanitizeCssColor(p.textColor, '#FFFFFF');
+  const iconColor = sanitizeCssColor(p.iconColor, fg);
+  const iconOnly = Boolean(p.iconOnly);
+  const iconSvg =
+    p.icon !== 'none' || iconOnly
+      ? renderOrderIconSvgHtml(
+          p.icon === 'none' ? 'shopping-bag' : p.icon,
+          iconColor,
+          params.iconSize ?? 14
+        )
+      : '';
+  let waHref = '';
+  if (p.destination === 'direct_wa') {
+    const waDigits = normalizeWhatsappNumber(
+      p.waPhone || params.fallbackWaNumber || '6281234567890'
+    );
+    if (waDigits) {
+      const msg = buildDirectWaOrderMessage({
+        template: p.orderButton?.waMessageTemplate || p.waMessage,
+        orderTypeLabel: p.orderButton?.label || p.label,
+        productTitle: params.itemTitle,
+        productPrice: params.itemPrice,
+        storeName: params.cartCheckout?.storeName,
+      });
+      waHref = `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`;
+    }
+  }
+  return {
+    on,
+    label: p.label,
+    bg,
+    fg,
+    iconColor,
+    iconSvg,
+    iconOnly,
+    px: typeof p.paddingX === 'number' && Number.isFinite(p.paddingX) ? Math.round(p.paddingX) : null,
+    py: typeof p.paddingY === 'number' && Number.isFinite(p.paddingY) ? Math.round(p.paddingY) : null,
+    dest: p.destination,
+    waHref,
+  };
 }
 
 function hexToRgb(hex?: string): { r: number; g: number; b: number } | null {
@@ -550,7 +632,7 @@ ${indent}  </div>\n`;
       ? (() => {
           const innerTop = nonStudioTopFlow
             .map((ch) =>
-              renderBlockHtml(ch, theme, advance, indent + '    ', inheritedTextColor || theme.textColor, whatsappCenter)
+              renderBlockHtml(ch, theme, advance, indent + '    ', inheritedTextColor || theme.textColor, whatsappCenter, false, cartCheckout)
             )
             .filter(Boolean)
             .join('\n');
@@ -563,7 +645,7 @@ ${indent}  </div>\n`;
       ? (() => {
           const innerFooter = flowFooterTools
             .map((ch) =>
-              renderBlockHtml(ch, theme, advance, indent + '    ', inheritedTextColor || theme.textColor, whatsappCenter)
+              renderBlockHtml(ch, theme, advance, indent + '    ', inheritedTextColor || theme.textColor, whatsappCenter, false, cartCheckout)
             )
             .filter(Boolean)
             .join('\n');
@@ -583,7 +665,9 @@ ${indent}  </div>`;
               advance,
               indent + '    ',
               inheritedTextColor || theme.textColor,
-              whatsappCenter
+              whatsappCenter,
+              false,
+              cartCheckout
             );
             if (!inner) return '';
             const pos = ch.content?.freePosition;
@@ -636,7 +720,7 @@ ${indent}  </div>`;
       }
       const pos = action.sheetPosition;
       const sheetInner = action.sheetBlocks
-        .map((ch) => renderBlockHtml(ch, theme, advance, indent + '        ', theme.textColor))
+        .map((ch) => renderBlockHtml(ch, theme, advance, indent + '        ', theme.textColor, whatsappCenter, false, cartCheckout))
         .filter(Boolean)
         .join('\n');
       const handleHtml =
@@ -736,7 +820,7 @@ ${indent}</div>`;
     const sheetBlocks = block.content.actionSheetBlocks ?? [];
     const sheetInner = sheetBlocks
       .map((ch) =>
-        renderBlockHtml(ch, theme, advance, indent + '        ', theme.textColor, whatsappCenter)
+        renderBlockHtml(ch, theme, advance, indent + '        ', theme.textColor, whatsappCenter, false, cartCheckout)
       )
       .filter(Boolean)
       .join('\n');
@@ -770,32 +854,80 @@ ${indent}</div>`;
 
   let cartBarHtml = '';
   if (uc) {
-    const itemKey = escapeHtml(uc.compositeKey);
-    const accent = sanitizeCssColor(uc.accentColor, theme.accentColor || '#EA580C');
-    const soldHtml = uc.showUnitSold
-      ? `<div style="font-size: 10px; color: #64748B; font-variant-numeric: tabular-nums;">${escapeHtml(
-          String(uc.unitSold)
-        )} terjual</div>`
-      : '';
-    cartBarHtml = `\n${indent}  <div data-universal-cart-box="1" style="width: ${
-      block.style.widthPercent
-    }%; margin: -4px auto 8px auto; padding: 8px 10px; border-radius: 0 0 12px 12px; border: 1px solid rgba(15,23,42,0.1); border-top: 0; background: rgba(255,255,255,0.96); color: #0F172A; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box;">
-${indent}    <div style="min-width: 0; text-align: left;">
-${indent}      <div style="font-size: 12px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${escapeHtml(
-      uc.price
-    )}</div>${soldHtml}
-${indent}    </div>
-${indent}    <div style="display: inline-flex; align-items: center;">
-${indent}      <button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" style="display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 9999px; border: 0; background: ${accent}; color: #FFFFFF; font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit;">+ ${escapeHtml(
-      uc.buttonLabel
-    )}</button>
+    const ucBtn = resolveStandaloneToolButtonStyle({
+      blockId: block.id,
+      blockOrderButtonId: block.content.actionOrderButtonId,
+      cartCheckout,
+      theme,
+      fallbackLabel: uc.buttonLabel,
+      fallbackBg: uc.accentColor,
+      preferBlockBgOverCenter: Boolean(block.content.universalCartAccentColor?.trim()),
+    });
+    if (ucBtn.enabled) {
+      const itemKey = escapeHtml(uc.compositeKey);
+      const accent = sanitizeCssColor(ucBtn.bgColor, uc.accentColor || theme.accentColor || '#EA580C');
+      const ucTextCol = sanitizeCssColor(ucBtn.textColor, '#FFFFFF');
+      const ucIconCol = sanitizeCssColor(ucBtn.iconColor, ucTextCol);
+      const ucIconOnly = ucBtn.iconOnly;
+      const ucIconHtml =
+        ucBtn.icon !== 'none' || ucIconOnly
+          ? renderOrderIconSvgHtml(
+              ucBtn.icon === 'none' ? 'shopping-bag' : ucBtn.icon,
+              ucIconCol,
+              13
+            )
+          : '';
+      const ucPadY = ucBtn.paddingY ?? (ucIconOnly ? 7 : 5);
+      const ucPadX = ucBtn.paddingX ?? (ucIconOnly ? 7 : 12);
+      const ucBtnStyle = `display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: ${ucPadY}px ${ucPadX}px; border-radius: 9999px; border: 0; background: ${accent}; color: ${ucTextCol}; font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit; text-decoration: none;`;
+      const ucBtnInner = `${ucIconHtml}${ucIconOnly ? '' : `<span>${escapeHtml(ucBtn.label)}</span>`}`;
+      const soldHtml = uc.showUnitSold
+        ? `<div style="font-size: 10px; color: #64748B; font-variant-numeric: tabular-nums;">${escapeHtml(
+            String(uc.unitSold)
+          )} terjual</div>`
+        : '';
+      let ucActionHtml = `<button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${escapeHtml(ucBtn.label)}" style="${ucBtnStyle}">${ucBtnInner}</button>
 ${indent}      <div data-fnb-stepper="${itemKey}" style="display: none; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 9999px; border: 1px solid ${accent}; background: #FFFFFF; color: #0F172A;">
 ${indent}        <button type="button" data-fnb-dec="${itemKey}" style="width: 22px; height: 22px; border-radius: 9999px; border: 0; background: #F1F5F9; color: #0F172A; font-weight: 700; cursor: pointer;">-</button>
 ${indent}        <span data-fnb-qty="${itemKey}" style="min-width: 16px; text-align: center; font-size: 11px; font-weight: 700;">0</span>
-${indent}        <button type="button" data-fnb-inc="${itemKey}" style="width: 22px; height: 22px; border-radius: 9999px; border: 0; background: ${accent}; color: #FFFFFF; font-weight: 700; cursor: pointer;">+</button>
-${indent}      </div>
+${indent}        <button type="button" data-fnb-inc="${itemKey}" style="width: 22px; height: 22px; border-radius: 9999px; border: 0; background: ${accent}; color: ${ucTextCol}; font-weight: 700; cursor: pointer;">+</button>
+${indent}      </div>`;
+      if (ucBtn.destination === 'direct_wa') {
+        const waContact = resolveItemWaContact(
+          cartCheckout,
+          block.id,
+          whatsappCenter?.mainPhone || uc.whatsappNumber,
+          block.id,
+          ucBtn.linkedOrderBtn?.id
+        );
+        const waDigits = normalizeWhatsappNumber(
+          waContact.phone || whatsappCenter?.mainPhone || uc.whatsappNumber || '6281234567890'
+        );
+        const waMsg = buildDirectWaOrderMessage({
+          template: ucBtn.linkedOrderBtn?.waMessageTemplate,
+          orderTypeLabel: ucBtn.linkedOrderBtn?.label || ucBtn.label,
+          productTitle: uc.name,
+          productPrice: uc.price,
+          storeName: cartCheckout?.storeName || uc.storeName,
+        });
+        const waHref = waDigits
+          ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`
+          : '#';
+        ucActionHtml = `<a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(ucBtn.label)}" style="${ucBtnStyle}">${ucBtnInner}</a>`;
+      }
+      cartBarHtml = `\n${indent}  <div data-universal-cart-box="1" style="width: ${
+        block.style.widthPercent
+      }%; margin: -4px auto 8px auto; padding: 8px 10px; border-radius: 0 0 12px 12px; border: 1px solid rgba(15,23,42,0.1); border-top: 0; background: rgba(255,255,255,0.96); color: #0F172A; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box;">
+${indent}    <div style="min-width: 0; text-align: left;">
+${indent}      <div style="font-size: 12px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${escapeHtml(
+        uc.price
+      )}</div>${soldHtml}
+${indent}    </div>
+${indent}    <div style="display: inline-flex; align-items: center;">
+${indent}      ${ucActionHtml}
 ${indent}    </div>
 ${indent}  </div>`;
+    }
   }
 
   if (actionAttr || cartBarHtml) {
@@ -1913,6 +2045,9 @@ ${indent}</div>`;
             fallbackTextColor: block.content.buttonText,
           })
         : null;
+      if (syncedCartBtn && !syncedCartBtn.enabled) {
+        return '';
+      }
       const rawLabel = syncedCartBtn
         ? syncedCartBtn.label
         : block.content.label ?? 'Tautan';
@@ -2488,6 +2623,33 @@ ${indent}</div>`;
             ? `data-open-detail="${escapeHtml(block.id)}::${escapeHtml(item.id)}" role="button" tabindex="0"`
             : '';
           const quickBtnAttr = `data-quick-add="${escapeHtml(block.id)}::${escapeHtml(item.id)}"`;
+          const itemBtn = buildExportItemPrimaryBtn({
+            blockType: 'catalog',
+            blockId: block.id,
+            itemId: item.id,
+            itemTitle: item.title,
+            itemPrice: item.price,
+            content: block.content,
+            cartCheckout,
+            themeAccent: theme.accentColor,
+            fallbackWaNumber: whatsappCenter?.mainPhone || block.content.catalogWhatsappNumber,
+            iconSize: isGrid ? cartBtn.gridIconSize : cartBtn.iconOnlySize,
+          });
+          const itemCartOn = itemBtn.on;
+          const itemBtnLabel = escapeHtml(itemBtn.label || '+ Keranjang');
+          const itemBtnIconHtml = itemBtn.iconSvg;
+          const itemBtnInner = `${itemBtnIconHtml}${itemBtn.iconOnly ? '' : `<span>${itemBtnLabel}</span>`}`;
+          const renderCatQuickAction = (
+            styleCss: string,
+            contentHtml: string,
+            ariaLabel = itemBtnLabel
+          ) => {
+            if (!itemCartOn) return '';
+            if (itemBtn.dest === 'direct_wa' && itemBtn.waHref) {
+              return `<a href="${escapeHtml(itemBtn.waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${ariaLabel}" style="${styleCss} text-decoration:none;">${contentHtml}</a>`;
+            }
+            return `<button type="button" ${quickBtnAttr} aria-label="${ariaLabel}" style="${styleCss}">${contentHtml}</button>`;
+          };
 
           const catCardAttrs = `data-cat-card-id="${escapeHtml(
             item.id
@@ -2497,17 +2659,24 @@ ${indent}</div>`;
 
           if (layout === 'grid') {
             const safeItemUrl = escapeHtml(sanitizeExternalUrl(item.url, '#'));
+            const gridPad =
+              itemBtn.py !== null || itemBtn.px !== null
+                ? `${itemBtn.py ?? 7}px ${itemBtn.px ?? 12}px`
+                : itemBtn.iconOnly
+                ? '7px 10px'
+                : cartBtn.gridPadding;
+            const gridStyle = `${itemBtn.iconOnly ? '' : 'width:100%; '}padding:${gridPad}; border:0; border-radius:${cartBtn.gridRadius}px; background:${itemBtn.bg}; color:${itemBtn.fg}; font-size:${cartBtn.gridFontSize}px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:${cartBtn.gridGap}px; cursor:pointer;`;
             const mediaAndText = `
 ${indent}    ${badgeHtml ? `<div style="position:absolute; top:8px; left:8px; z-index:2;">${badgeHtml}</div>` : ''}
 ${indent}    <div style="width: 100%; ${ratioCss('1/1')} overflow: hidden; background: #F1F5F9;">
 ${indent}      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${catalogZoomCss}" />
 ${indent}    </div>
-${indent}    <div style="padding: 10px 10px ${cartEnabled ? '8px' : '10px'} 10px;">
+${indent}    <div style="padding: 10px 10px ${itemCartOn ? '8px' : '10px'} 10px;">
 ${indent}      <div style="font-size: 13px; font-weight: 700; margin-bottom: 4px;">${escapeHtml(item.title)}</div>
 ${indent}      <div style="font-size: 11px; opacity: 0.75;">${meta}</div>
 ${indent}    </div>`;
-            const quickBtnHtml = cartEnabled
-              ? `\n${indent}    <div style="padding: 0 10px 10px 10px; margin-top: auto;"><button type="button" ${quickBtnAttr} style="width:100%; padding:${cartBtn.gridPadding}; border:0; border-radius:${cartBtn.gridRadius}px; background:${theme.accentColor}; color:#FFFFFF; font-size:${cartBtn.gridFontSize}px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:${cartBtn.gridGap}px; cursor:pointer;">${gridCartSvg}<span>+ Keranjang</span></button></div>`
+            const quickBtnHtml = itemCartOn
+              ? `\n${indent}    <div style="padding: 0 10px 10px 10px; margin-top: auto; display:flex; justify-content:center;">${renderCatQuickAction(gridStyle, itemBtnInner)}</div>`
               : '';
             if (detailEnabled) {
               return `${indent}  <div ${catCardAttrs} ${detailAttr} style="${cardBase} position: relative; display: flex; flex-direction: column; cursor: pointer;">${mediaAndText}${quickBtnHtml}\n${indent}  </div>`;
@@ -2517,9 +2686,14 @@ ${indent}    </div>`;
 
           if (layout === 'large-image') {
             const safeItemUrl = escapeHtml(sanitizeExternalUrl(item.url, '#'));
-            const quickBtnHtml = cartEnabled
-              ? `<button type="button" ${quickBtnAttr} aria-label="Tambah ke keranjang" style="width:${cartBtn.iconBoxSize}px; height:${cartBtn.iconBoxSize}px; border:0; border-radius:${cartBtn.iconBoxRadius}px; background:${theme.accentColor}; color:#FFFFFF; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; cursor:pointer;">${iconCartSvg}</button>`
-              : '';
+            const largeSizeCss =
+              !itemBtn.iconOnly
+                ? `padding:${itemBtn.py ?? 6}px ${itemBtn.px ?? 12}px;`
+                : itemBtn.px !== null || itemBtn.py !== null
+                ? `padding:${itemBtn.py ?? 8}px ${itemBtn.px ?? 8}px;`
+                : `width:${cartBtn.iconBoxSize}px; height:${cartBtn.iconBoxSize}px;`;
+            const largeBtnStyle = `${largeSizeCss} border:0; border-radius:${cartBtn.iconBoxRadius}px; background:${itemBtn.bg}; color:${itemBtn.fg}; font-size:11.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:5px; flex-shrink:0; cursor:pointer;`;
+            const quickBtnHtml = renderCatQuickAction(largeBtnStyle, itemBtnInner);
             if (detailEnabled) {
               const inner = `
 ${indent}    ${badgeHtml ? `<div style="position:absolute; top:10px; left:10px; z-index:2;">${badgeHtml}</div>` : ''}
@@ -2566,6 +2740,11 @@ ${indent}  </div>`;
             const primaryBtn = detailEnabled
               ? `<button type="button" ${detailAttr} style="flex:1; padding: 8px 12px; border:0; border-radius: 8px; background: ${theme.accentColor}; color: #FFFFFF; font-size: 12px; font-weight: 600; cursor: pointer;">${escapeHtml(item.ctaLabel)}</button>`
               : `<a href="${safeItemUrl}" target="_blank" rel="noopener noreferrer" style="flex:1; display: block; text-align: center; padding: 8px 12px; border-radius: 8px; background: ${theme.accentColor}; color: #FFFFFF; font-size: 12px; font-weight: 600; text-decoration: none;">${escapeHtml(item.ctaLabel)}</a>`;
+            const compactPad =
+              itemBtn.py !== null || itemBtn.px !== null
+                ? `${itemBtn.py ?? 7}px ${itemBtn.px ?? 10}px`
+                : cartBtn.compactPadding;
+            const compactBtnStyle = `padding:${compactPad}; border-radius:${cartBtn.compactRadius}px; border:0; background:${itemBtn.bg}; color:${itemBtn.fg}; font-size:11.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:5px; flex-shrink:0; cursor:pointer;`;
             return `${indent}  <div ${catCardAttrs} style="${cardBase} padding: 12px;">
 ${indent}    <div ${detailAttr} style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px; ${detailEnabled ? 'cursor: pointer;' : ''}">
 ${indent}      <div style="${thumbSize} border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #F1F5F9;">
@@ -2579,7 +2758,7 @@ ${indent}      </div>
 ${indent}    </div>
 ${indent}    <div style="display:flex; align-items:center; gap:6px;">
 ${indent}      ${primaryBtn}
-${indent}      ${cartEnabled ? `<button type="button" ${quickBtnAttr} aria-label="Tambah ke keranjang" style="padding:${cartBtn.compactPadding}; border-radius:${cartBtn.compactRadius}px; border:1px solid ${theme.accentColor}; background:transparent; color:${theme.accentColor}; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; cursor:pointer;">${compactCartSvg}</button>` : ''}
+${indent}      ${renderCatQuickAction(compactBtnStyle, itemBtnInner)}
 ${indent}    </div>
 ${indent}  </div>`;
           }
@@ -2598,8 +2777,15 @@ ${indent}      <div style="font-size: 13px; font-weight: 700;">${escapeHtml(item
 ${indent}      <div style="font-size: 11px; opacity: 0.72; margin-top: 2px;">${escapeHtml(item.subtitle)}</div>
 ${indent}      <div style="font-size: 12px; font-weight: 600; color: ${theme.accentColor}; margin-top: 4px;">${meta}</div>
 ${indent}    </div>`;
-          const defaultQuickBtn = cartEnabled
-            ? `\n${indent}    <button type="button" ${quickBtnAttr} aria-label="Tambah ke keranjang" style="width:${cartBtn.iconBoxSize}px; height:${cartBtn.iconBoxSize}px; border:0; border-radius:${cartBtn.iconBoxRadius}px; background:${theme.accentColor}; color:#FFFFFF; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; cursor:pointer;">${iconCartSvg}</button>`
+          const defSizeCss =
+            !itemBtn.iconOnly
+              ? `padding:${itemBtn.py ?? 6}px ${itemBtn.px ?? 12}px;`
+              : itemBtn.px !== null || itemBtn.py !== null
+              ? `padding:${itemBtn.py ?? 8}px ${itemBtn.px ?? 8}px;`
+              : `width:${cartBtn.iconBoxSize}px; height:${cartBtn.iconBoxSize}px;`;
+          const defBtnStyle = `${defSizeCss} border:0; border-radius:${cartBtn.iconBoxRadius}px; background:${itemBtn.bg}; color:${itemBtn.fg}; font-size:11.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:5px; flex-shrink:0; cursor:pointer;`;
+          const defaultQuickBtn = itemCartOn
+            ? `\n${indent}    ${renderCatQuickAction(defBtnStyle, itemBtnInner)}`
             : '';
           const safeItemUrl = escapeHtml(sanitizeExternalUrl(item.url, '#'));
           if (detailEnabled) {
@@ -3635,18 +3821,50 @@ ${indent}  </div>`
         })
         .join('\n');
 
+      const trnBtn = resolveStandaloneToolButtonStyle({
+        blockId: block.id,
+        itemId: activeProg?.id,
+        blockOrderButtonId: block.content.actionOrderButtonId,
+        cartCheckout,
+        theme,
+        fallbackLabel: waLabel,
+        fallbackBg: '#059669',
+        fallbackIcon: 'message-circle',
+      });
+      const trnBg = sanitizeCssColor(trnBtn.bgColor, '#059669');
+      const trnFg = sanitizeCssColor(trnBtn.textColor, '#FFFFFF');
+      const trnIconCol = sanitizeCssColor(trnBtn.iconColor, trnFg);
+      const trnIconOnly = trnBtn.iconOnly;
+      const trnIconHtml =
+        trnBtn.icon !== 'none' || trnIconOnly
+          ? renderOrderIconSvgHtml(
+              trnBtn.icon === 'none' ? 'message-circle' : trnBtn.icon,
+              trnIconCol,
+              16
+            )
+          : '';
+      const trnPadY = trnBtn.paddingY ?? (trnIconOnly ? 10 : 10);
+      const trnPadX = trnBtn.paddingX ?? (trnIconOnly ? 10 : 16);
+      const trnJustify = resolveToolButtonAlignCss(trnBtn.buttonPosition);
+      const trnCtaHtml = trnBtn.enabled
+        ? `<div style="display:flex; width:100%; justify-content:${trnJustify};"><a data-trn-wa href="${escapeHtml(
+            initialWaHref
+          )}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+            trnBtn.label
+          )}" style="${
+            trnIconOnly || trnBtn.paddingX !== undefined ? 'width:auto;' : 'width:100%;'
+          } box-sizing:border-box; padding:${trnPadY}px ${trnPadX}px; border-radius:12px; background:${trnBg}; color:${trnFg}; font-size:12px; font-weight:700; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px;">${trnIconHtml}${
+            trnIconOnly ? '' : `<span>${escapeHtml(trnBtn.label)}</span>`
+          }</a></div>`
+        : '';
+
       const formHtml = `<div style="border:1px solid ${theme.borderColor}; border-radius:${innerRadius}px; padding:12px; display:flex; flex-direction:column; gap:10px;">
 ${indent}    <div style="font-size:12px; font-weight:700;">${escapeHtml(formTitle)}</div>
 ${indent}    <div style="display:flex; flex-direction:column; gap:8px;">
 ${fieldsHtml}
 ${indent}    </div>
 ${indent}    <div data-trn-error style="display:none; padding:8px 10px; border-radius:8px; background:#FFF1F2; border:1px solid #FECDD3; color:#BE123C; font-size:11px; font-weight:600; line-height:1.4;"></div>
-${indent}    <a data-trn-wa href="${escapeHtml(
-        initialWaHref
-      )}" target="_blank" rel="noopener noreferrer" style="width:100%; box-sizing:border-box; padding:10px 16px; border-radius:12px; background:#059669; color:#FFFFFF; font-size:12px; font-weight:700; text-decoration:none; display:flex; align-items:center; justify-content:center; gap:8px;"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span>${escapeHtml(
-        waLabel
-      )}</span></a>
-${indent}  </div>`;
+${trnCtaHtml ? `${indent}    ${trnCtaHtml}\n` : ''}${indent}  </div>`;
 
       const drawerHtml = `<div data-trn-drawer style="display:${
         defaultExpanded ? 'flex' : 'none'
@@ -3808,18 +4026,63 @@ ${indent}</div>`;
                 heroTitle
               )}</span>`;
 
+        const hasExplicitWa = Boolean(c.heroBarWaNumber?.trim());
         const waNum = normalizeWhatsappNumber(
           c.heroBarWaNumber?.trim() || whatsappCenter?.mainPhone || '6281234567890'
         );
         const waMsg =
           c.heroBarWaMessage?.trim() || `Halo ${heroTitle}, saya ingin bertanya.`;
         const waHref = `https://wa.me/${waNum}?text=${encodeURIComponent(waMsg)}`;
-        const waSvg = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>`;
-        const cartSvg = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>`;
+        const isProfilePrimary =
+          rightAction === 'profile' || (rightAction === 'auto' && !hasExplicitWa);
+        const primaryIconId =
+          c.heroBarRightIcon && c.heroBarRightIcon !== 'none'
+            ? c.heroBarRightIcon
+            : isProfilePrimary
+            ? 'store'
+            : 'message-circle';
+        const cartIconId =
+          c.heroBarCartIcon && c.heroBarCartIcon !== 'none'
+            ? c.heroBarCartIcon
+            : 'shopping-bag';
+        const primarySvg =
+          renderButtonIconSvgString(primaryIconId, 18) ||
+          `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>`;
+        const cartSvg =
+          renderButtonIconSvgString(cartIconId, 18) ||
+          `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`;
         const btnCss = `width: 36px; height: 36px; border-radius: 9999px; border: 0; background: rgba(255,255,255,0.12); color: ${barIconColor}; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; text-decoration: none; position: relative; flex-shrink: 0;`;
 
-        const showWa = rightAction === 'wa' || rightAction === 'both' || rightAction === 'auto' || rightAction === 'consult';
+        const showProfile =
+          rightAction === 'profile' || (rightAction === 'auto' && !hasExplicitWa);
+        const showWa =
+          rightAction === 'wa' ||
+          rightAction === 'both' ||
+          rightAction === 'consult' ||
+          (rightAction === 'auto' && hasExplicitWa);
         const showCart = rightAction === 'cart' || rightAction === 'both' || rightAction === 'auto';
+        const profilePageId = (c.heroBarProfilePageId || '').trim();
+        const profileDataAttrs = profilePageId
+          ? `data-open-page="${escapeHtml(profilePageId)}"`
+          : `data-open-business-profile="1" data-profile-title="${escapeHtml(
+              heroTitle
+            )}" data-profile-bio="${escapeHtml(
+              (c.heroSubtitle || '').trim()
+            )}" data-profile-logo="${escapeHtml(logoUrl)}" data-profile-monogram="${escapeHtml(
+              monogram
+            )}" data-profile-hours="${escapeHtml(
+              (c.heroHours || '').trim()
+            )}" data-profile-rating="${escapeHtml(
+              (c.heroRating || '').trim()
+            )}" data-profile-address="${escapeHtml(
+              (c.heroLocation || '').trim()
+            )}" data-profile-maps="${escapeHtml(
+              c.heroLocation?.trim()
+                ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                    c.heroLocation.trim()
+                  )}`
+                : ''
+            )}" data-profile-wa="${escapeHtml(waHref)}"`;
         const rightHtml =
           rightAction === 'none'
             ? ''
@@ -3828,16 +4091,20 @@ ${indent}</div>`;
               )}" data-hero-bar-only-active="${
                 onlyWhenActive ? '1' : '0'
               }" style="display: ${onlyWhenActive ? 'none' : 'flex'}; align-items: center; gap: 8px; flex-shrink: 0;">${
+                showProfile
+                  ? `<button type="button" data-hero-bar-profile-btn="1" ${profileDataAttrs} aria-label="Profil Usaha" style="${btnCss}">${primarySvg}</button>`
+                  : ''
+              }${
                 showWa
                   ? `<a data-hero-bar-wa-btn="1" href="${escapeHtml(
                       waHref
-                    )}" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp Admin" style="${btnCss}">${waSvg}</a>`
+                    )}" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp Admin" style="${btnCss}">${primarySvg}</a>`
                   : ''
               }${
                 showCart
                   ? `<button type="button" data-hero-bar-cart-btn="1" aria-label="Keranjang Belanja" style="${btnCss}${
                       rightAction === 'auto' ? ' display: none;' : ''
-                    }">${cartSvg}<span data-hero-bar-cart-count="1" style="display: none; position: absolute; top: -2px; right: -2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9999px; background: ${barBadgeBg}; color: #FFFFFF; font-size: 10px; font-weight: 800; align-items: center; justify-content: center; line-height: 1;">0</span></button>`
+                    }">${cartSvg}<span data-hero-bar-cart-count="1" style="display: none; position: absolute; top: -2px; right: -2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9999px; background: ${barBadgeBg}; color: #FFFFFF; font-size: 10px; font-weight: 800; align-items: center; justify-content: center; line-height: 1; box-shadow: 0 1px 4px rgba(0,0,0,0.28);">0</span></button>`
                   : ''
               }</div>`;
 
@@ -4107,18 +4374,57 @@ ${indent}</div>`;
       const c = block.content;
       const items = c.categoryButtons ?? [];
       if (items.length === 0) return '';
+      const variant = c.categoryVisualVariant ?? 'pill';
       const actionMode = c.categoryActionMode === 'jump' ? 'jump' : 'filter';
-      const mode = c.categoryScrollMode ?? 'vertical';
-      const maxHeight = Math.max(48, Math.min(320, c.categoryMaxHeight ?? 112));
-      const activeBg = c.categoryActiveBg || theme.accentColor || '#EA580C';
-      const activeText = c.categoryActiveText || '#FFFFFF';
-      const inactiveBg = c.categoryInactiveBg || '#F1F5F9';
-      const inactiveText = c.categoryInactiveText || '#334155';
-      const radius = c.categoryRadius ?? 9999;
-      const fontSize = Math.max(10, Math.min(20, c.categoryFontSize ?? 13));
+      const mode =
+        c.categoryScrollMode ??
+        (variant === 'vertical_icon_card'
+          ? 'horizontal'
+          : variant === 'horizontal_icon_chip'
+          ? 'wrap'
+          : 'vertical');
+      const maxHeight = Math.max(48, Math.min(360, c.categoryMaxHeight ?? 112));
+      const activeBg =
+        c.categoryActiveBg ||
+        (variant === 'vertical_icon_card'
+          ? '#FCD35D'
+          : variant === 'horizontal_icon_chip'
+          ? '#FFF1EB'
+          : theme.accentColor || '#EA580C');
+      const activeText =
+        c.categoryActiveText ||
+        (variant === 'vertical_icon_card'
+          ? '#1F2937'
+          : variant === 'horizontal_icon_chip'
+          ? '#EA580C'
+          : '#FFFFFF');
+      const activeBorder =
+        c.categoryActiveBorderColor ||
+        (variant === 'horizontal_icon_chip' ? '#FB923C' : 'transparent');
+      const inactiveBg = c.categoryInactiveBg || (variant === 'pill' ? '#F1F5F9' : '#FFFFFF');
+      const inactiveText =
+        c.categoryInactiveText ||
+        (variant === 'horizontal_icon_chip'
+          ? '#4B5563'
+          : variant === 'vertical_icon_card'
+          ? '#374151'
+          : '#334155');
+      const iconBoxBg =
+        c.categoryIconBoxBg || (variant === 'horizontal_icon_chip' ? '#F3F5F9' : '#FAFAFA');
+      const radius =
+        c.categoryRadius ??
+        (variant === 'vertical_icon_card'
+          ? 16
+          : variant === 'horizontal_icon_chip'
+          ? 14
+          : 9999);
+      const fontSize = Math.max(
+        10,
+        Math.min(20, c.categoryFontSize ?? (variant === 'pill' ? 13 : 12))
+      );
       const padX = Math.max(8, Math.min(32, c.categoryButtonPaddingX ?? 16));
       const padY = Math.max(4, Math.min(18, c.categoryButtonPaddingY ?? 8));
-      const gap = Math.max(4, Math.min(20, c.categoryGap ?? 8));
+      const gap = Math.max(4, Math.min(20, c.categoryGap ?? (variant === 'pill' ? 8 : 10)));
       const weight = block.style.fontWeightCss || '700';
       const justify =
         mode === 'horizontal'
@@ -4129,11 +4435,13 @@ ${indent}</div>`;
           ? 'flex-end'
           : 'flex-start';
       const activeId = c.categoryActiveId ?? items[0]?.id ?? '';
+      const shadowPadCss =
+        variant === 'pill' ? '' : 'padding-top:3px; padding-bottom:6px; padding-left:2px; padding-right:2px;';
       const modeCss =
         mode === 'vertical'
           ? `flex-wrap:wrap; max-height:${maxHeight}px; overflow-y:auto; padding-right:2px; -webkit-overflow-scrolling:touch;`
           : mode === 'horizontal'
-          ? 'flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch;'
+          ? `flex-wrap:nowrap; overflow-x:auto; padding-bottom:${variant === 'pill' ? 4 : 8}px; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch;`
           : 'flex-wrap:wrap;';
 
       const btnsHtml = items
@@ -4142,6 +4450,73 @@ ${indent}</div>`;
           const targetHeading = (btn.targetTitle || btn.label || '').trim().toLowerCase();
           const showAllFlag = isShowAllCategoryButton(btn) ? '1' : '0';
           const targetIdsJson = JSON.stringify(Array.isArray(btn.targetIds) ? btn.targetIds : []);
+          const safeImg = btn.image ? sanitizeExternalUrl(btn.image) : '';
+
+          if (variant === 'vertical_icon_card') {
+            const innerRadius = Math.max(8, Math.min(14, radius - 4));
+            const iconInnerHtml = safeImg
+              ? `<img src="${escapeHtml(safeImg)}" alt="" style="width:32px; height:32px; object-fit:contain; display:block;" />`
+              : btn.emoji
+              ? `<span style="font-size:25px; line-height:1;">${escapeHtml(btn.emoji)}</span>`
+              : renderCategoryLineIconSvgHtml(btn.iconKey || 'flame', 28);
+            const btnBorder =
+              isOn && activeBorder && activeBorder !== 'transparent'
+                ? `1.5px solid ${activeBorder}`
+                : isOn
+                ? '1px solid transparent'
+                : '1px solid #F1F5F9';
+            const btnShadow = isOn
+              ? '0 6px 14px rgba(15,23,42,0.08)'
+              : '0 3px 10px rgba(15,23,42,0.05)';
+            return `${indent}    <button type="button" data-cat-jump-btn="${escapeHtml(
+              btn.id
+            )}" data-cat-label="${escapeHtml(btn.label)}" data-cat-target="${escapeHtml(
+              targetHeading
+            )}" data-cat-show-all="${showAllFlag}" data-cat-target-ids="${escapeHtml(
+              targetIdsJson
+            )}" style="flex-shrink:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-width:72px; padding:6px 6px 10px; border:${btnBorder}; box-shadow:${btnShadow}; cursor:pointer; font-family:inherit; border-radius:${radius}px; background-color:${
+              isOn ? activeBg : inactiveBg
+            }; color:${isOn ? activeText : inactiveText}; transition:all 0.16s ease;"><span data-cat-icon-box style="width:54px; height:54px; border-radius:${innerRadius}px; background-color:${
+              isOn ? '#FFFFFF' : iconBoxBg
+            }; border:${
+              isOn ? '1px solid rgba(15,23,42,0.04)' : '1px solid #F1F5F9'
+            }; color:${
+              isOn ? '#262626' : '#A3A3A3'
+            }; display:flex; align-items:center; justify-content:center; overflow:hidden; transition:all 0.16s ease;">${iconInnerHtml}</span><span style="margin-top:8px; font-size:${fontSize}px; font-weight:${weight}; line-height:1.2; white-space:nowrap; padding:0 2px; text-align:center;">${escapeHtml(
+              btn.label
+            )}</span></button>`;
+          }
+
+          if (variant === 'horizontal_icon_chip') {
+            const innerRadius = Math.max(8, Math.min(12, radius - 4));
+            const iconInnerHtml = safeImg
+              ? `<img src="${escapeHtml(safeImg)}" alt="" style="width:24px; height:24px; object-fit:contain; display:block;" />`
+              : btn.emoji
+              ? `<span style="font-size:21px; line-height:1;">${escapeHtml(btn.emoji)}</span>`
+              : renderCategoryLineIconSvgHtml(btn.iconKey || 'utensils', 20);
+            const resolvedActiveBorder =
+              activeBorder && activeBorder !== 'transparent' ? activeBorder : '#FB923C';
+            const btnBorder = isOn ? `1.5px solid ${resolvedActiveBorder}` : '1px solid #F1F5F9';
+            const btnShadow = isOn
+              ? '0 3px 10px rgba(234,88,12,0.10)'
+              : '0 2px 8px rgba(15,23,42,0.04)';
+            return `${indent}    <button type="button" data-cat-jump-btn="${escapeHtml(
+              btn.id
+            )}" data-cat-label="${escapeHtml(btn.label)}" data-cat-target="${escapeHtml(
+              targetHeading
+            )}" data-cat-show-all="${showAllFlag}" data-cat-target-ids="${escapeHtml(
+              targetIdsJson
+            )}" style="flex-shrink:0; display:inline-flex; align-items:center; gap:9px; min-height:48px; padding:6px 14px 6px 7px; border:${btnBorder}; box-shadow:${btnShadow}; cursor:pointer; font-family:inherit; border-radius:${radius}px; background-color:${
+              isOn ? activeBg : inactiveBg
+            }; color:${isOn ? activeText : inactiveText}; transition:all 0.16s ease;"><span data-cat-icon-box style="width:36px; height:36px; border-radius:${innerRadius}px; background-color:${
+              isOn ? 'transparent' : iconBoxBg
+            }; color:${
+              isOn ? activeText : '#64748B'
+            }; flex-shrink:0; display:flex; align-items:center; justify-content:center; overflow:hidden; transition:all 0.16s ease;">${iconInnerHtml}</span><span style="font-size:${fontSize}px; font-weight:${
+              block.style.fontWeightCss || (isOn ? '700' : '600')
+            }; line-height:1.2; white-space:nowrap;">${escapeHtml(btn.label)}</span></button>`;
+          }
+
           return `${indent}    <button type="button" data-cat-jump-btn="${escapeHtml(
             btn.id
           )}" data-cat-label="${escapeHtml(btn.label)}" data-cat-target="${escapeHtml(
@@ -4150,21 +4525,23 @@ ${indent}</div>`;
             targetIdsJson
           )}" style="flex-shrink:0; white-space:nowrap; border:0; cursor:pointer; font-family:inherit; border-radius:${radius}px; font-size:${fontSize}px; font-weight:${weight}; padding:${padY}px ${padX}px; background-color:${
             isOn ? activeBg : inactiveBg
-          }; color:${isOn ? activeText : inactiveText}; transition:all 0.18s ease;">${escapeHtml(
-            btn.label
-          )}</button>`;
+          }; color:${isOn ? activeText : inactiveText}; transition:all 0.18s ease;">${
+            btn.emoji ? `<span style="margin-right:4px;">${escapeHtml(btn.emoji)}</span>` : ''
+          }${escapeHtml(btn.label)}</button>`;
         })
         .join('\n');
 
       const catScrollbarClass = c.categoryShowScrollbar ? '' : ' class="lynk-hide-scrollbar"';
       return `${indent}<div data-cat-tabs-root>
-${indent}  <div${catScrollbarClass} data-cat-jump data-cat-mode="${actionMode}" data-cat-active-bg="${escapeHtml(
-        activeBg
-      )}" data-cat-active-text="${escapeHtml(activeText)}" data-cat-inactive-bg="${escapeHtml(
+${indent}  <div${catScrollbarClass} data-cat-jump data-cat-mode="${actionMode}" data-cat-variant="${escapeHtml(
+        variant
+      )}" data-cat-active-bg="${escapeHtml(activeBg)}" data-cat-active-text="${escapeHtml(
+        activeText
+      )}" data-cat-active-border="${escapeHtml(activeBorder)}" data-cat-inactive-bg="${escapeHtml(
         inactiveBg
-      )}" data-cat-inactive-text="${escapeHtml(
-        inactiveText
-      )}" style="${css}; display:flex; align-items:center; justify-content:${justify}; gap:${gap}px; ${modeCss}">
+      )}" data-cat-inactive-text="${escapeHtml(inactiveText)}" data-cat-icon-bg="${escapeHtml(
+        iconBoxBg
+      )}" style="${css}; ${shadowPadCss} display:flex; align-items:center; justify-content:${justify}; gap:${gap}px; ${modeCss}">
 ${btnsHtml}
 ${indent}  </div>
 ${indent}  <div data-cat-empty style="display:none; margin:10px auto 12px auto; width:${block.style.widthPercent}%; padding:18px 16px; border-radius:16px; border:1px solid rgba(15,23,42,0.1); background:rgba(255,255,255,0.92); color:#475569; text-align:center; box-sizing:border-box;">
@@ -4382,10 +4759,37 @@ ${indent}</div>`;
                   : 'width:32px; height:32px; padding:0;'
                 : `padding:${customPy ?? 6}px ${customPx ?? 14}px;`;
               const iconSvg = !isTextOnlyBtn
-                ? `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="${pIconColor}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`
+                ? renderOrderIconSvgHtml(
+                    pSpec.icon === 'none' ? 'shopping-bag' : pSpec.icon,
+                    pIconColor,
+                    14
+                  )
                 : '';
-              const actionControlHtml = pSpec.enabled
-                ? `<div style="flex-shrink:0;">
+              let actionControlHtml = '';
+              if (pSpec.enabled && !itemUnified.isCardClickMode) {
+                if (pSpec.destination === 'direct_wa') {
+                  const waDigits = normalizeWhatsappNumber(
+                    pSpec.waPhone || whatsappCenter?.mainPhone || '6281234567890'
+                  );
+                  const waMsg = buildDirectWaOrderMessage({
+                    template: pSpec.orderButton?.waMessageTemplate || pSpec.waMessage,
+                    orderTypeLabel: pSpec.orderButton?.label || pLabel,
+                    productTitle: item.title,
+                    productPrice: item.price,
+                    storeName: cartCheckout?.storeName,
+                  });
+                  const waHref = waDigits
+                    ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`
+                    : '#';
+                  actionControlHtml = `<div style="flex-shrink:0;"><a href="${escapeHtml(
+                    waHref
+                  )}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+                    pLabel
+                  )}" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; ${btnPadCss} border-radius:9999px; border:0; background:${pBg}; color:${pFg}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; text-decoration:none; box-shadow:0 2px 6px rgba(15,23,42,0.12);">${iconSvg}${
+                    isIconOnlyBtn ? '' : `<span>${escapeHtml(pLabel)}</span>`
+                  }</a></div>`;
+                } else {
+                  actionControlHtml = `<div style="flex-shrink:0;">
 ${indent}              <button type="button" data-fnb-add="${escapeHtml(block.id)}::${escapeHtml(
                     item.id
                   )}" data-add-display="inline-flex" aria-label="${escapeHtml(
@@ -4410,8 +4814,9 @@ ${indent}                <button type="button" data-fnb-inc="${escapeHtml(
                     item.id
                   )}" aria-label="Tambah" style="width:24px; height:24px; border-radius:9999px; border:0; background:${pBg}; color:${pFg}; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">+</button>
 ${indent}              </div>
-${indent}            </div>`
-                : '';
+${indent}            </div>`;
+                }
+              }
               const priceElHtml = `<div style="font-size:14px; font-weight:800; color:${itemAccent}; font-variant-numeric:tabular-nums;">${escapeHtml(
                 item.price || 'Rp 0'
               )}</div>`;
@@ -4508,34 +4913,41 @@ ${indent}</div>`;
       const lowerBg = sanitizeCssColor(c.fnbSliderCardBg, '#FFFFFF');
       const showHeader = c.fnbSliderShowHeader !== false;
       const showSearch = c.fnbSliderShowSearch !== false;
-      const showCart = c.fnbSliderShowCart !== false && c.fnbSliderEnableCart !== false;
       const enableDetail = c.fnbSliderEnableDetail !== false;
-      const enableCart = c.fnbSliderEnableCart !== false;
-      const showDots = Boolean(c.fnbSliderShowDots);
+      const showDots = c.fnbSliderShowDots !== false;
       const dotsPos = c.fnbSliderDotsPosition ?? 'below';
-      const autoplay = Boolean(c.fnbSliderAutoplay);
+      const autoplay = c.fnbSliderAutoplay === true;
       const cardMinH = Math.max(380, archHeight + 175);
-
-      const safeItemsJson = escapeHtml(
-        JSON.stringify(
-          items.map((it) => ({
-            id: it.id,
-            title: it.title || 'Produk F&B',
-            price: it.price || 'Rp 0',
-            subtitle: it.subtitle || '',
-            description: it.description || '',
-            badge: it.badge || '',
-            image:
-              it.image && /^(data:image\/|https?:\/\/|\/)/i.test(it.image.trim())
-                ? it.image.trim()
-                : '',
-            gradientFrom: sanitizeCssColor(it.gradientFrom, '#FF9A7B'),
-            gradientTo: sanitizeCssColor(it.gradientTo, '#FFB778'),
-            titleColor: sanitizeCssColor(it.titleColor, '#B5836D'),
-            variants: it.variants || '',
-          }))
-        )
-      );
+      const fhsItemsWithBtn = items.map((it) => ({
+        id: it.id,
+        title: it.title || 'Produk F&B',
+        price: it.price || 'Rp 0',
+        subtitle: it.subtitle || '',
+        description: it.description || '',
+        badge: it.badge || '',
+        image:
+          it.image && /^(data:image\/|https?:\/\/|\/)/i.test(it.image.trim())
+            ? it.image.trim()
+            : '',
+        gradientFrom: sanitizeCssColor(it.gradientFrom, '#FF9A7B'),
+        gradientTo: sanitizeCssColor(it.gradientTo, '#FFB778'),
+        titleColor: sanitizeCssColor(it.titleColor, '#B5836D'),
+        variants: it.variants || '',
+        btn: buildExportItemPrimaryBtn({
+          blockType: 'fnb_hero_slider',
+          blockId: block.id,
+          itemId: it.id,
+          itemTitle: it.title || 'Produk F&B',
+          itemPrice: it.price || 'Rp 0',
+          content: c,
+          cartCheckout,
+          themeAccent: theme.accentColor || '#EA580C',
+          fallbackWaNumber: whatsappCenter?.mainPhone || c.fnbSliderWhatsappNumber,
+        }),
+      }));
+      const fhsAnyPrimaryOn = fhsItemsWithBtn.some((it) => it.btn.on);
+      const showCart = c.fnbSliderShowCart !== false && fhsAnyPrimaryOn;
+      const safeItemsJson = escapeHtml(JSON.stringify(fhsItemsWithBtn));
 
       const headerHtml = showHeader
         ? `${indent}  <div style="position:relative; z-index:20; display:flex; align-items:center; justify-content:space-between; padding:${isMergedSelfCarded ? '4px 16px 4px' : '14px 16px 4px'}; color:#FFFFFF;">
@@ -4585,20 +4997,13 @@ ${indent}  </div>`
           .join('');
       })();
 
-      const fhsUnified = resolveUnifiedCardButtons({
-        blockType: 'fnb_hero_slider',
-        blockId: block.id,
-        content: c,
-        cartCheckout,
-        themeAccent: theme.accentColor || '#EA580C',
-        fallbackWaNumber: whatsappCenter?.mainPhone || c.fnbSliderWhatsappNumber,
-      });
-      const fhsPrimaryOn = fhsUnified.primary.enabled && !fhsUnified.isCardClickMode;
+      const firstFhsBtn = fhsItemsWithBtn[0].btn;
+      const fhsPrimaryOn = fhsAnyPrimaryOn;
       const fhsPrimaryAttrs = ` data-primary-label="${escapeHtml(
-        fhsUnified.primary.label
+        firstFhsBtn.label
       )}" data-primary-bg="${escapeHtml(
-        fhsUnified.primary.bgColor
-      )}" data-primary-fg="${escapeHtml(fhsUnified.primary.textColor)}"`;
+        firstFhsBtn.bg
+      )}" data-primary-fg="${escapeHtml(firstFhsBtn.fg)}"`;
 
       return `${indent}<div data-fnb-hero-slider="${escapeHtml(block.id)}" data-fhs-items="${safeItemsJson}" data-fhs-arch-h="${archHeight}" data-fhs-arch-curve="${archCurve}" data-fhs-size="${productSize}" data-fhs-zoom="${imageZoom}" data-fhs-peek="${peekScale}" data-fhs-shadow="${hasShadow ? '1' : '0'}" data-fhs-detail="${enableDetail ? '1' : '0'}" data-fhs-cart="${fhsPrimaryOn ? '1' : '0'}" data-fhs-autoplay="${autoplay ? '1' : '0'}" data-fhs-dots="${showDots ? dotsPos : 'none'}"${fhsPrimaryAttrs} style="${css}; position:relative; overflow:hidden; background:${lowerBg}; border-radius:${radius}px; min-height:${cardMinH}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
 ${indent}  <div data-fhs-arch-base aria-hidden="true" style="position:absolute; top:0; left:-22%; width:144%; height:${archHeight}px; border-bottom-left-radius:50% ${archCurve}%; border-bottom-right-radius:50% ${archCurve}%; background:${isMergedSelfCarded ? `linear-gradient(180deg, ${sanitizeCssColor(first.gradientFrom, '#FF9A7B')} 0%, ${sanitizeCssColor(first.gradientTo, '#FFB778')} 100%)` : `linear-gradient(155deg, ${sanitizeCssColor(first.gradientFrom, '#FF9A7B')}, ${sanitizeCssColor(first.gradientTo, '#FFB778')})`}; transition:left 440ms cubic-bezier(0.22, 1, 0.36, 1), width 440ms cubic-bezier(0.22, 1, 0.36, 1), height 440ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 440ms cubic-bezier(0.22, 1, 0.36, 1); will-change:height, border-radius; z-index:1;"></div>
@@ -4643,21 +5048,15 @@ ${indent}</div>`;
       const accentColor = sanitizeCssColor(c.culinaryAccentColor, '#DC2626');
       const showHeader = c.culinaryShowHeader !== false;
       const showBackButton = showHeader && c.culinaryShowBackButton !== false;
-      const showCartBadge =
-        showHeader && c.culinaryShowCartBadge !== false && c.culinaryShowCartButton !== false;
-      const hasTopActionRow = showBackButton || showCartBadge;
       const showAmbientBlur = c.culinaryShowAmbientBlur !== false;
       const showInfo = c.culinaryShowInfo !== false;
       const showPrice = c.culinaryShowPrice !== false;
-      const showDescription = Boolean(c.culinaryShowDescription);
-      const showCartButton = c.culinaryShowCartButton !== false;
+      const showDescription = c.culinaryShowDescription === true;
       const enableDetail = c.culinaryEnableDetail !== false;
-      const showDots = Boolean(c.culinaryShowDots);
+      const showDots = c.culinaryShowDots !== false;
       const dotsPos = c.culinaryDotsPosition ?? 'below';
-      const autoplay = Boolean(c.culinaryAutoplay);
-      const cardMinH = Math.max(390, plateSize + 190);
-      const stageHeight = Math.round(plateSize + 52);
-
+      const autoplay = c.culinaryAutoplay === true;
+      const stageHeight = plateSize + 36;
       const safeItems = items.map((it) => ({
         id: it.id,
         title: it.title || 'Hidangan Spesial',
@@ -4671,7 +5070,22 @@ ${indent}</div>`;
             : '',
         titleColor: sanitizeCssColor(it.titleColor, '#1E293B'),
         variants: it.variants || '',
+        btn: buildExportItemPrimaryBtn({
+          blockType: 'culinary_spin_slider',
+          blockId: block.id,
+          itemId: it.id,
+          itemTitle: it.title || 'Hidangan Spesial',
+          itemPrice: it.price || 'Rp 0',
+          content: c,
+          cartCheckout,
+          themeAccent: accentColor,
+          fallbackWaNumber: whatsappCenter?.mainPhone || c.culinaryWhatsappNumber,
+        }),
       }));
+      const cssPrimaryOn = safeItems.some((it) => it.btn.on);
+      const cardMinH = Math.max(330, plateSize + (showInfo || cssPrimaryOn ? 160 : 110));
+      const showCartBadge = showHeader && c.culinaryShowCartBadge !== false && cssPrimaryOn;
+      const hasTopActionRow = showBackButton || showCartBadge;
       const safeItemsJson = escapeHtml(JSON.stringify(safeItems));
       const firstSafeImg = safeItems[0]?.image ? escapeHtml(safeItems[0].image) : '';
 
@@ -4721,15 +5135,7 @@ ${indent}  </div>`
           .join('');
       })();
 
-      const cssUnified = resolveUnifiedCardButtons({
-        blockType: 'culinary_spin_slider',
-        blockId: block.id,
-        content: c,
-        cartCheckout,
-        themeAccent: accentColor,
-        fallbackWaNumber: whatsappCenter?.mainPhone || c.culinaryWhatsappNumber,
-      });
-      const cssPrimaryOn = cssUnified.primary.enabled && !cssUnified.isCardClickMode;
+      const firstCssBtn = safeItems[0].btn;
       const cssSecondaryHtml = renderAdminCtaButtonHtml(
         block,
         first.title || 'Hidangan Spesial',
@@ -4755,10 +5161,10 @@ ${indent}  </div>`
 ${indent}    <button type="button" data-css-next aria-label="Menu berikutnya" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); z-index:25; width:32px; height:32px; border-radius:9999px; border:1px solid rgba(226,232,240,0.8); background:rgba(255,255,255,0.82); backdrop-filter:blur(4px); color:#334155; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 4px 12px rgba(15,23,42,0.08);"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>\n`
           : '';
       const cssPrimaryAttrs = ` data-primary-label="${escapeHtml(
-        cssUnified.primary.label
+        firstCssBtn.label
       )}" data-primary-bg="${escapeHtml(
-        cssUnified.primary.bgColor
-      )}" data-primary-fg="${escapeHtml(cssUnified.primary.textColor)}"`;
+        firstCssBtn.bg
+      )}" data-primary-fg="${escapeHtml(firstCssBtn.fg)}"`;
 
       return `${indent}<div data-culinary-spin-slider="${escapeHtml(block.id)}" data-css-items="${safeItemsJson}" data-css-size="${plateSize}" data-css-zoom="${imageZoom}" data-css-spin="${spinAngle}" data-css-blur-op="${blurOpacity}" data-css-shadow="${hasShadow ? '1' : '0'}" data-css-accent="${accentColor}" data-css-show-info="${showInfo ? '1' : '0'}" data-css-show-price="${showPrice ? '1' : '0'}" data-css-show-desc="${showDescription ? '1' : '0'}" data-css-show-cart="${cssPrimaryOn ? '1' : '0'}" data-css-detail="${enableDetail ? '1' : '0'}" data-css-autoplay="${autoplay ? '1' : '0'}" data-css-dots="${showDots ? dotsPos : 'none'}"${cssPrimaryAttrs} style="${css}; position:relative; ${
         isMergedSelfCarded ? 'overflow-x:clip; overflow-y:visible; background:transparent;' : `overflow:hidden; background:${cardBg};`
@@ -4823,7 +5229,20 @@ ${cssPrimaryOn ? `${indent}    <div data-css-cart-actions style="display:flex; a
         gradientFrom: sanitizeCssColor(it.gradientFrom, '#A3A8B2'),
         gradientTo: sanitizeCssColor(it.gradientTo, '#828894'),
         variants: it.variants || '',
+        btn: buildExportItemPrimaryBtn({
+          blockType: 'floating_product_studio',
+          blockId: block.id,
+          itemId: it.id,
+          itemTitle: it.title || 'Produk Studio',
+          itemPrice: it.price || 'Rp 0',
+          content: c,
+          cartCheckout,
+          themeAccent: theme.accentColor || '#0F172A',
+          fallbackWaNumber: whatsappCenter?.mainPhone || c.studioWhatsappNumber,
+        }),
       }));
+      const fpsPrimaryOn = safeItems.some((it) => it.btn.on);
+      const firstFpsBtn = safeItems[0].btn;
       const safeItemsJson = escapeHtml(JSON.stringify(safeItems));
       const firstFrom = safeItems[0].gradientFrom;
       const firstTo = safeItems[0].gradientTo;
@@ -4833,7 +5252,7 @@ ${cssPrimaryOn ? `${indent}    <div data-css-cart-actions style="display:flex; a
       const headerHtml = showHeader
         ? `${indent}  <div style="position:relative; z-index:25; display:flex; align-items:center; justify-content:space-between; padding:14px 18px 2px; color:${textColor};">
 ${indent}    <span style="font-size:11px; font-weight:800; letter-spacing:0.14em; text-transform:uppercase; opacity:0.9;">${escapeHtml(storeName)}</span>
-${showCartButton ? `${indent}    <button type="button" data-fps-open-cart aria-label="Keranjang" style="position:relative; width:34px; height:34px; border-radius:9999px; border:1px solid rgba(255,255,255,0.28); background:rgba(255,255,255,0.14); backdrop-filter:blur(6px); color:${textColor}; display:flex; align-items:center; justify-content:center; cursor:pointer;"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span data-fps-cart-badge style="display:none; position:absolute; top:-4px; right:-4px; min-width:16px; height:16px; padding:0 4px; border-radius:9999px; background:#FFFFFF; color:#0F172A; font-size:9.5px; font-weight:800; align-items:center; justify-content:center;">0</span></button>\n` : ''}${indent}  </div>`
+${fpsPrimaryOn ? `${indent}    <button type="button" data-fps-open-cart aria-label="Keranjang" style="position:relative; width:34px; height:34px; border-radius:9999px; border:1px solid rgba(255,255,255,0.28); background:rgba(255,255,255,0.14); backdrop-filter:blur(6px); color:${textColor}; display:flex; align-items:center; justify-content:center; cursor:pointer;"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span data-fps-cart-badge style="display:none; position:absolute; top:-4px; right:-4px; min-width:16px; height:16px; padding:0 4px; border-radius:9999px; background:#FFFFFF; color:#0F172A; font-size:9.5px; font-weight:800; align-items:center; justify-content:center;">0</span></button>\n` : ''}${indent}  </div>`
         : '';
 
       const cornerHtml = showCorner
@@ -4845,15 +5264,6 @@ ${groundShadow ? `${indent}      <span aria-hidden="true" style="width:${Math.ro
       const ssrHeroHtml = `<div style="position:absolute; left:50%; top:46%; width:${productSize}px; height:${productSize + 24}px; transform:translate3d(-50%,-50%,0) scale(${(imageZoom / 100).toFixed(4)}); z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center;"><img src="${firstImg}" alt="${escapeHtml(first.title)}" draggable="false" referrerpolicy="no-referrer" style="width:${productSize}px; height:${productSize}px; object-fit:contain; filter:drop-shadow(0 18px 22px rgba(0,0,0,0.22)); pointer-events:none;${levitate ? ' animation:fpsLevitate 3.4s ease-in-out infinite;' : ''}" />${groundShadow ? `<span aria-hidden="true" style="width:${Math.round(productSize * 0.58)}px; height:${Math.max(10, Math.round(productSize * 0.08))}px; border-radius:9999px; margin-top:12px; background:radial-gradient(ellipse at center, rgba(0,0,0,0.48) 0%, rgba(0,0,0,0.18) 54%, rgba(0,0,0,0) 76%); filter:blur(3px);${levitate ? ' animation:fpsShadowPulse 3.4s ease-in-out infinite;' : ''}"></span>` : ''}</div>`;
 
       const hiddenSubLayers = new Set(c.hiddenSubLayers ?? []);
-      const fpsUnified = resolveUnifiedCardButtons({
-        blockType: 'floating_product_studio',
-        blockId: block.id,
-        content: c,
-        cartCheckout,
-        themeAccent: theme.accentColor || '#0F172A',
-        fallbackWaNumber: whatsappCenter?.mainPhone || c.studioWhatsappNumber,
-      });
-      const fpsPrimaryOn = fpsUnified.primary.enabled && !fpsUnified.isCardClickMode;
       const adminCtaHtml = !hiddenSubLayers.has('fps_admin_cta')
         ? renderAdminCtaButtonHtml(
             block,
@@ -4913,10 +5323,10 @@ ${groundShadow ? `${indent}      <span aria-hidden="true" style="width:${Math.ro
         Boolean(adminCtaHtml) ||
         (showDots && dotsPos === 'below');
       const fpsPrimaryAttrs = ` data-primary-label="${escapeHtml(
-        fpsUnified.primary.label
+        firstFpsBtn.label
       )}" data-primary-bg="${escapeHtml(
-        fpsUnified.primary.bgColor
-      )}" data-primary-fg="${escapeHtml(fpsUnified.primary.textColor)}"`;
+        firstFpsBtn.bg
+      )}" data-primary-fg="${escapeHtml(firstFpsBtn.fg)}"`;
 
       return `${indent}<div data-floating-product-studio="${escapeHtml(block.id)}" data-fps-items="${safeItemsJson}" data-fps-size="${productSize}" data-fps-zoom="${imageZoom}" data-fps-corner-size="${cornerSize}" data-fps-text="${textColor}" data-fps-levitate="${levitate ? '1' : '0'}" data-fps-shadow="${groundShadow ? '1' : '0'}" data-fps-show-info="${showInfo ? '1' : '0'}" data-fps-show-price="${showPrice ? '1' : '0'}" data-fps-show-swatches="${showSwatches ? '1' : '0'}" data-fps-show-desc="${showDescription ? '1' : '0'}" data-fps-show-cart="${fpsPrimaryOn ? '1' : '0'}" data-fps-autoplay="${autoplay ? '1' : '0'}" data-fps-dots="${showDots ? dotsPos : 'none'}"${fpsPrimaryAttrs} style="${css}; position:relative; overflow:hidden; background:${isMergedSelfCarded ? 'transparent' : `radial-gradient(circle at 50% 42%, ${firstFrom} 0%, ${firstTo} 78%)`}; border-radius:${radius}px; min-height:${minHeight}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
 ${indent}  <div aria-hidden="true" style="position:absolute; inset:0; pointer-events:none; background:radial-gradient(circle at 50% 34%, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 58%); z-index:1;"></div>
@@ -4951,8 +5361,6 @@ ${indent}    <div data-fps-variants style="display:flex; flex-wrap:wrap; align-i
       const brandLabel = (c.boxShowcaseBrandLabel ?? '').trim();
       const showRating = c.boxShowcaseShowRating !== false;
       const showFavorite = c.boxShowcaseShowFavorite !== false;
-      const showCart = c.boxShowcaseShowCartButton !== false;
-
       const safeItems = items.map((it) => ({
         id: it.id,
         title: it.title || 'Produk',
@@ -4979,7 +5387,47 @@ ${indent}    <div data-fps-variants style="display:flex; flex-wrap:wrap; align-i
         boxColorOverride: it.boxColorOverride
           ? sanitizeCssColor(it.boxColorOverride, boxColor)
           : '',
+        btn: buildExportItemPrimaryBtn({
+          blockType: 'interactive_box_showcase',
+          blockId: block.id,
+          itemId: it.id,
+          itemTitle: it.title || 'Produk',
+          itemPrice: it.price || '',
+          content: c,
+          cartCheckout,
+          themeAccent: boxColor,
+          fallbackWaNumber: whatsappCenter?.mainPhone || c.boxShowcaseWhatsappNumber,
+          iconSize: 16,
+        }),
       }));
+      const showCart = safeItems.some((it) => it.btn.on);
+      const firstIbsBtn = safeItems[0].btn;
+      const ibsBtnSizeCss = firstIbsBtn.iconOnly
+        ? firstIbsBtn.px !== null || firstIbsBtn.py !== null
+          ? `padding:${firstIbsBtn.py ?? 12}px ${firstIbsBtn.px ?? 12}px;`
+          : 'width:48px; height:48px; padding:0;'
+        : `padding:${firstIbsBtn.py ?? 10}px ${firstIbsBtn.px ?? 18}px;`;
+      const ibsBtnInner = `${firstIbsBtn.iconSvg}${
+        firstIbsBtn.iconOnly ? '' : `<span data-ibs-bag-label>${escapeHtml(firstIbsBtn.label)}</span>`
+      }`;
+      const ibsBtnCommonStyle = `position:relative; ${ibsBtnSizeCss} border-radius:9999px; border:0; background:${firstIbsBtn.bg}; color:${firstIbsBtn.fg}; box-shadow:0 8px 20px rgba(20,22,28,0.28); display:${
+        firstIbsBtn.on ? 'inline-flex' : 'none'
+      }; align-items:center; justify-content:center; gap:6px; font-size:12px; font-weight:700; font-family:inherit; cursor:pointer; transition:transform 150ms ease; text-decoration:none;`;
+      const ibsBagControlHtml = showCart
+        ? firstIbsBtn.dest === 'direct_wa' && firstIbsBtn.waHref
+          ? `<a data-ibs-bag href="${escapeHtml(firstIbsBtn.waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+              firstIbsBtn.label
+            )}" style="${ibsBtnCommonStyle}">${ibsBtnInner}</a>`
+          : `<button type="button" data-ibs-bag data-fnb-add="${escapeHtml(block.id)}::${escapeHtml(
+              first.id
+            )}" data-fnb-keep-visible="1" data-add-display="inline-flex" aria-label="${escapeHtml(
+              firstIbsBtn.label
+            )}" style="${ibsBtnCommonStyle}">${ibsBtnInner}<span data-ibs-bag-badge data-fnb-badge="${escapeHtml(
+              block.id
+            )}::${escapeHtml(
+              first.id
+            )}" style="display:none; position:absolute; top:-4px; right:-4px; min-width:18px; height:18px; padding:0 4px; border-radius:9999px; background:#059669; color:#FFFFFF; font-size:10px; font-weight:800; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(0,0,0,0.25);">0</span></button>`
+        : '';
       const safeItemsJson = escapeHtml(JSON.stringify(safeItems));
       const headerHtml = brandLabel
         ? `${indent}  <div style="position:relative; z-index:20; display:flex; align-items:center; justify-content:space-between; padding:0 16px 4px;">
@@ -4992,7 +5440,7 @@ ${indent}  </div>\n`
         showRating || showCart || showFavorite
           ? `${indent}  <div style="position:relative; z-index:20; display:flex; align-items:center; justify-content:space-between; padding:4px 24px 0;">
 ${indent}    <div style="width:48px; display:flex; align-items:center; justify-content:flex-start;">${showRating ? `<div data-ibs-rating style="display:${first.rating ? 'inline-flex' : 'none'}; align-items:center; gap:4px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; box-shadow:0 3px 10px rgba(15,23,42,0.08); border:1px solid rgba(0,0,0,0.04); font-size:10.5px; font-weight:700; color:#252830; font-variant-numeric:tabular-nums;"><span data-ibs-rating-val>${escapeHtml(first.rating || '')}</span><svg viewBox="0 0 24 24" width="10" height="10" fill="#252830" stroke="#252830" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>` : ''}</div>
-${indent}    <div style="display:flex; align-items:center; justify-content:center;">${showCart ? `<button type="button" data-ibs-bag data-fnb-add="${escapeHtml(block.id)}::${escapeHtml(first.id)}" data-fnb-keep-visible="1" data-add-display="flex" aria-label="Tambah ke keranjang" style="position:relative; width:48px; height:48px; border-radius:9999px; border:0; background:#25272D; color:#FFFFFF; box-shadow:0 8px 20px rgba(20,22,28,0.28); display:flex; align-items:center; justify-content:center; cursor:pointer; transition:transform 150ms ease;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span data-ibs-bag-badge data-fnb-badge="${escapeHtml(block.id)}::${escapeHtml(first.id)}" style="display:none; position:absolute; top:-4px; right:-4px; min-width:18px; height:18px; padding:0 4px; border-radius:9999px; background:#059669; color:#FFFFFF; font-size:10px; font-weight:800; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(0,0,0,0.25);">0</span></button>` : ''}</div>
+${indent}    <div data-ibs-bag-wrap style="display:flex; align-items:center; justify-content:center;">${ibsBagControlHtml}</div>
 ${indent}    <div style="width:48px; display:flex; align-items:center; justify-content:flex-end;">${showFavorite ? `<button type="button" data-ibs-fav aria-label="Simpan favorit" style="width:36px; height:36px; border-radius:9999px; border:1px solid rgba(0,0,0,0.04); background:#FFFFFF; color:#8B919C; box-shadow:0 3px 10px rgba(15,23,42,0.08); display:flex; align-items:center; justify-content:center; cursor:pointer; transition:all 150ms ease;"><svg data-ibs-fav-icon viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></button>` : ''}</div>
 ${indent}  </div>\n`
           : '';
@@ -5084,18 +5532,21 @@ ${actionsRowHtml}${adminCtaHtml}${indent}</div>`;
           it.image && /^(data:image\/|https?:\/\/|\/)/i.test(it.image.trim())
             ? it.image.trim()
             : '',
+        btn: buildExportItemPrimaryBtn({
+          blockType: 'orbit_menu_showcase',
+          blockId: block.id,
+          itemId: it.id,
+          itemTitle: it.title || 'Menu Pilihan',
+          itemPrice: it.price || '',
+          content: c,
+          cartCheckout,
+          themeAccent: it.accentColor ? sanitizeCssColor(it.accentColor, accentColor) : accentColor,
+          fallbackWaNumber: whatsappCenter?.mainPhone || c.orbitMenuWhatsappNumber,
+        }),
       }));
       const safeItemsJson = escapeHtml(JSON.stringify(safeItems));
-
-      const omsUnified = resolveUnifiedCardButtons({
-        blockType: 'orbit_menu_showcase',
-        blockId: block.id,
-        content: c,
-        cartCheckout,
-        themeAccent: accentColor,
-        fallbackWaNumber: whatsappCenter?.mainPhone || c.orbitMenuWhatsappNumber,
-      });
-      const omsPrimaryOn = omsUnified.primary.enabled && !omsUnified.isCardClickMode;
+      const omsPrimaryOn = safeItems.some((it) => it.btn.on);
+      const firstOmsBtn = safeItems[0].btn;
       const omsSecondaryHtml = renderAdminCtaButtonHtml(
         block,
         first.title || 'Menu Pilihan',
@@ -5108,16 +5559,16 @@ ${actionsRowHtml}${adminCtaHtml}${indent}</div>`;
         accentColor
       );
       const omsPrimaryAttrs = ` data-primary-label="${escapeHtml(
-        omsUnified.primary.label
+        firstOmsBtn.label
       )}" data-primary-bg="${escapeHtml(
-        omsUnified.primary.bgColor
-      )}" data-primary-fg="${escapeHtml(omsUnified.primary.textColor)}"${
-        omsUnified.primary.paddingX !== undefined
-          ? ` data-primary-px="${Math.round(omsUnified.primary.paddingX)}"`
+        firstOmsBtn.bg
+      )}" data-primary-fg="${escapeHtml(firstOmsBtn.fg)}"${
+        firstOmsBtn.px !== null
+          ? ` data-primary-px="${firstOmsBtn.px}"`
           : ''
       }${
-        omsUnified.primary.paddingY !== undefined
-          ? ` data-primary-py="${Math.round(omsUnified.primary.paddingY)}"`
+        firstOmsBtn.py !== null
+          ? ` data-primary-py="${firstOmsBtn.py}"`
           : ''
       }`;
 
@@ -5134,7 +5585,7 @@ ${indent}    <div style="display:flex; flex-direction:column; align-items:center
 ${showInfo ? `${indent}      <span data-oms-badge style="display:${firstBadgeText ? 'inline-block' : 'none'}; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.14em; color:${accentColor}; margin-bottom:4px;">${escapeHtml(firstBadgeText)}</span>
 ${indent}      <div data-oms-title style="font-size:16.5px; font-weight:700; color:#1E2430; line-height:1.3;">${escapeHtml(first.title || 'Menu Pilihan')}</div>\n` : ''}${showPrice ? `${indent}      <div data-oms-price style="display:${first.price ? 'block' : 'none'}; margin-top:4px; font-size:16px; font-weight:800; color:#111827; font-variant-numeric:tabular-nums;">${escapeHtml(first.price || '')}</div>\n` : ''}${showDescription ? `${indent}      <p data-oms-desc style="display:${first.description ? 'block' : 'none'}; margin:6px 0 0; font-size:12px; color:#64748B; line-height:1.5;">${escapeHtml(first.description || '')}</p>\n` : ''}${indent}    </div>
 ${indent}    <div data-oms-variants style="display:none; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin-top:12px;"></div>
-${omsPrimaryOn ? `${indent}    <div data-oms-cart-actions style="display:flex; align-items:center; justify-content:center; width:100%;${omsUnified.primary.paddingX !== undefined ? '' : ' max-width:230px;'} margin-top:14px;"></div>\n` : ''}${omsSecondaryHtml}${indent}  </div>\n` : ''}${indent}</div>`;
+${omsPrimaryOn ? `${indent}    <div data-oms-cart-actions style="display:flex; align-items:center; justify-content:center; width:100%;${firstOmsBtn.px !== null ? '' : ' max-width:230px;'} margin-top:14px;"></div>\n` : ''}${omsSecondaryHtml}${indent}  </div>\n` : ''}${indent}</div>`;
     }
 
     case 'product_box_reveal': {
@@ -5144,8 +5595,6 @@ ${omsPrimaryOn ? `${indent}    <div data-oms-cart-actions style="display:flex; a
       const defaultBoxColor = sanitizeCssColor(c.boxRevealColor, '#5C3626');
       const stageBg = sanitizeCssColor(c.boxRevealBgColor, '#EFEFEF');
       const radius = isMergedSelfCarded ? 0 : Math.max(12, block.style.borderRadius || 24);
-      const showCart =
-        c.boxRevealShowCartButton !== false && c.boxRevealFloatingCartEnabled !== false;
       const cartButtonBg = sanitizeCssColor(c.boxRevealFloatingCartBg, '#8E6D5B');
       const showDots = c.boxRevealShowDots !== false;
       const dotsPos = c.boxRevealDotsPosition || 'right';
@@ -5298,7 +5747,20 @@ ${omsPrimaryOn ? `${indent}    <div data-oms-cart-actions style="display:flex; a
           it.boxShapeOverride === 'circle'
             ? it.boxShapeOverride
             : '',
+        btn: buildExportItemPrimaryBtn({
+          blockType: 'product_box_reveal',
+          blockId: block.id,
+          itemId: it.id,
+          itemTitle: it.title || 'Produk Eksklusif',
+          itemPrice: it.price || '',
+          content: c,
+          cartCheckout,
+          themeAccent: cartButtonBg,
+          fallbackWaNumber: whatsappCenter?.mainPhone || c.boxRevealWhatsappNumber,
+        }),
       }));
+      const showCart = serializedItems.some((it) => it.btn.on);
+      const firstPbrBtn = serializedItems[0].btn;
       const safeItemsJson = escapeHtml(JSON.stringify(serializedItems));
       const firstKey = `${escapeHtml(block.id)}::${escapeHtml(first.id)}`;
 
@@ -5395,14 +5857,27 @@ ${indent}    </div>\n`;
         )
         .join('')}</div>\n`;
 
-      const bagSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`;
+      const pbrPadY = firstPbrBtn.py ?? (firstPbrBtn.iconOnly ? 10 : 10);
+      const pbrPadX = firstPbrBtn.px ?? (firstPbrBtn.iconOnly ? 10 : 20);
+      const pbrBtnStyle = `display:${firstPbrBtn.on ? 'inline-flex' : 'none'}; align-items:center; justify-content:center; gap:7px; padding:${pbrPadY}px ${pbrPadX}px; border-radius:9999px; border:0; background:${firstPbrBtn.bg}; color:${firstPbrBtn.fg}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 6px 16px rgba(92,54,38,0.24); white-space:nowrap; text-decoration:none;`;
+      const pbrBtnInner = `${firstPbrBtn.iconSvg}${
+        firstPbrBtn.iconOnly ? '' : `<span>${escapeHtml(firstPbrBtn.label)}</span>`
+      }`;
       const cartBtnHtml = showCart
-        ? `<div data-pbr-cart-wrap style="display:flex; align-items:center; justify-content:center;">
-${indent}        <button type="button" data-pbr-add data-fnb-add="${firstKey}" data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:10px 20px; border-radius:9999px; border:0; background:${cartButtonBg}; color:#FFFFFF; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 6px 16px rgba(92,54,38,0.24); white-space:nowrap;">${bagSvg}<span>Keranjang</span></button>
+        ? `<div data-pbr-cart-wrap style="display:${firstPbrBtn.on ? 'flex' : 'none'}; align-items:center; justify-content:center;">
+${indent}        ${
+            firstPbrBtn.dest === 'direct_wa' && firstPbrBtn.waHref
+              ? `<a data-pbr-add href="${escapeHtml(firstPbrBtn.waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+                  firstPbrBtn.label
+                )}" style="${pbrBtnStyle}">${pbrBtnInner}</a>`
+              : `<button type="button" data-pbr-add data-fnb-add="${firstKey}" data-add-display="inline-flex" aria-label="${escapeHtml(
+                  firstPbrBtn.label
+                )}" style="${pbrBtnStyle}">${pbrBtnInner}</button>`
+          }
 ${indent}        <div data-pbr-stepper data-fnb-stepper="${firstKey}" style="display:none; align-items:center; gap:8px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; border:1px solid rgba(92,54,38,0.14); box-shadow:0 4px 14px rgba(35,29,26,0.1);">
 ${indent}          <button type="button" data-pbr-dec data-fnb-dec="${firstKey}" aria-label="Kurangi jumlah" style="width:28px; height:28px; border-radius:9999px; border:0; background:#EFEAE6; color:#3B2B23; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">-</button>
 ${indent}          <span data-pbr-qty data-fnb-qty="${firstKey}" style="min-width:22px; text-align:center; font-size:12px; font-weight:800; color:#231D1A; font-variant-numeric:tabular-nums;">0</span>
-${indent}          <button type="button" data-pbr-inc data-fnb-inc="${firstKey}" aria-label="Tambah jumlah" style="width:28px; height:28px; border-radius:9999px; border:0; background:${firstBoxColor}; color:#FFFFFF; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">+</button>
+${indent}          <button type="button" data-pbr-inc data-fnb-inc="${firstKey}" aria-label="Tambah jumlah" style="width:28px; height:28px; border-radius:9999px; border:0; background:${firstPbrBtn.bg}; color:${firstPbrBtn.fg}; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">+</button>
 ${indent}        </div>
 ${indent}      </div>`
         : '';
@@ -5413,7 +5888,10 @@ ${indent}      </div>`
         first.price || '',
         `${indent}      `,
         whatsappCenter,
-        c.boxRevealWhatsappNumber
+        c.boxRevealWhatsappNumber,
+        'Tanya Admin',
+        cartCheckout,
+        defaultBoxColor
       );
       const adminCtaInline = adminCtaRaw
         ? adminCtaRaw.replace('padding-top:12px;', 'padding-top:0;')
@@ -5726,15 +6204,57 @@ ${indent}      </button>\n`
           `\n${indent}    </div>\n`
         : '';
 
+      const mrUnified = resolveUnifiedCardButtons({
+        blockType: 'mix_rasa',
+        blockId: block.id,
+        itemId: selectedFlavors[0]?.id,
+        content: c,
+        cartCheckout,
+        themeAccent: accentColor,
+        fallbackWaNumber: whatsappCenter?.mainPhone || waNumber,
+      });
+      const mrPrimary = mrUnified.primary;
+      const mrPrimaryOn = mrPrimary.enabled && !mrUnified.isCardClickMode;
+      const mrBtnBg = sanitizeCssColor(mrPrimary.bgColor, cartButtonBg);
+      const mrBtnFg = sanitizeCssColor(mrPrimary.textColor, '#FFFFFF');
+      const mrBtnIconCol = sanitizeCssColor(mrPrimary.iconColor, mrBtnFg);
+      const mrIconOnly = Boolean(mrPrimary.iconOnly);
+      const mrIconHtml =
+        mrPrimary.icon !== 'none' || mrIconOnly
+          ? renderOrderIconSvgHtml(
+              mrPrimary.icon === 'none' ? 'shopping-cart' : mrPrimary.icon,
+              mrBtnIconCol,
+              16
+            )
+          : '';
+      const mrPadY = mrPrimary.paddingY ?? 12;
+      const mrPadX = mrPrimary.paddingX ?? 16;
+      const mrLabel = mrPrimary.label || cartButtonLabel;
+      const mrJustify = resolveToolButtonAlignCss(mrUnified.buttonPosition);
+      const mrPrimaryActionHtml = mrPrimaryOn
+        ? mrPrimary.destination === 'direct_wa'
+          ? `<div style="display:flex; width:100%; justify-content:${mrJustify};"><a data-mr-wa-link href="${escapeHtml(
+              initialWaUrl
+            )}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+              mrLabel
+            )}" style="${
+              mrIconOnly || mrPrimary.paddingX !== undefined ? 'width:auto;' : 'width:100%;'
+            } padding:${mrPadY}px ${mrPadX}px; border:0; border-radius:14px; background:${mrBtnBg}; color:${mrBtnFg}; font-size:13.5px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; gap:8px; text-decoration:none; box-sizing:border-box; box-shadow:0 8px 18px -6px ${mrBtnBg}88;">${mrIconHtml}${
+              mrIconOnly ? '' : `<span>${escapeHtml(mrLabel)}</span>`
+            }</a></div>\n`
+          : `<div style="display:flex; width:100%; justify-content:${mrJustify};"><button type="button" data-mr-add-cart aria-label="${escapeHtml(
+              mrLabel
+            )}" style="${
+              mrIconOnly || mrPrimary.paddingX !== undefined ? 'width:auto;' : 'width:100%;'
+            } padding:${mrPadY}px ${mrPadX}px; border:0; border-radius:14px; background:${mrBtnBg}; color:${mrBtnFg}; font-size:13.5px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; font-family:inherit; box-shadow:0 8px 18px -6px ${mrBtnBg}88; transition:background-color 0.2s, transform 0.12s;">${mrIconHtml}${
+              mrIconOnly ? '' : `<span data-mr-add-cart-label>${escapeHtml(mrLabel)}</span>`
+            }</button></div>\n`
+        : '';
+
       const actionsHtml =
-        floatingCartEnabled || waEnabled
+        mrPrimaryOn || waEnabled
           ? `${indent}    <div style="display:flex; flex-direction:column; gap:10px; padding-top:4px;">\n` +
-            (floatingCartEnabled
-              ? `${indent}      <button type="button" data-mr-add-cart style="width:100%; padding:12px 16px; border:0; border-radius:14px; background:${cartButtonBg}; color:#FFFFFF; font-size:13.5px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; font-family:inherit; box-shadow:0 8px 18px -6px ${cartButtonBg}88; transition:background-color 0.2s, transform 0.12s;">
-${indent}        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
-${indent}        <span data-mr-add-cart-label>${escapeHtml(cartButtonLabel)}</span>
-${indent}      </button>\n`
-              : '') +
+            mrPrimaryActionHtml +
             (waEnabled
               ? `${indent}      <a data-mr-wa-link href="${escapeHtml(
                   initialWaUrl
@@ -6154,24 +6674,71 @@ ${indent}      </a>\n`;
         }
       }
 
-      const actionsHtml =
-        floatingCartEnabled || waEnabled || adminCtaEnabled
-          ? `${indent}    <div style="${actionsContainerStyle}">\n` +
-            (floatingCartEnabled
-              ? `${indent}      <button type="button" data-smr-add-cart title="${escapeHtml(
-                  cartButtonLabel
-                )}" aria-label="${escapeHtml(
-                  cartButtonLabel
-                )}" style="${btnBaseStyle} border:0; background:${cartButtonBg}; color:#FFFFFF; font-weight:800; display:flex; align-items:center; justify-content:center; cursor:pointer; font-family:inherit; box-sizing:border-box; box-shadow:0 8px 18px -6px ${cartButtonBg}88; transition:background-color 0.2s, transform 0.12s;">
-${indent}        ${cartSvg}${
-                  isIconOnly
-                    ? ''
-                    : `\n${indent}        <span data-smr-add-cart-label style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(
-                        cartButtonLabel
-                      )}</span>`
-                }
+      const smrUnified = resolveUnifiedCardButtons({
+        blockType: 'slide_mix_rasa',
+        blockId: block.id,
+        itemId: leftFlavor?.id,
+        content: c,
+        cartCheckout,
+        themeAccent: accentColor,
+        fallbackWaNumber: whatsappCenter?.mainPhone || waNumber,
+      });
+      const smrPrimary = smrUnified.primary;
+      const smrPrimaryOn = smrPrimary.enabled && !smrUnified.isCardClickMode;
+      const smrBg = sanitizeCssColor(smrPrimary.bgColor, cartButtonBg);
+      const smrFg = sanitizeCssColor(smrPrimary.textColor, '#FFFFFF');
+      const smrIconCol = sanitizeCssColor(smrPrimary.iconColor, smrFg);
+      const smrIconOnly = Boolean(smrPrimary.iconOnly) || isIconOnly;
+      const smrIconHtml =
+        smrPrimary.icon !== 'none' || smrIconOnly
+          ? renderOrderIconSvgHtml(
+              smrPrimary.icon === 'none' ? 'shopping-cart' : smrPrimary.icon,
+              smrIconCol,
+              iconPx
+            )
+          : '';
+      const smrLabel = smrPrimary.label || cartButtonLabel;
+      const smrCustomPad =
+        smrPrimary.paddingX !== undefined || smrPrimary.paddingY !== undefined
+          ? `padding:${smrPrimary.paddingY ?? 10}px ${smrPrimary.paddingX ?? 16}px;`
+          : '';
+      const smrPrimaryStyle = `${btnBaseStyle} ${smrCustomPad} border:0; background:${smrBg}; color:${smrFg}; font-weight:800; display:flex; align-items:center; justify-content:center; cursor:pointer; font-family:inherit; box-sizing:border-box; box-shadow:0 8px 18px -6px ${smrBg}88; transition:background-color 0.2s, transform 0.12s;`;
+      const smrPrimaryHtml = smrPrimaryOn
+        ? smrPrimary.destination === 'direct_wa'
+          ? `${indent}      <a data-smr-wa-link href="${escapeHtml(
+              initialWaUrl
+            )}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(
+              smrLabel
+            )}" aria-label="${escapeHtml(
+              smrLabel
+            )}" style="${smrPrimaryStyle} text-decoration:none;">
+${indent}        ${smrIconHtml}${
+              smrIconOnly
+                ? ''
+                : `\n${indent}        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(
+                    smrLabel
+                  )}</span>`
+            }
+${indent}      </a>\n`
+          : `${indent}      <button type="button" data-smr-add-cart title="${escapeHtml(
+              smrLabel
+            )}" aria-label="${escapeHtml(
+              smrLabel
+            )}" style="${smrPrimaryStyle}">
+${indent}        ${smrIconHtml}${
+              smrIconOnly
+                ? ''
+                : `\n${indent}        <span data-smr-add-cart-label style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(
+                    smrLabel
+                  )}</span>`
+            }
 ${indent}      </button>\n`
-              : '') +
+        : '';
+
+      const actionsHtml =
+        smrPrimaryOn || waEnabled || adminCtaEnabled
+          ? `${indent}    <div style="${actionsContainerStyle}">\n` +
+            smrPrimaryHtml +
             (waEnabled
               ? `${indent}      <a data-smr-wa-link href="${escapeHtml(
                   initialWaUrl
@@ -6351,6 +6918,15 @@ ${indent}</div>`;
       const btnInnerHtml = `${iconHtml}${isIconOnly ? '' : `<span>${btnLabel}</span>`}`;
       const btnBaseCss = `display:inline-flex; align-items:center; justify-content:center; gap:6px; ${btnSizeCss} border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;`;
 
+      if (!resolvedBtn.enabled) {
+        if (!showInfo) return '';
+        return `${indent}<div data-cart-button="${escapeHtml(
+          block.id
+        )}" style="${css}; display:flex; align-items:center; justify-content:space-between; gap:10px; text-align:left;">
+${indent}  ${infoHtml}
+${indent}</div>`;
+      }
+
       if (linkedOrderBtn?.destination === 'direct_wa') {
         const waContact = resolveItemWaContact(
           cartCheckout,
@@ -6501,6 +7077,15 @@ ${indent}</div>`;
         actionBtnHtml = `<a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${btnLabel}" style="${btnBaseCss} text-decoration:none;">${btnInnerHtml}</a>`;
       } else if (linkedOrderBtn?.destination === 'loop_pesanan') {
         actionBtnHtml = `<button type="button" data-open-cart="1" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>`;
+      }
+
+      if (!resolvedConsult.enabled) {
+        if (!showInfo) return '';
+        return `${indent}<div data-consult-button="${escapeHtml(
+          block.id
+        )}" style="${css}; display:flex; align-items:center; justify-content:space-between; gap:10px; text-align:left;">
+${indent}  ${infoHtml}
+${indent}</div>`;
       }
 
       return `${indent}<div data-consult-button="${escapeHtml(block.id)}" style="${css}; display:flex; align-items:center; justify-content:${
@@ -6767,9 +7352,36 @@ ${indent}</div>`;
           !hideDefaultContent && c.cardShowPlayIcon !== false
             ? `<span style="position:absolute; top:8px; right:8px; width:20px; height:20px; border-radius:9999px; background:rgba(255,255,255,0.3); display:flex; align-items:center; justify-content:center; color:#FFFFFF;"><svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>`
             : '';
-        const cartHtml = !hideDefaultContent && c.cardEnableCart && !c.universalCartEnabled
-          ? `<div style="width:100%; padding-top:4px; display:flex; justify-content:center;" data-cart-stop-link="1"><button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" style="display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:9999px; border:0; background:#FFFFFF; color:#0F172A; font-size:10.5px; font-weight:700; cursor:pointer; font-family:inherit;">+ Tambah</button><div data-fnb-stepper="${itemKey}" style="display:none; align-items:center; gap:6px; padding:2px 6px; border-radius:9999px; background:#FFFFFF; color:#0F172A;"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#059669; color:#FFFFFF; font-weight:700; cursor:pointer;">+</button></div></div>`
-          : '';
+        const storeBtn = buildExportItemPrimaryBtn({
+          blockType: 'showcase_card',
+          blockId: block.id,
+          itemId: block.id,
+          itemTitle: c.cardTitle || 'Nama Produk',
+          itemPrice: c.cardPrice || '',
+          content: c,
+          cartCheckout,
+          themeAccent: theme.accentColor || '#059669',
+          fallbackWaNumber: whatsappCenter?.mainPhone || c.cardWhatsappNumber,
+          iconSize: 13,
+        });
+        const storePadY = storeBtn.py ?? (storeBtn.iconOnly ? 6 : 5);
+        const storePadX = storeBtn.px ?? (storeBtn.iconOnly ? 6 : 11);
+        const storeBtnStyle = `display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:${storePadY}px ${storePadX}px; border-radius:9999px; border:0; background:${storeBtn.bg}; color:${storeBtn.fg}; font-size:10.5px; font-weight:700; cursor:pointer; font-family:inherit; text-decoration:none;`;
+        const storeBtnInner = `${storeBtn.iconSvg}${
+          storeBtn.iconOnly ? '' : `<span>${escapeHtml(storeBtn.label)}</span>`
+        }`;
+        const cartHtml =
+          !hideDefaultContent && storeBtn.on && !c.universalCartEnabled
+            ? storeBtn.dest === 'direct_wa' && storeBtn.waHref
+              ? `<div style="width:100%; padding-top:4px; display:flex; justify-content:center;" data-cart-stop-link="1"><a href="${escapeHtml(
+                  storeBtn.waHref
+                )}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+                  storeBtn.label
+                )}" style="${storeBtnStyle}">${storeBtnInner}</a></div>`
+              : `<div style="width:100%; padding-top:4px; display:flex; justify-content:center;" data-cart-stop-link="1"><button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${escapeHtml(
+                  storeBtn.label
+                )}" style="${storeBtnStyle}">${storeBtnInner}</button><div data-fnb-stepper="${itemKey}" style="display:none; align-items:center; gap:6px; padding:2px 6px; border-radius:9999px; background:#FFFFFF; color:#0F172A;"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:${storeBtn.bg}; color:${storeBtn.fg}; font-weight:700; cursor:pointer;">+</button></div></div>`
+            : '';
         const storeMediaEl =
           !isMediaOff && c.cardImage
             ? `<div style="width:${boxSize}px; height:${boxSize}px; margin-top:8px; border-radius:${imgRadius}px; overflow:hidden; background:rgba(255,255,255,0.15); border:1px solid rgba(255,255,255,0.25); flex-shrink:0;"><img src="${escapeHtml(
@@ -6806,10 +7418,29 @@ ${indent}</div>`;
         const mediaH = Math.round(mediaW * 0.78);
         const itemKey = `${escapeHtml(block.id)}::sc_${escapeHtml(block.id)}`;
         const showAccentLine = c.cardPopoutAccentLine !== false;
-        const itemStyleForPop = resolveItemButtonStyle(cartCheckout, block.id, block.id);
+        const popUnified = resolveUnifiedCardButtons({
+          blockType: 'showcase_card',
+          blockId: block.id,
+          itemId: block.id,
+          content: c,
+          cartCheckout,
+          themeAccent: theme.accentColor || '#059669',
+          fallbackWaNumber: whatsappCenter?.mainPhone || c.cardWhatsappNumber,
+        });
+        const popBtn = buildExportItemPrimaryBtn({
+          blockType: 'showcase_card',
+          blockId: block.id,
+          itemId: block.id,
+          itemTitle: c.cardTitle || 'Produk Pilihan',
+          itemPrice: c.cardPrice || '',
+          content: c,
+          cartCheckout,
+          themeAccent: theme.accentColor || '#059669',
+          fallbackWaNumber: whatsappCenter?.mainPhone || c.cardWhatsappNumber,
+          iconSize: 14,
+        });
         const cartPos =
-          c.cardActionButtons?.buttonPosition ||
-          itemStyleForPop?.buttonPosition ||
+          popUnified.buttonPosition ||
           c.cardPopoutCartPosition ||
           'bottom-left';
         const cartLayout = c.cardPopoutCartLayout ?? 'horizontal';
@@ -6850,27 +7481,29 @@ ${indent}</div>`;
             : 'position:relative; margin-top:auto; padding-top:12px; z-index:35; align-self:flex-start;';
         const popBodyTopPad =
           cartPos === 'top-left' || cartPos === 'top-center' ? '48px' : '14px';
-        const cartIconSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>`;
         const stepperLayoutCss = isVerticalStepper
           ? 'flex-direction:column; gap:4px; padding:6px 4px;'
           : 'flex-direction:row; gap:5px; padding:2px 6px;';
-        const popBtnBg =
-          c.cardActionButtons?.primaryStyleOverride?.bgColor?.trim() ||
-          itemStyleForPop?.bgColor?.trim() ||
-          'rgba(255,255,255,0.95)';
-        const popBtnColor =
-          c.cardActionButtons?.primaryStyleOverride?.iconColor?.trim() ||
-          itemStyleForPop?.iconColor?.trim() ||
-          (popBtnBg === 'rgba(255,255,255,0.95)' ? '#0F172A' : '#FFFFFF');
+        const popSizeCss = popBtn.iconOnly
+          ? popBtn.px !== null || popBtn.py !== null
+            ? `padding:${popBtn.py ?? 8}px ${popBtn.px ?? 8}px;`
+            : 'width:32px; height:32px; padding:0;'
+          : `padding:${popBtn.py ?? 6}px ${popBtn.px ?? 12}px;`;
+        const popBtnStyle = `display:inline-flex; align-items:center; justify-content:center; gap:5px; ${popSizeCss} border-radius:9999px; border:0; background:${popBtn.bg}; color:${popBtn.fg}; font-size:11px; font-weight:700; line-height:1; cursor:pointer; font-family:inherit; text-decoration:none; box-shadow:0 4px 10px rgba(15,23,42,0.18);`;
+        const popBtnInner = `${popBtn.iconSvg}${
+          popBtn.iconOnly ? '' : `<span>${escapeHtml(popBtn.label)}</span>`
+        }`;
         const cartHtml =
-          !hideDefaultContent && c.cardEnableCart && !c.universalCartEnabled
-            ? `<div style="${cartPosCss}" data-cart-stop-link="1"><button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="Tambah ke Keranjang" style="display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:9999px; border:0; background:${sanitizeCssColor(
-                popBtnBg,
-                '#FFFFFF'
-              )}; color:${sanitizeCssColor(
-                popBtnColor,
-                '#0F172A'
-              )}; line-height:1; cursor:pointer; box-shadow:0 4px 10px rgba(15,23,42,0.18);">${cartIconSvg}</button><div data-fnb-stepper="${itemKey}" style="display:none; ${stepperLayoutCss} align-items:center; border-radius:9999px; background:rgba(255,255,255,0.96); color:#0F172A; box-shadow:0 4px 12px rgba(15,23,42,0.18);"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;${isVerticalStepper ? ' line-height:1; padding:2px 0;' : ''}">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#059669; color:#FFFFFF; font-weight:700; cursor:pointer;">+</button></div></div>`
+          !hideDefaultContent && popBtn.on && !c.universalCartEnabled
+            ? popBtn.dest === 'direct_wa' && popBtn.waHref
+              ? `<div style="${cartPosCss}" data-cart-stop-link="1"><a href="${escapeHtml(
+                  popBtn.waHref
+                )}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+                  popBtn.label
+                )}" style="${popBtnStyle}">${popBtnInner}</a></div>`
+              : `<div style="${cartPosCss}" data-cart-stop-link="1"><button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${escapeHtml(
+                  popBtn.label
+                )}" style="${popBtnStyle}">${popBtnInner}</button><div data-fnb-stepper="${itemKey}" style="display:none; ${stepperLayoutCss} align-items:center; border-radius:9999px; background:rgba(255,255,255,0.96); color:#0F172A; box-shadow:0 4px 12px rgba(15,23,42,0.18);"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;${isVerticalStepper ? ' line-height:1; padding:2px 0;' : ''}">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:${popBtn.bg}; color:${popBtn.fg}; font-weight:700; cursor:pointer;">+</button></div></div>`
             : '';
         const popMediaEl =
           !isMediaOff && c.cardImage
@@ -7100,14 +7733,17 @@ export interface ExportedCatalogConfig {
 
 export function collectCatalogData(
   blocks: BuilderBlock[],
-  out: Record<string, ExportedCatalogConfig>
+  out: Record<string, ExportedCatalogConfig>,
+  cartCheckout?: GlobalCartCheckoutConfig,
+  theme?: PageTheme
 ) {
   blocks.forEach((blk) => {
+    const anyOrderBtnOn = isBlockAnyOrderButtonEnabled(blk, cartCheckout, theme);
     if (blk.type === 'catalog') {
       out[blk.id] = {
         productType: blk.content.catalogProductType ?? 'physical',
         detailEnabled: blk.content.catalogDetailEnabled ?? true,
-        cartEnabled: blk.content.catalogCartEnabled ?? true,
+        cartEnabled: anyOrderBtnOn,
         whatsappNumber: blk.content.catalogWhatsappNumber ?? '6281234567890',
         storeName: blk.content.catalogStoreName ?? '',
         whatsappIntro:
@@ -7154,10 +7790,7 @@ export function collectCatalogData(
           productType: 'physical' as CatalogProductType,
         })),
       };
-    } else if (
-      blk.type === 'fnb_hero_slider' &&
-      blk.content.fnbSliderEnableCart !== false
-    ) {
+    } else if (blk.type === 'fnb_hero_slider' && anyOrderBtnOn) {
       out[blk.id] = {
         productType: 'physical',
         detailEnabled: false,
@@ -7193,10 +7826,7 @@ export function collectCatalogData(
           productType: 'physical' as CatalogProductType,
         })),
       };
-    } else if (
-      blk.type === 'culinary_spin_slider' &&
-      blk.content.culinaryShowCartButton !== false
-    ) {
+    } else if (blk.type === 'culinary_spin_slider' && anyOrderBtnOn) {
       out[blk.id] = {
         productType: 'physical',
         detailEnabled: false,
@@ -7232,10 +7862,7 @@ export function collectCatalogData(
           productType: 'physical' as CatalogProductType,
         })),
       };
-    } else if (
-      blk.type === 'floating_product_studio' &&
-      blk.content.studioShowCartButton !== false
-    ) {
+    } else if (blk.type === 'floating_product_studio' && anyOrderBtnOn) {
       out[blk.id] = {
         productType: 'physical',
         detailEnabled: false,
@@ -7271,10 +7898,7 @@ export function collectCatalogData(
           productType: 'physical' as CatalogProductType,
         })),
       };
-    } else if (
-      blk.type === 'interactive_box_showcase' &&
-      blk.content.boxShowcaseShowCartButton !== false
-    ) {
+    } else if (blk.type === 'interactive_box_showcase' && anyOrderBtnOn) {
       out[blk.id] = {
         productType: 'physical',
         detailEnabled: false,
@@ -7309,11 +7933,7 @@ export function collectCatalogData(
           productType: 'physical' as CatalogProductType,
         })),
       };
-    } else if (
-      blk.type === 'orbit_menu_showcase' &&
-      blk.content.orbitMenuShowCartButton !== false &&
-      blk.content.orbitMenuFloatingCartEnabled !== false
-    ) {
+    } else if (blk.type === 'orbit_menu_showcase' && anyOrderBtnOn) {
       out[blk.id] = {
         productType: 'physical',
         detailEnabled: false,
@@ -7348,11 +7968,7 @@ export function collectCatalogData(
           productType: 'physical' as CatalogProductType,
         })),
       };
-    } else if (
-      blk.type === 'product_box_reveal' &&
-      blk.content.boxRevealShowCartButton !== false &&
-      blk.content.boxRevealFloatingCartEnabled !== false
-    ) {
+    } else if (blk.type === 'product_box_reveal' && anyOrderBtnOn) {
       out[blk.id] = {
         productType: 'physical',
         detailEnabled: false,
@@ -7387,10 +8003,7 @@ export function collectCatalogData(
           productType: 'physical' as CatalogProductType,
         })),
       };
-    } else if (
-      blk.type === 'mix_rasa' &&
-      blk.content.mixRasaFloatingCartEnabled !== false
-    ) {
+    } else if (blk.type === 'mix_rasa' && anyOrderBtnOn) {
       out[blk.id] = {
         productType: 'physical',
         detailEnabled: false,
@@ -7427,10 +8040,7 @@ export function collectCatalogData(
           productType: 'physical' as CatalogProductType,
         })),
       };
-    } else if (
-      blk.type === 'slide_mix_rasa' &&
-      blk.content.slideMixFloatingCartEnabled !== false
-    ) {
+    } else if (blk.type === 'slide_mix_rasa' && anyOrderBtnOn) {
       out[blk.id] = {
         productType: 'physical',
         detailEnabled: false,
@@ -7500,7 +8110,7 @@ export function collectCatalogData(
       blk.type === 'showcase_card' &&
       (blk.content.cardVariant === 'store_card' ||
         blk.content.cardVariant === 'popout_product') &&
-      Boolean(blk.content.cardEnableCart) &&
+      anyOrderBtnOn &&
       !blk.content.universalCartEnabled
     ) {
       out[blk.id] = {
@@ -7646,23 +8256,23 @@ export function collectCatalogData(
     }
 
     if (blk.children?.length) {
-      collectCatalogData(blk.children, out);
+      collectCatalogData(blk.children, out, cartCheckout, theme);
     }
     if (blk.content.actionSheetBlocks?.length) {
-      collectCatalogData(blk.content.actionSheetBlocks, out);
+      collectCatalogData(blk.content.actionSheetBlocks, out, cartCheckout, theme);
     }
     if (blk.content.cardFooterBlocks?.length) {
-      collectCatalogData(blk.content.cardFooterBlocks, out);
+      collectCatalogData(blk.content.cardFooterBlocks, out, cartCheckout, theme);
     }
     if (blk.content.topSlotBlocks?.length) {
-      collectCatalogData(blk.content.topSlotBlocks, out);
+      collectCatalogData(blk.content.topSlotBlocks, out, cartCheckout, theme);
     }
     for (const key of MULTI_ITEM_CONTENT_KEYS) {
       const arr = blk.content[key] as Array<{ extraBlocks?: BuilderBlock[] }> | undefined;
       if (!Array.isArray(arr)) continue;
       for (const item of arr) {
         if (item.extraBlocks?.length) {
-          collectCatalogData(item.extraBlocks, out);
+          collectCatalogData(item.extraBlocks, out, cartCheckout, theme);
         }
       }
     }

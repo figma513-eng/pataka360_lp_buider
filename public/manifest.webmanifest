@@ -1,0 +1,31 @@
+{
+  "id": "/design",
+  "name": "IDEA Design — Asisten Desain Grafis",
+  "short_name": "IDEA Design",
+  "description": "Ide desain milikmu, AI jadi asisten. Aplikasi desain grafis mobile-first dengan Fabric.js dalam IDEA Ecosystem.",
+  "start_url": "/design",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0F172A",
+  "background_color": "#F8FAFC",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

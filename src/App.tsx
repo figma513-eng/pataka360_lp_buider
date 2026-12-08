@@ -21,6 +21,7 @@ import {
   resetBlockThemeToGlobal,
 } from './utils/blockThemeHelpers';
 import { resolveGlobalCartCheckout } from './utils/cartCheckoutCenter';
+import { resolveProjectFlowConfig } from './utils/flowConfig';
 import { syncMobileBrowserChrome } from './utils/mobileBrowserChrome';
 import {
   AccessRole,
@@ -146,6 +147,22 @@ import {
   RemoteCursorEntry,
 } from './utils/collabClient';
 import { UiLabelsProvider } from './contexts/UiLabelsContext';
+import { ProductSelectorPage } from './components/ecosystem/ProductSelectorPage';
+import { fetchEcosystemMe } from './utils/ecosystemClient';
+import type { EcosystemMeResponse } from './types/ecosystem';
+
+function shouldStartOnProductSelector(): boolean {
+  if (typeof window === 'undefined') return false;
+  const pathname = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+  if (pathname !== '/') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('project')) return false;
+  } catch {
+    // ignore URL parse error
+  }
+  return true;
+}
 
 function mergeServerAndLocalWorkspace(
   localWs: WorkspaceBundle,
@@ -374,6 +391,10 @@ export default function App() {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [requireAuthForBuilder, setRequireAuthForBuilder] = useState(true);
   const [forceLoginView, setForceLoginView] = useState(false);
+  const [showProductSelector, setShowProductSelector] = useState<boolean>(() =>
+    shouldStartOnProductSelector()
+  );
+  const [ecosystemMe, setEcosystemMe] = useState<EcosystemMeResponse | null>(null);
   const [authMeta, setAuthMeta] = useState<{
     demoModeAvailable: boolean;
     demoAccountsSeeded: boolean;
@@ -411,6 +432,14 @@ export default function App() {
   const [syncState, setSyncState] = useState<ServerSyncState>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
   const [conflictState, setConflictState] = useState<{
     localRecord: ProjectRecord;
     serverRecord?: ProjectRecord;
@@ -450,7 +479,7 @@ export default function App() {
   const [editorViewMode, setEditorViewMode] = useState<'edit' | 'preview'>('edit');
   const [previewDeviceId, setPreviewDeviceId] = useState<string>(DEFAULT_PREVIEW_DEVICE_ID);
   const [activePage, setActivePage] = useState<WorkspacePageId>('editor');
-  const [waCheckoutTab, setWaCheckoutTab] = useState<WaCheckoutHubTab>('checkout');
+  const [waCheckoutTab, setWaCheckoutTab] = useState<WaCheckoutHubTab>('dashboard');
   const [systemSubTab, setSystemSubTab] = useState<SystemTabId>('daftar_usaha');
   const [navbarFocusNonce, setNavbarFocusNonce] = useState<number>(0);
   const [contentFocusNonce] = useState<number>(0);
@@ -555,10 +584,14 @@ export default function App() {
     activeRecord && (redoStackByProject[activeRecord.id]?.length ?? 0) > 0
   );
 
-  const remotePeers = useMemo(
-    () => roomPeers.filter((peer) => peer.connectionId !== collabSelfConnId),
-    [roomPeers, collabSelfConnId]
-  );
+  const remotePeers = useMemo(() => {
+    const selfUserId = authUser?.id ?? null;
+    return roomPeers.filter((peer) => {
+      if (collabSelfConnId && peer.connectionId === collabSelfConnId) return false;
+      if (selfUserId && peer.userId === selfUserId) return false;
+      return true;
+    });
+  }, [roomPeers, collabSelfConnId, authUser?.id]);
 
   const remotePeersByBlock = useMemo(() => {
     const map: Record<string, CollabPeer[]> = {};
@@ -572,13 +605,14 @@ export default function App() {
     return map;
   }, [remotePeers]);
 
-  const remoteCursorList = useMemo(
-    () =>
-      Object.values(remoteCursors).filter(
-        (entry) => entry.connectionId !== collabSelfConnId
-      ),
-    [remoteCursors, collabSelfConnId]
-  );
+  const remoteCursorList = useMemo(() => {
+    const selfUserId = authUser?.id ?? null;
+    return Object.values(remoteCursors).filter((entry) => {
+      if (collabSelfConnId && entry.connectionId === collabSelfConnId) return false;
+      if (selfUserId && entry.userId === selfUserId) return false;
+      return true;
+    });
+  }, [remoteCursors, collabSelfConnId, authUser?.id]);
 
   const flushPendingLiveCanvasPatch = useCallback(() => {
     if (livePatchTimerRef.current !== null && typeof window !== 'undefined') {
@@ -721,6 +755,19 @@ export default function App() {
         if (me.authenticated || !me.requireAuthForBuilder) {
           await hydrateWorkspaceAndSettings(me.user);
         }
+        if (me.authenticated && me.user) {
+          fetchEcosystemMe()
+            .then((eco) => {
+              if (cancelled) return;
+              setEcosystemMe(eco);
+              if (!eco.showProductSelector && shouldStartOnProductSelector()) {
+                setShowProductSelector(false);
+              }
+            })
+            .catch(() => {
+              // Keep selector usable with authUser fallback
+            });
+        }
       } finally {
         if (!cancelled) {
           setAuthLoading(false);
@@ -732,19 +779,67 @@ export default function App() {
     };
   }, [hydrateWorkspaceAndSettings]);
 
+  useEffect(() => {
+    const onPopState = () => {
+      setShowProductSelector(shouldStartOnProductSelector());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   // Manual Save mode: do not auto-save workspace mutations to localStorage or server.
   // Persistence only occurs when the user explicitly clicks Save (or publishes/manages projects).
 
   const handleAuthSuccess = async (user: AuthUser) => {
     hasUserMutatedBeforeHydrationRef.current = false;
     isHydratedRef.current = false;
+    const openSelector = shouldStartOnProductSelector();
     setAuthUser(user);
     setNeedsSetup(false);
     setForceLoginView(false);
+    setShowProductSelector(openSelector);
     setPendingCreatedIds([]);
     setConflictState(null);
-    await Promise.all([hydrateWorkspaceAndSettings(user), refreshAuthMeta()]);
+    await Promise.all([
+      hydrateWorkspaceAndSettings(user),
+      refreshAuthMeta(),
+      fetchEcosystemMe()
+        .then((eco) => {
+          setEcosystemMe(eco);
+          if (!eco.showProductSelector && openSelector) {
+            setShowProductSelector(false);
+          }
+        })
+        .catch(() => {
+          // Keep selector available even if metadata fetch fails
+        }),
+    ]);
     showSaveToast('ok', `Selamat datang, ${user.name}.`);
+  };
+
+  const handleEnterStudioFromSelector = () => {
+    setShowProductSelector(false);
+    if (typeof window !== 'undefined') {
+      const pathname = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+      if (pathname === '/') {
+        try {
+          window.history.pushState({}, '', '/studio');
+        } catch {
+          // ignore history errors in restricted frames
+        }
+      }
+    }
+  };
+
+  const handleOpenProductSelector = () => {
+    setShowProductSelector(true);
+    if (typeof window !== 'undefined') {
+      try {
+        window.history.pushState({}, '', '/');
+      } catch {
+        // ignore history errors
+      }
+    }
   };
 
   const handleLogout = async () => {
@@ -756,12 +851,24 @@ export default function App() {
     hasUserMutatedBeforeHydrationRef.current = false;
     isHydratedRef.current = false;
     setAuthUser(null);
+    setEcosystemMe(null);
     setPendingCreatedIds([]);
     setConflictState(null);
     setPendingSwitchProjectId(null);
     setSyncState('idle');
     setSyncError(null);
     clearActiveProjectUrlParam();
+    if (typeof window !== 'undefined') {
+      const pathname = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+      if (pathname === '/studio') {
+        try {
+          window.history.replaceState({}, '', '/');
+        } catch {
+          // ignore history errors
+        }
+      }
+    }
+    setShowProductSelector(shouldStartOnProductSelector());
     // Reset in-memory workspace immediately so multi-user data never lingers after logout
     const cleanAnon = createStarterWorkspaceSync(false);
     setWorkspace(cleanAnon);
@@ -2942,14 +3049,27 @@ export default function App() {
         collabSelfConnIdRef.current = connId;
         setCollabSelfConnId(connId);
       },
+      onDisconnected: () => {
+        collabSelfConnIdRef.current = null;
+        setCollabSelfConnId(null);
+        setRoomPeers([]);
+        setRemoteCursors({});
+      },
       onPresenceUpdate: (projectId, peers) => {
         if (projectId !== activeRecordIdRef.current) return;
-        setRoomPeers(peers);
+        const selfUserId = authUserRef.current?.id ?? null;
+        const filteredPeers = peers.filter((p) => {
+          if (collabSelfConnIdRef.current && p.connectionId === collabSelfConnIdRef.current) {
+            return false;
+          }
+          if (selfUserId && p.userId === selfUserId) return false;
+          return true;
+        });
+        setRoomPeers(filteredPeers);
         setRemoteCursors((prev) => {
-          const activeConnIds = new Set(peers.map((p) => p.connectionId));
+          const activeConnIds = new Set(filteredPeers.map((p) => p.connectionId));
           const next: Record<string, RemoteCursorEntry> = {};
-          for (const peer of peers) {
-            if (peer.connectionId === collabSelfConnIdRef.current) continue;
+          for (const peer of filteredPeers) {
             if (peer.cursor) {
               next[peer.connectionId] = {
                 connectionId: peer.connectionId,
@@ -2971,6 +3091,7 @@ export default function App() {
       onCursorUpdate: (evt) => {
         if (evt.projectId !== activeRecordIdRef.current) return;
         if (evt.connectionId === collabSelfConnIdRef.current) return;
+        if (authUserRef.current?.id && evt.userId === authUserRef.current.id) return;
         setRemoteCursors((prev) => {
           if (!evt.cursor) {
             if (!(evt.connectionId in prev)) return prev;
@@ -3581,6 +3702,18 @@ export default function App() {
     );
   }
 
+  if (authUser && showProductSelector) {
+    return (
+      <ProductSelectorPage
+        authUser={authUser}
+        studioProjectCount={visibleProjects.length}
+        initialEcosystemMe={ecosystemMe}
+        onSelectStudio={handleEnterStudioFromSelector}
+        onLogout={() => void handleLogout()}
+      />
+    );
+  }
+
   const renderMainWorkspace = () => {
     if (activePage === 'analitik' && effectivePermissions.analytics) {
       return (
@@ -3906,7 +4039,16 @@ export default function App() {
         />
 
         <MobileCanvas
+          projectId={activeRecord?.id ?? ''}
+          project={project}
+          onUpdateFlowConfig={(updater) =>
+            commitProject((prev) => ({
+              ...prev,
+              flowConfig: updater(resolveProjectFlowConfig(prev)),
+            }))
+          }
           blocks={currentCanvasBlocks}
+          homeBlocks={project.blocks}
           pages={subPages}
           activeSubPageId={activeSubPage?.id ?? null}
           onSelectSubPage={handleSelectSubPage}
@@ -4038,10 +4180,27 @@ export default function App() {
       onSettingsChange={setUiAppearanceSettings}
     >
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F0F5FA] text-[#17243D] relative">
+      {gmpQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm shrink-0">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
       <TopBar
         activePage={activePage}
         onNavigatePage={(page) => {
           if (page === 'editor') setEditorViewMode('edit');
+          if (page === 'wa_checkout') setWaCheckoutTab('dashboard');
           setActivePage(page);
         }}
         projects={visibleProjects}
@@ -4068,6 +4227,10 @@ export default function App() {
           setActivePage('setting_sistem');
         }}
         onSaveProject={() => void handleSaveProject()}
+        canUndo={canUndo}
+        onUndo={handleUndo}
+        canRedo={canRedo}
+        onRedo={handleRedo}
         isPreviewMode={activePage === 'editor' && editorViewMode === 'preview'}
         onOpenPreview={() => {
           if (activePage === 'editor' && editorViewMode === 'preview') {
@@ -4078,6 +4241,7 @@ export default function App() {
           }
         }}
         onOpenLogin={() => setForceLoginView(true)}
+        onOpenProductSelector={handleOpenProductSelector}
         onLogout={() => void handleLogout()}
       />
 

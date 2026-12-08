@@ -1165,6 +1165,8 @@ export const UI_LABEL_CATALOG: UiLabelCatalogItem[] = [
   { key: 'blok.sec.hero-profil-kompak', category: 'blok', defaultLabel: 'Profil Usaha Ringkas (Status & Jam)', scopeNote: 'Blok Siap Pakai' },
   { key: 'blok.sec.hero-profil-banner', category: 'blok', defaultLabel: 'Profil Usaha dengan Banner Atas', scopeNote: 'Blok Siap Pakai' },
   { key: 'blok.sec.tombol-kategori-scroll', category: 'blok', defaultLabel: 'Tombol Kategori (Bisa Digeser)', scopeNote: 'Blok Siap Pakai' },
+  { key: 'blok.sec.kategori-kartu-ikon-vertikal', category: 'blok', defaultLabel: 'UI Kategori Kartu Ikon (Geser)', scopeNote: 'Blok Siap Pakai' },
+  { key: 'blok.sec.kategori-kartu-ikon-horizontal', category: 'blok', defaultLabel: 'UI Kategori Chip Ikon (Grid)', scopeNote: 'Blok Siap Pakai' },
   { key: 'blok.sec.row-slide-horizontal', category: 'blok', defaultLabel: '5 Kolom Geser Samping', scopeNote: 'Blok Siap Pakai' },
   { key: 'blok.sec.katalog-fnb', category: 'blok', defaultLabel: 'Daftar Menu Makanan + Keranjang', scopeNote: 'Blok Siap Pakai' },
   { key: 'blok.sec.kotak-outlet-dinamis', category: 'blok', defaultLabel: 'Info Cabang & Peta Lokasi', scopeNote: 'Blok Siap Pakai' },

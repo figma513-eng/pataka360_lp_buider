@@ -42,6 +42,7 @@ import {
   CatalogItem,
   CatalogProductType,
   CategoryJumpItem,
+  CategoryLineIconKey,
   ConsultFormField,
   ConsultQuestionItem,
   CustomFieldInputType,
@@ -70,6 +71,7 @@ import {
   UniversalActionType,
   WhatsappCenterConfig,
 } from '../../types/builder';
+import { CATEGORY_LINE_ICONS, CATEGORY_QUICK_EMOJIS } from '../../utils/categoryIcons';
 import {
   FNB_IMAGE_SHAPE_OPTIONS,
   makeFnbBlockKey,
@@ -113,6 +115,7 @@ import {
 import { FONT_OPTIONS } from '../../utils/fontHelpers';
 import { cloneBlockDeep } from '../../utils/treeHelpers';
 import { removeSelectedItemByIdOrIndex } from '../../utils/itemListHelpers';
+import { ButtonGlyph } from '../ButtonIcon';
 import { IconPicker } from '../IconPicker';
 import { CardButtonPositionPicker } from '../CardButtonPositionPicker';
 import { RichTextEditor } from '../RichTextEditor';
@@ -1219,15 +1222,39 @@ export function BlockContentTab({
                 )}
               </div>
 
-              {/* Ikon Kanan: WA / Keranjang / Konsultasi */}
+              {/* Ikon Kanan: Profil Usaha / Keranjang + Angka (Terhubung Pop-up) / WA / Konsultasi */}
               <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
-                <div className="text-xs font-bold text-[#17243D]">Ikon Kanan (WA / Keranjang)</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#17243D]">
+                    Ikon Kanan (Profil / Keranjang)
+                  </div>
+                  {(rightAction === 'cart' || rightAction === 'both' || rightAction === 'auto') && (
+                    <div
+                      style={{
+                        backgroundColor: c.heroBarBg || '#0F172A',
+                        color: c.heroBarIconColor || c.heroBarTextColor || '#FFFFFF',
+                      }}
+                      className="relative w-7 h-7 rounded-full flex items-center justify-center shrink-0"
+                      title="Pratinjau Ikon Keranjang + Badge Angka"
+                    >
+                      <ButtonGlyph icon={c.heroBarCartIcon || 'shopping-cart'} className="w-3.5 h-3.5" />
+                      <span
+                        style={{ backgroundColor: c.heroBarBadgeBg || theme.accentColor || '#00C98A' }}
+                        className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full text-[9px] font-black text-white flex items-center justify-center leading-none"
+                      >
+                        2
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 <select
                   value={rightAction}
                   onChange={(e) =>
                     updateContent({
                       heroBarRightAction: e.target.value as
                         | 'auto'
+                        | 'profile'
                         | 'cart'
                         | 'wa'
                         | 'consult'
@@ -1237,13 +1264,92 @@ export function BlockContentTab({
                   }
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white font-semibold text-[#17243D] outline-none focus:border-[#00C98A]"
                 >
-                  <option value="auto">Otomatis (Keranjang saat terisi / WA)</option>
-                  <option value="cart">Ikon Keranjang</option>
-                  <option value="wa">Ikon WhatsApp</option>
-                  <option value="consult">Ikon Konsultasi</option>
-                  <option value="both">WA + Keranjang</option>
+                  <option value="auto">Otomatis (Profil Usaha → Keranjang saat ada item)</option>
+                  <option value="profile">Profil Usaha (Buka Halaman Profil)</option>
+                  <option value="cart">Keranjang + Angka (Terhubung Pop-up)</option>
+                  <option value="wa">WhatsApp / Chat</option>
+                  <option value="consult">Konsultasi</option>
+                  <option value="both">Chat/WA + Keranjang</option>
                   <option value="none">Tanpa Ikon</option>
                 </select>
+
+                {(rightAction === 'profile' || rightAction === 'auto') && (
+                  <div className="space-y-1.5 pt-1 border-t border-[#DCE5EF]">
+                    <label className="block text-[11px] font-semibold text-[#17243D]">
+                      Halaman Profil Usaha
+                    </label>
+                    <select
+                      value={c.heroBarProfilePageId ?? ''}
+                      onChange={(e) =>
+                        updateContent({ heroBarProfilePageId: e.target.value || undefined })
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                    >
+                      <option value="">Halaman Profil Usaha Otomatis</option>
+                      {pages.map((pg) => (
+                        <option key={pg.id} value={pg.id}>
+                          Sub-Halaman: {pg.title || 'Tanpa Judul'}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[10px] text-[#64748B] leading-snug">
+                      {rightAction === 'auto'
+                        ? 'Saat keranjang kosong & belum ada nomor WA khusus, tombol membuka Halaman Profil Usaha. Saat item ditambah ke keranjang, otomatis berubah menjadi ikon keranjang + angka.'
+                        : 'Klik ikon untuk membuka Halaman Profil Usaha (Logo, Alamat, Jam Buka & Kontak WA).'}
+                    </p>
+                  </div>
+                )}
+
+                {(rightAction === 'auto' ||
+                  rightAction === 'profile' ||
+                  rightAction === 'wa' ||
+                  rightAction === 'consult' ||
+                  rightAction === 'both') && (
+                  <div className="pt-1 border-t border-[#DCE5EF] space-y-1.5">
+                    <label className="block text-[11px] font-semibold text-[#17243D]">
+                      {rightAction === 'profile'
+                        ? 'Pilih Ikon Profil Usaha'
+                        : rightAction === 'auto'
+                        ? 'Ikon Utama (Profil / Chat saat Kosong)'
+                        : 'Pilih Ikon Utama'}
+                    </label>
+                    <IconPicker
+                      selectedIcon={
+                        c.heroBarRightIcon ||
+                        (rightAction === 'profile' ? 'store' : 'message-circle')
+                      }
+                      iconUrl=""
+                      accentVariant="emerald"
+                      onSelectIcon={(icon) => updateContent({ heroBarRightIcon: icon })}
+                      onChangeIconUrl={() => {}}
+                    />
+                  </div>
+                )}
+
+                {(rightAction === 'cart' || rightAction === 'both' || rightAction === 'auto') && (
+                  <div className="space-y-2 pt-1.5 border-t border-[#DCE5EF]">
+                    <label className="block text-[11px] font-semibold text-[#17243D]">
+                      Pilih Ikon Keranjang (+ Badge Angka)
+                    </label>
+                    <IconPicker
+                      selectedIcon={c.heroBarCartIcon || 'shopping-cart'}
+                      iconUrl=""
+                      accentVariant="emerald"
+                      onSelectIcon={(icon) => updateContent({ heroBarCartIcon: icon })}
+                      onChangeIconUrl={() => {}}
+                    />
+                    {onOpenWaCheckoutCenter && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenWaCheckoutCenter('kapsul')}
+                        className="w-full py-1.5 px-2.5 rounded-lg border border-[#00C98A]/45 bg-[#ECFDF6] hover:bg-[#D1FAE5] text-[11px] font-bold text-[#047857] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                      >
+                        <span>Terhubung ke Tampilan &amp; Style Pop-up</span>
+                        <span>Atur →</span>
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {rightAction !== 'none' && (
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#DCE5EF]">
@@ -1264,7 +1370,7 @@ export function BlockContentTab({
                       type="text"
                       value={c.heroBarWaNumber ?? ''}
                       onChange={(e) => updateContent({ heroBarWaNumber: e.target.value })}
-                      placeholder="No. WA (kosong = pakai WA Utama)"
+                      placeholder="No. WA (kosong = buka Profil Usaha / WA Utama)"
                       className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
                     />
                     <input
@@ -11375,6 +11481,110 @@ export function BlockContentTab({
                 />
               </div>
 
+              <div className="rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] p-2 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-[#17243D]">
+                    Ikon / Emoji Kategori
+                  </span>
+                  {(btn.emoji || btn.image) && (
+                    <button
+                      type="button"
+                      onClick={() => updateBtn(btn.id, { emoji: '', image: '' })}
+                      className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                    >
+                      Reset ke Ikon Garis
+                    </button>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-semibold text-[#64748B] mb-1">
+                    Ikon Garis Minimalis (untuk Kartu Vertikal)
+                  </label>
+                  <div className="grid grid-cols-7 gap-1">
+                    {CATEGORY_LINE_ICONS.map((iconItem) => {
+                      const activeIcon = (btn.iconKey || 'flame') === iconItem.key && !btn.emoji && !btn.image;
+                      return (
+                        <button
+                          key={iconItem.key}
+                          type="button"
+                          title={iconItem.label}
+                          onClick={() =>
+                            updateBtn(btn.id, {
+                              iconKey: iconItem.key as CategoryLineIconKey,
+                              emoji: '',
+                              image: '',
+                            })
+                          }
+                          className={`h-8 rounded-md border flex items-center justify-center cursor-pointer transition-colors ${
+                            activeIcon
+                              ? 'border-[#00C98A] bg-[#ECFDF5] text-[#17243D]'
+                              : 'border-[#DCE5EF] bg-white text-[#64748B] hover:border-[#94A3B8]'
+                          }`}
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            width="16"
+                            height="16"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.75"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            dangerouslySetInnerHTML={{ __html: iconItem.svgInner }}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-semibold text-[#64748B] mb-1">
+                    Emoji Berwarna (untuk Chip Horizontal / Pil)
+                  </label>
+                  <div className="flex flex-wrap gap-1 mb-1.5">
+                    {CATEGORY_QUICK_EMOJIS.map((em) => {
+                      const activeEm = btn.emoji === em;
+                      return (
+                        <button
+                          key={em}
+                          type="button"
+                          onClick={() => updateBtn(btn.id, { emoji: em, image: '' })}
+                          className={`w-7 h-7 rounded-md border text-sm flex items-center justify-center cursor-pointer transition-colors ${
+                            activeEm
+                              ? 'border-[#FB923C] bg-[#FFF1EB]'
+                              : 'border-[#DCE5EF] bg-white hover:border-[#94A3B8]'
+                          }`}
+                        >
+                          {em}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    value={btn.emoji ?? ''}
+                    onChange={(e) => updateBtn(btn.id, { emoji: e.target.value })}
+                    placeholder="Ketik emoji lain (mis. 🍜, 🧋, 🍰) atau kosongkan..."
+                    className="w-full px-2 py-1 text-xs rounded-md border border-[#DCE5EF] bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-semibold text-[#64748B] mb-1">
+                    URL Gambar Ikon Kustom (Opsional)
+                  </label>
+                  <input
+                    type="url"
+                    value={btn.image ?? ''}
+                    onChange={(e) => updateBtn(btn.id, { image: e.target.value })}
+                    placeholder="https://.../icon.png"
+                    className="w-full px-2 py-1 text-xs rounded-md border border-[#DCE5EF] bg-white"
+                  />
+                </div>
+              </div>
+
               <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF]">
                 <div>
                   <div className="text-[11px] font-semibold text-[#17243D]">
@@ -11637,10 +11847,27 @@ export function BlockContentTab({
               <button
                 type="button"
                 onClick={() => {
+                  const variant = c.categoryVisualVariant ?? 'pill';
+                  const fallbackIcons: CategoryLineIconKey[] = [
+                    'flame',
+                    'burger',
+                    'pizza',
+                    'fries',
+                    'drink',
+                    'coffee',
+                    'ice_cream',
+                    'donut',
+                    'hotdog',
+                    'chicken',
+                  ];
                   const nextBtn: CategoryJumpItem = {
                     id: createId('catbtn'),
                     label: `Kategori ${buttons.length + 1}`,
                     targetTitle: `Kategori ${buttons.length + 1}`,
+                    iconKey: fallbackIcons[buttons.length % fallbackIcons.length],
+                    ...(variant === 'horizontal_icon_chip'
+                      ? { emoji: CATEGORY_QUICK_EMOJIS[buttons.length % CATEGORY_QUICK_EMOJIS.length] }
+                      : {}),
                   };
                   updateContent({ categoryButtons: [...buttons, nextBtn] });
                   setEditingItemKey(`cat:${nextBtn.id}`);
@@ -11654,11 +11881,14 @@ export function BlockContentTab({
                 <button
                   type="button"
                   onClick={() => {
+                    const variant = c.categoryVisualVariant ?? 'pill';
                     const allBtn: CategoryJumpItem = {
                       id: createId('catbtn'),
                       label: 'Semua',
                       targetTitle: 'Semua',
                       isShowAll: true,
+                      iconKey: 'flame',
+                      ...(variant === 'horizontal_icon_chip' ? { emoji: '✨' } : {}),
                     };
                     updateContent({
                       categoryButtons: [allBtn, ...buttons],
@@ -11681,14 +11911,21 @@ export function BlockContentTab({
                   onClick={() => setEditingItemKey(`cat:${btn.id}`)}
                   className="p-2 rounded-lg border border-[#DCE5EF] bg-white hover:border-[#00C98A] flex items-center justify-between gap-2 cursor-pointer"
                 >
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#17243D] truncate">{btn.label}</div>
-                    <div className="text-[11px] text-[#8FA4BF] truncate">
-                      {isAll
-                        ? 'Tampilkan Semua Card & Blok'
-                        : targetCount > 0
-                        ? `${targetCount} card/blok terhubung`
-                        : `Otomatis: ${btn.targetTitle || btn.label}`}
+                  <div className="min-w-0 flex items-center gap-2">
+                    {btn.image ? (
+                      <img src={btn.image} alt="" className="w-5 h-5 rounded object-contain shrink-0" />
+                    ) : btn.emoji ? (
+                      <span className="text-sm leading-none shrink-0">{btn.emoji}</span>
+                    ) : null}
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#17243D] truncate">{btn.label}</div>
+                      <div className="text-[11px] text-[#8FA4BF] truncate">
+                        {isAll
+                          ? 'Tampilkan Semua Card & Blok'
+                          : targetCount > 0
+                          ? `${targetCount} card/blok terhubung`
+                          : `Otomatis: ${btn.targetTitle || btn.label}`}
+                      </div>
                     </div>
                   </div>
                   <ItemOverflowMenu

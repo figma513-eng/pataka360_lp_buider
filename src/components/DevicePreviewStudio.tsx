@@ -13,6 +13,7 @@ import {
   Search,
   ShoppingCart,
   Smartphone,
+  Sparkles,
   Tablet,
   X,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ import {
   PreviewNavigationSnapshot,
 } from './modals/PreviewModal';
 import { resolveProjectPublishing } from '../utils/publishingHelpers';
+import { resolveProjectFlowConfig } from '../utils/flowConfig';
 
 function AppleBrandMark({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
@@ -123,7 +125,9 @@ export function DevicePreviewStudio({
   const [browserBackNonce, setBrowserBackNonce] = useState(0);
   const [browserHomeNonce, setBrowserHomeNonce] = useState(0);
   const [openCartNonce, setOpenCartNonce] = useState(0);
+  const [replaySplashNonce, setReplaySplashNonce] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
+  const resolvedFlowConfig = useMemo(() => resolveProjectFlowConfig(project), [project]);
 
   // Auto-fit stage measurement
   const stageRef = useRef<HTMLDivElement>(null);
@@ -820,6 +824,18 @@ export function DevicePreviewStudio({
                 </>
               )}
 
+              {resolvedFlowConfig.screens.splash && resolvedFlowConfig.splash.enabled && (
+                <button
+                  type="button"
+                  onClick={() => setReplaySplashNonce((n) => n + 1)}
+                  title="Putar ulang Splash Screen di perangkat ini"
+                  className="h-9 px-3 rounded-xl border border-emerald-200 bg-emerald-50/95 hover:bg-emerald-100 text-emerald-700 inline-flex items-center gap-1.5 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Splash</span>
+                </button>
+              )}
+
               {/* Orientation Rotate tepat di sebelah tombol Penuh / kontrol OS */}
               <button
                 type="button"
@@ -914,6 +930,7 @@ export function DevicePreviewStudio({
                       browserBackNonce={browserBackNonce}
                       browserHomeNonce={browserHomeNonce}
                       openCartNonce={openCartNonce}
+                      replaySplashNonce={replaySplashNonce}
                       onChromeColorsChange={handleChromeColorsChange}
                       onNavigationStateChange={handleNavSnapshotChange}
                     />

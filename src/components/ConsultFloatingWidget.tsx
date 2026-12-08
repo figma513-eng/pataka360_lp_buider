@@ -293,21 +293,22 @@ export function ConsultButtonCard({
         </div>
       )}
 
-      <div
-        className={`shrink-0 flex items-center ${!showInfo ? `w-full ${standaloneJustify}` : ''}`}
-      >
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenConsult(block);
-          }}
-          aria-label={btnLabel}
-          style={btnStyle}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 transition-opacity ${
-            !showInfo && !synced.iconOnly && synced.paddingX === undefined ? 'w-full' : ''
-          }`}
+      {synced.enabled && (
+        <div
+          className={`shrink-0 flex items-center ${!showInfo ? `w-full ${standaloneJustify}` : ''}`}
         >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenConsult(block);
+            }}
+            aria-label={btnLabel}
+            style={btnStyle}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 transition-opacity ${
+              !showInfo && !synced.iconOnly && synced.paddingX === undefined ? 'w-full' : ''
+            }`}
+          >
           {synced.icon !== 'none' && (
             <OrderButtonIcon
               icon={synced.icon}
@@ -316,8 +317,9 @@ export function ConsultButtonCard({
             />
           )}
           {!synced.iconOnly && <span>{btnLabel}</span>}
-        </button>
-      </div>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

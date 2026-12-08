@@ -545,6 +545,9 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
         label: String(btn.label || 'Kategori').slice(0, 60),
         targetTitle: btn.targetTitle ? String(btn.targetTitle).slice(0, 120) : undefined,
         isShowAll: typeof btn.isShowAll === 'boolean' ? btn.isShowAll : undefined,
+        iconKey: btn.iconKey ? String(btn.iconKey).slice(0, 24) as typeof btn.iconKey : undefined,
+        emoji: typeof btn.emoji === 'string' ? btn.emoji.slice(0, 12) : undefined,
+        image: btn.image ? sanitizeImageOrMediaUrl(btn.image) : undefined,
         targetIds: Array.isArray(btn.targetIds)
           ? btn.targetIds
               .map((id) => String(id || '').trim().slice(0, 140))
@@ -852,12 +855,18 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
       categoryActiveText: c.categoryActiveText
         ? sanitizeCssColor(c.categoryActiveText, '#FFFFFF')
         : c.categoryActiveText,
+      categoryActiveBorderColor: c.categoryActiveBorderColor
+        ? sanitizeCssColor(c.categoryActiveBorderColor, '#FB923C')
+        : c.categoryActiveBorderColor,
       categoryInactiveBg: c.categoryInactiveBg
         ? sanitizeCssColor(c.categoryInactiveBg, '#F1F5F9')
         : c.categoryInactiveBg,
       categoryInactiveText: c.categoryInactiveText
         ? sanitizeCssColor(c.categoryInactiveText, '#334155')
         : c.categoryInactiveText,
+      categoryIconBoxBg: c.categoryIconBoxBg
+        ? sanitizeCssColor(c.categoryIconBoxBg, '#F3F5F9')
+        : c.categoryIconBoxBg,
       buttonIconUrl: c.buttonIconUrl ? sanitizeImageOrMediaUrl(c.buttonIconUrl) : c.buttonIconUrl,
       toggleButtonIconUrl: c.toggleButtonIconUrl
         ? sanitizeImageOrMediaUrl(c.toggleButtonIconUrl)
@@ -2300,6 +2309,9 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
         storeLocation:
           rawCheckout.storeLocation && typeof rawCheckout.storeLocation === 'object'
             ? {
+                enabled: rawCheckout.storeLocation.enabled !== false,
+                shippingEstimatorEnabled:
+                  rawCheckout.storeLocation.shippingEstimatorEnabled !== false,
                 lat:
                   typeof rawCheckout.storeLocation.lat === 'number' &&
                   Number.isFinite(rawCheckout.storeLocation.lat)
@@ -2329,6 +2341,268 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                 localCourierName:
                   typeof rawCheckout.storeLocation.localCourierName === 'string'
                     ? rawCheckout.storeLocation.localCourierName.replace(/<[^>]+>/g, '').slice(0, 60)
+                    : undefined,
+                localCourierPricing:
+                  rawCheckout.storeLocation.localCourierPricing &&
+                  typeof rawCheckout.storeLocation.localCourierPricing === 'object'
+                    ? {
+                        pricingMode:
+                          rawCheckout.storeLocation.localCourierPricing.pricingMode === 'per_kota'
+                            ? ('per_kota' as const)
+                            : ('per_kilo' as const),
+                        regulerEnabled:
+                          rawCheckout.storeLocation.localCourierPricing.regulerEnabled !== false,
+                        regulerBaseFare:
+                          typeof rawCheckout.storeLocation.localCourierPricing.regulerBaseFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.localCourierPricing.regulerBaseFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.localCourierPricing.regulerBaseFare
+                                )
+                              )
+                            : undefined,
+                        regulerBaseKm:
+                          typeof rawCheckout.storeLocation.localCourierPricing.regulerBaseKm ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.localCourierPricing.regulerBaseKm
+                          )
+                            ? Math.max(
+                                0,
+                                Math.min(
+                                  50,
+                                  Math.round(
+                                    rawCheckout.storeLocation.localCourierPricing.regulerBaseKm
+                                  )
+                                )
+                              )
+                            : undefined,
+                        regulerPerKmFare:
+                          typeof rawCheckout.storeLocation.localCourierPricing.regulerPerKmFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.localCourierPricing.regulerPerKmFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.localCourierPricing.regulerPerKmFare
+                                )
+                              )
+                            : undefined,
+                        regulerCityFare:
+                          typeof rawCheckout.storeLocation.localCourierPricing.regulerCityFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.localCourierPricing.regulerCityFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.localCourierPricing.regulerCityFare
+                                )
+                              )
+                            : undefined,
+                        expressEnabled:
+                          rawCheckout.storeLocation.localCourierPricing.expressEnabled !== false,
+                        expressBaseFare:
+                          typeof rawCheckout.storeLocation.localCourierPricing.expressBaseFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.localCourierPricing.expressBaseFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.localCourierPricing.expressBaseFare
+                                )
+                              )
+                            : undefined,
+                        expressBaseKm:
+                          typeof rawCheckout.storeLocation.localCourierPricing.expressBaseKm ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.localCourierPricing.expressBaseKm
+                          )
+                            ? Math.max(
+                                0,
+                                Math.min(
+                                  50,
+                                  Math.round(
+                                    rawCheckout.storeLocation.localCourierPricing.expressBaseKm
+                                  )
+                                )
+                              )
+                            : undefined,
+                        expressPerKmFare:
+                          typeof rawCheckout.storeLocation.localCourierPricing.expressPerKmFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.localCourierPricing.expressPerKmFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.localCourierPricing.expressPerKmFare
+                                )
+                              )
+                            : undefined,
+                        expressCityFare:
+                          typeof rawCheckout.storeLocation.localCourierPricing.expressCityFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.localCourierPricing.expressCityFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.localCourierPricing.expressCityFare
+                                )
+                              )
+                            : undefined,
+                      }
+                    : undefined,
+                storeCourierEnabled:
+                  typeof rawCheckout.storeLocation.storeCourierEnabled === 'boolean'
+                    ? rawCheckout.storeLocation.storeCourierEnabled
+                    : undefined,
+                storeCourierPhone:
+                  typeof rawCheckout.storeLocation.storeCourierPhone === 'string'
+                    ? rawCheckout.storeLocation.storeCourierPhone
+                        .replace(/[^\d+\s-]/g, '')
+                        .slice(0, 24)
+                    : undefined,
+                storeCourierName:
+                  typeof rawCheckout.storeLocation.storeCourierName === 'string'
+                    ? rawCheckout.storeLocation.storeCourierName.replace(/<[^>]+>/g, '').slice(0, 60)
+                    : undefined,
+                storeCourierPricing:
+                  rawCheckout.storeLocation.storeCourierPricing &&
+                  typeof rawCheckout.storeLocation.storeCourierPricing === 'object'
+                    ? {
+                        pricingMode:
+                          rawCheckout.storeLocation.storeCourierPricing.pricingMode === 'per_kota'
+                            ? ('per_kota' as const)
+                            : ('per_kilo' as const),
+                        regulerEnabled:
+                          rawCheckout.storeLocation.storeCourierPricing.regulerEnabled !== false,
+                        regulerBaseFare:
+                          typeof rawCheckout.storeLocation.storeCourierPricing.regulerBaseFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.storeCourierPricing.regulerBaseFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.storeCourierPricing.regulerBaseFare
+                                )
+                              )
+                            : undefined,
+                        regulerBaseKm:
+                          typeof rawCheckout.storeLocation.storeCourierPricing.regulerBaseKm ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.storeCourierPricing.regulerBaseKm
+                          )
+                            ? Math.max(
+                                0,
+                                Math.min(
+                                  50,
+                                  Math.round(
+                                    rawCheckout.storeLocation.storeCourierPricing.regulerBaseKm
+                                  )
+                                )
+                              )
+                            : undefined,
+                        regulerPerKmFare:
+                          typeof rawCheckout.storeLocation.storeCourierPricing.regulerPerKmFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.storeCourierPricing.regulerPerKmFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.storeCourierPricing.regulerPerKmFare
+                                )
+                              )
+                            : undefined,
+                        regulerCityFare:
+                          typeof rawCheckout.storeLocation.storeCourierPricing.regulerCityFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.storeCourierPricing.regulerCityFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.storeCourierPricing.regulerCityFare
+                                )
+                              )
+                            : undefined,
+                        expressEnabled:
+                          rawCheckout.storeLocation.storeCourierPricing.expressEnabled !== false,
+                        expressBaseFare:
+                          typeof rawCheckout.storeLocation.storeCourierPricing.expressBaseFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.storeCourierPricing.expressBaseFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.storeCourierPricing.expressBaseFare
+                                )
+                              )
+                            : undefined,
+                        expressBaseKm:
+                          typeof rawCheckout.storeLocation.storeCourierPricing.expressBaseKm ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.storeCourierPricing.expressBaseKm
+                          )
+                            ? Math.max(
+                                0,
+                                Math.min(
+                                  50,
+                                  Math.round(
+                                    rawCheckout.storeLocation.storeCourierPricing.expressBaseKm
+                                  )
+                                )
+                              )
+                            : undefined,
+                        expressPerKmFare:
+                          typeof rawCheckout.storeLocation.storeCourierPricing.expressPerKmFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.storeCourierPricing.expressPerKmFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.storeCourierPricing.expressPerKmFare
+                                )
+                              )
+                            : undefined,
+                        expressCityFare:
+                          typeof rawCheckout.storeLocation.storeCourierPricing.expressCityFare ===
+                            'number' &&
+                          Number.isFinite(
+                            rawCheckout.storeLocation.storeCourierPricing.expressCityFare
+                          )
+                            ? Math.max(
+                                0,
+                                Math.round(
+                                  rawCheckout.storeLocation.storeCourierPricing.expressCityFare
+                                )
+                              )
+                            : undefined,
+                      }
                     : undefined,
               }
             : undefined,
@@ -2415,6 +2689,8 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                       typeof v.iconColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v.iconColor.trim())
                         ? v.iconColor.trim()
                         : undefined;
+                    const safeEnabled =
+                      typeof v.enabled === 'boolean' ? v.enabled : undefined;
                     const safeIconOnly =
                       typeof v.iconOnly === 'boolean' ? v.iconOnly : undefined;
                     const allowedPositions = new Set([
@@ -2443,9 +2719,10 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                     return [
                       k.replace(/[^\w:-]/g, '').slice(0, 120),
                       {
+                        ...(safeEnabled !== undefined ? { enabled: safeEnabled } : {}),
                         ...(safeLabel ? { label: safeLabel } : {}),
                         ...(safeIcon ? { icon: safeIcon } : {}),
-                        ...(safeIconOnly ? { iconOnly: true } : {}),
+                        ...(safeIconOnly !== undefined ? { iconOnly: safeIconOnly } : {}),
                         ...(safeBg ? { bgColor: safeBg } : {}),
                         ...(safeText ? { textColor: safeText } : {}),
                         ...(safeIconColor ? { iconColor: safeIconColor } : {}),
@@ -2461,6 +2738,20 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
         defaultOrderButtonStyle:
           rawCheckout.defaultOrderButtonStyle && typeof rawCheckout.defaultOrderButtonStyle === 'object'
             ? {
+                ...(typeof rawCheckout.defaultOrderButtonStyle.enabled === 'boolean'
+                  ? { enabled: rawCheckout.defaultOrderButtonStyle.enabled }
+                  : {}),
+                ...(typeof rawCheckout.defaultOrderButtonStyle.label === 'string' &&
+                rawCheckout.defaultOrderButtonStyle.label.trim()
+                  ? {
+                      label: rawCheckout.defaultOrderButtonStyle.label
+                        .replace(/<[^>]+>/g, '')
+                        .slice(0, 60),
+                    }
+                  : {}),
+                ...(typeof rawCheckout.defaultOrderButtonStyle.iconOnly === 'boolean'
+                  ? { iconOnly: rawCheckout.defaultOrderButtonStyle.iconOnly }
+                  : {}),
                 ...(typeof rawCheckout.defaultOrderButtonStyle.bgColor === 'string' &&
                 /^#[0-9a-fA-F]{3,8}$/.test(rawCheckout.defaultOrderButtonStyle.bgColor.trim())
                   ? { bgColor: rawCheckout.defaultOrderButtonStyle.bgColor.trim() }
@@ -2475,6 +2766,20 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                   : {}),
                 ...(typeof rawCheckout.defaultOrderButtonStyle.icon === 'string'
                   ? { icon: rawCheckout.defaultOrderButtonStyle.icon as any }
+                  : {}),
+                ...(typeof rawCheckout.defaultOrderButtonStyle.buttonPosition === 'string' &&
+                [
+                  'top-left',
+                  'top-center',
+                  'top-right',
+                  'middle-left',
+                  'middle-center',
+                  'middle-right',
+                  'bottom-left',
+                  'bottom-center',
+                  'bottom-right',
+                ].includes(rawCheckout.defaultOrderButtonStyle.buttonPosition)
+                  ? { buttonPosition: rawCheckout.defaultOrderButtonStyle.buttonPosition as any }
                   : {}),
                 ...(typeof rawCheckout.defaultOrderButtonStyle.paddingX === 'number' &&
                 Number.isFinite(rawCheckout.defaultOrderButtonStyle.paddingX)
@@ -2628,9 +2933,13 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                                         )
                                       : ['seller_billed', 'seller_cod', 'buyer_self'],
                                     services: Array.isArray(opt.courierEstimator.services)
-                                      ? opt.courierEstimator.services.slice(0, 6).map((s: any) => ({
+                                        ? opt.courierEstimator.services.slice(0, 8).map((s: any) => ({
                                           id:
                                             s?.id === 'kurir_toko' ||
+                                            s?.id === 'kurir_toko_express' ||
+                                            s?.id === 'kurir_armada_toko' ||
+                                            s?.id === 'kurir_armada_toko_express' ||
+                                            s?.id === 'reguler' ||
                                             s?.id === 'maxim' ||
                                             s?.id === 'grab' ||
                                             s?.id === 'gosend'
@@ -2873,11 +3182,39 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                   ['auto', 'total_only', 'confirm_only', 'custom', 'hidden'].includes(val)
                     ? (val as 'auto' | 'total_only' | 'confirm_only' | 'custom' | 'hidden')
                     : 'auto';
+                const validPopupStyle = (
+                  val: unknown
+                ):
+                  | 'capsule'
+                  | 'modern_card'
+                  | 'glass'
+                  | 'compact_badge'
+                  | 'neon_dark'
+                  | 'outline_clean'
+                  | undefined =>
+                  typeof val === 'string' &&
+                  [
+                    'capsule',
+                    'modern_card',
+                    'glass',
+                    'compact_badge',
+                    'neon_dark',
+                    'outline_clean',
+                  ].includes(val)
+                    ? (val as
+                        | 'capsule'
+                        | 'modern_card'
+                        | 'glass'
+                        | 'compact_badge'
+                        | 'neon_dark'
+                        | 'outline_clean')
+                    : undefined;
                 const cleanStr = (val: unknown, maxLen: number): string | undefined =>
                   typeof val === 'string'
                     ? val.replace(/<[^>]+>/g, '').slice(0, maxLen)
                     : undefined;
                 return {
+                  popupStyle: validPopupStyle(fd.popupStyle),
                   singleIcon: validIcon(fd.singleIcon),
                   singleItemUnit: cleanStr(fd.singleItemUnit, 24),
                   singleActionLabel: cleanStr(fd.singleActionLabel, 50),

@@ -19,6 +19,7 @@ import {
   computeWebTemplateStats,
   instantiateWebTemplateSnapshot,
 } from '../../utils/webTemplateHelpers';
+import { IconTooltipButton } from '../IconTooltipButton';
 import { PageRuntimeRenderer } from '../PageRuntimeRenderer';
 
 interface TemplateWebHubLeftProps {
@@ -61,61 +62,66 @@ export function TemplateWebHubLeft({
   }, [templates, search, categoryFilter]);
 
   return (
-    <section className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-1 min-h-0 overflow-hidden">
-      {/* Header */}
-      <div className="px-4 py-3 border-b border-[#EEF3F8] shrink-0 space-y-2.5">
+    <section className="order-hub-admin-panel flex flex-col lg:flex-1 min-h-0 overflow-hidden">
+      {/* Header Profil Usaha Style — Ringkas di atas kanvas */}
+      <div className="px-1 pt-0.5 pb-3 shrink-0 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-[13px] font-bold text-[#17243D] truncate">
-              Template Web Tersimpan
-            </h2>
-            <span className="px-1.5 py-0.5 rounded bg-[#F0F5FA] border border-[#DCE5EF] text-[10.5px] font-semibold text-[#5B708B] tabular-nums shrink-0">
-              {templates.length} template
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-white border border-[#C5DCDC] shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)] text-[#1F9D97] flex items-center justify-center shrink-0">
+              <LayoutTemplate className="w-4 h-4" />
             </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-[12.5px] font-bold text-[#1F1D48] truncate">
+                Template Web Kamu
+              </h2>
+              <span className="px-2 py-0.5 rounded-full bg-white border border-[#C5DCDC] text-[10.5px] font-bold text-[#1F9D97] tabular-nums shrink-0">
+                {templates.length}
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             {onRefreshTemplates && (
-              <button
-                type="button"
+              <IconTooltipButton
+                label="Segarin daftar template"
+                tooltipAlign="right"
                 onClick={onRefreshTemplates}
                 disabled={loading}
-                title="Muat ulang daftar Template Web"
-                className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[#5B708B] hover:text-[#17243D] transition-colors cursor-pointer disabled:opacity-50"
+                className="w-8 h-8 rounded-full border border-[#C5DCDC] bg-white hover:border-[#1F9D97] text-[#1F1D48] hover:text-[#1F9D97] shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)] transition-colors disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              </button>
+              </IconTooltipButton>
             )}
             {onOpenSaveTemplate && (
               <button
                 type="button"
                 onClick={onOpenSaveTemplate}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 h-8 px-3.5 order-hub-btn-teal text-[12px] font-semibold cursor-pointer shadow-[0_2px_4px_-1px_rgba(31,29,72,0.10)] active:scale-[0.98]"
               >
-                <Plus className="w-3 h-3" />
-                <span>Simpan Kanvas</span>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Simpan Desain</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Search + Category Filter */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Search + Category Filter Card */}
+        <div className="rounded-2xl border border-[#C5DCDC] bg-white shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)] p-2.5 flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[160px]">
-            <Search className="w-3.5 h-3.5 text-[#8FA4BF] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#1F9D97] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari nama atau kategori template..."
-              className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11.5px] text-[#17243D] placeholder:text-[#94A3B8] outline-none focus:border-[#00C98A]"
+              className="w-full h-9 pl-8.5 pr-3 rounded-xl border border-[#C5DCDC] bg-[#F4FAFA] focus:bg-white text-[12px] text-[#1F1D48] placeholder:text-slate-400 outline-none"
             />
           </div>
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as 'all' | WebTemplateCategory)}
             aria-label="Filter kategori template"
-            className="h-8 px-2.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11.5px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
+            className="h-9 px-3 rounded-xl border border-[#C5DCDC] bg-[#F4FAFA] focus:bg-white text-[12px] font-semibold text-[#1F1D48] outline-none cursor-pointer"
           >
             <option value="all">Semua Kategori</option>
             {WEB_TEMPLATE_CATEGORIES.map((cat) => (
@@ -127,36 +133,38 @@ export function TemplateWebHubLeft({
         </div>
       </div>
 
-      {/* Scrollable Template List */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-2.5">
+      {/* Scrollable Floating Template Cards */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 pb-2 space-y-3">
         {loading && templates.length === 0 ? (
-          <div className="rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] p-8 text-center space-y-2">
-            <RefreshCw className="w-5 h-5 text-[#00A873] animate-spin mx-auto" />
-            <div className="text-[12px] font-semibold text-[#51637D]">
-              Memuat daftar Template Web...
+          <div className="rounded-2xl border border-[#C5DCDC] bg-white p-8 text-center space-y-2">
+            <RefreshCw className="w-5 h-5 text-[#1F9D97] animate-spin mx-auto" />
+            <div className="text-[12px] font-semibold text-[#1F1D48]">
+              Lagi ambil daftar template...
             </div>
           </div>
         ) : filteredTemplates.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FBFE] p-7 text-center space-y-2">
-            <LayoutTemplate className="w-6 h-6 text-[#8FA4BF] mx-auto" />
-            <div className="text-[12.5px] font-bold text-[#17243D]">
-              {templates.length === 0
-                ? 'Belum ada Template Web tersimpan'
-                : 'Template tidak ditemukan'}
+          <div className="rounded-2xl border border-dashed border-[#C5DCDC] bg-white p-7 text-center space-y-2">
+            <div className="w-10 h-10 rounded-2xl bg-[#E4F7F6] text-[#1F9D97] flex items-center justify-center mx-auto">
+              <LayoutTemplate className="w-5 h-5" />
             </div>
-            <p className="text-[11px] text-[#64748B] max-w-xs mx-auto leading-relaxed">
+            <div className="text-[13px] font-bold text-[#1F1D48]">
               {templates.length === 0
-                ? 'Template yang Anda simpan di menu Tema → Template Web akan otomatis tampil di sini lengkap dengan live preview.'
-                : 'Coba ubah kata kunci pencarian atau pilih kategori lain.'}
+                ? 'Belum ada template tersimpan nih'
+                : 'Template yang dicari nggak ketemu'}
+            </div>
+            <p className="text-[11px] text-slate-500 max-w-xs mx-auto leading-relaxed">
+              {templates.length === 0
+                ? 'Template yang kamu simpan di menu Tema → Template Web bakal langsung muncul di sini lengkap sama pratinjaunya.'
+                : 'Coba ganti kata kunci atau pilih kategori lain ya.'}
             </p>
             {templates.length === 0 && onOpenSaveTemplate && (
               <button
                 type="button"
                 onClick={onOpenSaveTemplate}
-                className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#00C98A] hover:bg-[#00B37B] text-white text-[11.5px] font-semibold cursor-pointer"
+                className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 order-hub-btn-teal text-[11.5px] font-semibold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Simpan Kanvas Saat Ini</span>
+                <span>Simpan Desain Sekarang</span>
               </button>
             )}
           </div>
@@ -179,30 +187,30 @@ export function TemplateWebHubLeft({
                     onSelectTemplate(tpl.id);
                   }
                 }}
-                className={`rounded-xl border transition-all overflow-hidden cursor-pointer outline-none ${
+                className={`rounded-2xl border transition-all overflow-hidden cursor-pointer outline-none bg-white ${
                   isSelected
-                    ? 'border-[#00C98A] ring-1 ring-[#00C98A]/30 bg-white shadow-xs'
-                    : 'border-[#DCE5EF] bg-white hover:border-[#BFD0E2]'
+                    ? 'border-[#1F9D97] ring-2 ring-[#1F9D97]/15 shadow-[0_3px_6px_-2px_rgba(31,157,151,0.14)]'
+                    : 'border-[#C5DCDC] hover:border-[#1F9D97]/60 shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)]'
                 }`}
               >
-                <div className="p-3 flex items-start gap-3">
+                <div className="p-3.5 flex items-start gap-3">
                   {/* Visual Preview Swatch */}
                   <div
-                    className="w-14 h-16 rounded-lg border border-[#DCE5EF] overflow-hidden shrink-0 flex flex-col justify-between relative"
+                    className="w-14 h-16 rounded-xl border border-[#C5DCDC] overflow-hidden shrink-0 flex flex-col justify-between relative shadow-2xs"
                     style={{ backgroundColor: stats.paletteColors[0] || '#F8FAFC' }}
                   >
                     <div
                       className="h-4 w-full"
-                      style={{ backgroundColor: stats.paletteColors[2] || '#00C98A' }}
+                      style={{ backgroundColor: stats.paletteColors[2] || '#1F9D97' }}
                     />
                     <div className="p-1.5 space-y-1 flex-1 flex flex-col justify-center">
                       <div
                         className="h-1.5 rounded-full w-4/5 opacity-80"
-                        style={{ backgroundColor: stats.paletteColors[3] || '#17243D' }}
+                        style={{ backgroundColor: stats.paletteColors[3] || '#1F1D48' }}
                       />
                       <div
                         className="h-1.5 rounded-full w-3/5 opacity-40"
-                        style={{ backgroundColor: stats.paletteColors[3] || '#17243D' }}
+                        style={{ backgroundColor: stats.paletteColors[3] || '#1F1D48' }}
                       />
                     </div>
                     <div className="flex h-2 w-full">
@@ -220,11 +228,11 @@ export function TemplateWebHubLeft({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-[12.5px] font-bold text-[#17243D] truncate">
+                        <span className="text-[12.5px] font-bold text-[#1F1D48] truncate">
                           {tpl.name}
                         </span>
                         {isSelected && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#ECFDF6] text-[#059669] text-[9.5px] font-bold shrink-0">
+                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#E4F7F6] text-[#1F9D97] text-[9.5px] font-bold shrink-0">
                             <Sparkles className="w-2.5 h-2.5" />
                             <span>Pratinjau</span>
                           </span>
@@ -232,35 +240,35 @@ export function TemplateWebHubLeft({
                       </div>
                       <span
                         title={tpl.visibility === 'private' ? 'Pribadi' : 'Bersama'}
-                        className="inline-flex items-center gap-1 text-[10px] font-medium text-[#64748B] shrink-0"
+                        className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 shrink-0"
                       >
                         {tpl.visibility === 'private' ? (
                           <Lock className="w-3 h-3" />
                         ) : (
-                          <Globe className="w-3 h-3 text-[#00A873]" />
+                          <Globe className="w-3 h-3 text-[#1F9D97]" />
                         )}
                         <span>{tpl.visibility === 'private' ? 'Pribadi' : 'Bersama'}</span>
                       </span>
                     </div>
 
                     {tpl.description?.trim() && (
-                      <p className="text-[11px] text-[#64748B] line-clamp-2 mt-0.5 leading-snug">
+                      <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">
                         {tpl.description}
                       </p>
                     )}
 
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-[#51637D]">
-                      <span className="px-1.5 py-0.5 rounded bg-[#F0F5FA] border border-[#E2EBF4]">
-                        {categoryLabel}
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F8FBFE] border border-[#E2EBF4] tabular-nums">
-                        <Layers className="w-2.5 h-2.5 text-[#8FA4BF]" />
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10.5px] font-medium text-slate-500 tabular-nums">
+                      <span className="font-semibold text-[#1F1D48]">{categoryLabel}</span>
+                      <span aria-hidden="true" className="text-[#C5DCDC]">·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Layers className="w-3 h-3 text-[#1F9D97]" />
                         {stats.totalBlockCount} blok
                       </span>
                       {stats.subPageCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#F8FBFE] border border-[#E2EBF4] tabular-nums">
-                          +{stats.subPageCount} sub-halaman
-                        </span>
+                        <>
+                          <span aria-hidden="true" className="text-[#C5DCDC]">·</span>
+                          <span>+{stats.subPageCount} sub-halaman</span>
+                        </>
                       )}
                     </div>
                   </div>
@@ -269,18 +277,18 @@ export function TemplateWebHubLeft({
                 {/* Action Footer */}
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="px-3 py-2 bg-[#F8FBFE] border-t border-[#EEF3F8] flex flex-wrap items-center justify-between gap-2"
+                  className="px-3.5 py-2.5 bg-[#F4FAFA] border-t border-[#D5E6E6] flex flex-wrap items-center justify-between gap-2"
                 >
                   {isConfirming ? (
                     <div className="w-full flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-[#B45309]">
-                        Ganti isi kanvas usaha ini dengan template ini?
+                      <span className="text-[11px] font-semibold text-[#B58105]">
+                        Ganti tampilan tokomu pakai template ini?
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => setConfirmApplyId(null)}
-                          className="h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer"
+                          className="h-7 px-3 rounded-full border border-[#C5DCDC] bg-white text-[11px] font-semibold text-[#1F1D48] hover:border-[#1F9D97] cursor-pointer"
                         >
                           Batal
                         </button>
@@ -290,37 +298,37 @@ export function TemplateWebHubLeft({
                             onApplyTemplate?.(tpl);
                             setConfirmApplyId(null);
                           }}
-                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[11px] font-bold cursor-pointer"
+                          className="inline-flex items-center gap-1 h-7 px-3 order-hub-btn-teal text-[11px] font-semibold cursor-pointer"
                         >
                           <Check className="w-3 h-3" />
-                          <span>Ya, Terapkan</span>
+                          <span>Ya, Pakai</span>
                         </button>
                       </div>
                     </div>
                   ) : (
                     <>
-                      <span className="text-[10.5px] text-[#8FA4BF]">
-                        Klik kartu untuk lihat live preview di kanan
+                      <span data-hub-guide="true" className="text-[10.5px] text-slate-500">
+                        Klik kartu buat intip tampilannya di kanan
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1.5 ml-auto shrink-0">
                         {canCreateProject && onCreateProjectFromTemplate && (
                           <button
                             type="button"
                             onClick={() => onCreateProjectFromTemplate(tpl)}
-                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[11px] font-semibold text-[#17243D] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 h-7 px-3 rounded-full border border-[#C5DCDC] bg-white hover:border-[#1F9D97] hover:text-[#1F9D97] text-[11px] font-semibold text-[#1F1D48] transition-colors cursor-pointer"
                           >
-                            <CopyPlus className="w-3 h-3 text-[#51637D]" />
-                            <span>Usaha Baru</span>
+                            <CopyPlus className="w-3 h-3 text-[#1F9D97]" />
+                            <span>Bikin Toko Baru</span>
                           </button>
                         )}
                         {canEditCanvas && onApplyTemplate && (
                           <button
                             type="button"
                             onClick={() => setConfirmApplyId(tpl.id)}
-                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#17243D] hover:bg-[#0F172A] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 h-7 px-3 order-hub-btn-teal text-[11px] font-semibold cursor-pointer"
                           >
                             <Download className="w-3 h-3" />
-                            <span>Terapkan</span>
+                            <span>Pakai</span>
                           </button>
                         )}
                       </div>
@@ -360,18 +368,25 @@ export function TemplateWebHubPreview({
   if (!template || !previewProject) {
     return (
       <div className="flex-1 min-h-0 flex flex-col bg-white">
-        <div className="px-4 py-3 border-b border-[#EEF3F8] shrink-0">
-          <h3 className="text-[13px] font-bold text-[#17243D]">Live Preview Template</h3>
-          <p className="text-[11px] text-[#5B708B] mt-0.5">
-            Pilih template di kolom kiri untuk melihat tampilan aslinya.
-          </p>
+        <div className="px-4 py-3 border-b border-[#D5E6E6] shrink-0 flex items-center gap-2.5">
+          <span className="w-8 h-8 rounded-xl bg-[#E4F7F6] text-[#1F9D97] flex items-center justify-center shrink-0">
+            <LayoutTemplate className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-[13.5px] font-bold text-[#1F1D48]">Pratinjau Template</h3>
+            <p data-hub-guide="true" className="text-[11px] text-slate-500 mt-0.5">
+              Pilih template di kiri buat intip tampilan aslinya.
+            </p>
+          </div>
         </div>
-        <div className="flex-1 min-h-0 bg-[#F8FBFE] p-4 flex items-center justify-center">
-          <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-white px-5 py-8 text-center max-w-[280px] space-y-1.5">
-            <LayoutTemplate className="w-6 h-6 text-[#8FA4BF] mx-auto" />
-            <div className="text-[12px] font-bold text-[#17243D]">Belum ada template dipilih</div>
-            <p className="text-[11px] text-[#64748B] leading-relaxed">
-              Simpan halaman melalui Tema → Template Web lalu klik dari daftar di kiri untuk pratinjau langsung.
+        <div className="flex-1 min-h-0 bg-[#EFF6F6]/60 p-4 flex items-center justify-center">
+          <div className="rounded-2xl border border-dashed border-[#C5DCDC] bg-white px-5 py-8 text-center max-w-[280px] space-y-2">
+            <div className="w-10 h-10 rounded-2xl bg-[#E4F7F6] text-[#1F9D97] flex items-center justify-center mx-auto">
+              <LayoutTemplate className="w-5 h-5" />
+            </div>
+            <div className="text-[12.5px] font-bold text-[#1F1D48]">Belum ada template yang dipilih</div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Simpan desainmu lewat Tema → Template Web, lalu klik di sebelah kiri buat langsung lihat pratinjaunya.
             </p>
           </div>
         </div>
@@ -383,15 +398,15 @@ export function TemplateWebHubPreview({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-white">
-      <div className="px-4 py-3 border-b border-[#EEF3F8] bg-white shrink-0 flex items-center justify-between gap-2">
+      <div className="px-4 py-3 border-b border-[#D5E6E6] bg-white shrink-0 flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <h3 className="text-[13px] font-bold text-[#17243D] truncate">{template.name}</h3>
-            <span className="text-[10.5px] font-semibold text-[#00A873] shrink-0">
-              · Live Preview
+            <h3 className="text-[13.5px] font-bold text-[#1F1D48] truncate">{template.name}</h3>
+            <span className="px-2 py-0.5 rounded-full bg-[#E4F7F6] text-[10px] font-bold text-[#1F9D97] shrink-0">
+              Live
             </span>
           </div>
-          <p className="text-[11px] text-[#5B708B] truncate mt-0.5">
+          <p className="text-[11px] text-slate-500 truncate mt-0.5 tabular-nums">
             {WEB_TEMPLATE_CATEGORY_LABELS[template.category] || 'Template'} · {stats.totalBlockCount}{' '}
             blok
             {stats.subPageCount > 0 ? ` · ${stats.subPageCount} sub-halaman` : ''}
@@ -405,7 +420,7 @@ export function TemplateWebHubPreview({
                 <button
                   type="button"
                   onClick={() => setConfirmApply(false)}
-                  className="h-7 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] text-[10.5px] font-semibold text-[#51637D] cursor-pointer"
+                  className="h-7 px-2.5 rounded-full border border-[#C5DCDC] bg-[#EFF6F6] text-[10.5px] font-semibold text-[#1F1D48] cursor-pointer"
                 >
                   Batal
                 </button>
@@ -415,7 +430,7 @@ export function TemplateWebHubPreview({
                     onApplyTemplate(template);
                     setConfirmApply(false);
                   }}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[10.5px] font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1 h-7 px-3 order-hub-btn-teal text-[10.5px] font-semibold cursor-pointer"
                 >
                   <Check className="w-3 h-3" />
                   <span>Terapkan</span>
@@ -425,9 +440,9 @@ export function TemplateWebHubPreview({
               <button
                 type="button"
                 onClick={() => setConfirmApply(true)}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#00C98A] hover:bg-[#00B37B] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 h-8 px-3.5 order-hub-btn-teal text-[11px] font-semibold cursor-pointer shadow-2xs"
               >
-                <Download className="w-3 h-3" />
+                <Download className="w-3.5 h-3.5" />
                 <span>Pakai</span>
               </button>
             )}
@@ -435,8 +450,8 @@ export function TemplateWebHubPreview({
         )}
       </div>
 
-      <div className="flex-1 min-h-0 bg-[#F8FBFE] p-3 flex flex-col items-center justify-center overflow-hidden">
-        <div className="w-full max-w-[380px] h-full rounded-2xl border border-[#DCE5EF] bg-white shadow-xs overflow-hidden flex flex-col relative">
+      <div className="flex-1 min-h-0 bg-[#EFF6F6]/65 p-3 flex flex-col items-center justify-center overflow-hidden">
+        <div className="order-hub-preview-isolation w-full max-w-[380px] h-full rounded-2xl border border-[#C5DCDC] bg-white shadow-sm overflow-hidden flex flex-col relative">
           <PageRuntimeRenderer
             key={`tpl-preview-${template.id}-${template.updatedAt}`}
             projectId={`tpl_preview_${template.id}`}

@@ -22,6 +22,11 @@ import {
 } from '../types/builder';
 import { OrderButtonIcon } from './OrderButtonIcon';
 import {
+  UnifiedCardActionBar,
+  getCardButtonOverlayPositionClass,
+  isOverlayCardButtonPosition,
+} from './UnifiedCardActionBar';
+import {
   type CardActionItemPayload,
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
@@ -823,8 +828,8 @@ export function FloatingProductStudio({
     onAddCart?.(activeItem, currentVariant);
   };
 
-  const handleTriggerSecondary = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleTriggerSecondary = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     if (isEditor) return;
     if (onCardSecondaryAction) {
       onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons });
@@ -961,124 +966,47 @@ export function FloatingProductStudio({
     }
 
     if (subId === 'studio_cta') {
-      if (!showCartButton) return null;
-      const isSideBySide = btnLayout === 'side_by_side' && adminCtaEnabled && !isFreeSub('studio_admin_cta');
-      const isCompact = btnLayout === 'compact';
-
-      const primaryControl =
-        unifiedButtons.primary.destination === 'loop_pesanan' && activeQty > 0 ? (
-          <div className="inline-flex items-center gap-2.5 px-2.5 py-1.5 rounded-full bg-white text-slate-900 shadow-md">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDecCart?.(activeItem, currentVariant);
-              }}
-              aria-label="Kurangi jumlah"
-              className="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
-            >
-              <Minus className="w-3 h-3" />
-            </button>
-            <span className="text-xs font-extrabold min-w-[18px] text-center tabular-nums">
-              {activeQty}
-            </span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onIncCart?.(activeItem, currentVariant);
-              }}
-              aria-label="Tambah jumlah"
-              style={{
-                backgroundColor: unifiedButtons.primary.bgColor,
-                color: unifiedButtons.primary.textColor,
-              }}
-              className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
-            >
-              <Plus className="w-3 h-3" />
-            </button>
-          </div>
-        ) : isCompact ? (
-          <button
-            type="button"
-            onClick={handleTriggerPrimary}
-            aria-label={primaryBtnLabel}
-            style={{
-              backgroundColor: unifiedButtons.primary.bgColor,
-              color: unifiedButtons.primary.textColor,
-            }}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full font-bold text-xs shadow-md hover:scale-105 active:scale-95 transition-transform cursor-pointer"
-          >
-            <OrderButtonIcon
-              icon={unifiedButtons.primary.icon === 'none' ? 'plus' : unifiedButtons.primary.icon}
-              color={unifiedButtons.primary.iconColor}
-              size={13}
-            />
-            <span className="truncate max-w-[120px]">{primaryBtnLabel}</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={handleTriggerPrimary}
-            style={{
-              backgroundColor: unifiedButtons.primary.bgColor,
-              color: unifiedButtons.primary.textColor,
-            }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-full font-bold text-xs shadow-md hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer ${
-              isSideBySide ? 'px-3.5 py-2 flex-1 min-w-0' : 'px-5 py-2'
-            }`}
-          >
-            {unifiedButtons.primary.icon !== 'none' && (
-              <OrderButtonIcon
-                icon={unifiedButtons.primary.icon}
-                color={unifiedButtons.primary.iconColor}
-                size={14}
-              />
-            )}
-            <span className="truncate">{primaryBtnLabel}</span>
-          </button>
-        );
-
-      const renderSecIcon = () => {
-        if (unifiedButtons.secondary.icon === 'none') return null;
-        if (secondaryKind === 'detail' && !cardBtnCfg?.secondaryStyleOverride?.icon) {
-          return <Eye className="w-3.5 h-3.5 shrink-0" />;
-        }
-        if (secondaryKind === 'url' && !cardBtnCfg?.secondaryStyleOverride?.icon) {
-          return <ExternalLink className="w-3.5 h-3.5 shrink-0" />;
-        }
-        return (
-          <OrderButtonIcon
-            icon={unifiedButtons.secondary.icon}
-            color={unifiedButtons.secondary.iconColor}
-            size={13}
-          />
-        );
-      };
-
-      if (isSideBySide) {
-        return (
-          <div className="flex items-center justify-center gap-2 pt-0.5">
-            {primaryControl}
-            <button
-              type="button"
-              onClick={handleTriggerSecondary}
-              style={{ backgroundColor: adminCtaBg, color: adminCtaText }}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full font-bold text-xs shadow-md hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer shrink-0"
-            >
-              {renderSecIcon()}
-              <span className="truncate">{adminCtaLabel}</span>
-            </button>
-          </div>
-        );
+      if (isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && !isFreeSub('studio_cta')) {
+        return null;
       }
-
-      return <div className="flex items-center justify-center pt-0.5">{primaryControl}</div>;
+      if (!showCartButton && !(adminCtaEnabled && !isFreeSub('studio_admin_cta'))) return null;
+      const shouldIncludeSecondaryHere = !isFreeSub('studio_admin_cta');
+      const barButtons: ResolvedUnifiedCardButtons = shouldIncludeSecondaryHere
+        ? unifiedButtons
+        : {
+            ...unifiedButtons,
+            secondary: { ...unifiedButtons.secondary, enabled: false },
+          };
+      return (
+        <div
+          className={`w-full mx-auto pt-0.5 ${
+            barButtons.primary.paddingX !== undefined || barButtons.primary.iconOnly
+              ? ''
+              : 'max-w-[260px]'
+          }`}
+        >
+          <UnifiedCardActionBar
+            buttons={barButtons}
+            darkSurface
+            isEditor={isEditor}
+            activeQty={activeQty}
+            onPrimaryClick={() => handleTriggerPrimary()}
+            onIncQty={() => {
+              if (onIncCart) onIncCart(activeItem, currentVariant);
+              else handleTriggerPrimary();
+            }}
+            onDecQty={() => {
+              if (onDecCart) onDecCart(activeItem, currentVariant);
+            }}
+            onSecondaryClick={() => handleTriggerSecondary()}
+          />
+        </div>
+      );
     }
 
     if (subId === 'studio_admin_cta') {
       if (!adminCtaEnabled) return null;
-      if (btnLayout === 'side_by_side' && showCartButton && !isFreeSub('studio_admin_cta')) {
+      if (!isFreeSub('studio_admin_cta')) {
         return null;
       }
       return (
@@ -1264,28 +1192,65 @@ export function FloatingProductStudio({
           <div className="text-[11px] font-bold uppercase tracking-widest opacity-85 truncate">
             {content.studioStoreName || 'Studio Edition'}
           </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (onOpenCart && computedCartBadge > 0) {
-                onOpenCart();
-              } else if (showCartButton && onAddCart) {
-                onAddCart(activeItem, currentVariant);
-              }
-            }}
-            aria-label="Keranjang"
-            className="relative w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-xs flex items-center justify-center transition-all cursor-pointer"
-          >
-            <ShoppingBag className="w-4 h-4 stroke-[2]" />
-            {computedCartBadge > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-white text-slate-900 text-[9.5px] font-extrabold flex items-center justify-center tabular-nums shadow-xs">
-                {computedCartBadge}
-              </span>
-            )}
-          </button>
+          {(showCartButton || computedCartBadge > 0) && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onOpenCart && computedCartBadge > 0) {
+                  onOpenCart();
+                } else if (showCartButton) {
+                  handleTriggerPrimary();
+                }
+              }}
+              aria-label="Keranjang"
+              className="relative w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-xs flex items-center justify-center transition-all cursor-pointer"
+            >
+              <OrderButtonIcon
+                icon={
+                  unifiedButtons.primary.icon === 'none'
+                    ? 'shopping-bag'
+                    : unifiedButtons.primary.icon
+                }
+                size={16}
+                color={textColor}
+              />
+              {computedCartBadge > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-white text-slate-900 text-[9.5px] font-extrabold flex items-center justify-center tabular-nums shadow-xs">
+                  {computedCartBadge}
+                </span>
+              )}
+            </button>
+          )}
         </div>
       )}
+
+      {/* 9-Direction Top/Middle Overlay Action Bar when positioned at top-* or middle-* */}
+      {isOverlayCardButtonPosition(unifiedButtons.buttonPosition) &&
+        !isFreeSub('studio_cta') &&
+        unifiedButtons.hasVisibleButtons && (
+          <div
+            data-canvas-sublayer="fps_cart"
+            className={getCardButtonOverlayPositionClass(unifiedButtons.buttonPosition)}
+          >
+            <UnifiedCardActionBar
+              buttons={unifiedButtons}
+              darkSurface
+              inline
+              isEditor={isEditor}
+              activeQty={activeQty}
+              onPrimaryClick={() => handleTriggerPrimary()}
+              onIncQty={() => {
+                if (onIncCart) onIncCart(activeItem, currentVariant);
+                else handleTriggerPrimary();
+              }}
+              onDecQty={() => {
+                if (onDecCart) onDecCart(activeItem, currentVariant);
+              }}
+              onSecondaryClick={() => handleTriggerSecondary()}
+            />
+          </div>
+        )}
 
       {/* Zona A: Blok Tambahan Global di Atas Visual Produk (Teks, Tombol, Badge, dll.) */}
       {renderExtraBlock &&

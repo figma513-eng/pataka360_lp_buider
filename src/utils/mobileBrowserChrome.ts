@@ -133,6 +133,105 @@ function resolveElementOpaqueColor(el: HTMLElement | null, edge: 'top' | 'bottom
 }
 
 /**
+ * Resolves the topmost rendered background color directly from the first visible block's config
+ * (e.g. dark brand_bar header, solid/gradient hero, full-bleed card) before/alongside DOM probing.
+ */
+export function resolveTopSurfaceHexFromBlockConfig(
+  block: {
+    type?: string;
+    style?: {
+      visibility?: string;
+      backgroundMode?: string;
+      backgroundColor?: string;
+      gradientColor1?: string;
+      fullBleed?: boolean;
+    };
+    content?: {
+      heroVariant?: string;
+      heroBarBg?: string;
+      heroBarRole?: string;
+    };
+  } | null | undefined,
+  topPadPx = 0
+): string | null {
+  if (!block || block.style?.visibility === 'hidden') return null;
+  const s = block.style;
+  const c = block.content;
+  if (block.type === 'hero_profile' && c?.heroVariant === 'brand_bar' && c?.heroBarRole !== 'secondary') {
+    if (s?.backgroundMode === 'gradient' && s.gradientColor1) {
+      const parsed = parseCssColor(s.gradientColor1);
+      if (parsed) return rgbToHex(parsed.r, parsed.g, parsed.b);
+    }
+    const barBg =
+      c.heroBarBg ||
+      (s?.backgroundColor && s.backgroundColor !== 'transparent' ? s.backgroundColor : '#000000');
+    const parsed = parseCssColor(barBg);
+    if (parsed) return rgbToHex(parsed.r, parsed.g, parsed.b);
+  }
+  if (topPadPx <= 10 || s?.fullBleed) {
+    if (s?.backgroundMode === 'gradient' && s.gradientColor1) {
+      const parsed = parseCssColor(s.gradientColor1);
+      if (parsed) return rgbToHex(parsed.r, parsed.g, parsed.b);
+    }
+    if (s?.backgroundColor && s.backgroundColor !== 'transparent') {
+      const parsed = parseCssColor(s.backgroundColor);
+      if (parsed && parsed.a >= 0.65) return rgbToHex(parsed.r, parsed.g, parsed.b);
+    }
+  }
+  return null;
+}
+
+/**
+ * Deep breadth-first DOM scan inside a scroll container to find the topmost full-width
+ * opaque background or gradient touching the top edge (handles deeply nested block wrappers).
+ */
+export function deepScanTopEdgeColor(
+  container: HTMLElement | null,
+  maxDepth = 7
+): string | null {
+  if (!container || typeof window === 'undefined') return null;
+  const cRect = container.getBoundingClientRect();
+  if (cRect.width <= 0 || cRect.height <= 0) return null;
+
+  const queue: Array<{ el: HTMLElement; depth: number }> = [];
+  const firstBlock = container.querySelector<HTMLElement>('[data-block-id]');
+  if (firstBlock) {
+    queue.push({ el: firstBlock, depth: 0 });
+  } else {
+    Array.from(container.children).forEach((child) => {
+      if (child instanceof HTMLElement) queue.push({ el: child, depth: 0 });
+    });
+  }
+
+  while (queue.length > 0) {
+    const item = queue.shift();
+    if (!item) break;
+    const { el, depth } = item;
+    if (!isElementVisible(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.top - cRect.top > 28 || r.bottom <= cRect.top + 4) continue;
+    if (r.width >= cRect.width * 0.55) {
+      const cs = window.getComputedStyle(el);
+      const parsed = parseCssColor(cs.backgroundColor);
+      if (parsed && parsed.a >= 0.7) {
+        return rgbToHex(parsed.r, parsed.g, parsed.b);
+      }
+      const gradColor = extractGradientEdgeColor(cs.backgroundImage, 'top');
+      if (gradColor) return gradColor;
+    }
+    if (depth < maxDepth) {
+      for (let i = 0; i < el.children.length; i += 1) {
+        const ch = el.children[i];
+        if (ch instanceof HTMLElement) {
+          queue.push({ el: ch, depth: depth + 1 });
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Samples the dominant color from the top ~18% edge strip of a photo.
  * Uses a tiny 24x8 offscreen canvas so computation takes < 1ms.
  * Safely returns null if cross-origin restrictions prevent pixel readback.

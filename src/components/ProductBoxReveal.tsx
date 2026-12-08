@@ -20,7 +20,11 @@ import {
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
-import { UnifiedCardActionBar } from './UnifiedCardActionBar';
+import {
+  UnifiedCardActionBar,
+  getCardButtonOverlayPositionClass,
+  isOverlayCardButtonPosition,
+} from './UnifiedCardActionBar';
 
 interface ProductBoxRevealProps {
   blockId: string;
@@ -1047,13 +1051,42 @@ export function ProductBoxReveal({
         {dotsPosition === 'bottom' && renderDotsStrip('bottom')}
 
         {/* Unified Action Bar */}
-        {unifiedButtons.hasVisibleButtons && (
+        {unifiedButtons.hasVisibleButtons &&
+          !isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
+            <div
+              data-canvas-sublayer="pbr_cart_action"
+              className={`mt-5 w-full ${
+                unifiedButtons.primary.paddingX !== undefined ? '' : 'max-w-[280px]'
+              }`}
+            >
+              <UnifiedCardActionBar
+                buttons={unifiedButtons}
+                isEditor={isEditor}
+                activeQty={currentQty}
+                onPrimaryClick={triggerPrimaryAction}
+                onIncQty={
+                  onIncCart || onAddCart
+                    ? () => (onIncCart || onAddCart)?.(currentItem, activeVariant || undefined)
+                    : undefined
+                }
+                onDecQty={
+                  onDecCart ? () => onDecCart(currentItem, activeVariant || undefined) : undefined
+                }
+                onSecondaryClick={triggerSecondaryAction}
+              />
+            </div>
+          )}
+      </div>
+      {unifiedButtons.hasVisibleButtons &&
+        isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
           <div
             data-canvas-sublayer="pbr_cart_action"
-            className="mt-5 w-full max-w-[280px]"
+            className={getCardButtonOverlayPositionClass(unifiedButtons.buttonPosition)}
           >
             <UnifiedCardActionBar
               buttons={unifiedButtons}
+              inline
+              isEditor={isEditor}
               activeQty={currentQty}
               onPrimaryClick={triggerPrimaryAction}
               onIncQty={
@@ -1068,7 +1101,6 @@ export function ProductBoxReveal({
             />
           </div>
         )}
-      </div>
     </div>
   );
 }

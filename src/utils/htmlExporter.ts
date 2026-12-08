@@ -205,24 +205,23 @@ export function generateProjectHtml(
   </a>`
     : '';
 
+  const resolvedWaCenter = resolveWhatsappCenter(project);
+  const globalCartCheckout = resolveGlobalCartCheckout(project);
   const catalogMap: Record<string, ExportedCatalogConfig> = {};
-  collectCatalogData(project.blocks, catalogMap);
+  collectCatalogData(project.blocks, catalogMap, globalCartCheckout, project.theme);
   if (showBottomNavbar) {
     enabledNavItems.forEach((navItem) => {
       if (navItem.action === 'sheet' && navItem.children?.length) {
-        collectCatalogData(navItem.children, catalogMap);
+        collectCatalogData(navItem.children, catalogMap, globalCartCheckout, project.theme);
       }
     });
   }
   const subPages = Array.isArray(project.pages) ? project.pages : [];
   subPages.forEach((pg) => {
     if (pg.blocks?.length) {
-      collectCatalogData(pg.blocks, catalogMap);
+      collectCatalogData(pg.blocks, catalogMap, globalCartCheckout, project.theme);
     }
   });
-
-  const resolvedWaCenter = resolveWhatsappCenter(project);
-  const globalCartCheckout = resolveGlobalCartCheckout(project);
   if (globalCartCheckout.enabled) {
     const hasExplicitGlobalPhone = Boolean(
       project.cartCheckout?.whatsappNumber?.trim() ||
@@ -673,6 +672,7 @@ ${enabledNavItems
             resolvedProjectFloat?.label ||
             'Lihat Keranjang',
           alwaysShowWhenEmpty: Boolean(globalCartCheckout.floatingCartAlwaysShow),
+          popupStyle: globalCartCheckout.floatingCartDisplay?.popupStyle || 'capsule',
         }
       : null
     : resolvedProjectFloat
@@ -682,6 +682,7 @@ ${enabledNavItems
         bgColor: resolvedProjectFloat.bg || project.theme.accentColor || '#059669',
         actionLabel: resolvedProjectFloat.label || 'Lihat Keranjang',
         alwaysShowWhenEmpty: Boolean(resolvedProjectFloat.alwaysShowWhenEmpty),
+        popupStyle: globalCartCheckout.floatingCartDisplay?.popupStyle || 'capsule',
       }
     : null;
   const consultFloatBlock = (() => {
@@ -1737,7 +1738,7 @@ ${bodyBlocks}
   <div id="lynk-fnb-float-bar" style="display: none; position: fixed; left: 50%; transform: translateX(-50%); width: 100%; max-width: 576px; z-index: 9660; justify-content: center; padding: 0 14px; pointer-events: none; box-sizing: border-box;">
     <button type="button" id="lynk-fnb-float-btn" style="width: 100%; max-width: 400px; pointer-events: auto; border: 0; border-radius: 9999px; background: #EA580C; color: #FFFFFF; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; font-family: inherit; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.22);">
       <span style="display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left;">
-        <span style="width: 32px; height: 32px; border-radius: 9999px; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+        <span id="lynk-fnb-float-iconbox" style="width: 32px; height: 32px; border-radius: 9999px; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
         </span>
         <span style="min-width: 0;">
@@ -1745,7 +1746,7 @@ ${bodyBlocks}
           <span id="lynk-fnb-float-total" style="display: block; font-size: 14px; font-weight: 800; line-height: 1.25;">Rp 0</span>
         </span>
       </span>
-      <span style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; flex-shrink: 0;">
+      <span id="lynk-fnb-float-action" style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; flex-shrink: 0;">
         <span id="lynk-fnb-float-label">Lanjut</span>
         <span>&#10003;</span>
       </span>
@@ -2692,15 +2693,131 @@ ${bodyBlocks}
             if (openBtn) openBtn.click();
           });
         });
+        document.querySelectorAll('[data-open-business-profile="1"]').forEach(function (btn) {
+          btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var existing = document.getElementById('lynk-biz-profile-modal');
+            if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+            var title = btn.getAttribute('data-profile-title') || document.title || 'Profil Usaha';
+            var bio = btn.getAttribute('data-profile-bio') || '';
+            var logo = btn.getAttribute('data-profile-logo') || '';
+            var monogram = btn.getAttribute('data-profile-monogram') || title.slice(0, 2).toUpperCase();
+            var hours = btn.getAttribute('data-profile-hours') || '';
+            var rating = btn.getAttribute('data-profile-rating') || '';
+            var address = btn.getAttribute('data-profile-address') || '';
+            var mapsUrl = btn.getAttribute('data-profile-maps') || '';
+            var waUrl = btn.getAttribute('data-profile-wa') || '';
+            var overlay = document.createElement('div');
+            overlay.id = 'lynk-biz-profile-modal';
+            overlay.style.cssText = 'position:fixed;inset:0;z-index:9850;background:rgba(15,23,42,0.58);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;padding:12px;box-sizing:border-box;';
+            overlay.addEventListener('click', function (ev) {
+              if (ev.target === overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+            });
+            var card = document.createElement('div');
+            card.style.cssText = 'width:100%;max-width:440px;background:#FFFFFF;color:#0F172A;border-radius:22px;padding:20px;box-shadow:0 24px 48px rgba(15,23,42,0.28);box-sizing:border-box;font-family:inherit;';
+            var head = document.createElement('div');
+            head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;';
+            var heading = document.createElement('div');
+            heading.textContent = 'Profil Usaha';
+            heading.style.cssText = 'font-size:13px;font-weight:800;color:#64748B;text-transform:uppercase;letter-spacing:0.06em;';
+            var closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.textContent = '✕';
+            closeBtn.setAttribute('aria-label', 'Tutup Profil Usaha');
+            closeBtn.style.cssText = 'width:32px;height:32px;border-radius:9999px;border:1px solid #E2E8F0;background:#F8FAFC;color:#334155;font-size:14px;font-weight:700;cursor:pointer;';
+            closeBtn.addEventListener('click', function () {
+              if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+            });
+            head.appendChild(heading);
+            head.appendChild(closeBtn);
+            card.appendChild(head);
+            var heroRow = document.createElement('div');
+            heroRow.style.cssText = 'display:flex;align-items:center;gap:14px;margin-bottom:14px;';
+            var avatar = document.createElement('div');
+            avatar.style.cssText = 'width:56px;height:56px;border-radius:16px;background:#0F172A;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;overflow:hidden;flex-shrink:0;';
+            if (logo) {
+              var img = document.createElement('img');
+              img.src = logo;
+              img.alt = title;
+              img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+              avatar.appendChild(img);
+            } else {
+              avatar.textContent = monogram;
+            }
+            var info = document.createElement('div');
+            info.style.cssText = 'min-width:0;flex:1;';
+            var titleEl = document.createElement('div');
+            titleEl.textContent = title;
+            titleEl.style.cssText = 'font-size:18px;font-weight:800;line-height:1.25;color:#0F172A;';
+            info.appendChild(titleEl);
+            if (bio) {
+              var bioEl = document.createElement('div');
+              bioEl.textContent = bio;
+              bioEl.style.cssText = 'font-size:12.5px;color:#475569;margin-top:4px;line-height:1.45;';
+              info.appendChild(bioEl);
+            }
+            heroRow.appendChild(avatar);
+            heroRow.appendChild(info);
+            card.appendChild(heroRow);
+            if (rating || hours || address) {
+              var metaBox = document.createElement('div');
+              metaBox.style.cssText = 'background:#F8FAFC;border:1px solid #E2E8F0;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;margin-bottom:14px;font-size:12.5px;color:#334155;';
+              if (rating) {
+                var rEl = document.createElement('div');
+                rEl.textContent = '★ ' + rating;
+                rEl.style.fontWeight = '700';
+                metaBox.appendChild(rEl);
+              }
+              if (hours) {
+                var hEl = document.createElement('div');
+                hEl.textContent = 'Jam Operasional: ' + hours;
+                metaBox.appendChild(hEl);
+              }
+              if (address) {
+                var aEl = document.createElement('div');
+                aEl.textContent = address;
+                metaBox.appendChild(aEl);
+              }
+              card.appendChild(metaBox);
+            }
+            var actions = document.createElement('div');
+            actions.style.cssText = 'display:flex;gap:8px;';
+            if (mapsUrl && /^https?:\\/\\//i.test(mapsUrl)) {
+              var mapLink = document.createElement('a');
+              mapLink.href = mapsUrl;
+              mapLink.target = '_blank';
+              mapLink.rel = 'noopener noreferrer';
+              mapLink.textContent = 'Buka Maps';
+              mapLink.style.cssText = 'flex:1;text-align:center;padding:11px 12px;border-radius:12px;border:1px solid #CBD5E1;background:#FFFFFF;color:#0F172A;font-size:13px;font-weight:700;text-decoration:none;';
+              actions.appendChild(mapLink);
+            }
+            if (waUrl && /^https?:\\/\\//i.test(waUrl)) {
+              var waLink = document.createElement('a');
+              waLink.href = waUrl;
+              waLink.target = '_blank';
+              waLink.rel = 'noopener noreferrer';
+              waLink.textContent = 'Hubungi WhatsApp';
+              waLink.style.cssText = 'flex:1;text-align:center;padding:11px 12px;border-radius:12px;border:0;background:#16A34A;color:#FFFFFF;font-size:13px;font-weight:800;text-decoration:none;';
+              actions.appendChild(waLink);
+            }
+            if (actions.childNodes.length > 0) card.appendChild(actions);
+            overlay.appendChild(card);
+            document.body.appendChild(overlay);
+          });
+        });
         var syncHeroBarCart = function () {
           var countEl = document.getElementById('lynk-fnb-float-count') || document.getElementById('lynk-cart-bar-count');
           var rawTxt = countEl ? countEl.textContent || '' : '';
           var m = rawTxt.match(/\\d+/);
-          var qty = m ? parseInt(m[0], 10) || 0 : 0;
+          var qty = typeof window.__lynkGetCartTotalCount === 'function'
+            ? (window.__lynkGetCartTotalCount() || 0)
+            : (m ? parseInt(m[0], 10) || 0 : 0);
           document.querySelectorAll('[data-hero-bar-right-wrap="1"]').forEach(function (wrap) {
             var mode = wrap.getAttribute('data-hero-bar-right-mode') || 'auto';
             var onlyActive = wrap.getAttribute('data-hero-bar-only-active') === '1';
             var waBtn = wrap.querySelector('[data-hero-bar-wa-btn="1"]');
+            var profileBtn = wrap.querySelector('[data-hero-bar-profile-btn="1"]');
             var cartBtn = wrap.querySelector('[data-hero-bar-cart-btn="1"]');
             var badge = wrap.querySelector('[data-hero-bar-cart-count="1"]');
             if (onlyActive) {
@@ -2708,6 +2825,7 @@ ${bodyBlocks}
             }
             if (mode === 'auto') {
               if (waBtn) waBtn.style.display = qty > 0 ? 'none' : 'inline-flex';
+              if (profileBtn) profileBtn.style.display = qty > 0 ? 'none' : 'inline-flex';
               if (cartBtn) cartBtn.style.display = qty > 0 ? 'inline-flex' : 'none';
             }
             if (badge) {
@@ -2912,10 +3030,13 @@ ${bodyBlocks}
       // Tombol Kategori -> Filter Card & Blok atau Lompat & Sorot (Universal Semua Blok & Card)
       document.querySelectorAll('[data-cat-jump]').forEach(function (groupEl) {
         var actionMode = groupEl.getAttribute('data-cat-mode') || 'filter';
+        var catVariant = groupEl.getAttribute('data-cat-variant') || 'pill';
         var aBg = groupEl.getAttribute('data-cat-active-bg') || '#EA580C';
         var aTxt = groupEl.getAttribute('data-cat-active-text') || '#FFFFFF';
+        var aBorder = groupEl.getAttribute('data-cat-active-border') || 'transparent';
         var iBg = groupEl.getAttribute('data-cat-inactive-bg') || '#F1F5F9';
         var iTxt = groupEl.getAttribute('data-cat-inactive-text') || '#334155';
+        var iconBg = groupEl.getAttribute('data-cat-icon-bg') || (catVariant === 'horizontal_icon_chip' ? '#F3F5F9' : '#FAFAFA');
         var btns = groupEl.querySelectorAll('[data-cat-jump-btn]');
         var rootWrap = groupEl.closest('[data-cat-tabs-root]') || groupEl.parentElement;
         var emptyBox = rootWrap ? rootWrap.querySelector('[data-cat-empty]') : null;
@@ -2953,6 +3074,32 @@ ${bodyBlocks}
             var on = selectedId !== '' && (b.getAttribute('data-cat-jump-btn') || '') === selectedId;
             b.style.backgroundColor = on ? aBg : iBg;
             b.style.color = on ? aTxt : iTxt;
+            var iconBox = b.querySelector('[data-cat-icon-box]');
+            if (catVariant === 'vertical_icon_card') {
+              b.style.border = on && aBorder && aBorder !== 'transparent'
+                ? '1.5px solid ' + aBorder
+                : on
+                ? '1px solid transparent'
+                : '1px solid #F1F5F9';
+              b.style.boxShadow = on
+                ? '0 6px 14px rgba(15,23,42,0.08)'
+                : '0 3px 10px rgba(15,23,42,0.05)';
+              if (iconBox) {
+                iconBox.style.backgroundColor = on ? '#FFFFFF' : iconBg;
+                iconBox.style.border = on ? '1px solid rgba(15,23,42,0.04)' : '1px solid #F1F5F9';
+                iconBox.style.color = on ? '#262626' : '#A3A3A3';
+              }
+            } else if (catVariant === 'horizontal_icon_chip') {
+              var resolvedBorder = aBorder && aBorder !== 'transparent' ? aBorder : '#FB923C';
+              b.style.border = on ? '1.5px solid ' + resolvedBorder : '1px solid #F1F5F9';
+              b.style.boxShadow = on
+                ? '0 3px 10px rgba(234,88,12,0.10)'
+                : '0 2px 8px rgba(15,23,42,0.04)';
+              if (iconBox) {
+                iconBox.style.backgroundColor = on ? 'transparent' : iconBg;
+                iconBox.style.color = on ? aTxt : '#64748B';
+              }
+            }
           });
         }
 
@@ -3356,11 +3503,11 @@ ${bodyBlocks}
             var normalized = cleaned;
             try { normalized = decodeURIComponent(cleaned); } catch (e) {}
             var patterns = [
-              /!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/,
-              /[?&](?:q|ll|query|destination|origin|center)=(-?\d{1,2}\.\d{3,})[,\s]+(-?\d{1,3}\.\d{3,})/,
-              /\/maps\/(?:search|place|dir)\/[^/?#]*?(-?\d{1,2}\.\d{3,})[,\s]+(-?\d{1,3}\.\d{3,})/,
-              /@(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/,
-              /(?:^|[\s(,])(-?\d{1,2}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})(?:$|[\s),])/
+              /!3d(-?\\d{1,2}\\.\\d{3,})!4d(-?\\d{1,3}\\.\\d{3,})/,
+              /[?&](?:q|ll|query|destination|origin|center)=(-?\\d{1,2}\\.\\d{3,})[,\\s]+(-?\\d{1,3}\\.\\d{3,})/,
+              /\\/maps\\/(?:search|place|dir)\\/[^/?#]*?(-?\\d{1,2}\\.\\d{3,})[,\\s]+(-?\\d{1,3}\\.\\d{3,})/,
+              /@(-?\\d{1,2}\\.\\d{3,}),\\s*(-?\\d{1,3}\\.\\d{3,})/,
+              /(?:^|[\\s(,])(-?\\d{1,2}\\.\\d{3,})\\s*[,;\\s]\\s*(-?\\d{1,3}\\.\\d{3,})(?:$|[\\s),])/
             ];
             for (var pi = 0; pi < patterns.length; pi++) {
               var m = normalized.match(patterns[pi]);
@@ -3376,9 +3523,9 @@ ${bodyBlocks}
           }
           function extractGmapsUrlExp(raw) {
             if (!raw || typeof raw !== 'string') return null;
-            var m1 = raw.match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.page|share\.google|(?:www\.|maps\.)?google\.(?:com|co\.id)(?:\/maps)?)\S*/i);
+            var m1 = raw.match(/https?:\\/\\/(?:maps\\.app\\.goo\\.gl|goo\\.gl\\/maps|g\\.page|share\\.google|(?:www\\.|maps\\.)?google\\.(?:com|co\\.id)(?:\\/maps)?)\\S*/i);
             if (m1) return m1[0].replace(/[),.;]+$/, '');
-            var m2 = raw.match(/\b(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.page|share\.google|(?:www\.|maps\.)?google\.(?:com|co\.id)\/maps)\/\S+/i);
+            var m2 = raw.match(/\\b(?:maps\\.app\\.goo\\.gl|goo\\.gl\\/maps|g\\.page|share\\.google|(?:www\\.|maps\\.)?google\\.(?:com|co\\.id)\\/maps)\\/\\S+/i);
             return m2 ? ('https://' + m2[0].replace(/[),.;]+$/, '')) : null;
           }
           function resolveGmapsLinkExp(raw, bufPct, onDone) {
@@ -3485,11 +3632,19 @@ ${bodyBlocks}
           function calcCourierQuotesExp(est, billedKm, subtotal) {
             var svcs = (est && Array.isArray(est.services)) ? est.services.filter(function (s) { return s && s.enabled !== false; }) : [];
             return svcs.map(function (s) {
+              var isPerKota = s.pricingMode === 'per_kota';
               var extraKm = Math.max(0, billedKm - (Number(s.baseKm) || 0));
-              var rawFee = Math.max(0, Math.round(((Number(s.baseFare) || 0) + extraKm * (Number(s.perKmFare) || 0)) / 100) * 100);
+              var rawFee = isPerKota
+                ? Math.max(0, Math.round(Number(s.flatCityFare != null ? s.flatCityFare : s.baseFare) || 0))
+                : Math.max(0, Math.round(((Number(s.baseFare) || 0) + extraKm * (Number(s.perKmFare) || 0)) / 100) * 100);
               var maxKm = Number(s.maxDistanceKm) || 0;
-              var exceeds = maxKm > 0 && billedKm > maxKm;
-              var freeMin = (s.id === 'kurir_toko' && (Number(s.freeShippingMinSubtotal) || 0) > 0) ? Number(s.freeShippingMinSubtotal) : 0;
+              var exceeds = isPerKota ? false : (maxKm > 0 && billedKm > maxKm);
+              var isLocal =
+                s.id === 'kurir_toko' ||
+                s.id === 'kurir_toko_express' ||
+                s.id === 'kurir_armada_toko' ||
+                s.id === 'kurir_armada_toko_express';
+              var freeMin = (isLocal && (Number(s.freeShippingMinSubtotal) || 0) > 0) ? Number(s.freeShippingMinSubtotal) : 0;
               var isFree = freeMin > 0 && subtotal >= freeMin && !exceeds;
               var remain = freeMin > 0 && subtotal < freeMin ? Math.max(0, freeMin - subtotal) : 0;
               return {
@@ -4021,10 +4176,115 @@ ${bodyBlocks}
                   fnbFloatBar.style.bottom = (isDocked ? navH : (navH > 0 ? navH + off : off)) + 'px';
                 }
                 if (fnbFloatBtn) {
-                  fnbFloatBtn.style.background = floatCfg.bgColor || theme.accentColor || '#EA580C';
-                  fnbFloatBtn.style.borderRadius = isDocked ? '0px' : '9999px';
-                  fnbFloatBtn.style.width = isLeft || isRight ? 'auto' : '100%';
-                  fnbFloatBtn.style.maxWidth = isDocked ? '100%' : isLeft || isRight ? '300px' : '400px';
+                  var accent = floatCfg.bgColor || theme.accentColor || '#EA580C';
+                  var pStyle = floatCfg.popupStyle || 'capsule';
+                  var iconBox = document.getElementById('lynk-fnb-float-iconbox');
+                  var actionBox = document.getElementById('lynk-fnb-float-action');
+                  fnbFloatBtn.style.backdropFilter = '';
+                  fnbFloatBtn.style.webkitBackdropFilter = '';
+                  fnbFloatBtn.style.border = '0';
+                  fnbFloatBtn.style.color = '#FFFFFF';
+                  fnbFloatBtn.style.padding = '10px 16px';
+                  fnbFloatBtn.style.boxShadow = '0 10px 26px rgba(15, 23, 42, 0.22)';
+                  if (iconBox) {
+                    iconBox.style.background = 'rgba(255,255,255,0.2)';
+                    iconBox.style.color = '#FFFFFF';
+                    iconBox.style.borderRadius = '9999px';
+                  }
+                  if (actionBox) {
+                    actionBox.style.background = 'transparent';
+                    actionBox.style.color = 'inherit';
+                    actionBox.style.padding = '0';
+                    actionBox.style.borderRadius = '0';
+                  }
+                  if (pStyle === 'modern_card') {
+                    fnbFloatBtn.style.background = '#FFFFFF';
+                    fnbFloatBtn.style.color = '#0F172A';
+                    fnbFloatBtn.style.border = '1px solid rgba(15,23,42,0.12)';
+                    fnbFloatBtn.style.borderRadius = isDocked ? '0px' : '16px';
+                    fnbFloatBtn.style.boxShadow = '0 14px 32px rgba(15,23,42,0.16)';
+                    if (iconBox) {
+                      iconBox.style.background = accent;
+                      iconBox.style.color = '#FFFFFF';
+                      iconBox.style.borderRadius = '12px';
+                    }
+                    if (actionBox) {
+                      actionBox.style.background = accent;
+                      actionBox.style.color = '#FFFFFF';
+                      actionBox.style.padding = '7px 12px';
+                      actionBox.style.borderRadius = '10px';
+                    }
+                  } else if (pStyle === 'glass') {
+                    fnbFloatBtn.style.background = 'rgba(15, 23, 42, 0.72)';
+                    fnbFloatBtn.style.color = '#FFFFFF';
+                    fnbFloatBtn.style.border = '1px solid rgba(255,255,255,0.28)';
+                    fnbFloatBtn.style.backdropFilter = 'blur(14px)';
+                    fnbFloatBtn.style.webkitBackdropFilter = 'blur(14px)';
+                    fnbFloatBtn.style.borderRadius = isDocked ? '0px' : '18px';
+                    fnbFloatBtn.style.boxShadow = '0 12px 28px rgba(15,23,42,0.26)';
+                    if (iconBox) {
+                      iconBox.style.background = accent;
+                      iconBox.style.color = '#FFFFFF';
+                    }
+                    if (actionBox) {
+                      actionBox.style.background = 'rgba(255,255,255,0.16)';
+                      actionBox.style.color = '#FFFFFF';
+                      actionBox.style.padding = '6px 11px';
+                      actionBox.style.borderRadius = '9999px';
+                    }
+                  } else if (pStyle === 'compact_badge') {
+                    fnbFloatBtn.style.background = accent;
+                    fnbFloatBtn.style.borderRadius = isDocked ? '0px' : '9999px';
+                    fnbFloatBtn.style.padding = '8px 14px';
+                    fnbFloatBtn.style.width = 'auto';
+                    fnbFloatBtn.style.maxWidth = '280px';
+                    if (actionBox) {
+                      actionBox.style.background = 'rgba(255,255,255,0.22)';
+                      actionBox.style.color = '#FFFFFF';
+                      actionBox.style.padding = '5px 10px';
+                      actionBox.style.borderRadius = '9999px';
+                    }
+                  } else if (pStyle === 'neon_dark') {
+                    fnbFloatBtn.style.background = '#0B1120';
+                    fnbFloatBtn.style.color = '#F8FAFC';
+                    fnbFloatBtn.style.border = '1.5px solid ' + accent;
+                    fnbFloatBtn.style.borderRadius = isDocked ? '0px' : '16px';
+                    fnbFloatBtn.style.boxShadow = '0 10px 26px rgba(2,6,23,0.45), 0 0 18px ' + accent + '55';
+                    if (iconBox) {
+                      iconBox.style.background = accent;
+                      iconBox.style.color = '#FFFFFF';
+                      iconBox.style.borderRadius = '12px';
+                    }
+                    if (actionBox) {
+                      actionBox.style.background = accent;
+                      actionBox.style.color = '#FFFFFF';
+                      actionBox.style.padding = '7px 12px';
+                      actionBox.style.borderRadius = '9999px';
+                    }
+                  } else if (pStyle === 'outline_clean') {
+                    fnbFloatBtn.style.background = '#FFFFFF';
+                    fnbFloatBtn.style.color = accent;
+                    fnbFloatBtn.style.border = '2px solid ' + accent;
+                    fnbFloatBtn.style.borderRadius = isDocked ? '0px' : '9999px';
+                    fnbFloatBtn.style.boxShadow = '0 8px 20px rgba(15,23,42,0.1)';
+                    if (iconBox) {
+                      iconBox.style.background = accent + '1A';
+                      iconBox.style.color = accent;
+                    }
+                    if (actionBox) {
+                      actionBox.style.background = accent;
+                      actionBox.style.color = '#FFFFFF';
+                      actionBox.style.padding = '6px 12px';
+                      actionBox.style.borderRadius = '9999px';
+                    }
+                  } else {
+                    fnbFloatBtn.style.background = accent;
+                    fnbFloatBtn.style.borderRadius = isDocked ? '0px' : '9999px';
+                  }
+                  if (pStyle !== 'compact_badge') {
+                    fnbFloatBtn.style.width = isLeft || isRight ? 'auto' : '100%';
+                    fnbFloatBtn.style.maxWidth = isDocked ? '100%' : isLeft || isRight ? '300px' : '400px';
+                  }
                 }
                 if (fnbFloatCount) fnbFloatCount.textContent = totals.count + ' item';
                 if (fnbFloatTotal) fnbFloatTotal.textContent = totals.sum > 0 ? formatRp(totals.sum) : (totals.count === 0 ? 'Rp 0' : 'Siap pesan');
@@ -4479,8 +4739,9 @@ ${bodyBlocks}
                       '</div>' +
                     '</div>' +
                     '<button type="button" id="lynk-courier-gps-btn" ' + (courierState.gpsLoading ? 'disabled' : '') + ' style="width:100%; padding:8px 12px; border-radius:9px; border:1px solid ' + esc(theme.borderColor) + '; background:' + esc(theme.cardBg) + '; color:' + esc(theme.textColor) + '; font-size:11px; font-weight:600; cursor:pointer;">' +
-                      (courierState.gpsLoading ? 'Mendeteksi titik GPS...' : (courierState.buyerLat !== null ? 'Atau Perbarui Titik Lokasi via GPS' : 'Atau Ambil Titik Lokasi via GPS')) +
+                      (courierState.gpsLoading ? 'Mendeteksi lokasi...' : (courierState.buyerLat !== null ? 'Perbarui Lokasi Saya' : 'Lokasi Saya')) +
                     '</button>' +
+                    '<div style="font-size:10px; color:#92400E; background:#FFFBEB; border:1px solid #FDE68A; border-radius:8px; padding:6px 8px; line-height:1.4;"><strong>Catatan Estimasi:</strong> Harga yang ditampilkan hanya perkiraan jarak rute dan <strong>bisa berbeda</strong> dengan tarif resmi di Aplikasi Ojek Online (Gojek, Grab, Maxim) maupun ekspedisi reguler.</div>' +
                     (courierState.errorMsg ? '<div style="font-size:10.5px; color:#92400E; background:#FFFBEB; border:1px solid #FDE68A; border-radius:8px; padding:6px 8px;">' + esc(courierState.errorMsg) + '</div>' : '') +
                     searchBoxHtml +
                     quotesHtml +
@@ -7608,21 +7869,37 @@ ${bodyBlocks}
                   }).join('');
                 }
                 if (cartActionsEl && enableCart) {
-                  var pairKey = blockId + '::' + cur.id;
-                  var curVar = selectedVariants[cur.id] || '';
-                  var escVar = curVar.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                  var varAttr = vars.length ? ' data-fnb-variant="' + escVar + '"' : '';
-                  var fhsLbl = root.getAttribute('data-primary-label') || '+ Tambah ke Keranjang';
-                  var fhsBg = root.getAttribute('data-primary-bg') || '#FFFFFF';
-                  var fhsFg = root.getAttribute('data-primary-fg') || cur.gradientFrom;
-                  cartActionsEl.innerHTML =
-                    '<button type="button" data-fnb-add="' + pairKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; border-radius:9999px; border:0; background:' + fhsBg + '; color:' + fhsFg + '; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 6px 16px rgba(15,23,42,0.18);">' + fhsLbl + '</button>' +
-                    '<div data-fnb-stepper="' + pairKey + '"' + varAttr + ' style="display:none; align-items:center; gap:12px; padding:6px 12px; border-radius:9999px; background:#FFFFFF; color:#0F172A; box-shadow:0 6px 16px rgba(15,23,42,0.18);">' +
-                      '<button type="button" data-fnb-dec="' + pairKey + '"' + varAttr + ' style="width:28px; height:28px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:800; cursor:pointer;">-</button>' +
-                      '<span data-fnb-qty="' + pairKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800;">0</span>' +
-                      '<button type="button" data-fnb-inc="' + pairKey + '"' + varAttr + ' style="width:28px; height:28px; border-radius:9999px; border:0; background:' + fhsBg + '; color:' + fhsFg + '; font-weight:800; cursor:pointer;">+</button>' +
-                    '</div>';
-                  if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+                  var fhsBtn = cur.btn || {};
+                  if (fhsBtn.on === false) {
+                    cartActionsEl.innerHTML = '';
+                  } else {
+                    var pairKey = blockId + '::' + cur.id;
+                    var curVar = selectedVariants[cur.id] || '';
+                    var escVar = curVar.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    var varAttr = vars.length ? ' data-fnb-variant="' + escVar + '"' : '';
+                    var fhsLbl = fhsBtn.label || root.getAttribute('data-primary-label') || '+ Tambah ke Keranjang';
+                    var escFhsLbl = String(fhsLbl).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    var fhsBg = fhsBtn.bg || root.getAttribute('data-primary-bg') || '#FFFFFF';
+                    var fhsFg = fhsBtn.fg || root.getAttribute('data-primary-fg') || cur.gradientFrom;
+                    var fhsIconSvg = fhsBtn.iconSvg || '';
+                    var fhsIconOnly = Boolean(fhsBtn.iconOnly);
+                    var fhsPadY = typeof fhsBtn.py === 'number' ? fhsBtn.py : 10;
+                    var fhsPadX = typeof fhsBtn.px === 'number' ? fhsBtn.px : (fhsIconOnly ? 10 : 20);
+                    var fhsInner = fhsIconSvg + (fhsIconOnly ? '' : '<span>' + escFhsLbl + '</span>');
+                    if (fhsBtn.dest === 'direct_wa' && fhsBtn.waHref) {
+                      cartActionsEl.innerHTML =
+                        '<a href="' + String(fhsBtn.waHref).replace(/"/g, '&quot;') + '" target="_blank" rel="noopener noreferrer" aria-label="' + escFhsLbl + '" style="display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:' + fhsPadY + 'px ' + fhsPadX + 'px; border-radius:9999px; border:0; background:' + fhsBg + '; color:' + fhsFg + '; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit; text-decoration:none; box-shadow:0 6px 16px rgba(15,23,42,0.18);">' + fhsInner + '</a>';
+                    } else {
+                      cartActionsEl.innerHTML =
+                        '<button type="button" data-fnb-add="' + pairKey + '"' + varAttr + ' data-add-display="inline-flex" aria-label="' + escFhsLbl + '" style="display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:' + fhsPadY + 'px ' + fhsPadX + 'px; border-radius:9999px; border:0; background:' + fhsBg + '; color:' + fhsFg + '; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 6px 16px rgba(15,23,42,0.18);">' + fhsInner + '</button>' +
+                        '<div data-fnb-stepper="' + pairKey + '"' + varAttr + ' style="display:none; align-items:center; gap:12px; padding:6px 12px; border-radius:9999px; background:#FFFFFF; color:#0F172A; box-shadow:0 6px 16px rgba(15,23,42,0.18);">' +
+                          '<button type="button" data-fnb-dec="' + pairKey + '"' + varAttr + ' style="width:28px; height:28px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:800; cursor:pointer;">-</button>' +
+                          '<span data-fnb-qty="' + pairKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800;">0</span>' +
+                          '<button type="button" data-fnb-inc="' + pairKey + '"' + varAttr + ' style="width:28px; height:28px; border-radius:9999px; border:0; background:' + fhsBg + '; color:' + fhsFg + '; font-weight:800; cursor:pointer;">+</button>' +
+                        '</div>';
+                      if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+                    }
+                  }
                 }
               }
               if (typeof window.__lynkSyncAdminWa === 'function') {
@@ -7987,20 +8264,36 @@ ${bodyBlocks}
               }
             }
             if (cartActionsEl && showCartBtn) {
-              var fnbKey = blockId + '::' + active.id;
-              var escVar = String(activeVar || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-              var varAttr = activeVar ? ' data-fnb-variant="' + escVar + '"' : '';
-              var cssLbl = root.getAttribute('data-primary-label') || '+ Tambah ke Keranjang';
-              var cssBg = root.getAttribute('data-primary-bg') || accentColor;
-              var cssFg = root.getAttribute('data-primary-fg') || '#FFFFFF';
-              cartActionsEl.innerHTML =
-                '<button type="button" data-fnb-add="' + fnbKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 20px; border-radius:9999px; border:0; background:' + cssBg + '; color:' + cssFg + '; font-size:12.5px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 8px 18px rgba(15,23,42,0.16);">' + cssLbl + '</button>' +
-                '<div data-fnb-stepper="' + fnbKey + '"' + varAttr + ' style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; border:1px solid ' + cssBg + '33; box-shadow:0 4px 12px rgba(15,23,42,0.08);">' +
-                '  <button type="button" data-fnb-dec="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
-                '  <span data-fnb-qty="' + fnbKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
-                '  <button type="button" data-fnb-inc="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:' + cssBg + '; color:' + cssFg + '; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
-                '</div>';
-              if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+              var cssBtn = active.btn || {};
+              if (cssBtn.on === false) {
+                cartActionsEl.innerHTML = '';
+              } else {
+                var fnbKey = blockId + '::' + active.id;
+                var escVar = String(activeVar || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                var varAttr = activeVar ? ' data-fnb-variant="' + escVar + '"' : '';
+                var cssLbl = cssBtn.label || root.getAttribute('data-primary-label') || '+ Tambah ke Keranjang';
+                var escCssLbl = String(cssLbl).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                var cssBg = cssBtn.bg || root.getAttribute('data-primary-bg') || accentColor;
+                var cssFg = cssBtn.fg || root.getAttribute('data-primary-fg') || '#FFFFFF';
+                var cssIconSvg = cssBtn.iconSvg || '';
+                var cssIconOnly = Boolean(cssBtn.iconOnly);
+                var cssPadY = typeof cssBtn.py === 'number' ? cssBtn.py : 9;
+                var cssPadX = typeof cssBtn.px === 'number' ? cssBtn.px : (cssIconOnly ? 9 : 20);
+                var cssInner = cssIconSvg + (cssIconOnly ? '' : '<span>' + escCssLbl + '</span>');
+                if (cssBtn.dest === 'direct_wa' && cssBtn.waHref) {
+                  cartActionsEl.innerHTML =
+                    '<a href="' + String(cssBtn.waHref).replace(/"/g, '&quot;') + '" target="_blank" rel="noopener noreferrer" aria-label="' + escCssLbl + '" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:' + cssPadY + 'px ' + cssPadX + 'px; border-radius:9999px; border:0; background:' + cssBg + '; color:' + cssFg + '; font-size:12.5px; font-weight:700; cursor:pointer; font-family:inherit; text-decoration:none; box-shadow:0 8px 18px rgba(15,23,42,0.16);">' + cssInner + '</a>';
+                } else {
+                  cartActionsEl.innerHTML =
+                    '<button type="button" data-fnb-add="' + fnbKey + '"' + varAttr + ' data-add-display="inline-flex" aria-label="' + escCssLbl + '" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:' + cssPadY + 'px ' + cssPadX + 'px; border-radius:9999px; border:0; background:' + cssBg + '; color:' + cssFg + '; font-size:12.5px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 8px 18px rgba(15,23,42,0.16);">' + cssInner + '</button>' +
+                    '<div data-fnb-stepper="' + fnbKey + '"' + varAttr + ' style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; border:1px solid ' + cssBg + '33; box-shadow:0 4px 12px rgba(15,23,42,0.08);">' +
+                    '  <button type="button" data-fnb-dec="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
+                    '  <span data-fnb-qty="' + fnbKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
+                    '  <button type="button" data-fnb-inc="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:' + cssBg + '; color:' + cssFg + '; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
+                    '</div>';
+                  if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+                }
+              }
             }
 
             if (dotsOverlay && dotsMode === 'overlay') {
@@ -8589,20 +8882,36 @@ ${bodyBlocks}
               }
             }
             if (cartActionsEl && showCartBtn) {
-              var fnbKey = blockId + '::' + active.id;
-              var escVar = String(activeVar || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-              var varAttr = activeVar ? ' data-fnb-variant="' + escVar + '"' : '';
-              var fpsLbl = root.getAttribute('data-primary-label') || '+ Tambah ke Keranjang';
-              var fpsBg = root.getAttribute('data-primary-bg') || '#FFFFFF';
-              var fpsFg = root.getAttribute('data-primary-fg') || '#0F172A';
-              cartActionsEl.innerHTML =
-                '<button type="button" data-fnb-add="' + fnbKey + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:9px 20px; border-radius:9999px; border:0; background:' + fpsBg + '; color:' + fpsFg + '; font-size:12.5px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 10px 22px rgba(0,0,0,0.22);">' + fpsLbl + '</button>' +
-                '<div data-fnb-stepper="' + fnbKey + '"' + varAttr + ' style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; box-shadow:0 8px 20px rgba(0,0,0,0.22);">' +
-                '  <button type="button" data-fnb-dec="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
-                '  <span data-fnb-qty="' + fnbKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
-                '  <button type="button" data-fnb-inc="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:' + fpsBg + '; color:' + fpsFg + '; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
-                '</div>';
-              if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+              var fpsBtn = active.btn || {};
+              if (fpsBtn.on === false) {
+                cartActionsEl.innerHTML = '';
+              } else {
+                var fnbKey = blockId + '::' + active.id;
+                var escVar = String(activeVar || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                var varAttr = activeVar ? ' data-fnb-variant="' + escVar + '"' : '';
+                var fpsLbl = fpsBtn.label || root.getAttribute('data-primary-label') || '+ Tambah ke Keranjang';
+                var escFpsLbl = String(fpsLbl).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                var fpsBg = fpsBtn.bg || root.getAttribute('data-primary-bg') || '#FFFFFF';
+                var fpsFg = fpsBtn.fg || root.getAttribute('data-primary-fg') || '#0F172A';
+                var fpsIconSvg = fpsBtn.iconSvg || '';
+                var fpsIconOnly = Boolean(fpsBtn.iconOnly);
+                var fpsPadY = typeof fpsBtn.py === 'number' ? fpsBtn.py : 9;
+                var fpsPadX = typeof fpsBtn.px === 'number' ? fpsBtn.px : (fpsIconOnly ? 9 : 20);
+                var fpsInner = fpsIconSvg + (fpsIconOnly ? '' : '<span>' + escFpsLbl + '</span>');
+                if (fpsBtn.dest === 'direct_wa' && fpsBtn.waHref) {
+                  cartActionsEl.innerHTML =
+                    '<a href="' + String(fpsBtn.waHref).replace(/"/g, '&quot;') + '" target="_blank" rel="noopener noreferrer" aria-label="' + escFpsLbl + '" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:' + fpsPadY + 'px ' + fpsPadX + 'px; border-radius:9999px; border:0; background:' + fpsBg + '; color:' + fpsFg + '; font-size:12.5px; font-weight:800; cursor:pointer; font-family:inherit; text-decoration:none; box-shadow:0 10px 22px rgba(0,0,0,0.22);">' + fpsInner + '</a>';
+                } else {
+                  cartActionsEl.innerHTML =
+                    '<button type="button" data-fnb-add="' + fnbKey + '"' + varAttr + ' data-add-display="inline-flex" aria-label="' + escFpsLbl + '" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:' + fpsPadY + 'px ' + fpsPadX + 'px; border-radius:9999px; border:0; background:' + fpsBg + '; color:' + fpsFg + '; font-size:12.5px; font-weight:800; cursor:pointer; font-family:inherit; box-shadow:0 10px 22px rgba(0,0,0,0.22);">' + fpsInner + '</button>' +
+                    '<div data-fnb-stepper="' + fnbKey + '"' + varAttr + ' style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; box-shadow:0 8px 20px rgba(0,0,0,0.22);">' +
+                    '  <button type="button" data-fnb-dec="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
+                    '  <span data-fnb-qty="' + fnbKey + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
+                    '  <button type="button" data-fnb-inc="' + fnbKey + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:' + fpsBg + '; color:' + fpsFg + '; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
+                    '</div>';
+                  if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+                }
+              }
             }
             if (typeof window.__lynkSyncAdminWa === 'function') {
               window.__lynkSyncAdminWa(root, active.title, active.price);
@@ -9181,11 +9490,38 @@ ${bodyBlocks}
                 ratingVal.textContent = activeItem.rating || '';
                 ratingWrap.style.display = activeItem.rating ? 'inline-flex' : 'none';
               }
-              if (bagBtn) {
-                var ibsKey = blockId + '::' + activeItem.id;
-                bagBtn.setAttribute('data-fnb-add', ibsKey);
+              var bagWrap = root.querySelector('[data-ibs-bag-wrap]');
+              if (bagWrap) {
+                var ibsBtn = activeItem.btn || {};
+                if (ibsBtn.on === false) {
+                  bagWrap.innerHTML = '';
+                } else {
+                  var ibsKey = blockId + '::' + activeItem.id;
+                  var ibsLbl = ibsBtn.label || 'Tambah ke Keranjang';
+                  var escIbsLbl = String(ibsLbl).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                  var ibsBg = ibsBtn.bg || '#25272D';
+                  var ibsFg = ibsBtn.fg || '#FFFFFF';
+                  var ibsIconSvg = ibsBtn.iconSvg || '';
+                  var ibsIconOnly = Boolean(ibsBtn.iconOnly);
+                  var ibsSizeCss = ibsIconOnly
+                    ? (typeof ibsBtn.px === 'number' || typeof ibsBtn.py === 'number')
+                      ? 'padding:' + (typeof ibsBtn.py === 'number' ? ibsBtn.py : 12) + 'px ' + (typeof ibsBtn.px === 'number' ? ibsBtn.px : 12) + 'px;'
+                      : 'width:48px; height:48px; padding:0;'
+                    : 'padding:' + (typeof ibsBtn.py === 'number' ? ibsBtn.py : 10) + 'px ' + (typeof ibsBtn.px === 'number' ? ibsBtn.px : 18) + 'px;';
+                  var ibsInner = ibsIconSvg + (ibsIconOnly ? '' : '<span data-ibs-bag-label>' + escIbsLbl + '</span>');
+                  var ibsStyle = 'position:relative; ' + ibsSizeCss + ' border-radius:9999px; border:0; background:' + ibsBg + '; color:' + ibsFg + '; box-shadow:0 8px 20px rgba(20,22,28,0.28); display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:12px; font-weight:700; font-family:inherit; cursor:pointer; transition:transform 150ms ease; text-decoration:none;';
+                  if (ibsBtn.dest === 'direct_wa' && ibsBtn.waHref) {
+                    bagWrap.innerHTML = '<a data-ibs-bag href="' + String(ibsBtn.waHref).replace(/"/g, '&quot;') + '" target="_blank" rel="noopener noreferrer" aria-label="' + escIbsLbl + '" style="' + ibsStyle + '">' + ibsInner + '</a>';
+                  } else {
+                    bagWrap.innerHTML = '<button type="button" data-ibs-bag data-fnb-add="' + ibsKey + '" data-fnb-keep-visible="1" data-add-display="inline-flex" aria-label="' + escIbsLbl + '" style="' + ibsStyle + '">' + ibsInner + '<span data-ibs-bag-badge data-fnb-badge="' + ibsKey + '" style="display:none; position:absolute; top:-4px; right:-4px; min-width:18px; height:18px; padding:0 4px; border-radius:9999px; background:#059669; color:#FFFFFF; font-size:10px; font-weight:800; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(0,0,0,0.25);">0</span></button>';
+                    if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+                  }
+                }
+              } else if (bagBtn) {
+                var ibsKey2 = blockId + '::' + activeItem.id;
+                bagBtn.setAttribute('data-fnb-add', ibsKey2);
                 var ibsBadge = bagBtn.querySelector('[data-ibs-bag-badge]');
-                if (ibsBadge) ibsBadge.setAttribute('data-fnb-badge', ibsKey);
+                if (ibsBadge) ibsBadge.setAttribute('data-fnb-badge', ibsKey2);
                 if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
               }
               if (typeof window.__lynkSyncAdminWa === 'function') {
@@ -9652,26 +9988,41 @@ ${bodyBlocks}
               }
             }
             if (cartActionsEl && showCart) {
-              var fnbKey = blockId + '::' + active.id;
-              var escVar = omsEsc(activeVar);
-              var varAttr = activeVar ? ' data-fnb-variant="' + escVar + '"' : '';
-              var lbl = root.getAttribute('data-primary-label') || '+ Tambah ke Keranjang';
-              var bg = root.getAttribute('data-primary-bg') || itemAccent;
-              var fg = root.getAttribute('data-primary-fg') || '#FFFFFF';
-              var rawPx = root.getAttribute('data-primary-px');
-              var rawPy = root.getAttribute('data-primary-py');
-              var hasPx = rawPx !== null && rawPx !== '' && !isNaN(Number(rawPx));
-              var hasPy = rawPy !== null && rawPy !== '' && !isNaN(Number(rawPy));
-              var btnPad = (hasPy ? Number(rawPy) : 9) + 'px ' + (hasPx ? Number(rawPx) : 22) + 'px';
-              var btnWidthCss = hasPx ? 'width:auto; max-width:100%;' : 'width:100%;';
-              cartActionsEl.innerHTML =
-                '<button type="button" data-fnb-add="' + omsEsc(fnbKey) + '"' + varAttr + ' data-add-display="inline-flex" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; ' + btnWidthCss + ' padding:' + btnPad + '; border-radius:9999px; border:0; background:' + omsEsc(bg) + '; color:' + omsEsc(fg) + '; font-size:12.5px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 8px 18px rgba(15,23,42,0.16);">' + omsEsc(lbl) + '</button>' +
-                '<div data-fnb-stepper="' + omsEsc(fnbKey) + '"' + varAttr + ' style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; border:1px solid ' + omsEsc(bg) + '33; box-shadow:0 4px 12px rgba(15,23,42,0.08);">' +
-                  '<button type="button" data-fnb-dec="' + omsEsc(fnbKey) + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
-                  '<span data-fnb-qty="' + omsEsc(fnbKey) + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
-                  '<button type="button" data-fnb-inc="' + omsEsc(fnbKey) + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:' + omsEsc(bg) + '; color:' + omsEsc(fg) + '; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
-                '</div>';
-              if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+              var omsBtn = active.btn || {};
+              if (omsBtn.on === false) {
+                cartActionsEl.innerHTML = '';
+              } else {
+                var fnbKey = blockId + '::' + active.id;
+                var escVar = omsEsc(activeVar);
+                var varAttr = activeVar ? ' data-fnb-variant="' + escVar + '"' : '';
+                var lbl = omsBtn.label || root.getAttribute('data-primary-label') || '+ Tambah ke Keranjang';
+                var bg = omsBtn.bg || root.getAttribute('data-primary-bg') || itemAccent;
+                var fg = omsBtn.fg || root.getAttribute('data-primary-fg') || '#FFFFFF';
+                var omsIconSvg = omsBtn.iconSvg || '';
+                var omsIconOnly = Boolean(omsBtn.iconOnly);
+                var rawPx = root.getAttribute('data-primary-px');
+                var rawPy = root.getAttribute('data-primary-py');
+                var hasPx = typeof omsBtn.px === 'number' || (rawPx !== null && rawPx !== '' && !isNaN(Number(rawPx)));
+                var hasPy = typeof omsBtn.py === 'number' || (rawPy !== null && rawPy !== '' && !isNaN(Number(rawPy)));
+                var effPx = typeof omsBtn.px === 'number' ? omsBtn.px : (hasPx ? Number(rawPx) : (omsIconOnly ? 10 : 22));
+                var effPy = typeof omsBtn.py === 'number' ? omsBtn.py : (hasPy ? Number(rawPy) : 9);
+                var btnPad = effPy + 'px ' + effPx + 'px';
+                var btnWidthCss = hasPx || omsIconOnly ? 'width:auto; max-width:100%;' : 'width:100%;';
+                var omsInner = omsIconSvg + (omsIconOnly ? '' : '<span>' + omsEsc(lbl) + '</span>');
+                if (omsBtn.dest === 'direct_wa' && omsBtn.waHref) {
+                  cartActionsEl.innerHTML =
+                    '<a href="' + omsEsc(omsBtn.waHref) + '" target="_blank" rel="noopener noreferrer" aria-label="' + omsEsc(lbl) + '" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; ' + btnWidthCss + ' padding:' + btnPad + '; border-radius:9999px; border:0; background:' + omsEsc(bg) + '; color:' + omsEsc(fg) + '; font-size:12.5px; font-weight:700; cursor:pointer; font-family:inherit; text-decoration:none; box-shadow:0 8px 18px rgba(15,23,42,0.16);">' + omsInner + '</a>';
+                } else {
+                  cartActionsEl.innerHTML =
+                    '<button type="button" data-fnb-add="' + omsEsc(fnbKey) + '"' + varAttr + ' data-add-display="inline-flex" aria-label="' + omsEsc(lbl) + '" style="display:inline-flex; align-items:center; justify-content:center; gap:6px; ' + btnWidthCss + ' padding:' + btnPad + '; border-radius:9999px; border:0; background:' + omsEsc(bg) + '; color:' + omsEsc(fg) + '; font-size:12.5px; font-weight:700; cursor:pointer; font-family:inherit; box-shadow:0 8px 18px rgba(15,23,42,0.16);">' + omsInner + '</button>' +
+                    '<div data-fnb-stepper="' + omsEsc(fnbKey) + '"' + varAttr + ' style="display:none; align-items:center; gap:10px; padding:4px 8px; border-radius:9999px; background:#FFFFFF; border:1px solid ' + omsEsc(bg) + '33; box-shadow:0 4px 12px rgba(15,23,42,0.08);">' +
+                      '<button type="button" data-fnb-dec="' + omsEsc(fnbKey) + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:15px; font-weight:700; cursor:pointer;">-</button>' +
+                      '<span data-fnb-qty="' + omsEsc(fnbKey) + '"' + varAttr + ' style="min-width:20px; text-align:center; font-size:13px; font-weight:800; color:#0F172A;">0</span>' +
+                      '<button type="button" data-fnb-inc="' + omsEsc(fnbKey) + '"' + varAttr + ' style="width:26px; height:26px; border-radius:9999px; border:0; background:' + omsEsc(bg) + '; color:' + omsEsc(fg) + '; font-size:15px; font-weight:700; cursor:pointer;">+</button>' +
+                    '</div>';
+                  if (typeof window.__lynkSyncCart === 'function') window.__lynkSyncCart();
+                }
+              }
             }
             if (typeof window.__lynkSyncAdminWa === 'function') {
               window.__lynkSyncAdminWa(root, active.title, active.price);
@@ -9984,17 +10335,42 @@ ${bodyBlocks}
 
           function syncPbrCartAttrs(it, col) {
             if (!it) return;
+            var pbrWrap = root.querySelector('[data-pbr-cart-wrap]');
+            var pbrBtn = it.btn || {};
+            if (pbrWrap) {
+              pbrWrap.style.display = pbrBtn.on === false ? 'none' : 'flex';
+            }
             var itemKey = blockId + '::' + it.id;
             var vList = parseVars(it.variants);
             var activeV = vList.length ? (selectedVariants[it.id] || vList[0] || '') : '';
             var targets = [addBtn, stepperEl, decBtn, qtyEl, incBtn];
-            if (addBtn) addBtn.setAttribute('data-fnb-add', itemKey);
+            if (addBtn) {
+              if (pbrBtn.on === false) {
+                addBtn.style.display = 'none';
+              } else {
+                addBtn.style.display = 'inline-flex';
+                if (pbrBtn.bg) addBtn.style.background = pbrBtn.bg;
+                if (pbrBtn.fg) addBtn.style.color = pbrBtn.fg;
+                var pY = typeof pbrBtn.py === 'number' ? pbrBtn.py : 10;
+                var pX = typeof pbrBtn.px === 'number' ? pbrBtn.px : (pbrBtn.iconOnly ? 10 : 20);
+                addBtn.style.padding = pY + 'px ' + pX + 'px';
+                var escPbrLbl = String(pbrBtn.label || 'Keranjang').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                addBtn.setAttribute('aria-label', pbrBtn.label || 'Keranjang');
+                addBtn.innerHTML = (pbrBtn.iconSvg || '') + (pbrBtn.iconOnly ? '' : '<span>' + escPbrLbl + '</span>');
+                if (pbrBtn.dest === 'direct_wa' && pbrBtn.waHref && addBtn.tagName === 'A') {
+                  addBtn.setAttribute('href', pbrBtn.waHref);
+                } else {
+                  addBtn.setAttribute('data-fnb-add', itemKey);
+                }
+              }
+            }
             if (stepperEl) stepperEl.setAttribute('data-fnb-stepper', itemKey);
             if (decBtn) decBtn.setAttribute('data-fnb-dec', itemKey);
             if (qtyEl) qtyEl.setAttribute('data-fnb-qty', itemKey);
             if (incBtn) {
               incBtn.setAttribute('data-fnb-inc', itemKey);
-              if (col) incBtn.style.background = col;
+              if (pbrBtn.bg || col) incBtn.style.background = pbrBtn.bg || col;
+              if (pbrBtn.fg) incBtn.style.color = pbrBtn.fg;
             }
             targets.forEach(function (el) {
               if (!el) return;

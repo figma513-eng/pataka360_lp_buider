@@ -1,7 +1,37 @@
 import React from 'react';
 import { Minus, Plus } from 'lucide-react';
+import type { CardButtonPosition } from '../types/builder';
 import type { ResolvedUnifiedCardButtons } from '../utils/cardActionResolver';
 import { OrderButtonIcon } from './OrderButtonIcon';
+
+export function isOverlayCardButtonPosition(pos?: CardButtonPosition): boolean {
+  return Boolean(pos && (pos.startsWith('top-') || pos.startsWith('middle-')));
+}
+
+export function getCardButtonOverlayPositionClass(pos?: CardButtonPosition): string {
+  switch (pos) {
+    case 'top-left':
+      return 'absolute top-3 left-3 z-30';
+    case 'top-center':
+      return 'absolute top-3 left-1/2 -translate-x-1/2 z-30';
+    case 'top-right':
+      return 'absolute top-3 right-3 z-30';
+    case 'middle-left':
+      return 'absolute top-1/2 -translate-y-1/2 left-3 z-30';
+    case 'middle-center':
+      return 'absolute top-1/2 -translate-y-1/2 left-1/2 -translate-x-1/2 z-30';
+    case 'middle-right':
+      return 'absolute top-1/2 -translate-y-1/2 right-3 z-30';
+    case 'bottom-left':
+      return 'absolute bottom-3 left-3 z-30';
+    case 'bottom-center':
+      return 'absolute bottom-3 left-1/2 -translate-x-1/2 z-30';
+    case 'bottom-right':
+      return 'absolute bottom-3 right-3 z-30';
+    default:
+      return '';
+  }
+}
 
 interface UnifiedCardActionBarProps {
   buttons: ResolvedUnifiedCardButtons;
@@ -56,7 +86,7 @@ export function UnifiedCardActionBar({
   const handleInc = onIncQty ?? onIncrement;
   const handleDec = onDecQty ?? onDecrement;
 
-  if (layout === 'card_click' || (!primary.enabled && !secondary.enabled)) {
+  if (buttons.isCardClickMode || (!primary.enabled && !secondary.enabled)) {
     return null;
   }
 

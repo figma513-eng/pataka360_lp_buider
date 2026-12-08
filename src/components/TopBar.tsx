@@ -8,15 +8,18 @@ import {
   FilePlus2,
   FolderKanban,
   HelpCircle,
+  LayoutGrid,
   LogIn,
   LogOut,
   Megaphone,
   PenTool,
   Plus,
+  Redo2,
   Save,
   Settings,
   ShoppingCart,
   SlidersHorizontal,
+  Undo2,
 } from 'lucide-react';
 import { AuthUser, FeaturePermissionsMap, ProjectRecord, ServerSyncState } from '../types/builder';
 import { CollabPeer } from '../utils/collabClient';
@@ -52,9 +55,14 @@ interface TopBarProps {
   onOpenSaasWizard?: () => void;
   onOpenProjectsManager: () => void;
   onSaveProject?: () => void;
+  canUndo?: boolean;
+  onUndo?: () => void;
+  canRedo?: boolean;
+  onRedo?: () => void;
   onOpenPreview?: () => void;
   isPreviewMode?: boolean;
   onOpenLogin: () => void;
+  onOpenProductSelector?: () => void;
   onLogout: () => void;
 }
 
@@ -108,17 +116,24 @@ export function TopBar({
   onOpenSaasWizard,
   onOpenProjectsManager,
   onSaveProject,
+  canUndo = false,
+  onUndo,
+  canRedo = false,
+  onRedo,
   onOpenPreview,
   isPreviewMode = false,
   onOpenLogin,
+  onOpenProductSelector,
   onLogout,
 }: TopBarProps) {
   const { label, isVisible, showInspectorGuide, toggleInspectorGuide } = useUiLabel();
   const [bizOpen, setBizOpen] = useState(false);
+  const [ecoOpen, setEcoOpen] = useState(false);
   const [bizSearch, setBizSearch] = useState('');
   const [centerNavOpen, setCenterNavOpen] = useState(false);
   const centerNavHideTimerRef = useRef<number | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const ecoDropdownRef = useRef<HTMLDivElement>(null);
 
   const openCenterNav = () => {
     if (centerNavHideTimerRef.current !== null) {
@@ -151,15 +166,22 @@ export function TopBar({
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setBizOpen(false);
       }
+      if (ecoDropdownRef.current && !ecoDropdownRef.current.contains(e.target as Node)) {
+        setEcoOpen(false);
+      }
     };
-    if (bizOpen) {
+    if (bizOpen || ecoOpen) {
       document.addEventListener('mousedown', onDocClick);
     }
     return () => document.removeEventListener('mousedown', onDocClick);
-  }, [bizOpen]);
+  }, [bizOpen, ecoOpen]);
 
   const uniquePeers = Array.from(
-    new Map(activePeers.map((peer) => [peer.userId, peer])).values()
+    new Map(
+      activePeers
+        .filter((peer) => !authUser?.id || peer.userId !== authUser.id)
+        .map((peer) => [peer.userId, peer])
+    ).values()
   );
 
   const canAnalytics = permissions.analytics;
@@ -187,11 +209,16 @@ export function TopBar({
       : `/${projectSlug}?preview=1`
     : undefined;
   const userInitials = getUserInitials(authUser?.name);
+  const isTealBar = activePage === 'wa_checkout';
 
   return (
     <header
       data-chrome-top="app-topbar"
-      className="min-h-14 pt-[env(safe-area-inset-top)] bg-white border-b border-[#DCE5EF] px-3 sm:px-4 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-2 shrink-0 z-30"
+      className={`min-h-14 pt-[env(safe-area-inset-top)] px-3 sm:px-4 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-2 shrink-0 z-30 transition-colors ${
+        isTealBar
+          ? 'bg-[#1F9D97] border-b border-white/15 text-white'
+          : 'bg-white border-b border-[#DCE5EF]'
+      }`}
     >
       {/* KIRI — Identitas aplikasi & bisnis */}
       <div className="flex items-center gap-2 min-w-0 shrink-0 md:justify-self-start">
@@ -201,16 +228,102 @@ export function TopBar({
           onClick={() => onNavigatePage('editor')}
           className="inline-flex items-center gap-2 shrink-0 cursor-pointer group"
         >
-          <span className="w-7 h-7 rounded-lg bg-[#17243D] text-white text-[11px] font-extrabold tracking-tight flex items-center justify-center shrink-0">
-            <span className="text-[#00C98A]">I</span>D
+          <span
+            className={`w-7 h-7 rounded-lg text-[11px] font-extrabold tracking-tight flex items-center justify-center shrink-0 ${
+              isTealBar
+                ? 'bg-white/20 border border-white/25 text-white'
+                : 'bg-[#17243D] text-white'
+            }`}
+          >
+            <span className={isTealBar ? 'text-[#FDE068]' : 'text-[#00C98A]'}>I</span>D
           </span>
-          <span className="font-bold text-[#17243D] tracking-tight text-sm whitespace-nowrap">
+          <span
+            className={`font-bold tracking-tight text-sm whitespace-nowrap ${
+              isTealBar ? 'text-white' : 'text-[#17243D]'
+            }`}
+          >
             IDEA
           </span>
         </button>
 
+        {/* Product Switcher (IDEA Ecosystem — non-intrusive) */}
+        {authUser && (
+          <div className="relative" ref={ecoDropdownRef}>
+            <button
+              type="button"
+              onClick={() => setEcoOpen((v) => !v)}
+              title="Pilih Produk IDEA Ecosystem"
+              aria-label="Pilih Produk IDEA Ecosystem"
+              aria-expanded={ecoOpen}
+              className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                ecoOpen
+                  ? 'bg-[#17243D] border-[#17243D] text-white'
+                  : isTealBar
+                  ? 'bg-white/15 border-white/20 text-white hover:bg-white/25'
+                  : 'bg-white border-[#DCE5EF] text-[#17243D] hover:bg-[#F0F5FA]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
+            {ecoOpen && (
+              <div className="absolute left-0 mt-1.5 w-60 rounded-xl bg-white border border-[#DCE5EF] shadow-lg overflow-hidden z-50 p-1.5 space-y-1 text-left">
+                <div className="px-2.5 py-1 text-[11px] font-semibold text-slate-500">
+                  Pilih Produk IDEA
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEcoOpen(false);
+                    onNavigatePage('editor');
+                  }}
+                  className="w-full text-left px-2.5 py-2 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <div className="text-xs font-bold text-slate-900">IDEA Studio</div>
+                  <div className="text-[11px] text-slate-500">Website & App Builder (Aktif)</div>
+                </button>
+                <a
+                  href="/design"
+                  className="block w-full text-left px-2.5 py-2 rounded-lg hover:bg-teal-50 transition-colors"
+                >
+                  <div className="text-xs font-bold text-teal-800">IDEA Design</div>
+                  <div className="text-[11px] text-slate-500">Aplikasi desain grafis & AI Asisten</div>
+                </a>
+                {authUser.role === 'super_admin' && (
+                  <a
+                    href="/control-center"
+                    className="block w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-100 transition-colors border-t border-slate-100 mt-1 pt-2"
+                  >
+                    <div className="text-xs font-bold text-slate-900">IDEA Control Center</div>
+                    <div className="text-[11px] text-slate-500">Pusat administrasi ekosistem</div>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEcoOpen(false);
+                    if (onOpenProductSelector) {
+                      onOpenProductSelector();
+                    } else {
+                      window.location.assign('/ecosystem');
+                    }
+                  }}
+                  className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-100 transition-colors border-t border-slate-100 mt-1 pt-2 cursor-pointer"
+                >
+                  <div className="text-xs font-semibold text-slate-700">Halaman Pilih Produk</div>
+                  <div className="text-[11px] text-slate-500">Kembali ke beranda ekosistem</div>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* 2. Pipe Separator */}
-        <span className="text-[#DCE5EF] font-light select-none shrink-0" aria-hidden="true">
+        <span
+          className={`font-light select-none shrink-0 ${
+            isTealBar ? 'text-white/30' : 'text-[#DCE5EF]'
+          }`}
+          aria-hidden="true"
+        >
           |
         </span>
 
@@ -223,6 +336,8 @@ export function TopBar({
           className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
             activePage === 'setting_usaha'
               ? 'bg-[#17243D] border-[#17243D] text-white'
+              : isTealBar
+              ? 'bg-white/15 border-white/20 text-white hover:bg-white/25'
               : 'bg-white border-[#DCE5EF] text-[#17243D] hover:bg-[#F0F5FA] hover:border-[#8FA4BF]'
           }`}
         >
@@ -237,14 +352,20 @@ export function TopBar({
             aria-expanded={bizOpen}
             aria-haspopup="listbox"
             title={`${projectTitle} (${displaySlug})`}
-            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/70 hover:bg-[#F0F5FA] text-[#17243D] text-xs font-semibold transition-colors max-w-[165px] xl:max-w-[215px] cursor-pointer"
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-semibold transition-colors max-w-[165px] xl:max-w-[215px] cursor-pointer ${
+              isTealBar
+                ? 'border-white/20 bg-white/15 hover:bg-white/25 text-white'
+                : 'border-[#DCE5EF] bg-[#F0F5FA]/70 hover:bg-[#F0F5FA] text-[#17243D]'
+            }`}
           >
             <span className="truncate">{projectTitle || 'Pilih Usaha'}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-[#8FA4BF] shrink-0" />
+            <ChevronDown
+              className={`w-3.5 h-3.5 shrink-0 ${isTealBar ? 'text-white/80' : 'text-[#8FA4BF]'}`}
+            />
           </button>
 
           {bizOpen && (
-            <div className="absolute left-0 mt-1.5 w-72 rounded-xl bg-white border border-[#DCE5EF] shadow-lg overflow-hidden z-50">
+            <div className="absolute left-0 mt-1.5 w-72 rounded-xl bg-white border border-[#DCE5EF] shadow-[0_4px_10px_-2px_rgba(31,29,72,0.12)] overflow-hidden z-50">
               <div className="px-3 py-2 border-b border-[#DCE5EF] bg-[#F0F5FA]/60 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-[#17243D]">
                   Unit Usaha ({projects.length})
@@ -392,7 +513,7 @@ export function TopBar({
               {uniquePeers.slice(0, 3).map((peer) => (
                 <span
                   key={peer.userId}
-                  title={`Sedang membuka: ${peer.name}`}
+                  title={`Sedang membuka: ${peer.name}${peer.email ? ` (${peer.email})` : ''}`}
                   style={{ backgroundColor: peer.color }}
                   className="w-6 h-6 rounded-full text-[11px] font-bold text-white flex items-center justify-center ring-2 ring-white select-none"
                 >
@@ -437,7 +558,11 @@ export function TopBar({
           }`}
         >
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full">
-            <span className="w-8 h-[3px] rounded-full bg-slate-300/80" />
+            <span
+              className={`w-8 h-[3px] rounded-full ${
+                isTealBar ? 'bg-white/50' : 'bg-slate-300/80'
+              }`}
+            />
           </span>
         </button>
 
@@ -471,7 +596,13 @@ export function TopBar({
               renderIcon: (active) => (
                 <PenTool
                   className={`w-4 h-4 shrink-0 ${
-                    active ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                    isTealBar
+                      ? active
+                        ? 'text-[#1F1D48]'
+                        : 'text-white/85 group-hover:text-white'
+                      : active
+                      ? 'text-[#00C98A]'
+                      : 'text-[#8FA4BF] group-hover:text-[#17243D]'
                   }`}
                   strokeWidth={1.9}
                 />
@@ -489,7 +620,13 @@ export function TopBar({
               renderIcon: (active) => (
                 <ShoppingCart
                   className={`w-4 h-4 shrink-0 ${
-                    active ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                    isTealBar
+                      ? active
+                        ? 'text-[#1F1D48]'
+                        : 'text-white/85 group-hover:text-white'
+                      : active
+                      ? 'text-[#00C98A]'
+                      : 'text-[#8FA4BF] group-hover:text-[#17243D]'
                   }`}
                   strokeWidth={1.9}
                 />
@@ -508,7 +645,13 @@ export function TopBar({
               renderIcon: (active) => (
                 <BarChart3
                   className={`w-4 h-4 shrink-0 ${
-                    active ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                    isTealBar
+                      ? active
+                        ? 'text-[#1F1D48]'
+                        : 'text-white/85 group-hover:text-white'
+                      : active
+                      ? 'text-[#00C98A]'
+                      : 'text-[#8FA4BF] group-hover:text-[#17243D]'
                   }`}
                   strokeWidth={1.9}
                 />
@@ -527,7 +670,13 @@ export function TopBar({
               renderIcon: (active) => (
                 <Megaphone
                   className={`w-4 h-4 shrink-0 ${
-                    active ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                    isTealBar
+                      ? active
+                        ? 'text-[#1F1D48]'
+                        : 'text-white/85 group-hover:text-white'
+                      : active
+                      ? 'text-[#00C98A]'
+                      : 'text-[#8FA4BF] group-hover:text-[#17243D]'
                   }`}
                   strokeWidth={1.9}
                 />
@@ -546,7 +695,13 @@ export function TopBar({
               renderIcon: (active) => (
                 <SlidersHorizontal
                   className={`w-4 h-4 shrink-0 ${
-                    active ? 'text-[#00C98A]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                    isTealBar
+                      ? active
+                        ? 'text-[#1F1D48]'
+                        : 'text-white/85 group-hover:text-white'
+                      : active
+                      ? 'text-[#00C98A]'
+                      : 'text-[#8FA4BF] group-hover:text-[#17243D]'
                   }`}
                   strokeWidth={1.9}
                 />
@@ -564,7 +719,13 @@ export function TopBar({
             renderIcon: (active) => (
               <HelpCircle
                 className={`w-4 h-4 shrink-0 ${
-                  active ? 'text-[#00A873]' : 'text-[#8FA4BF] group-hover:text-[#17243D]'
+                  isTealBar
+                    ? active
+                      ? 'text-[#1F9D97]'
+                      : 'text-white/85 group-hover:text-white'
+                    : active
+                    ? 'text-[#00A873]'
+                    : 'text-[#8FA4BF] group-hover:text-[#17243D]'
                 }`}
                 strokeWidth={1.9}
               />
@@ -576,7 +737,9 @@ export function TopBar({
               {idx > 0 && (
                 <span
                   aria-hidden="true"
-                  className="h-4 w-[1.5px] bg-[#CBD5E1] rounded-full shrink-0 mx-0.5"
+                  className={`h-4 w-[1.5px] rounded-full shrink-0 mx-0.5 ${
+                    isTealBar ? 'bg-white/25' : 'bg-[#CBD5E1]'
+                  }`}
                 />
               )}
               <button
@@ -589,8 +752,14 @@ export function TopBar({
                 className={`group relative h-8 rounded-lg inline-flex items-center justify-center transition-all shrink-0 cursor-pointer whitespace-nowrap ${
                   item.isActive
                     ? item.isGuide
-                      ? 'px-2.5 gap-1.5 bg-[#ECFDF6] text-[#008F63] ring-1 ring-[#00C98A]/60 text-xs font-semibold'
+                      ? isTealBar
+                        ? 'px-2.5 gap-1.5 bg-white text-[#1F9D97] text-xs font-semibold'
+                        : 'px-2.5 gap-1.5 bg-[#ECFDF6] text-[#008F63] ring-1 ring-[#00C98A]/60 text-xs font-semibold'
+                      : isTealBar
+                      ? 'px-3 gap-1.5 bg-[#FDE068] text-[#1F1D48] text-xs font-bold shadow-[0_2px_4px_-1px_rgba(31,29,72,0.16)]'
                       : 'px-3 gap-1.5 bg-[#17243D] text-white text-xs font-semibold shadow-xs'
+                    : isTealBar
+                    ? 'w-8 text-white/85 hover:text-white hover:bg-white/15'
                     : 'w-8 text-[#5B708B] hover:text-[#17243D] hover:bg-[#F0F5FA]'
                 }`}
               >
@@ -607,8 +776,62 @@ export function TopBar({
         </nav>
       </div>
 
-      {/* KANAN — Simpan, Preview, /p/slug, Logout */}
+      {/* KANAN — Undo, Redo, Simpan, Preview, /p/slug, Logout */}
       <div className="flex items-center gap-1.5 shrink-0 md:justify-self-end">
+        {(onUndo || onRedo) && (
+          <div className="flex items-center gap-1 shrink-0 mr-0.5">
+            <button
+              type="button"
+              data-toolbar-undo="1"
+              disabled={!canUndo || !onUndo}
+              onClick={() => onUndo?.()}
+              title={
+                canUndo
+                  ? `${label('canvas.toolbar.undo', 'Undo')} (Ctrl+Z)`
+                  : 'Belum ada riwayat pembatalan'
+              }
+              aria-label={label('canvas.toolbar.undo', 'Undo')}
+              className={`group relative w-8 h-8 rounded-lg border inline-flex items-center justify-center transition-colors shrink-0 ${
+                canUndo && onUndo
+                  ? isTealBar
+                    ? 'border-white/20 bg-white/15 hover:bg-white/25 text-white cursor-pointer'
+                    : 'border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] hover:border-[#8FA4BF] text-[#17243D] cursor-pointer'
+                  : isTealBar
+                  ? 'border-white/15 bg-white/10 text-white/35 cursor-not-allowed'
+                  : 'border-[#DCE5EF]/70 bg-white/60 text-slate-300 cursor-not-allowed'
+              }`}
+            >
+              <Undo2 className="w-4 h-4 shrink-0" strokeWidth={1.9} />
+              <TopBarTooltip text={`${label('canvas.toolbar.undo', 'Undo')} (Ctrl+Z)`} />
+            </button>
+
+            <button
+              type="button"
+              data-toolbar-redo="1"
+              disabled={!canRedo || !onRedo}
+              onClick={() => onRedo?.()}
+              title={
+                canRedo
+                  ? `${label('canvas.toolbar.redo', 'Redo')} (Ctrl+Y)`
+                  : 'Belum ada riwayat ulangi'
+              }
+              aria-label={label('canvas.toolbar.redo', 'Redo')}
+              className={`group relative w-8 h-8 rounded-lg border inline-flex items-center justify-center transition-colors shrink-0 ${
+                canRedo && onRedo
+                  ? isTealBar
+                    ? 'border-white/20 bg-white/15 hover:bg-white/25 text-white cursor-pointer'
+                    : 'border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] hover:border-[#8FA4BF] text-[#17243D] cursor-pointer'
+                  : isTealBar
+                  ? 'border-white/15 bg-white/10 text-white/35 cursor-not-allowed'
+                  : 'border-[#DCE5EF]/70 bg-white/60 text-slate-300 cursor-not-allowed'
+              }`}
+            >
+              <Redo2 className="w-4 h-4 shrink-0" strokeWidth={1.9} />
+              <TopBarTooltip text={`${label('canvas.toolbar.redo', 'Redo')} (Ctrl+Y)`} />
+            </button>
+          </div>
+        )}
+
         {onSaveProject && (() => {
           const saveLabel =
             isSaving || syncState === 'syncing'
@@ -634,7 +857,11 @@ export function TopBar({
                 syncState === 'conflict' || syncState === 'error'
                   ? 'border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800'
                   : hasUnsavedChanges || syncState === 'local_saved' || syncState === 'pending'
-                  ? 'border-[#00C98A] bg-[#00C98A] hover:bg-[#00B37B] text-white'
+                  ? isTealBar
+                    ? 'border-[#FDE068] bg-[#FDE068] hover:bg-[#FAD341] text-[#1F1D48]'
+                    : 'border-[#00C98A] bg-[#00C98A] hover:bg-[#00B37B] text-white'
+                  : isTealBar
+                  ? 'border-white/20 bg-white/15 hover:bg-white/25 text-white'
                   : 'border-[#DCE5EF] bg-white hover:bg-[#F0F5FA] hover:border-[#8FA4BF] text-[#17243D]'
               }`}
             >
@@ -643,7 +870,11 @@ export function TopBar({
                   isSaving || syncState === 'syncing'
                     ? 'animate-pulse'
                     : hasUnsavedChanges || syncState === 'local_saved' || syncState === 'pending'
-                    ? 'text-white'
+                    ? isTealBar
+                      ? 'text-[#1F1D48]'
+                      : 'text-white'
+                    : isTealBar
+                    ? 'text-[#FDE068]'
                     : 'text-[#00C98A]'
                 }`}
                 strokeWidth={1.9}
@@ -672,12 +903,14 @@ export function TopBar({
             className={`group relative w-8 h-8 rounded-lg border inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               isPreviewMode
                 ? 'border-[#17243D] bg-[#17243D] text-white shadow-xs'
+                : isTealBar
+                ? 'border-white/20 bg-white/15 hover:bg-white/25 text-white'
                 : 'border-[#DCE5EF] bg-white text-[#17243D] hover:bg-[#F0F5FA] hover:border-[#8FA4BF]'
             }`}
           >
             <Eye
               className={`w-4 h-4 shrink-0 ${
-                isPreviewMode ? 'text-[#00C98A]' : 'text-[#00C98A]'
+                isTealBar && !isPreviewMode ? 'text-white' : 'text-[#00C98A]'
               }`}
               strokeWidth={1.9}
             />
@@ -697,13 +930,23 @@ export function TopBar({
             target="_blank"
             rel="noopener noreferrer"
             title={`Buka halaman publik ${displaySlug} (${isPublished ? 'Tayang' : 'Pratinjau Draf'})`}
-            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DCE5EF] bg-[#F0F5FA]/70 hover:bg-[#ECFDF6] hover:border-[#00C98A] text-[#17243D] text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 max-w-[165px]"
+            className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 max-w-[165px] ${
+              isTealBar
+                ? 'border-white/20 bg-white/15 hover:bg-white/25 text-white'
+                : 'border-[#DCE5EF] bg-[#F0F5FA]/70 hover:bg-[#ECFDF6] hover:border-[#00C98A] text-[#17243D]'
+            }`}
           >
             <span className="truncate">{displaySlug}</span>
-            <ExternalLink className="w-3 h-3 text-[#8FA4BF] shrink-0" />
+            <ExternalLink
+              className={`w-3 h-3 shrink-0 ${isTealBar ? 'text-white/80' : 'text-[#8FA4BF]'}`}
+            />
           </a>
         ) : (
-          <span className="hidden md:inline-block text-xs font-mono text-[#8FA4BF] px-2">
+          <span
+            className={`hidden md:inline-block text-xs font-mono px-2 ${
+              isTealBar ? 'text-white/65' : 'text-[#8FA4BF]'
+            }`}
+          >
             /—
           </span>
         )}
@@ -715,9 +958,20 @@ export function TopBar({
               onClick={onLogout}
               title={`Keluar dari akun ${authUser.name} (${authUser.email})`}
               aria-label={label('topbar.action.logout', 'Keluar')}
-              className="group relative w-8 h-8 rounded-lg border border-[#DCE5EF] bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-[#17243D] inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+              className={`group relative w-8 h-8 rounded-lg border inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                isTealBar
+                  ? 'border-white/20 bg-white/15 hover:bg-rose-500 hover:border-rose-400 text-white'
+                  : 'border-[#DCE5EF] bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-[#17243D]'
+              }`}
             >
-              <LogOut className="w-4 h-4 text-[#8FA4BF] group-hover:text-rose-600" strokeWidth={1.9} />
+              <LogOut
+                className={`w-4 h-4 ${
+                  isTealBar
+                    ? 'text-white/90 group-hover:text-white'
+                    : 'text-[#8FA4BF] group-hover:text-rose-600'
+                }`}
+                strokeWidth={1.9}
+              />
               <TopBarTooltip text={label('topbar.action.logout', 'Keluar')} align="right" />
             </button>
           )
@@ -726,9 +980,13 @@ export function TopBar({
             type="button"
             onClick={onOpenLogin}
             title="Masuk ke Akun Builder"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#17243D] hover:bg-[#223456] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isTealBar
+                ? 'bg-[#FDE068] hover:bg-[#FAD341] text-[#1F1D48]'
+                : 'bg-[#17243D] hover:bg-[#223456] text-white'
+            }`}
           >
-            <LogIn className="w-3.5 h-3.5 text-[#00C98A]" />
+            <LogIn className={`w-3.5 h-3.5 ${isTealBar ? 'text-[#1F1D48]' : 'text-[#00C98A]'}`} />
             <span>{label('topbar.action.login', 'Masuk')}</span>
           </button>
         )}

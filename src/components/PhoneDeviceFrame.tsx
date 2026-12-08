@@ -601,12 +601,18 @@ export function PhoneDeviceFrame({
               backdropFilter: useSeamlessIosTop && topScrolledOverlay ? 'blur(14px)' : undefined,
               WebkitBackdropFilter:
                 useSeamlessIosTop && topScrolledOverlay ? 'blur(14px)' : undefined,
+              filter:
+                useSeamlessIosTop && !topScrolledOverlay
+                  ? overlayStatusFg === '#FFFFFF'
+                    ? 'drop-shadow(0 1px 2px rgba(0,0,0,0.45))'
+                    : 'drop-shadow(0 1px 1.5px rgba(255,255,255,0.65))'
+                  : undefined,
             }}
             className={`${
               useSeamlessIosTop
                 ? 'absolute top-0 inset-x-0 pointer-events-none'
                 : 'relative shrink-0'
-            } flex items-center justify-between px-5 transition-[background-color,color,border-color] duration-200 select-none z-30`}
+            } flex items-center justify-between px-5 transition-[background-color,color,border-color] duration-200 select-none z-40`}
           >
             {/* Left: Time (or classic signal + carrier on iPhone 5/SE) */}
             {isClassicIos && !rotated ? (
@@ -1179,9 +1185,15 @@ export function PhoneNativeTopChrome({
           borderBottom: overlayMode ? `0.5px solid ${overlayBorder}` : undefined,
           backdropFilter: overlayMode && isScrolledPastHero ? 'blur(14px)' : undefined,
           WebkitBackdropFilter: overlayMode && isScrolledPastHero ? 'blur(14px)' : undefined,
+          filter:
+            overlayMode && !isScrolledPastHero
+              ? activeFg === '#FFFFFF'
+                ? 'drop-shadow(0 1px 2px rgba(0,0,0,0.45))'
+                : 'drop-shadow(0 1px 1.5px rgba(255,255,255,0.65))'
+              : undefined,
         }}
         className={`${
-          overlayMode ? 'absolute top-0 inset-x-0 z-30' : 'relative shrink-0 z-20'
+          overlayMode ? 'absolute top-0 inset-x-0 z-40' : 'relative shrink-0 z-40'
         } flex items-center justify-between px-6 transition-[background-color,color,border-color] duration-200 select-none pointer-events-none`}
       >
         <span className="text-[13px] font-semibold tracking-tight tabular-nums leading-none">
@@ -1211,7 +1223,7 @@ export function PhoneNativeTopChrome({
     <div
       data-editor-phone-chrome="android-top"
       style={!androidShowUrlBar ? { marginBottom: '-1px' } : undefined}
-      className="shrink-0 select-none pointer-events-none z-20"
+      className="shrink-0 select-none pointer-events-none z-40"
     >
       {/* Android Status Bar with Punch-Hole */}
       <div

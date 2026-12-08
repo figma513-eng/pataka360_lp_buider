@@ -104,6 +104,10 @@ export type CollabServerMessage =
       timestamp: number;
     }
   | {
+      type: 'collab:pong';
+      ts: number;
+    }
+  | {
       type: 'collab:error';
       code: string;
       message: string;
@@ -113,11 +117,14 @@ interface ConnectedCollabClient {
   connectionId: string;
   ws: WebSocket;
   user: StoredUserRecord;
+  tabId: string | null;
+  sessionKey: string | null;
   color: string;
   projectId: string | null;
   selectedBlockId: string | null;
   cursor: CollabCursorPosition | null;
   isAlive: boolean;
+  lastSeenAt: number;
 }
 
 interface LiveRoomState {
@@ -130,8 +137,13 @@ interface LiveRoomState {
   dirty: boolean;
 }
 
+export type CollabAuthUpgradeResult =
+  | StoredUserRecord
+  | { user: StoredUserRecord; sessionKey?: string | null }
+  | null;
+
 export interface CollabHubDeps {
-  authenticateUpgrade: (req: http.IncomingMessage) => Promise<StoredUserRecord | null>;
+  authenticateUpgrade: (req: http.IncomingMessage) => Promise<CollabAuthUpgradeResult>;
   canAccessProject: (user: StoredUserRecord, projectId: string) => Promise<boolean>;
   canEditProject?: (user: StoredUserRecord, projectId: string) => Promise<boolean>;
   sanitizeProject?: (project: BuilderProject) => BuilderProject;
@@ -375,21 +387,69 @@ export class CollabHub {
   constructor() {
     this.wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD_BYTES });
     this.wss.on('connection', (ws, _req, clientMeta?: unknown) => {
-      const user = clientMeta as StoredUserRecord | undefined;
+      const metaObj = clientMeta as
+        | { user?: StoredUserRecord; sessionKey?: string | null; tabId?: string | null }
+        | StoredUserRecord
+        | undefined;
+      const user =
+        metaObj && 'user' in metaObj && metaObj.user
+          ? metaObj.user
+          : (metaObj as StoredUserRecord | undefined);
+      const sessionKey =
+        metaObj && 'sessionKey' in metaObj && typeof metaObj.sessionKey === 'string'
+          ? metaObj.sessionKey
+          : null;
+      const tabId =
+        metaObj && 'tabId' in metaObj && typeof metaObj.tabId === 'string' && metaObj.tabId.trim()
+          ? metaObj.tabId.trim().slice(0, 80)
+          : null;
+
       if (!user || !user.isActive) {
         ws.close(4001, 'Unauthorized');
         return;
+      }
+
+      // Evict any ghost/previous socket from the exact same user + browser tab immediately
+      if (tabId) {
+        const affectedRooms = new Set<string>();
+        for (const existing of Array.from(this.clients)) {
+          if (existing.user.id === user.id && existing.tabId === tabId) {
+            const prevRoom = existing.projectId;
+            const hadCursor = Boolean(existing.cursor);
+            existing.cursor = null;
+            existing.projectId = null;
+            this.clients.delete(existing);
+            try {
+              existing.ws.terminate();
+            } catch {
+              // ignore
+            }
+            if (prevRoom) {
+              if (hadCursor) {
+                this.broadcastCursorUpdate(prevRoom, existing, null);
+              }
+              affectedRooms.add(prevRoom);
+            }
+          }
+        }
+        for (const roomId of affectedRooms) {
+          this.broadcastPresence(roomId);
+          this.cleanupRoomIfEmpty(roomId);
+        }
       }
 
       const client: ConnectedCollabClient = {
         connectionId: crypto.randomUUID(),
         ws,
         user,
+        tabId,
+        sessionKey,
         color: pickPeerColor(user.id),
         projectId: null,
         selectedBlockId: null,
         cursor: null,
         isAlive: true,
+        lastSeenAt: Date.now(),
       };
       this.clients.add(client);
 
@@ -407,16 +467,23 @@ export class CollabHub {
 
       ws.on('pong', () => {
         client.isAlive = true;
+        client.lastSeenAt = Date.now();
       });
 
       ws.on('message', (raw) => {
+        client.isAlive = true;
+        client.lastSeenAt = Date.now();
         void this.handleClientMessage(client, raw);
       });
 
+      let disconnected = false;
       const handleDisconnect = () => {
+        if (disconnected) return;
+        disconnected = true;
         const prevProjectId = client.projectId;
         const hadCursor = Boolean(client.cursor);
         client.cursor = null;
+        client.projectId = null;
         this.clients.delete(client);
         if (prevProjectId) {
           if (hadCursor) {
@@ -432,11 +499,17 @@ export class CollabHub {
     });
 
     this.heartbeatTimer = setInterval(() => {
-      for (const client of this.clients) {
-        if (!client.isAlive) {
+      const now = Date.now();
+      for (const client of Array.from(this.clients)) {
+        const isStale =
+          !client.isAlive ||
+          client.ws.readyState !== WebSocket.OPEN ||
+          now - client.lastSeenAt > 35_000;
+        if (isStale) {
           const prevProjectId = client.projectId;
           const hadCursor = Boolean(client.cursor);
           client.cursor = null;
+          client.projectId = null;
           this.clients.delete(client);
           try {
             client.ws.terminate();
@@ -459,7 +532,7 @@ export class CollabHub {
           // ignore
         }
       }
-    }, 25_000);
+    }, 10_000);
     if (typeof this.heartbeatTimer.unref === 'function') {
       this.heartbeatTimer.unref();
     }
@@ -469,9 +542,12 @@ export class CollabHub {
     this.deps = deps;
     httpServer.on('upgrade', (req, socket, head) => {
       let pathname = '';
+      let tabId: string | null = null;
       try {
         const parsed = new URL(req.url || '/', 'http://localhost');
         pathname = parsed.pathname;
+        const rawTab = parsed.searchParams.get('tabId');
+        tabId = rawTab && rawTab.trim() ? rawTab.trim().slice(0, 80) : null;
       } catch {
         return;
       }
@@ -481,18 +557,27 @@ export class CollabHub {
 
       void (async () => {
         try {
-          const user = await deps.authenticateUpgrade(req);
+          const authRes = await deps.authenticateUpgrade(req);
+          if (socket.destroyed) return;
+          const user =
+            authRes && 'user' in authRes ? authRes.user : (authRes as StoredUserRecord | null);
+          const sessionKey =
+            authRes && 'sessionKey' in authRes && typeof authRes.sessionKey === 'string'
+              ? authRes.sessionKey
+              : null;
           if (!user || !user.isActive) {
             socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
             socket.destroy();
             return;
           }
           this.wss.handleUpgrade(req, socket, head, (ws) => {
-            this.wss.emit('connection', ws, req, user);
+            this.wss.emit('connection', ws, req, { user, sessionKey, tabId });
           });
         } catch {
           try {
-            socket.write('HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\n\r\n');
+            if (!socket.destroyed) {
+              socket.write('HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\n\r\n');
+            }
           } catch {
             // ignore
           }
@@ -523,6 +608,27 @@ export class CollabHub {
       return;
     }
     if (!parsed || typeof parsed.type !== 'string') return;
+
+    if (parsed.type === 'collab:ping') {
+      client.isAlive = true;
+      client.lastSeenAt = Date.now();
+      sendJson(client.ws, { type: 'collab:pong', ts: client.lastSeenAt });
+      return;
+    }
+
+    if (parsed.type === 'room:leave') {
+      const prev = client.projectId;
+      const hadCursor = Boolean(client.cursor);
+      client.projectId = null;
+      client.selectedBlockId = null;
+      client.cursor = null;
+      if (prev) {
+        if (hadCursor) this.broadcastCursorUpdate(prev, client, null);
+        this.broadcastPresence(prev);
+        this.cleanupRoomIfEmpty(prev);
+      }
+      return;
+    }
 
     if (parsed.type === 'room:join') {
       const projectId =
@@ -928,6 +1034,34 @@ export class CollabHub {
     }
     for (const pid of roomsToUpdate) {
       this.broadcastPresence(pid);
+    }
+  }
+
+  disconnectBySessionKey(sessionKey: string): void {
+    if (!sessionKey) return;
+    const roomsToUpdate = new Set<string>();
+    for (const client of Array.from(this.clients)) {
+      if (client.sessionKey !== sessionKey) continue;
+      const prev = client.projectId;
+      const hadCursor = Boolean(client.cursor);
+      client.cursor = null;
+      client.projectId = null;
+      this.clients.delete(client);
+      if (prev) {
+        if (hadCursor) {
+          this.broadcastCursorUpdate(prev, client, null);
+        }
+        roomsToUpdate.add(prev);
+      }
+      try {
+        client.ws.close(4002, 'Logged out');
+      } catch {
+        // ignore
+      }
+    }
+    for (const pid of roomsToUpdate) {
+      this.broadcastPresence(pid);
+      this.cleanupRoomIfEmpty(pid);
     }
   }
 

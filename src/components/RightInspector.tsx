@@ -237,7 +237,7 @@ export function RightInspector({
 
   const copyPaletteHex = (hex: string) => {
     try {
-      void navigator.clipboard?.writeText(hex);
+      navigator.clipboard?.writeText(hex)?.catch(() => {});
     } catch {
       // ignore clipboard restrictions
     }

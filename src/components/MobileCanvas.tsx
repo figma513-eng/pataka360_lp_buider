@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -12,7 +12,7 @@ import {
   ClipboardCopy,
   ClipboardPaste,
   Copy,
-  Eye,
+  GitBranch,
   GripVertical,
   Home,
   ImageOff,
@@ -22,15 +22,14 @@ import {
   MousePointer2,
   Move,
   PanelBottomOpen,
-  PenTool,
   Plus,
-  Redo2,
+  RotateCcw,
   Shapes,
   ShoppingCart,
   Smartphone,
+  Sparkles,
   Tablet,
   Trash2,
-  Undo2,
   X,
 } from 'lucide-react';
 import {
@@ -38,14 +37,17 @@ import {
   BlockType,
   BottomNavbarConfig,
   BuilderBlock,
+  BuilderProject,
   BuilderSubPage,
   CategoryJumpItem,
+  FlowScreenId,
   FnbHeroSlideItem,
   FnbMenuItem,
   InteractiveBoxItem,
   OrbitMenuItem,
   PageTheme,
   ProductBoxRevealItem,
+  ProjectFlowConfig,
   ViewportBreakpoint,
 } from '../types/builder';
 import { BLOCK_TYPE_NAMES, resolveNavbarMetrics } from '../data/presets';
@@ -105,8 +107,8 @@ import {
   PhoneNativeTopChrome,
 } from './PhoneDeviceFrame';
 import {
-  parseCssColor,
-  rgbToHex,
+  deepScanTopEdgeColor,
+  resolveTopSurfaceHexFromBlockConfig,
   sampleTopEdgePhotoColor,
 } from '../utils/mobileBrowserChrome';
 import {
@@ -190,9 +192,16 @@ import {
 import { hydrateDefaultFormFields } from './inspector/DynamicFormBuilderEditor';
 import { useUiLabel } from '../contexts/UiLabelsContext';
 import { resolveShowcaseCardUnifiedOrder } from '../utils/layerStructure';
+import { resolveProjectFlowConfig } from '../utils/flowConfig';
+import { CanvasFlowView } from './CanvasFlowView';
+import { PageRuntimeRenderer } from './PageRuntimeRenderer';
 
 interface MobileCanvasProps {
+  projectId?: string;
+  project?: BuilderProject;
+  onUpdateFlowConfig?: (updater: (prev: ProjectFlowConfig) => ProjectFlowConfig) => void;
   blocks: BuilderBlock[];
+  homeBlocks?: BuilderBlock[];
   pages?: BuilderSubPage[];
   activeSubPageId?: string | null;
   onSelectSubPage?: (pageId: string | null) => void;
@@ -291,10 +300,15 @@ interface MobileCanvasProps {
 }
 
 export function MobileCanvas({
+  projectId = '',
+  project,
+  onUpdateFlowConfig,
   blocks,
+  homeBlocks,
   pages = [],
   activeSubPageId = null,
   onSelectSubPage,
+  onAddSubPage,
   theme,
   advanceOptions,
   bottomNavbar,
@@ -353,10 +367,12 @@ export function MobileCanvas({
     width: 440,
     height: 844,
   });
-  const [editorCanvasView, setEditorCanvasView] = useState<'design' | 'ios' | 'android'>(() => {
+  const [editorCanvasView, setEditorCanvasView] = useState<'design' | 'flow' | 'ios' | 'android'>(() => {
     try {
       const saved = window.localStorage.getItem('editor_canvas_view_mode');
-      if (saved === 'ios' || saved === 'android' || saved === 'design') return saved;
+      if (saved === 'ios' || saved === 'android' || saved === 'design' || saved === 'flow') {
+        return saved;
+      }
       return 'design';
     } catch {
       return 'design';
@@ -370,6 +386,13 @@ export function MobileCanvas({
     bottomBg: theme.canvasBg || '#FFFFFF',
   });
   const [editorScrolledPastHero, setEditorScrolledPastHero] = useState(false);
+  const [activeDeviceFlowScreen, setActiveDeviceFlowScreen] = useState<FlowScreenId | null>(null);
+  const [deviceFlowSubPageId, setDeviceFlowSubPageId] = useState<string | null>(null);
+  const [replaySplashNonce, setReplaySplashNonce] = useState(0);
+  const resolvedFlowConfig = useMemo(
+    () => (project ? resolveProjectFlowConfig(project) : null),
+    [project]
+  );
   const [zoomMode, setZoomMode] = useState<'auto' | 'manual'>('auto');
   const [manualZoom, setManualZoom] = useState<number>(1);
   const [canvasAreaSize, setCanvasAreaSize] = useState<{ w: number; h: number }>({
@@ -378,12 +401,18 @@ export function MobileCanvas({
   });
   const isFixedEditorPhone =
     viewportSize.width < 576 && (editorCanvasView === 'ios' || editorCanvasView === 'android');
+  const isDesignFixedTopPhone = viewportSize.width < 576 && editorCanvasView === 'design';
+  const isInnerScrollPhone = viewportSize.width < 576;
   const hideSelectionIndicators = isFixedEditorPhone;
   const editorIosOverlayInset =
     viewportSize.width < 576 && editorCanvasView === 'ios' ? 48 : 0;
 
   useEffect(() => {
     setEditorScrolledPastHero(false);
+    if (editorCanvasView === 'design') {
+      setActiveDeviceFlowScreen(null);
+      setDeviceFlowSubPageId(null);
+    }
   }, [editorCanvasView, activeSubPageId]);
   const autoFitZoom = (() => {
     const padX = 28;
@@ -398,6 +427,10 @@ export function MobileCanvas({
     return Math.max(0.5, Math.min(1, Number(fitW.toFixed(3))));
   })();
   const zoom = zoomMode === 'auto' ? autoFitZoom : manualZoom;
+  const designPhoneHeight = Math.max(
+    640,
+    Math.floor((canvasAreaSize.h - 20) / Math.max(0.45, zoom))
+  );
   const applyManualZoom = (next: number) => {
     const clamped = Math.max(0.45, Math.min(2.5, Number(next.toFixed(2))));
     setZoomMode('manual');
@@ -443,6 +476,14 @@ export function MobileCanvas({
     button: CategoryJumpItem;
   } | null>(null);
   const [fnbPreviewQtys, setFnbPreviewQtys] = useState<Record<string, number>>({});
+  const editorTotalCartCount = useMemo(
+    () =>
+      Object.entries(fnbPreviewQtys).reduce(
+        (sum, [k, v]) => (k.startsWith('mr_amt_') ? sum : sum + (Number(v) > 0 ? Number(v) : 0)),
+        0
+      ),
+    [fnbPreviewQtys]
+  );
   const [activeConsultView, setActiveConsultView] = useState<
     null | { mode: 'consult'; block: BuilderBlock | null } | { mode: 'combined' }
   >(null);
@@ -556,8 +597,7 @@ export function MobileCanvas({
 
   useEffect(() => {
     if (!selectedId || canvasScrollNonce <= 0) return;
-    const isFixedMode =
-      viewportSize.width < 576 && (editorCanvasView === 'ios' || editorCanvasView === 'android');
+    const isFixedMode = viewportSize.width < 576;
     const container =
       isFixedMode && canvasRootRef.current ? canvasRootRef.current : scrollAreaRef.current;
     if (!container) return;
@@ -595,7 +635,7 @@ export function MobileCanvas({
 
   // Sync Mode Editor native phone top & bottom chrome colors dynamically to active canvas design
   useEffect(() => {
-    if (editorCanvasView === 'design') return;
+    if (editorCanvasView === 'design' || editorCanvasView === 'flow') return;
     let cancelled = false;
     const fallbackTop = theme.canvasBg || '#FFFFFF';
     const navMetrics = resolveNavbarMetrics(bottomNavbar);
@@ -607,60 +647,48 @@ export function MobileCanvas({
     const resolvedBottom =
       hasDockedNavbar && bottomNavbar.barBg ? bottomNavbar.barBg : theme.canvasBg || '#FFFFFF';
 
-    const rafId = window.requestAnimationFrame(() => {
+    const firstVisibleBlock =
+      blocks.find(
+        (b) =>
+          b.style?.visibility !== 'hidden' &&
+          !(b.type === 'hero_profile' && b.content.heroVariant === 'brand_bar' && b.content.heroBarRole === 'secondary')
+      ) ?? null;
+    const topPad = advanceOptions.pageTopPadding ?? (firstVisibleBlock?.style.fullBleed ? 0 : 12);
+    const configTopHex = resolveTopSurfaceHexFromBlockConfig(firstVisibleBlock, topPad);
+
+    if (configTopHex) {
+      setEditorChromeColors((prev) =>
+        prev.topBg === configTopHex && prev.bottomBg === resolvedBottom
+          ? prev
+          : { topBg: configTopHex, bottomBg: resolvedBottom }
+      );
+    }
+
+    const detectFromDom = () => {
       if (cancelled) return;
       const root = canvasRootRef.current;
-      let detectedTop: string | null = null;
+      let detectedTop: string | null = configTopHex;
       let topPhotoSrc: string | null = null;
 
       if (root) {
         const rootRect = root.getBoundingClientRect();
-        const topPad = advanceOptions.pageTopPadding ?? (blocks[0]?.style.fullBleed ? 0 : 12);
-
-        if (topPad <= 6) {
+        if (!detectedTop && topPad <= 10) {
           // Check if a hero/banner image touches the top edge of the canvas
           const imgs = Array.from(root.querySelectorAll<HTMLImageElement>('img')).filter((img) => {
             const r = img.getBoundingClientRect();
             return (
-              r.width >= rootRect.width * 0.6 &&
+              r.width >= rootRect.width * 0.55 &&
               r.height >= 48 &&
-              r.top - rootRect.top <= 18
+              r.top - rootRect.top <= 24
             );
           });
-          if (imgs.length > 0 && imgs[0].currentSrc) {
-            topPhotoSrc = imgs[0].currentSrc;
+          if (imgs.length > 0 && (imgs[0].currentSrc || imgs[0].src)) {
+            topPhotoSrc = imgs[0].currentSrc || imgs[0].src;
           }
+        }
 
-          if (!topPhotoSrc) {
-            const firstBlockEl = root.querySelector<HTMLElement>('[data-block-id]');
-            if (firstBlockEl) {
-              const bRect = firstBlockEl.getBoundingClientRect();
-              if (bRect.top - rootRect.top <= 18) {
-                const probeTargets = [
-                  firstBlockEl,
-                  firstBlockEl.firstElementChild as HTMLElement | null,
-                ].filter(Boolean) as HTMLElement[];
-                for (const el of probeTargets) {
-                  const cs = window.getComputedStyle(el);
-                  const parsed = parseCssColor(cs.backgroundColor);
-                  if (parsed && parsed.a >= 0.7) {
-                    detectedTop = rgbToHex(parsed.r, parsed.g, parsed.b);
-                    break;
-                  }
-                  if (cs.backgroundImage && cs.backgroundImage.includes('gradient(')) {
-                    const gradMatches = cs.backgroundImage.match(/rgba?\([^)]+\)|#[0-9a-fA-F]{3,8}/g);
-                    if (gradMatches && gradMatches.length > 0) {
-                      const gp = parseCssColor(gradMatches[0]);
-                      if (gp) {
-                        detectedTop = rgbToHex(gp.r, gp.g, gp.b);
-                        break;
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
+        if (!detectedTop && !topPhotoSrc) {
+          detectedTop = deepScanTopEdgeColor(root, 7);
         }
       }
 
@@ -681,11 +709,15 @@ export function MobileCanvas({
           );
         });
       }
-    });
+    };
+
+    const rafId = window.requestAnimationFrame(detectFromDom);
+    const lateTimer = window.setTimeout(detectFromDom, 140);
 
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(rafId);
+      window.clearTimeout(lateTimer);
     };
   }, [
     blocks,
@@ -748,8 +780,7 @@ export function MobileCanvas({
         return;
       }
       const stageRect = stageEl.getBoundingClientRect();
-      const isFixedScroll =
-        viewportSize.width < 576 && (editorCanvasView === 'ios' || editorCanvasView === 'android');
+      const isFixedScroll = viewportSize.width < 576;
       const clipRect =
         isFixedScroll && canvasRootRef.current
           ? canvasRootRef.current.getBoundingClientRect()
@@ -3133,6 +3164,13 @@ export function MobileCanvas({
                 preferBlockBgOverCenter: false,
               })
             : null;
+          if (cartSync && !cartSync.enabled) {
+            return (
+              <div className="w-full py-2 px-3 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 text-[10.5px] font-semibold text-slate-400 text-center">
+                Tombol Pesan disembunyikan (OFF di Pusat Atur Pesanan)
+              </div>
+            );
+          }
           const btnLabel =
             cartSync && (cartSync.hasCustomItemStyle || !block.content.label?.trim())
               ? cartSync.label
@@ -3968,6 +4006,7 @@ export function MobileCanvas({
 
         {block.type === 'training_catalog' && (
           <TrainingCatalogCard
+            blockId={block.id}
             content={block.content}
             borderRadius={s.borderRadius}
             cardBg={
@@ -3979,6 +4018,8 @@ export function MobileCanvas({
             textColor={resolvedTextColor}
             accentColor={theme.accentColor}
             align={s.align}
+            cartCheckout={cartCheckout}
+            theme={theme}
             isEditor
           />
         )}
@@ -4012,6 +4053,7 @@ export function MobileCanvas({
               theme={theme}
               resolvedTextColor={resolvedTextColor}
               childrenSlot={heroChildrenSlot}
+              cartCount={editorTotalCartCount}
               topSafeInsetPx={isHeroBanner || isHeroBrandBar ? extraTopInsetPx : 0}
               isEditorPreview
             />
@@ -4445,82 +4487,84 @@ export function MobileCanvas({
                 </div>
               )}
 
-              <div
-                data-canvas-sublayer="cart_action"
-                className={`shrink-0 flex items-center rounded-full ${
-                  !showInfo ? `w-full ${standaloneJustify}` : ''
-                }`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (interactionMode === 'pointer' && onSelectSubLayer) {
-                    onSelectSubLayer(block.id, 'cart_action');
-                  } else {
-                    onSelectBlock(block.id);
-                  }
-                }}
-              >
-                {qty > 0 && synced.linkedOrderBtn?.destination !== 'direct_wa' ? (
-                  <div
-                    style={{ borderColor: accent }}
-                    className="inline-flex items-center gap-1.5 rounded-full border bg-white px-1.5 py-1 shadow-xs"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFnbPreviewQtys((prev) => ({
-                          ...prev,
-                          [itemKey]: Math.max(0, (prev[itemKey] ?? 0) - 1),
-                        }))
-                      }
-                      className="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer"
-                      aria-label="Kurangi"
+              {synced.enabled && (
+                <div
+                  data-canvas-sublayer="cart_action"
+                  className={`shrink-0 flex items-center rounded-full ${
+                    !showInfo ? `w-full ${standaloneJustify}` : ''
+                  }`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (interactionMode === 'pointer' && onSelectSubLayer) {
+                      onSelectSubLayer(block.id, 'cart_action');
+                    } else {
+                      onSelectBlock(block.id);
+                    }
+                  }}
+                >
+                  {qty > 0 && synced.linkedOrderBtn?.destination !== 'direct_wa' ? (
+                    <div
+                      style={{ borderColor: accent }}
+                      className="inline-flex items-center gap-1.5 rounded-full border bg-white px-1.5 py-1 shadow-xs"
                     >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <span className="text-xs font-bold text-slate-900 min-w-[18px] text-center tabular-nums">
-                      {qty}
-                    </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFnbPreviewQtys((prev) => ({
+                            ...prev,
+                            [itemKey]: Math.max(0, (prev[itemKey] ?? 0) - 1),
+                          }))
+                        }
+                        className="w-6 h-6 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer"
+                        aria-label="Kurangi"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span className="text-xs font-bold text-slate-900 min-w-[18px] text-center tabular-nums">
+                        {qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFnbPreviewQtys((prev) => ({
+                            ...prev,
+                            [itemKey]: (prev[itemKey] ?? 0) + 1,
+                          }))
+                        }
+                        style={{ backgroundColor: accent, color: btnText }}
+                        className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
+                        aria-label="Tambah"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ) : (
                     <button
                       type="button"
+                      aria-label={btnLabel}
                       onClick={() =>
                         setFnbPreviewQtys((prev) => ({
                           ...prev,
                           [itemKey]: (prev[itemKey] ?? 0) + 1,
                         }))
                       }
-                      style={{ backgroundColor: accent, color: btnText }}
-                      className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
-                      aria-label="Tambah"
+                      style={actionBtnStyle}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
+                        !showInfo && !synced.iconOnly && synced.paddingX === undefined ? 'w-full' : ''
+                      }`}
                     >
-                      <Plus className="w-3 h-3" />
+                      {btnIcon !== 'none' && (
+                        <OrderButtonIcon
+                          icon={btnIcon}
+                          className="w-3.5 h-3.5 shrink-0"
+                          style={{ color: synced.iconColor }}
+                        />
+                      )}
+                      {!synced.iconOnly && <span>{btnLabel}</span>}
                     </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    aria-label={btnLabel}
-                    onClick={() =>
-                      setFnbPreviewQtys((prev) => ({
-                        ...prev,
-                        [itemKey]: (prev[itemKey] ?? 0) + 1,
-                      }))
-                    }
-                    style={actionBtnStyle}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-bold shadow-xs cursor-pointer hover:opacity-95 ${
-                      !showInfo && !synced.iconOnly && synced.paddingX === undefined ? 'w-full' : ''
-                    }`}
-                  >
-                    {btnIcon !== 'none' && (
-                      <OrderButtonIcon
-                        icon={btnIcon}
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={{ color: synced.iconColor }}
-                      />
-                    )}
-                    {!synced.iconOnly && <span>{btnLabel}</span>}
-                  </button>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
           );
         })()}
@@ -4793,7 +4837,37 @@ export function MobileCanvas({
         {(() => {
           const uc = resolveUniversalCartMeta(block, theme);
           if (!uc) return null;
+          const ucSynced = resolveStandaloneToolButtonStyle({
+            blockId: block.id,
+            blockOrderButtonId: block.content.actionOrderButtonId,
+            cartCheckout,
+            theme,
+            fallbackLabel: uc.buttonLabel,
+            fallbackBg: uc.accentColor,
+            fallbackIcon: 'shopping-cart',
+            preferBlockBgOverCenter: Boolean(block.content.universalCartAccentColor?.trim()),
+          });
           const qty = fnbPreviewQtys[uc.compositeKey] ?? 0;
+          const ucHasPad = ucSynced.paddingX !== undefined || ucSynced.paddingY !== undefined;
+          const ucBtnStyle: React.CSSProperties = {
+            backgroundColor: ucSynced.bgColor,
+            color: ucSynced.textColor,
+            ...(ucSynced.iconOnly
+              ? ucHasPad
+                ? {
+                    paddingLeft: ucSynced.paddingX ?? 8,
+                    paddingRight: ucSynced.paddingX ?? 8,
+                    paddingTop: ucSynced.paddingY ?? 8,
+                    paddingBottom: ucSynced.paddingY ?? 8,
+                  }
+                : { width: 32, height: 32, padding: 0 }
+              : {
+                  paddingLeft: ucSynced.paddingX ?? 10,
+                  paddingRight: ucSynced.paddingX ?? 10,
+                  paddingTop: ucSynced.paddingY ?? 4,
+                  paddingBottom: ucSynced.paddingY ?? 4,
+                }),
+          };
           return (
             <div
               data-canvas-sublayer="universal_cart"
@@ -4808,7 +4882,7 @@ export function MobileCanvas({
               className="mt-2 pt-2 border-t border-black/10 flex flex-wrap items-center justify-between gap-1.5 px-1 rounded-md"
             >
               <div className="min-w-0 text-left">
-                <div className="text-xs font-extrabold tabular-nums" style={{ color: uc.accentColor }}>
+                <div className="text-xs font-extrabold tabular-nums" style={{ color: ucSynced.bgColor }}>
                   {uc.price}
                 </div>
                 {uc.showUnitSold && (
@@ -4817,56 +4891,64 @@ export function MobileCanvas({
                   </div>
                 )}
               </div>
-              {qty > 0 ? (
-                <div
-                  style={{ borderColor: uc.accentColor }}
-                  className="inline-flex items-center gap-1 rounded-full border bg-white px-1 py-0.5 text-[#0F172A] shadow-xs"
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setFnbPreviewQtys((prev) => ({
-                        ...prev,
-                        [uc.compositeKey]: Math.max(0, (prev[uc.compositeKey] ?? 0) - 1),
-                      }))
-                    }
-                    className="w-5 h-5 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"
+              {ucSynced.enabled &&
+                (qty > 0 && ucSynced.destination !== 'direct_wa' ? (
+                  <div
+                    style={{ borderColor: ucSynced.bgColor }}
+                    className="inline-flex items-center gap-1 rounded-full border bg-white px-1 py-0.5 text-[#0F172A] shadow-xs"
                   >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <span className="text-[11px] font-bold min-w-[16px] text-center tabular-nums">
-                    {qty}
-                  </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFnbPreviewQtys((prev) => ({
+                          ...prev,
+                          [uc.compositeKey]: Math.max(0, (prev[uc.compositeKey] ?? 0) - 1),
+                        }))
+                      }
+                      className="w-5 h-5 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <span className="text-[11px] font-bold min-w-[16px] text-center tabular-nums">
+                      {qty}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFnbPreviewQtys((prev) => ({
+                          ...prev,
+                          [uc.compositeKey]: (prev[uc.compositeKey] ?? 0) + 1,
+                        }))
+                      }
+                      style={{ backgroundColor: ucSynced.bgColor, color: ucSynced.textColor }}
+                      className="w-5 h-5 rounded-full flex items-center justify-center cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
+                    aria-label={ucSynced.label}
                     onClick={() =>
                       setFnbPreviewQtys((prev) => ({
                         ...prev,
                         [uc.compositeKey]: (prev[uc.compositeKey] ?? 0) + 1,
                       }))
                     }
-                    style={{ backgroundColor: uc.accentColor }}
-                    className="w-5 h-5 rounded-full text-white flex items-center justify-center cursor-pointer"
+                    style={ucBtnStyle}
+                    className="inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-bold shadow-xs cursor-pointer"
                   >
-                    <Plus className="w-3 h-3" />
+                    {ucSynced.icon !== 'none' && (
+                      <OrderButtonIcon
+                        icon={ucSynced.icon}
+                        className="w-3 h-3 shrink-0"
+                        style={{ color: ucSynced.iconColor }}
+                      />
+                    )}
+                    {!ucSynced.iconOnly && <span>{ucSynced.label}</span>}
                   </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setFnbPreviewQtys((prev) => ({
-                      ...prev,
-                      [uc.compositeKey]: (prev[uc.compositeKey] ?? 0) + 1,
-                    }))
-                  }
-                  style={{ backgroundColor: uc.accentColor }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold text-white shadow-xs cursor-pointer"
-                >
-                  <ShoppingCart className="w-3 h-3" />
-                  <span>{uc.buttonLabel}</span>
-                </button>
-              )}
+                ))}
             </div>
           );
         })()}
@@ -5030,18 +5112,18 @@ export function MobileCanvas({
       onClick={() => onSelectBlock(null)}
       className="flex-1 bg-[#F0F5FA] flex flex-col overflow-hidden relative"
     >
-      {/* Workspace Toolbar: Kiri (Halaman) | Tengah (Perangkat · Mode Pointer · Riwayat) | Kanan (Zoom) */}
+      {/* Workspace Toolbar: Kiri (Halaman) | Tengah (Desain · Flow) | Kanan (iOS · Android) */}
       <div
         onClick={(e) => e.stopPropagation()}
         data-canvas-toolbar="1"
-        className="h-12 px-4 sm:px-5 bg-white border-b border-[#DCE5EF] flex items-center justify-between gap-4 text-[12px] text-slate-700 shrink-0 relative z-20"
+        className="h-12 px-4 sm:px-5 bg-white border-b border-[#DCE5EF] grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-[12px] text-slate-700 shrink-0 relative z-20"
       >
-        {/* Kiri: Navigasi Halaman */}
+        {/* Kiri: Navigasi Halaman (+ aksi Salin/Tempel kontekstual bila aktif) */}
         <div
           data-canvas-page-bar="1"
           role="group"
           aria-label="Navigasi Halaman"
-          className="flex items-center gap-1.5 min-w-0 max-w-[36%] overflow-x-auto no-scrollbar shrink"
+          className="flex items-center gap-1.5 min-w-0 max-w-full overflow-x-auto no-scrollbar justify-self-start"
         >
           <div className="inline-flex items-center gap-1 bg-slate-100/85 border border-slate-200/60 rounded-xl p-1 shrink-0">
             <button
@@ -5078,372 +5160,215 @@ export function MobileCanvas({
               </button>
             ))}
           </div>
+
+          {((onCopyBlock && selectedId) || (onPasteBlock && canPaste)) && (
+            <div className="flex items-center gap-1 shrink-0">
+              {onCopyBlock && selectedId && (
+                <button
+                  type="button"
+                  onClick={() => onCopyBlock(selectedId)}
+                  title="Salin komponen terpilih (Ctrl+C)"
+                  aria-label="Salin"
+                  className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                >
+                  <ClipboardCopy className="w-4 h-4" />
+                </button>
+              )}
+
+              {onPasteBlock && canPaste && (
+                <button
+                  type="button"
+                  onClick={onPasteBlock}
+                  title="Tempel komponen (Ctrl+V)"
+                  aria-label="Tempel"
+                  className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                >
+                  <ClipboardPaste className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Tengah: Switcher Mode Edit / Preview | Riwayat */}
+        {/* Tengah: Switcher Desain | Flow */}
         <div
-          className="flex items-center gap-3 lg:gap-4 shrink-0"
           role="group"
-          aria-label="Mode Editor dan Riwayat"
+          aria-label="Mode Kerja Kanvas (Desain & Flow)"
+          className="inline-flex items-center gap-1 bg-slate-100/85 border border-slate-200/60 rounded-xl p-1 shrink-0 justify-self-center"
         >
-          {/* Switcher Mode Edit & Mode Preview (ikon saja) */}
-          <div
-            role="tablist"
-            aria-label="Mode Editor"
-            className="inline-flex items-center gap-1 bg-slate-100/85 border border-slate-200/60 rounded-xl p-1"
+          <button
+            type="button"
+            data-editor-phone-os="design"
+            aria-pressed={!isWideViewport && editorCanvasView === 'design'}
+            onClick={() => {
+              setEditorCanvasView('design');
+              try {
+                window.localStorage.setItem('editor_canvas_view_mode', 'design');
+              } catch {
+                // ignore storage errors
+              }
+              if (isWideViewport) handleSelectPresetWidth('mobile');
+            }}
+            title="Mode Desain (kanvas memanjang ke bawah agar mudah menyusun seluruh halaman)"
+            className={`h-7 px-3 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-semibold transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+              !isWideViewport && editorCanvasView === 'design'
+                ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
+                : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+            }`}
           >
-            <button
-              type="button"
-              role="tab"
-              data-editor-mode="edit"
-              aria-selected={true}
-              aria-label="Mode Edit"
-              title="Mode Edit (susun dan ubah komponen)"
-              className="w-8 h-7 inline-flex items-center justify-center rounded-lg bg-white text-emerald-600 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70 transition-all duration-150 shrink-0 cursor-default"
-            >
-              <PenTool className="w-4 h-4 shrink-0" />
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              data-editor-mode="preview"
-              aria-selected={false}
-              aria-label="Mode Preview"
-              onClick={onOpenPreview}
-              title="Mode Preview (simulasi HP iOS & Android)"
-              className="w-8 h-7 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-white/60 transition-all duration-150 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
-            >
-              <Eye className="w-4 h-4 shrink-0" />
-            </button>
-          </div>
-
-          <span className="w-px h-5 bg-slate-200/90 shrink-0" aria-hidden="true" />
-
-          {/* Opsi Tampilan Desain: Desain (panjang ke bawah) | iOS (fix mobile) | Android (fix mobile) */}
-          <div
-            role="group"
-            aria-label="Tampilan Kanvas Editor (Desain, iOS, Android)"
-            className="inline-flex items-center gap-1 bg-slate-100/85 border border-slate-200/60 rounded-xl p-1"
-          >
-            <button
-              type="button"
-              data-editor-phone-os="design"
-              aria-pressed={!isWideViewport && editorCanvasView === 'design'}
-              onClick={() => {
-                setEditorCanvasView('design');
-                try {
-                  window.localStorage.setItem('editor_canvas_view_mode', 'design');
-                } catch {
-                  // ignore storage errors
-                }
-                if (isWideViewport) handleSelectPresetWidth('mobile');
-              }}
-              title="Mode Desain (kanvas memanjang ke bawah agar mudah menyusun seluruh halaman)"
-              className={`h-7 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-semibold transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+            <Smartphone
+              className={`w-3.5 h-3.5 shrink-0 ${
                 !isWideViewport && editorCanvasView === 'design'
-                  ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                  ? 'text-emerald-600'
+                  : 'text-current'
               }`}
-            >
-              <Smartphone
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  !isWideViewport && editorCanvasView === 'design'
-                    ? 'text-emerald-600'
-                    : 'text-current'
-                }`}
-              />
-              <span>Desain</span>
-            </button>
+            />
+            <span>Desain</span>
+          </button>
 
-            <button
-              type="button"
-              data-editor-phone-os="ios"
-              aria-pressed={!isWideViewport && editorCanvasView === 'ios'}
-              onClick={() => {
-                setEditorCanvasView('ios');
-                try {
-                  window.localStorage.setItem('editor_canvas_view_mode', 'ios');
-                } catch {
-                  // ignore storage errors
-                }
-                if (isWideViewport) handleSelectPresetWidth('mobile');
-              }}
-              title="Mode iOS (tinggi HP iPhone tetap, hanya isi halaman yang di-scroll)"
-              className={`h-7 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-semibold transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                !isWideViewport && editorCanvasView === 'ios'
-                  ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
-              }`}
-            >
-              <AppleOsGlyph className="w-3.5 h-3.5 shrink-0" />
-              <span>iOS</span>
-            </button>
-
-            <button
-              type="button"
-              data-editor-phone-os="android"
-              aria-pressed={!isWideViewport && editorCanvasView === 'android'}
-              onClick={() => {
-                setEditorCanvasView('android');
-                try {
-                  window.localStorage.setItem('editor_canvas_view_mode', 'android');
-                } catch {
-                  // ignore storage errors
-                }
-                if (isWideViewport) handleSelectPresetWidth('mobile');
-              }}
-              title="Mode Android (tinggi HP Android tetap, hanya isi halaman yang di-scroll)"
-              className={`h-7 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-semibold transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                !isWideViewport && editorCanvasView === 'android'
-                  ? 'bg-white text-emerald-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
-              }`}
-            >
-              <AndroidOsGlyph
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  !isWideViewport && editorCanvasView === 'android'
-                    ? 'text-emerald-600'
-                    : 'text-current'
-                }`}
-              />
-              <span>Android</span>
-            </button>
-          </div>
-
-          <span className="w-px h-5 bg-slate-200/90 shrink-0" aria-hidden="true" />
-
-          {/* Aksi Riwayat & Clipboard (simetris & lega) */}
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              data-toolbar-undo="1"
-              disabled={!canUndo || !onUndo}
-              onClick={() => onUndo?.()}
-              title={
-                canUndo
-                  ? `${label('canvas.toolbar.undo', 'Undo')} (Ctrl+Z)`
-                  : 'Belum ada riwayat pembatalan'
+          <button
+            type="button"
+            data-editor-phone-os="flow"
+            aria-pressed={editorCanvasView === 'flow'}
+            onClick={() => {
+              setEditorCanvasView('flow');
+              try {
+                window.localStorage.setItem('editor_canvas_view_mode', 'flow');
+              } catch {
+                // ignore storage errors
               }
-              aria-label={label('canvas.toolbar.undo', 'Undo')}
-              className={`w-8 h-8 inline-flex items-center justify-center rounded-lg transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                canUndo && onUndo
-                  ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer'
-                  : 'text-slate-300 cursor-not-allowed'
+            }}
+            title="Mode Flow (peta alur halaman, navigasi, dan order WhatsApp)"
+            className={`h-7 px-3 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-semibold transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+              editorCanvasView === 'flow'
+                ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
+                : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+            }`}
+          >
+            <GitBranch
+              className={`w-3.5 h-3.5 shrink-0 ${
+                editorCanvasView === 'flow' ? 'text-emerald-600' : 'text-current'
               }`}
-            >
-              <Undo2 className="w-4 h-4 shrink-0" />
-            </button>
-
-            <button
-              type="button"
-              data-toolbar-redo="1"
-              disabled={!canRedo || !onRedo}
-              onClick={() => onRedo?.()}
-              title={
-                canRedo
-                  ? `${label('canvas.toolbar.redo', 'Redo')} (Ctrl+Y)`
-                  : 'Belum ada riwayat ulangi'
-              }
-              aria-label={label('canvas.toolbar.redo', 'Redo')}
-              className={`w-8 h-8 inline-flex items-center justify-center rounded-lg transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                canRedo && onRedo
-                  ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer'
-                  : 'text-slate-300 cursor-not-allowed'
-              }`}
-            >
-              <Redo2 className="w-4 h-4 shrink-0" />
-            </button>
-
-            {onCopyBlock && selectedId && (
-              <button
-                type="button"
-                onClick={() => onCopyBlock(selectedId)}
-                title="Salin komponen terpilih (Ctrl+C)"
-                aria-label="Salin"
-                className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
-              >
-                <ClipboardCopy className="w-4 h-4" />
-              </button>
-            )}
-
-            {onPasteBlock && canPaste && (
-              <button
-                type="button"
-                onClick={onPasteBlock}
-                title="Tempel komponen (Ctrl+V)"
-                aria-label="Tempel"
-                className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
-              >
-                <ClipboardPaste className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+            />
+            <span>Flow</span>
+          </button>
         </div>
 
-        {/* Kanan: Zoom Terpadu Ringkas (- Auto/100% + dengan Popover Auto, Preset & Slider) */}
+        {/* Kanan: Simulasi Perangkat iOS & Android (menggantikan posisi Auto 100%) */}
         <div
-          ref={zoomMenuRef}
-          className="relative flex items-center shrink-0"
           role="group"
-          aria-label="Zoom Canvas"
+          aria-label="Simulasi Perangkat (iOS & Android)"
+          className="inline-flex items-center gap-1 bg-slate-100/85 border border-slate-200/60 rounded-xl p-1 shrink-0 justify-self-end"
         >
-          {(() => {
-            const zoomPct = Math.round(zoom * 100);
-            const sliderFill = Math.max(0, Math.min(100, ((zoomPct - 45) / (250 - 45)) * 100));
-            return (
-              <>
-                <div className="inline-flex items-center bg-slate-100/85 border border-slate-200/60 rounded-xl p-1 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => applyManualZoom(zoom - 0.1)}
-                    disabled={zoomPct <= 45}
-                    title="Perkecil tampilan kanvas"
-                    aria-label="Perkecil"
-                    className={`w-7 h-7 inline-flex items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                      zoomPct > 45
-                        ? 'text-slate-600 hover:bg-white hover:text-slate-900 cursor-pointer'
-                        : 'text-slate-300 cursor-not-allowed'
-                    }`}
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    data-zoom-menu-trigger="1"
-                    aria-expanded={isZoomMenuOpen}
-                    onClick={() => setIsZoomMenuOpen((v) => !v)}
-                    title={
-                      zoomMode === 'auto'
-                        ? `Zoom Otomatis mengikuti ukuran browser (${zoomPct}%)`
-                        : 'Atur skala zoom kanvas (Auto atau 45% – 250%)'
-                    }
-                    className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-lg text-[11.5px] font-semibold tabular-nums transition-all duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                      isZoomMenuOpen
-                        ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
-                        : 'text-slate-700 hover:bg-white/80 hover:text-slate-900'
-                    }`}
-                  >
-                    {zoomMode === 'auto' && (
-                      <span className="text-[10px] font-bold text-emerald-600">Auto</span>
-                    )}
-                    <span>{zoomPct}%</span>
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
-                        isZoomMenuOpen ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyManualZoom(zoom + 0.1)}
-                    disabled={zoomPct >= 250}
-                    title="Perbesar tampilan kanvas"
-                    aria-label="Perbesar"
-                    className={`w-7 h-7 inline-flex items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
-                      zoomPct < 250
-                        ? 'text-slate-600 hover:bg-white hover:text-slate-900 cursor-pointer'
-                        : 'text-slate-300 cursor-not-allowed'
-                    }`}
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+          <button
+            type="button"
+            data-editor-phone-os="ios"
+            aria-pressed={!isWideViewport && editorCanvasView === 'ios'}
+            onClick={() => {
+              setEditorCanvasView('ios');
+              try {
+                window.localStorage.setItem('editor_canvas_view_mode', 'ios');
+              } catch {
+                // ignore storage errors
+              }
+              if (isWideViewport) handleSelectPresetWidth('mobile');
+            }}
+            title="Mode iOS (tinggi HP iPhone tetap, hanya isi halaman yang di-scroll)"
+            className={`h-7 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-semibold transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+              !isWideViewport && editorCanvasView === 'ios'
+                ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
+                : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+            }`}
+          >
+            <AppleOsGlyph className="w-3.5 h-3.5 shrink-0" />
+            <span>iOS</span>
+          </button>
 
-                {isZoomMenuOpen && (
-                  <div
-                    data-zoom-popover="1"
-                    className="absolute right-0 top-full mt-2 w-60 bg-white border border-slate-200/90 rounded-2xl shadow-[0_12px_32px_rgba(15,23,42,0.12)] p-3 z-40"
-                  >
-                    <div className="flex items-center justify-between mb-2.5">
-                      <span className="text-[11.5px] font-semibold text-slate-700">Skala Kanvas</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setZoomMode('auto');
-                          setIsZoomMenuOpen(false);
-                        }}
-                        className="text-[11px] font-semibold text-emerald-600 hover:underline cursor-pointer"
-                      >
-                        Auto Fit
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-5 gap-1 mb-2.5">
-                      <button
-                        type="button"
-                        aria-pressed={zoomMode === 'auto'}
-                        onClick={() => {
-                          setZoomMode('auto');
-                          setIsZoomMenuOpen(false);
-                        }}
-                        className={`py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                          zoomMode === 'auto'
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
-                        }`}
-                      >
-                        Auto
-                      </button>
-                      {([0.75, 1, 1.25, 1.5] as const).map((z) => {
-                        const active = zoomMode === 'manual' && Math.abs(manualZoom - z) < 0.005;
-                        return (
-                          <button
-                            key={z}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => {
-                              applyManualZoom(z);
-                              setIsZoomMenuOpen(false);
-                            }}
-                            className={`py-1 rounded-md text-[10.5px] font-semibold tabular-nums transition-colors cursor-pointer ${
-                              active
-                                ? 'bg-[#0F172A] text-white'
-                                : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
-                            }`}
-                          >
-                            {Math.round(z * 100)}%
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-2 border-t border-[#F1F5F9]">
-                      <input
-                        type="range"
-                        min={45}
-                        max={250}
-                        step={5}
-                        value={zoomPct}
-                        aria-label="Slider Zoom Canvas (45% - 250%)"
-                        onChange={(e) => {
-                          const nextPct = Math.max(45, Math.min(250, Number(e.target.value)));
-                          applyManualZoom(nextPct / 100);
-                        }}
-                        style={{
-                          backgroundImage: `linear-gradient(to right, #0F172A 0%, #0F172A ${sliderFill}%, #E2E8F0 ${sliderFill}%, #E2E8F0 100%)`,
-                        }}
-                        className="flex-1 h-1.5 rounded-full cursor-pointer"
-                      />
-                      <span className="text-[10.5px] font-mono font-semibold text-[#0F172A] tabular-nums w-9 text-right">
-                        {zoomPct}%
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </>
-            );
-          })()}
+          <button
+            type="button"
+            data-editor-phone-os="android"
+            aria-pressed={!isWideViewport && editorCanvasView === 'android'}
+            onClick={() => {
+              setEditorCanvasView('android');
+              try {
+                window.localStorage.setItem('editor_canvas_view_mode', 'android');
+              } catch {
+                // ignore storage errors
+              }
+              if (isWideViewport) handleSelectPresetWidth('mobile');
+            }}
+            title="Mode Android (tinggi HP Android tetap, hanya isi halaman yang di-scroll)"
+            className={`h-7 px-2.5 inline-flex items-center justify-center gap-1.5 rounded-lg text-[11.5px] font-semibold transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+              !isWideViewport && editorCanvasView === 'android'
+                ? 'bg-white text-emerald-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/70'
+                : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+            }`}
+          >
+            <AndroidOsGlyph
+              className={`w-3.5 h-3.5 shrink-0 ${
+                !isWideViewport && editorCanvasView === 'android'
+                  ? 'text-emerald-600'
+                  : 'text-current'
+              }`}
+            />
+            <span>Android</span>
+          </button>
         </div>
       </div>
 
+      {/* Canvas Viewport Wrapper (non-scrolling anchor untuk Zoom mengambang di kanan HP) */}
+      <div className="relative flex-1 min-h-0 flex overflow-hidden">
       {/* Scrollable Canvas Area (Zoom scales Canvas only; tight top gap so full phone fits cleanly) */}
       <div
         ref={scrollAreaRef}
         className={`flex-1 overflow-auto px-4 ${
-          isFixedEditorPhone ? 'pt-2.5 pb-2.5' : 'pt-3 pb-10'
+          editorCanvasView === 'flow'
+            ? 'p-0'
+            : isInnerScrollPhone
+            ? 'pt-2.5 pb-2.5'
+            : 'pt-3 pb-10'
         }`}
       >
+        {editorCanvasView === 'flow' && project ? (
+          <CanvasFlowView
+            projectId={projectId || 'editor'}
+            project={project}
+            activeSubPageId={activeSubPageId}
+            zoom={zoom}
+            onUpdateFlowConfig={onUpdateFlowConfig}
+            onOpenPageDesign={(pageId) => {
+              onSelectSubPage?.(pageId);
+              setActiveDeviceFlowScreen(null);
+              setDeviceFlowSubPageId(null);
+              setEditorCanvasView('design');
+              try {
+                window.localStorage.setItem('editor_canvas_view_mode', 'design');
+              } catch {
+                // ignore storage errors
+              }
+            }}
+            onInspectScreenInDevice={(os, screenId, subPageId) => {
+              if (screenId === 'subpages' && subPageId) {
+                onSelectSubPage?.(subPageId);
+                setDeviceFlowSubPageId(subPageId);
+              } else {
+                setDeviceFlowSubPageId(null);
+              }
+              setActiveDeviceFlowScreen(screenId);
+              if (screenId === 'splash') {
+                setReplaySplashNonce((n) => n + 1);
+              }
+              setEditorCanvasView(os);
+              try {
+                window.localStorage.setItem('editor_canvas_view_mode', os);
+              } catch {
+                // ignore storage errors
+              }
+              if (isWideViewport) handleSelectPresetWidth('mobile');
+            }}
+            onAddSubPage={onAddSubPage}
+          />
+        ) : (
         <div
           ref={zoomStageRef}
           data-canvas-zoom-stage
@@ -5451,7 +5376,11 @@ export function MobileCanvas({
           style={{
             width: `${Math.round(frameWidth * zoom)}px`,
             height: `${Math.round(
-              (isFixedEditorPhone ? frameHeight : measuredFrameHeight) * zoom
+              (isFixedEditorPhone
+                ? frameHeight
+                : isDesignFixedTopPhone
+                ? designPhoneHeight
+                : measuredFrameHeight) * zoom
             )}px`,
             margin: '0 auto',
           }}
@@ -5466,6 +5395,8 @@ export function MobileCanvas({
             width: `${frameWidth}px`,
             ...(!isWideViewport && (editorCanvasView === 'ios' || editorCanvasView === 'android')
               ? { height: `${frameHeight}px` }
+              : isDesignFixedTopPhone
+              ? { height: `${designPhoneHeight}px` }
               : { minHeight: `${Math.max(640, frameHeight)}px` }),
             transform: `scale(${zoom})`,
             transformOrigin: 'top left',
@@ -5474,10 +5405,8 @@ export function MobileCanvas({
           }}
           onDragOver={(e) => {
             e.preventDefault();
-            const isFixedMode =
-              !isWideViewport && (editorCanvasView === 'ios' || editorCanvasView === 'android');
             autoScrollEdgeContainer(
-              isFixedMode ? canvasRootRef.current : scrollAreaRef.current,
+              !isWideViewport ? canvasRootRef.current : scrollAreaRef.current,
               e.clientY
             );
             setDragOverRoot(true);
@@ -5523,12 +5452,12 @@ export function MobileCanvas({
               ? 'rounded-[46px] bg-[#141821] p-[8px] border border-[#2D3548] flex flex-col'
               : editorCanvasView === 'android'
               ? 'rounded-[32px] bg-[#14171E] p-[7px] border border-[#2C3342] flex flex-col'
-              : 'rounded-[36px] bg-[#17243D] p-[7px] border border-[#223456]'
+              : 'rounded-[36px] bg-[#17243D] p-[7px] border border-[#223456] flex flex-col'
           } ${dragOverRoot ? 'ring-4 ring-[#00C98A]/40' : ''}`}
         >
-          {/* Device Header: Desktop/Wide Browser Bar, or Minimal Bezel for Long-Scroll Desain mode */}
+          {/* Device Header: Desktop/Wide Browser Bar, or Fixed Top Bezel for Tall Desain mode */}
           {isWideViewport ? (
-            <div className="h-9 px-4 bg-[#F0F5FA] border-b border-[#DCE5EF] flex items-center justify-between gap-3">
+            <div className="h-9 px-4 bg-[#F0F5FA] border-b border-[#DCE5EF] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
@@ -5542,7 +5471,7 @@ export function MobileCanvas({
               </span>
             </div>
           ) : editorCanvasView === 'design' ? (
-            <div className="pt-1.5 pb-2 flex items-center justify-center gap-2 bg-[#17243D]">
+            <div className="pt-1.5 pb-2 flex items-center justify-center gap-2 bg-[#17243D] shrink-0">
               <div className="w-12 h-1 rounded-full bg-[#2B3F66]" />
               <div className="w-1.5 h-1.5 rounded-full bg-[#2B3F66]" />
             </div>
@@ -5883,7 +5812,7 @@ export function MobileCanvas({
                     ? `relative flex-1 min-h-0 flex flex-col overflow-hidden ${
                         editorCanvasView === 'ios' ? 'rounded-[38px]' : 'rounded-[25px]'
                       }`
-                    : 'rounded-[24px] overflow-clip flex flex-col bg-white'
+                    : 'relative flex-1 min-h-0 flex flex-col overflow-hidden rounded-[28px] bg-white'
                 }
               >
                 {isFixedMobileFrame && (
@@ -5899,11 +5828,41 @@ export function MobileCanvas({
                 )}
                 <div
                   className={
-                    isFixedMobileFrame
+                    !isWideViewport
                       ? 'flex-1 min-h-0 relative overflow-hidden flex flex-col mobile-sim-viewport'
                       : 'flex flex-col'
                   }
                 >
+                  {isFixedMobileFrame && activeDeviceFlowScreen !== null && project ? (
+                    <div className="flex-1 min-h-0 relative overflow-hidden flex flex-col">
+                      <PageRuntimeRenderer
+                        key={`${projectId || 'editor'}-${activeNativeOs}-${activeDeviceFlowScreen}-${deviceFlowSubPageId ?? 'home'}`}
+                        projectId={projectId || 'editor'}
+                        project={project}
+                        mode="embedded_preview"
+                        viewportWidth={frameWidth - 16}
+                        viewportHeight={Math.max(540, frameHeight - 16)}
+                        topSafeInsetPx={editorIosOverlayInset}
+                        mobileTouchScroll={true}
+                        initialSubPageId={
+                          activeDeviceFlowScreen === 'subpages'
+                            ? deviceFlowSubPageId ?? pages[0]?.id ?? null
+                            : null
+                        }
+                        previewFlowScreen={activeDeviceFlowScreen}
+                        replaySplashNonce={replaySplashNonce}
+                        alwaysShowFloatingPreview={activeDeviceFlowScreen === 'order_popup'}
+                        onChromeColorsChange={(colors) => {
+                          setEditorChromeColors((prev) =>
+                            prev.topBg === colors.topBg && prev.bottomBg === colors.bottomBg
+                              ? prev
+                              : { topBg: colors.topBg, bottomBg: colors.bottomBg }
+                          );
+                          setEditorScrolledPastHero(Boolean(colors.scrolledPastHero));
+                        }}
+                      />
+                    </div>
+                  ) : (
                   <div
                     ref={canvasRootRef}
                     onScroll={
@@ -5941,7 +5900,7 @@ export function MobileCanvas({
                         0,
                         Math.round(
                           (e.clientY - rect.top) / Math.max(0.1, zoom) +
-                            (isFixedMobileFrame ? canvasRootRef.current.scrollTop : 0)
+                            (!isWideViewport ? canvasRootRef.current.scrollTop : 0)
                         )
                       );
                       onCursorMove({
@@ -5965,16 +5924,14 @@ export function MobileCanvas({
                           : resolvedTopPad + editorIosOverlayInset
                       }px`,
                       paddingBottom: showNavbar ? '0px' : isWideViewport ? '48px' : '32px',
-                      ...(isFixedMobileFrame
+                      ...(!isWideViewport
                         ? {}
                         : {
-                            minHeight: isWideViewport
-                              ? `${Math.max(580, frameHeight - 36)}px`
-                              : `${Math.max(600, frameHeight - 28)}px`,
+                            minHeight: `${Math.max(580, frameHeight - 36)}px`,
                           }),
                     }}
                     className={
-                      isFixedMobileFrame
+                      !isWideViewport
                         ? 'flex-1 min-h-0 overflow-y-auto overflow-x-clip no-scrollbar flex flex-col justify-between relative'
                         : 'flex flex-col justify-between relative'
                     }
@@ -6037,6 +5994,7 @@ export function MobileCanvas({
                                   offsetY={effectiveShopFloat.offsetY}
                                   bgColor={effectiveShopFloat.bgColor}
                                   actionLabel={effectiveShopFloat.actionLabel}
+                                  displayConfig={cartCheckout?.floatingCartDisplay}
                                   onClick={onOpenPreview}
                                 />
                               )}
@@ -6243,6 +6201,7 @@ export function MobileCanvas({
                                   offsetY={effectiveShopFloat.offsetY}
                                   bgColor={effectiveShopFloat.bgColor}
                                   actionLabel={effectiveShopFloat.actionLabel}
+                                  displayConfig={cartCheckout?.floatingCartDisplay}
                                   onClick={onOpenPreview}
                                 />
                               )}
@@ -6658,6 +6617,7 @@ export function MobileCanvas({
                   );
                 })()}
                   </div>
+                  )}
 
                   {/* Auto-fading 3px mobile overlay scroll indicator for fixed iOS/Android editor view */}
                 </div>
@@ -6910,6 +6870,290 @@ export function MobileCanvas({
         >
           <div className="w-0.5 h-8 rounded-full bg-white/90" />
         </div>
+        </div>
+        )}
+      </div>
+
+        {/* Floating Flow Screen Switcher di kiri HP saat mode iOS / Android (tidak ikut scroll, sinkron dengan Mode Flow) */}
+        {isFixedEditorPhone && resolvedFlowConfig && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            data-canvas-device-flow-rail="1"
+            aria-label="Layar Flow di iOS & Android"
+            className="hidden sm:flex absolute left-3.5 top-3.5 z-30 flex-col gap-1 w-[144px] bg-white/95 backdrop-blur-sm border border-[#DCE5EF] rounded-xl p-1.5 shadow-[0_4px_14px_rgba(15,23,42,0.08)]"
+          >
+            <div className="flex items-center justify-between px-1.5 py-0.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Alur {editorCanvasView === 'ios' ? 'iOS' : 'Android'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditorCanvasView('flow');
+                  try {
+                    window.localStorage.setItem('editor_canvas_view_mode', 'flow');
+                  } catch {
+                    // ignore storage errors
+                  }
+                }}
+                title="Buka Peta Flow"
+                className="text-[10px] font-semibold text-emerald-600 hover:underline cursor-pointer"
+              >
+                Peta
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveDeviceFlowScreen(null);
+                setDeviceFlowSubPageId(null);
+              }}
+              className={`w-full px-2 py-1.5 rounded-lg text-left text-[11px] font-semibold transition-colors flex items-center justify-between gap-1 cursor-pointer ${
+                activeDeviceFlowScreen === null
+                  ? 'bg-[#17243D] text-white shadow-2xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <span className="truncate">Kanvas Edit</span>
+              <span className="text-[9px] opacity-75">Edit</span>
+            </button>
+
+            <div className="h-px bg-slate-200/80 my-0.5" />
+
+            {(
+              [
+                resolvedFlowConfig.screens.splash && resolvedFlowConfig.splash.enabled
+                  ? { id: 'splash' as FlowScreenId, label: 'Splash Screen', badge: 'Auto' }
+                  : null,
+                { id: 'home' as FlowScreenId, label: 'Beranda (Live)', badge: 'Live' },
+                resolvedFlowConfig.screens.subpages && pages.length > 0
+                  ? { id: 'subpages' as FlowScreenId, label: 'Sub-Halaman', badge: `${pages.length}` }
+                  : null,
+                resolvedFlowConfig.screens.order_popup
+                  ? { id: 'order_popup' as FlowScreenId, label: 'Pop-Up Pesanan', badge: 'WA' }
+                  : null,
+                resolvedFlowConfig.screens.checkout
+                  ? { id: 'checkout' as FlowScreenId, label: 'Checkout', badge: 'Cart' }
+                  : null,
+                resolvedFlowConfig.screens.payment_method
+                  ? { id: 'payment_method' as FlowScreenId, label: 'Metode Bayar', badge: 'Pay' }
+                  : null,
+                resolvedFlowConfig.screens.payment_confirm
+                  ? { id: 'payment_confirm' as FlowScreenId, label: 'Bayar & Bukti', badge: 'Safe' }
+                  : null,
+                resolvedFlowConfig.screens.payment_success
+                  ? { id: 'payment_success' as FlowScreenId, label: 'Berhasil', badge: 'OK' }
+                  : null,
+              ].filter(Boolean) as Array<{ id: FlowScreenId; label: string; badge: string }>
+            ).map((item) => {
+              const isActive = activeDeviceFlowScreen === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveDeviceFlowScreen(item.id);
+                    if (item.id === 'subpages') {
+                      const targetId = deviceFlowSubPageId ?? activeSubPageId ?? pages[0]?.id ?? null;
+                      setDeviceFlowSubPageId(targetId);
+                    } else {
+                      setDeviceFlowSubPageId(null);
+                    }
+                    if (item.id === 'splash') {
+                      setReplaySplashNonce((n) => n + 1);
+                    }
+                  }}
+                  className={`w-full px-2 py-1.5 rounded-lg text-left text-[11px] font-semibold transition-colors flex items-center justify-between gap-1 cursor-pointer ${
+                    isActive
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <span className="truncate flex items-center gap-1">
+                    {item.id === 'splash' && <Sparkles className="w-3 h-3 shrink-0" />}
+                    <span>{item.label}</span>
+                  </span>
+                  {item.id === 'splash' && isActive ? (
+                    <RotateCcw className="w-3 h-3 shrink-0 opacity-90" />
+                  ) : (
+                    <span
+                      className={`text-[9px] px-1 py-px rounded ${
+                        isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Floating Vertical Zoom Control di kanan HP (di dalam kanvas, tidak ikut scroll pada Desain, iOS, Android & Flow) */}
+        <div
+          ref={zoomMenuRef}
+          onClick={(e) => e.stopPropagation()}
+          data-canvas-floating-zoom="1"
+          className="absolute right-3.5 top-3.5 z-30 flex flex-col items-center"
+          role="group"
+          aria-label="Zoom Canvas"
+        >
+          {(() => {
+            const zoomPct = Math.round(zoom * 100);
+            const sliderFill = Math.max(0, Math.min(100, ((zoomPct - 45) / (250 - 45)) * 100));
+            return (
+              <>
+                <div className="inline-flex flex-col items-center w-11 bg-white/95 backdrop-blur-sm border border-[#DCE5EF] rounded-xl p-1 gap-0.5 shadow-[0_4px_14px_rgba(15,23,42,0.08)]">
+                  <button
+                    type="button"
+                    onClick={() => applyManualZoom(zoom + 0.1)}
+                    disabled={zoomPct >= 250}
+                    title="Perbesar tampilan kanvas"
+                    aria-label="Perbesar"
+                    className={`w-8 h-7 inline-flex items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+                      zoomPct < 250
+                        ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer'
+                        : 'text-slate-300 cursor-not-allowed'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+
+                  <span className="w-6 h-px bg-slate-200/80" aria-hidden="true" />
+
+                  <button
+                    type="button"
+                    data-zoom-menu-trigger="1"
+                    aria-expanded={isZoomMenuOpen}
+                    onClick={() => setIsZoomMenuOpen((v) => !v)}
+                    title={
+                      zoomMode === 'auto'
+                        ? `Zoom Otomatis mengikuti ukuran browser (${zoomPct}%)`
+                        : 'Atur skala zoom kanvas (Auto atau 45% – 250%)'
+                    }
+                    className={`w-full py-1.5 px-1 inline-flex flex-col items-center justify-center gap-0.5 rounded-lg text-[10.5px] font-semibold tabular-nums transition-all duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+                      isZoomMenuOpen
+                        ? 'bg-slate-100 text-slate-900 ring-1 ring-slate-200/80'
+                        : 'text-slate-700 hover:bg-slate-100/80 hover:text-slate-900'
+                    }`}
+                  >
+                    {zoomMode === 'auto' && (
+                      <span className="text-[9px] font-bold text-emerald-600 leading-none">
+                        Auto
+                      </span>
+                    )}
+                    <span className="leading-none">{zoomPct}%</span>
+                    <ChevronDown
+                      className={`w-3 h-3 text-slate-400 transition-transform duration-150 ${
+                        isZoomMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  <span className="w-6 h-px bg-slate-200/80" aria-hidden="true" />
+
+                  <button
+                    type="button"
+                    onClick={() => applyManualZoom(zoom - 0.1)}
+                    disabled={zoomPct <= 45}
+                    title="Perkecil tampilan kanvas"
+                    aria-label="Perkecil"
+                    className={`w-8 h-7 inline-flex items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+                      zoomPct > 45
+                        ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer'
+                        : 'text-slate-300 cursor-not-allowed'
+                    }`}
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {isZoomMenuOpen && (
+                  <div
+                    data-zoom-popover="1"
+                    className="absolute right-full mr-2 top-0 w-60 bg-white border border-slate-200/90 rounded-2xl shadow-[0_12px_32px_rgba(15,23,42,0.12)] p-3 z-40"
+                  >
+                    <div className="flex items-center justify-between mb-2.5">
+                      <span className="text-[11px] font-semibold text-slate-700">Skala Kanvas</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setZoomMode('auto');
+                          setIsZoomMenuOpen(false);
+                        }}
+                        className="text-[10.5px] font-semibold text-emerald-600 hover:underline cursor-pointer"
+                      >
+                        Auto Fit
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-5 gap-1 mb-2.5">
+                      <button
+                        type="button"
+                        aria-pressed={zoomMode === 'auto'}
+                        onClick={() => {
+                          setZoomMode('auto');
+                          setIsZoomMenuOpen(false);
+                        }}
+                        className={`py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                          zoomMode === 'auto'
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                        }`}
+                      >
+                        Auto
+                      </button>
+                      {([0.75, 1, 1.25, 1.5] as const).map((z) => {
+                        const active = zoomMode === 'manual' && Math.abs(manualZoom - z) < 0.005;
+                        return (
+                          <button
+                            key={z}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              applyManualZoom(z);
+                              setIsZoomMenuOpen(false);
+                            }}
+                            className={`py-1 rounded-md text-[10.5px] font-semibold tabular-nums transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#0F172A] text-white'
+                                : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                            }`}
+                          >
+                            {Math.round(z * 100)}%
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-2 border-t border-[#F1F5F9]">
+                      <input
+                        type="range"
+                        min={45}
+                        max={250}
+                        step={5}
+                        value={zoomPct}
+                        aria-label="Slider Zoom Canvas (45% - 250%)"
+                        onChange={(e) => {
+                          const nextPct = Math.max(45, Math.min(250, Number(e.target.value)));
+                          applyManualZoom(nextPct / 100);
+                        }}
+                        style={{
+                          backgroundImage: `linear-gradient(to right, #0F172A 0%, #0F172A ${sliderFill}%, #E2E8F0 ${sliderFill}%, #E2E8F0 100%)`,
+                        }}
+                        className="flex-1 h-1.5 rounded-full cursor-pointer"
+                      />
+                      <span className="text-[10.5px] font-mono font-semibold text-[#0F172A] tabular-nums w-9 text-right">
+                        {zoomPct}%
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
       </div>
 

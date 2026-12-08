@@ -1945,35 +1945,27 @@ export function resolveItemButtonStyle(
 ): ItemOrderButtonStyle | undefined {
   const map = checkout?.itemButtonStyleMap;
   if (!map) return undefined;
+  const hasAnyField = (st?: ItemOrderButtonStyle): st is ItemOrderButtonStyle =>
+    Boolean(
+      st &&
+        (st.enabled !== undefined ||
+          st.label?.trim() ||
+          st.icon ||
+          st.iconOnly !== undefined ||
+          st.bgColor ||
+          st.textColor ||
+          st.iconColor ||
+          st.buttonPosition ||
+          st.paddingX !== undefined ||
+          st.paddingY !== undefined)
+    );
   const direct = map[itemKey];
-  if (
-    direct &&
-    (direct.label?.trim() ||
-      direct.icon ||
-      direct.iconOnly ||
-      direct.bgColor ||
-      direct.textColor ||
-      direct.iconColor ||
-      direct.buttonPosition ||
-      direct.paddingX !== undefined ||
-      direct.paddingY !== undefined)
-  ) {
+  if (hasAnyField(direct)) {
     return direct;
   }
-  if (blockIdFallback) {
+  if (blockIdFallback && blockIdFallback !== itemKey) {
     const fallback = map[blockIdFallback];
-    if (
-      fallback &&
-      (fallback.label?.trim() ||
-        fallback.icon ||
-        fallback.iconOnly ||
-        fallback.bgColor ||
-        fallback.textColor ||
-        fallback.iconColor ||
-        fallback.buttonPosition ||
-        fallback.paddingX !== undefined ||
-        fallback.paddingY !== undefined)
-    ) {
+    if (hasAnyField(fallback)) {
       return fallback;
     }
   }
@@ -2517,8 +2509,12 @@ export function extractOrderableCanvasItems(project: BuilderProject): OrderableC
         }
       } else if (
         blk.type === 'showcase_card' &&
-        (c.cardVariant === 'popout_product' || c.cardVariant === 'store_card') &&
-        c.cardEnableCart
+        !c.universalCartEnabled &&
+        (c.cardVariant === 'popout_product' ||
+          c.cardVariant === 'store_card' ||
+          Boolean(c.cardEnableCart) ||
+          Boolean(c.cardActionButtons?.primaryEnabled) ||
+          Boolean(project.cartCheckout?.itemButtonStyleMap?.[blk.id]))
       ) {
         pushItem({
           key: blk.id,
@@ -2529,10 +2525,18 @@ export function extractOrderableCanvasItems(project: BuilderProject): OrderableC
           description: c.cardSubtitle?.trim() || undefined,
           category: c.cardBadge?.trim() || undefined,
           groupTitle:
-            c.cardVariant === 'popout_product' ? 'Kartu Produk 3D' : 'Kartu Toko',
+            c.cardVariant === 'popout_product'
+              ? 'Kartu Produk 3D'
+              : c.cardVariant === 'store_card'
+              ? 'Kartu Toko'
+              : blk.label?.trim() || 'Kartu Etalase',
           ...layerFields,
           blockTypeLabel:
-            c.cardVariant === 'popout_product' ? 'Kartu Produk 3D' : 'Kartu Toko',
+            c.cardVariant === 'popout_product'
+              ? 'Kartu Produk 3D'
+              : c.cardVariant === 'store_card'
+              ? 'Kartu Toko'
+              : 'Kartu Etalase',
           locationLabel,
           blockOrderButtonId,
         });

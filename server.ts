@@ -150,6 +150,11 @@ import {
   isValidInstagramVideoUrl,
   isValidTikTokUrl,
 } from './src/utils/videoHelpers.ts';
+import {
+  createEcosystemCorsHandler,
+  isAllowlistedEcosystemOrigin,
+  mountIdeaEcosystemBackend,
+} from './src/server/ecosystem/index.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -451,11 +456,11 @@ function clearSessionCookie(req: Request, res: ExpressResponse) {
  * CSRF & Cross-Origin Mutation Guard (F-04):
  * Blocks cross-site state-changing requests to private/auth API routes.
  */
-function csrfProtectionMiddleware(
+async function csrfProtectionMiddleware(
   req: AuthenticatedRequest,
   res: ExpressResponse,
   next: NextFunction
-): void {
+): Promise<void> {
   const method = req.method.toUpperCase();
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
     return next();
@@ -468,8 +473,13 @@ function csrfProtectionMiddleware(
     return next();
   }
 
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  const isTrustedCrossOrigin = originHeader
+    ? await isAllowlistedEcosystemOrigin(originHeader)
+    : false;
+
   const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
-  if (secFetchSite === 'cross-site') {
+  if (secFetchSite === 'cross-site' && !isTrustedCrossOrigin) {
     res.status(403).json({
       error: 'Permintaan cross-site diblokir oleh kebijakan CSRF.',
       code: 'CSRF_CROSS_SITE',
@@ -483,8 +493,7 @@ function csrfProtectionMiddleware(
     : '';
   const appOrigin = resolveConfiguredAppOrigin();
   const appHost = appOrigin ? normalizeHostHeader(new URL(appOrigin).host) : '';
-  const originHeader = req.headers.origin;
-  if (typeof originHeader === 'string' && originHeader.trim()) {
+  if (originHeader && !isTrustedCrossOrigin) {
     try {
       const originHost = normalizeHostHeader(new URL(originHeader).host);
       const matchesHost = Boolean(reqHost && originHost === reqHost);
@@ -518,9 +527,11 @@ function csrfProtectionMiddleware(
     const cookies = parseCookies(req.headers.cookie);
     const cookieCsrf = cookies[CSRF_COOKIE_NAME];
     const headerCsrf = String(req.headers['x-lynk-csrf'] || '').trim();
-    const customFetchHeader = String(req.headers['x-lynk-requested-with'] || '').trim();
+    const customFetchHeader = String(
+      req.headers['x-lynk-requested-with'] || req.headers['x-requested-with'] || ''
+    ).trim();
     const csrfMatch = cookieCsrf && headerCsrf && cookieCsrf === headerCsrf;
-    if (!csrfMatch && customFetchHeader !== 'fetch') {
+    if (!csrfMatch && customFetchHeader !== 'fetch' && customFetchHeader !== 'XMLHttpRequest') {
       res.status(403).json({
         error: 'Token CSRF atau header verifikasi permintaan tidak valid.',
         code: 'CSRF_TOKEN_INVALID',
@@ -660,9 +671,10 @@ export async function createApp(options?: {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
   });
+  app.use(asyncHandler(createEcosystemCorsHandler()));
   app.use(express.json({ limit: '25mb' }));
   app.use(asyncHandler(resolveAuthMiddleware));
-  app.use(csrfProtectionMiddleware);
+  app.use(asyncHandler(csrfProtectionMiddleware));
 
   // ============================================================
   // Health Check Endpoints (Liveness + Readiness)
@@ -1112,6 +1124,8 @@ export async function createApp(options?: {
     '/api/auth/logout',
     asyncHandler(async (req: AuthenticatedRequest, res) => {
       if (req.authToken) {
+        const sessionKey = crypto.createHash('sha256').update(req.authToken).digest('hex');
+        collabHub.disconnectBySessionKey(sessionKey);
         await deleteSessionByToken(req.authToken);
       }
       clearSessionCookie(req, res);
@@ -3065,6 +3079,15 @@ export async function createApp(options?: {
       ...(ogImage ? { image: ogImage } : {}),
     };
 
+    const splashCfg = params.project.flowConfig?.splash;
+    const splashEnabled = Boolean(
+      params.project.flowConfig?.screens?.splash ?? splashCfg?.enabled
+    );
+    const initialBg = splashEnabled
+      ? splashCfg?.bgColor || params.project.theme?.accentColor || '#1F9D97'
+      : params.project.theme?.canvasBg || '#FFFFFF';
+    const initialSplashStyle = `<style>html,body{background:${escapeHtmlMeta(initialBg)};margin:0;}</style>`;
+
     const metaBlock = [
       `<title>${escapeHtmlMeta(pageTitle)}</title>`,
       `<meta name="description" content="${escapeHtmlMeta(pageDesc)}" />`,
@@ -3078,6 +3101,7 @@ export async function createApp(options?: {
       `<meta name="twitter:title" content="${escapeHtmlMeta(pageTitle)}" />`,
       `<meta name="twitter:description" content="${escapeHtmlMeta(pageDesc)}" />`,
       ogImage ? `<meta name="twitter:image" content="${escapeHtmlMeta(ogImage)}" />` : '',
+      initialSplashStyle,
       `<script type="application/ld+json">${serializeSafeInlineJson(jsonLd)}</script>`,
       `<script>window.__LYNK_LIVE_DATA__ = ${serializeSafeInlineJson({
         projectId: params.projectId,
@@ -3808,6 +3832,11 @@ export async function createApp(options?: {
     })
   );
 
+  // ============================================================
+  // IDEA Ecosystem Backend (Control Center + IDEA Design + Cross-Origin Auth Compatibility)
+  // ============================================================
+  mountIdeaEcosystemBackend(app, { getClientIp });
+
   // Unknown API routes return clean JSON 404 instead of SPA HTML
   app.all('/api/*', (_req, res) => {
     return res.status(404).json({
@@ -3959,7 +3988,8 @@ export function attachCollabToServer(
       if (!token) return null;
       const user = await getSessionUserByToken(token);
       if (!user || !user.isActive) return null;
-      return user;
+      const sessionKey = crypto.createHash('sha256').update(token).digest('hex');
+      return { user, sessionKey };
     },
     canAccessProject: async (user, projectId) => {
       const existing = await getProjectEntryById(projectId);

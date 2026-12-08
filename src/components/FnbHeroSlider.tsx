@@ -21,7 +21,11 @@ import {
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
-import { UnifiedCardActionBar } from './UnifiedCardActionBar';
+import {
+  UnifiedCardActionBar,
+  getCardButtonOverlayPositionClass,
+  isOverlayCardButtonPosition,
+} from './UnifiedCardActionBar';
 
 interface FnbHeroSliderProps {
   blockId: string;
@@ -349,9 +353,7 @@ export function FnbHeroSlider({
 
   const showHeader = content.fnbSliderShowHeader !== false;
   const showSearch = content.fnbSliderShowSearch !== false;
-  const showCart = content.fnbSliderShowCart !== false && content.fnbSliderEnableCart !== false;
   const enableDetail = content.fnbSliderEnableDetail !== false;
-  const enableCart = content.fnbSliderEnableCart !== false;
   const showDots = Boolean(content.fnbSliderShowDots);
   const dotsPos = content.fnbSliderDotsPosition ?? 'below';
   const archHeight = Math.max(140, Math.min(320, content.fnbSliderArchHeight ?? 205));
@@ -385,6 +387,8 @@ export function FnbHeroSlider({
       defaultPrimaryBg: activeItem.gradientFrom || theme.accentColor,
     }
   );
+  const enableCart = unifiedButtons.primary.enabled;
+  const showCart = content.fnbSliderShowCart !== false && enableCart;
   const activePayload: CardActionItemPayload = {
     id: activeItem.id,
     title: activeItem.title,
@@ -1009,10 +1013,15 @@ export function FnbHeroSlider({
             )}
 
             {unifiedButtons.hasVisibleButtons && (
-              <div className="pt-1 max-w-[260px] mx-auto w-full">
+              <div
+                className={`pt-1 mx-auto w-full ${
+                  unifiedButtons.primary.paddingX !== undefined ? '' : 'max-w-[260px]'
+                }`}
+              >
                 <UnifiedCardActionBar
                   buttons={unifiedButtons}
                   darkSurface
+                  isEditor={isEditor}
                   activeQty={activeQty}
                   onPrimaryClick={triggerPrimaryAction}
                   onIncQty={onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined}
@@ -1025,18 +1034,25 @@ export function FnbHeroSlider({
         )}
 
         {/* Unified Action Buttons when not expanded */}
-        {!detailOpen && unifiedButtons.hasVisibleButtons && (
-          <div className="pt-3 max-w-[260px] mx-auto w-full">
-            <UnifiedCardActionBar
-              buttons={unifiedButtons}
-              activeQty={activeQty}
-              onPrimaryClick={triggerPrimaryAction}
-              onIncQty={onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined}
-              onDecQty={onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined}
-              onSecondaryClick={triggerSecondaryAction}
-            />
-          </div>
-        )}
+        {!detailOpen &&
+          unifiedButtons.hasVisibleButtons &&
+          !isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
+            <div
+              className={`pt-3 mx-auto w-full ${
+                unifiedButtons.primary.paddingX !== undefined ? '' : 'max-w-[260px]'
+              }`}
+            >
+              <UnifiedCardActionBar
+                buttons={unifiedButtons}
+                isEditor={isEditor}
+                activeQty={activeQty}
+                onPrimaryClick={triggerPrimaryAction}
+                onIncQty={onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined}
+                onDecQty={onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined}
+                onSecondaryClick={triggerSecondaryAction}
+              />
+            </div>
+          )}
 
         {/* Optional Below Dots */}
         {showDots && dotsPos === 'below' && total > 1 && !detailOpen && (
@@ -1072,6 +1088,25 @@ export function FnbHeroSlider({
           </div>
         )}
       </div>
+      {!detailOpen &&
+        unifiedButtons.hasVisibleButtons &&
+        isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
+          <div
+            data-canvas-sublayer="fhs_cart"
+            className={getCardButtonOverlayPositionClass(unifiedButtons.buttonPosition)}
+          >
+            <UnifiedCardActionBar
+              buttons={unifiedButtons}
+              inline
+              isEditor={isEditor}
+              activeQty={activeQty}
+              onPrimaryClick={triggerPrimaryAction}
+              onIncQty={onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined}
+              onDecQty={onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined}
+              onSecondaryClick={triggerSecondaryAction}
+            />
+          </div>
+        )}
     </div>
   );
 }

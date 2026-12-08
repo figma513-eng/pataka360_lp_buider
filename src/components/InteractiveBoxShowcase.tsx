@@ -11,7 +11,11 @@ import {
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
-import { UnifiedCardActionBar } from './UnifiedCardActionBar';
+import {
+  UnifiedCardActionBar,
+  getCardButtonOverlayPositionClass,
+  isOverlayCardButtonPosition,
+} from './UnifiedCardActionBar';
 
 interface InteractiveBoxShowcaseProps {
   blockId: string;
@@ -928,27 +932,51 @@ export function InteractiveBoxShowcase({
         </div>
       )}
 
-      {/* Unified Card Action Buttons */}
-      {unifiedButtons.hasVisibleButtons && activeItem && (
-        <div
-          style={{
-            transform: addedPulse ? 'scale(0.97)' : 'scale(1)',
-            transition: 'transform 150ms ease',
-          }}
-          className={`relative z-20 px-5 pt-2.5 mx-auto w-full ${
-            unifiedButtons.primary.paddingX !== undefined ? '' : 'max-w-[270px]'
-          }`}
-        >
-          <UnifiedCardActionBar
-            buttons={unifiedButtons}
-            activeQty={activeCartQty}
-            onPrimaryClick={triggerPrimaryAction}
-            onIncQty={onIncCart ? () => onIncCart(activeItem) : undefined}
-            onDecQty={onDecCart ? () => onDecCart(activeItem) : undefined}
-            onSecondaryClick={triggerSecondaryAction}
-          />
-        </div>
-      )}
+      {/* Unified Card Action Buttons (9-direction overlay when top/middle, bottom flow otherwise) */}
+      {unifiedButtons.hasVisibleButtons &&
+        activeItem &&
+        (isOverlayCardButtonPosition(unifiedButtons.buttonPosition) ? (
+          <div
+            data-canvas-sublayer="ibs_cart"
+            style={{
+              transform: addedPulse ? 'scale(0.97)' : 'scale(1)',
+              transition: 'transform 150ms ease',
+            }}
+            className={getCardButtonOverlayPositionClass(unifiedButtons.buttonPosition)}
+          >
+            <UnifiedCardActionBar
+              buttons={unifiedButtons}
+              inline
+              isEditor={isEditor}
+              activeQty={activeCartQty}
+              onPrimaryClick={triggerPrimaryAction}
+              onIncQty={onIncCart ? () => onIncCart(activeItem) : undefined}
+              onDecQty={onDecCart ? () => onDecCart(activeItem) : undefined}
+              onSecondaryClick={triggerSecondaryAction}
+            />
+          </div>
+        ) : (
+          <div
+            data-canvas-sublayer="ibs_cart"
+            style={{
+              transform: addedPulse ? 'scale(0.97)' : 'scale(1)',
+              transition: 'transform 150ms ease',
+            }}
+            className={`relative z-20 px-5 pt-2.5 mx-auto w-full ${
+              unifiedButtons.primary.paddingX !== undefined ? '' : 'max-w-[270px]'
+            }`}
+          >
+            <UnifiedCardActionBar
+              buttons={unifiedButtons}
+              isEditor={isEditor}
+              activeQty={activeCartQty}
+              onPrimaryClick={triggerPrimaryAction}
+              onIncQty={onIncCart ? () => onIncCart(activeItem) : undefined}
+              onDecQty={onDecCart ? () => onDecCart(activeItem) : undefined}
+              onSecondaryClick={triggerSecondaryAction}
+            />
+          </div>
+        ))}
     </div>
   );
 }

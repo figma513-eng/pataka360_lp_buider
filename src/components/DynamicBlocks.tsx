@@ -13,14 +13,17 @@ import {
 } from 'lucide-react';
 import type {
   BuilderBlock,
+  ButtonIconId,
   CategoryJumpItem,
   FloatingCartDisplayConfig,
+  FloatingCartPopupStyle,
   FloatingCartPosition,
   FnbMenuItem,
   GlobalCartCheckoutConfig,
   ItemOrderButtonStyle,
   PageTheme,
 } from '../types/builder';
+import { ButtonGlyph } from './ButtonIcon';
 import { OrderButtonIcon } from './OrderButtonIcon';
 import { UnifiedCardActionBar } from './UnifiedCardActionBar';
 import {
@@ -39,6 +42,7 @@ import {
 } from '../utils/fnbHelpers';
 import { isSubLayerHidden } from '../utils/layerStructure';
 import { extractBlockSearchText } from '../utils/categoryMatching';
+import { getCategoryLineIconMeta } from '../utils/categoryIcons';
 
 export function HeroProfileCard({
   block,
@@ -49,6 +53,7 @@ export function HeroProfileCard({
   onOpenCart,
   onOpenWa,
   onOpenConsult,
+  onOpenProfile,
   isEditorPreview = false,
   topSafeInsetPx = 0,
 }: {
@@ -60,6 +65,7 @@ export function HeroProfileCard({
   onOpenCart?: () => void;
   onOpenWa?: () => void;
   onOpenConsult?: () => void;
+  onOpenProfile?: () => void;
   isEditorPreview?: boolean;
   topSafeInsetPx?: number;
 }) {
@@ -189,6 +195,10 @@ export function HeroProfileCard({
     const rightAction = c.heroBarRightAction ?? 'auto';
     const onlyWhenActive = Boolean(c.heroBarRightOnlyWhenActive);
     const isSecondary = c.heroBarRole === 'secondary';
+    const hasExplicitWa = Boolean((c.heroBarWaNumber || '').trim());
+    const rightIconId: ButtonIconId =
+      c.heroBarRightIcon || (rightAction === 'profile' ? 'store' : 'message-circle');
+    const cartIconId: ButtonIconId = c.heroBarCartIcon || 'shopping-cart';
     const barBgProps =
       s.backgroundMode === 'gradient'
         ? resolveBackgroundInlineProps(s)
@@ -198,10 +208,13 @@ export function HeroProfileCard({
       rightAction === 'cart' ||
       rightAction === 'both' ||
       (rightAction === 'auto' && cartCount > 0);
+    const showProfileBtn =
+      rightAction === 'profile' ||
+      (rightAction === 'auto' && cartCount === 0 && !hasExplicitWa);
     const showWaBtn =
       rightAction === 'wa' ||
       rightAction === 'both' ||
-      (rightAction === 'auto' && cartCount === 0);
+      (rightAction === 'auto' && cartCount === 0 && hasExplicitWa);
     const showConsultBtn = rightAction === 'consult';
     const hideRightCompletely =
       rightAction === 'none' || (onlyWhenActive && cartCount <= 0 && !isEditorPreview);
@@ -325,7 +338,7 @@ export function HeroProfileCard({
             )}
           </div>
 
-          {/* Kanan: Ikon WA / Keranjang / Konsultasi */}
+          {/* Kanan: Ikon Profil Usaha / WA / Keranjang + Angka / Konsultasi */}
           {!hideRightCompletely && (
             <div
               className={`flex items-center gap-2 shrink-0 ${
@@ -337,6 +350,26 @@ export function HeroProfileCard({
                   : undefined
               }
             >
+              {showProfileBtn && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    if (isEditorPreview) return;
+                    e.stopPropagation();
+                    if (onOpenProfile) {
+                      onOpenProfile();
+                    } else {
+                      onOpenWa?.();
+                    }
+                  }}
+                  style={{ color: barIconColor }}
+                  className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label="Profil Usaha"
+                  title="Buka Halaman Profil Usaha"
+                >
+                  <ButtonGlyph icon={rightIconId} className="w-[18px] h-[18px]" />
+                </button>
+              )}
               {showWaBtn && (
                 <button
                   type="button"
@@ -350,7 +383,7 @@ export function HeroProfileCard({
                   aria-label="WhatsApp Admin"
                   title="WhatsApp Admin"
                 >
-                  <MessageCircle className="w-[18px] h-[18px]" />
+                  <ButtonGlyph icon={rightIconId} className="w-[18px] h-[18px]" />
                 </button>
               )}
               {showConsultBtn && (
@@ -366,7 +399,7 @@ export function HeroProfileCard({
                   aria-label="Konsultasi"
                   title="Konsultasi"
                 >
-                  <MessageCircle className="w-[18px] h-[18px]" />
+                  <ButtonGlyph icon={rightIconId} className="w-[18px] h-[18px]" />
                 </button>
               )}
               {showCartBtn && (
@@ -380,13 +413,13 @@ export function HeroProfileCard({
                   style={{ color: barIconColor }}
                   className="relative w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
                   aria-label="Keranjang Belanja"
-                  title="Keranjang Belanja"
+                  title="Buka Pop-up Keranjang Belanja"
                 >
-                  <ShoppingCart className="w-[18px] h-[18px]" />
-                  {cartCount > 0 && (
+                  <ButtonGlyph icon={cartIconId} className="w-[18px] h-[18px]" />
+                  {(cartCount > 0 || (isEditorPreview && rightAction === 'cart')) && (
                     <span
                       style={{ backgroundColor: barBadgeBg }}
-                      className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full text-[10px] font-extrabold text-white flex items-center justify-center leading-none shadow-xs"
+                      className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full text-[10px] font-extrabold text-white flex items-center justify-center leading-none shadow-xs tabular-nums"
                     >
                       {cartCount}
                     </span>
@@ -752,17 +785,59 @@ export function CategoryJumpTabs({
   const c = block.content;
   const s = block.style;
   const items = c.categoryButtons ?? [];
-  const mode = c.categoryScrollMode ?? 'vertical';
-  const maxHeight = Math.max(48, Math.min(320, c.categoryMaxHeight ?? 112));
-  const activeBg = c.categoryActiveBg || theme.accentColor || '#EA580C';
-  const activeText = c.categoryActiveText || '#FFFFFF';
-  const inactiveBg = c.categoryInactiveBg || '#F1F5F9';
-  const inactiveText = c.categoryInactiveText || '#334155';
-  const radius = c.categoryRadius ?? 9999;
-  const fontSize = Math.max(10, Math.min(20, c.categoryFontSize ?? 13));
+  const variant = c.categoryVisualVariant ?? 'pill';
+  const mode =
+    c.categoryScrollMode ??
+    (variant === 'vertical_icon_card'
+      ? 'horizontal'
+      : variant === 'horizontal_icon_chip'
+      ? 'wrap'
+      : 'vertical');
+  const maxHeight = Math.max(48, Math.min(360, c.categoryMaxHeight ?? 112));
+  const activeBg =
+    c.categoryActiveBg ||
+    (variant === 'vertical_icon_card'
+      ? '#FCD35D'
+      : variant === 'horizontal_icon_chip'
+      ? '#FFF1EB'
+      : theme.accentColor || '#EA580C');
+  const activeText =
+    c.categoryActiveText ||
+    (variant === 'vertical_icon_card'
+      ? '#1F2937'
+      : variant === 'horizontal_icon_chip'
+      ? '#EA580C'
+      : '#FFFFFF');
+  const activeBorder =
+    c.categoryActiveBorderColor ||
+    (variant === 'horizontal_icon_chip' ? '#FB923C' : 'transparent');
+  const inactiveBg =
+    c.categoryInactiveBg ||
+    (variant === 'pill' ? '#F1F5F9' : '#FFFFFF');
+  const inactiveText =
+    c.categoryInactiveText ||
+    (variant === 'horizontal_icon_chip'
+      ? '#4B5563'
+      : variant === 'vertical_icon_card'
+      ? '#374151'
+      : '#334155');
+  const iconBoxBg =
+    c.categoryIconBoxBg ||
+    (variant === 'horizontal_icon_chip' ? '#F3F5F9' : '#FAFAFA');
+  const radius =
+    c.categoryRadius ??
+    (variant === 'vertical_icon_card'
+      ? 16
+      : variant === 'horizontal_icon_chip'
+      ? 14
+      : 9999);
+  const fontSize = Math.max(
+    10,
+    Math.min(20, c.categoryFontSize ?? (variant === 'pill' ? 13 : 12))
+  );
   const padX = Math.max(8, Math.min(32, c.categoryButtonPaddingX ?? 16));
   const padY = Math.max(4, Math.min(18, c.categoryButtonPaddingY ?? 8));
-  const gap = Math.max(4, Math.min(20, c.categoryGap ?? 8));
+  const gap = Math.max(4, Math.min(20, c.categoryGap ?? (variant === 'pill' ? 8 : 10)));
   const fontStack = resolveCssFontFamily(s.fontFamily) || resolveCssFontFamily(theme.fontFamily);
   const currentActiveId = activeId ?? c.categoryActiveId ?? items[0]?.id ?? null;
 
@@ -783,9 +858,12 @@ export function CategoryJumpTabs({
     );
   }
 
+  const extraShadowPad = variant === 'pill' ? {} : { paddingTop: '3px', paddingBottom: '6px', paddingLeft: '2px', paddingRight: '2px' };
+
   const containerStyle: React.CSSProperties = {
     gap: `${gap}px`,
     fontFamily: fontStack,
+    ...extraShadowPad,
     ...(mode === 'vertical'
       ? {
           maxHeight: `${maxHeight}px`,
@@ -796,7 +874,7 @@ export function CategoryJumpTabs({
       : mode === 'horizontal'
       ? {
           overflowX: 'auto',
-          paddingBottom: '4px',
+          paddingBottom: variant === 'pill' ? '4px' : '8px',
           scrollSnapType: 'x proximity',
           WebkitOverflowScrolling: 'touch',
         }
@@ -812,6 +890,167 @@ export function CategoryJumpTabs({
     >
       {items.map((btn, idx) => {
         const isOn = btn.id === currentActiveId;
+
+        if (variant === 'vertical_icon_card') {
+          const iconMeta = getCategoryLineIconMeta(btn.iconKey || 'flame');
+          const innerRadius = Math.max(8, Math.min(14, radius - 4));
+          return (
+            <button
+              key={btn.id}
+              type="button"
+              data-canvas-sublayer={`cat_${btn.id || idx}`}
+              onClick={(e) => onSelect(btn, e)}
+              style={{
+                backgroundColor: isOn ? activeBg : inactiveBg,
+                color: isOn ? activeText : inactiveText,
+                borderRadius: `${radius}px`,
+                border:
+                  isOn && activeBorder && activeBorder !== 'transparent'
+                    ? `1.5px solid ${activeBorder}`
+                    : isOn
+                    ? '1px solid transparent'
+                    : '1px solid #F1F5F9',
+                boxShadow: isOn
+                  ? '0 6px 14px rgba(15, 23, 42, 0.08)'
+                  : '0 3px 10px rgba(15, 23, 42, 0.05)',
+                padding: '6px 6px 10px',
+                minWidth: '72px',
+                fontFamily: fontStack,
+              }}
+              className="shrink-0 flex flex-col items-center justify-start cursor-pointer transition-all duration-150 hover:opacity-95 active:scale-[0.97]"
+            >
+              <span
+                style={{
+                  width: '54px',
+                  height: '54px',
+                  borderRadius: `${innerRadius}px`,
+                  backgroundColor: isOn ? '#FFFFFF' : iconBoxBg,
+                  border: isOn
+                    ? '1px solid rgba(15, 23, 42, 0.04)'
+                    : '1px solid #F1F5F9',
+                  color: isOn ? '#262626' : '#A3A3A3',
+                }}
+                className="flex items-center justify-center transition-colors duration-150 overflow-hidden"
+              >
+                {btn.image ? (
+                  <img
+                    src={btn.image}
+                    alt=""
+                    className="w-8 h-8 object-contain"
+                  />
+                ) : btn.emoji ? (
+                  <span style={{ fontSize: '25px', lineHeight: 1 }}>
+                    {btn.emoji}
+                  </span>
+                ) : (
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="28"
+                    height="28"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.65"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    dangerouslySetInnerHTML={{ __html: iconMeta.svgInner }}
+                  />
+                )}
+              </span>
+              <span
+                style={{
+                  marginTop: '8px',
+                  fontSize: `${fontSize}px`,
+                  fontWeight: s.fontWeightCss ? Number(s.fontWeightCss) : 700,
+                  lineHeight: 1.2,
+                }}
+                className="whitespace-nowrap px-0.5 text-center"
+              >
+                {btn.label}
+              </span>
+            </button>
+          );
+        }
+
+        if (variant === 'horizontal_icon_chip') {
+          const iconMeta = getCategoryLineIconMeta(btn.iconKey || 'utensils');
+          const innerRadius = Math.max(8, Math.min(12, radius - 4));
+          return (
+            <button
+              key={btn.id}
+              type="button"
+              data-canvas-sublayer={`cat_${btn.id || idx}`}
+              onClick={(e) => onSelect(btn, e)}
+              style={{
+                backgroundColor: isOn ? activeBg : inactiveBg,
+                color: isOn ? activeText : inactiveText,
+                borderRadius: `${radius}px`,
+                border: isOn
+                  ? `1.5px solid ${activeBorder !== 'transparent' ? activeBorder : '#FB923C'}`
+                  : '1px solid #F1F5F9',
+                boxShadow: isOn
+                  ? '0 3px 10px rgba(234, 88, 12, 0.10)'
+                  : '0 2px 8px rgba(15, 23, 42, 0.04)',
+                padding: '6px 14px 6px 7px',
+                minHeight: '48px',
+                gap: '9px',
+                fontFamily: fontStack,
+              }}
+              className="shrink-0 inline-flex items-center cursor-pointer transition-all duration-150 hover:opacity-95 active:scale-[0.97]"
+            >
+              <span
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: `${innerRadius}px`,
+                  backgroundColor: isOn ? 'transparent' : iconBoxBg,
+                  color: isOn ? activeText : '#64748B',
+                }}
+                className="shrink-0 flex items-center justify-center transition-colors duration-150 overflow-hidden"
+              >
+                {btn.image ? (
+                  <img
+                    src={btn.image}
+                    alt=""
+                    className="w-6 h-6 object-contain"
+                  />
+                ) : btn.emoji ? (
+                  <span style={{ fontSize: '21px', lineHeight: 1 }}>
+                    {btn.emoji}
+                  </span>
+                ) : (
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="20"
+                    height="20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    dangerouslySetInnerHTML={{ __html: iconMeta.svgInner }}
+                  />
+                )}
+              </span>
+              <span
+                style={{
+                  fontSize: `${fontSize}px`,
+                  fontWeight: s.fontWeightCss
+                    ? Number(s.fontWeightCss)
+                    : isOn
+                    ? 700
+                    : 600,
+                  lineHeight: 1.2,
+                }}
+                className="whitespace-nowrap"
+              >
+                {btn.label}
+              </span>
+            </button>
+          );
+        }
+
         return (
           <button
             key={btn.id}
@@ -829,6 +1068,7 @@ export function CategoryJumpTabs({
             }}
             className="shrink-0 whitespace-nowrap border-0 cursor-pointer transition-all hover:opacity-90 active:scale-[0.98]"
           >
+            {btn.emoji ? <span className="mr-1">{btn.emoji}</span> : null}
             {btn.label}
           </button>
         );
@@ -1473,6 +1713,12 @@ export function FnbFloatingCartCapsule({
   const safeExtraBottom = Math.max(0, Math.round(extraBottomOffset));
   const resolvedBottom = isDocked ? safeExtraBottom : safeExtraBottom + safeOffset;
 
+  const popupStyle: FloatingCartPopupStyle = displayConfig?.popupStyle ?? 'capsule';
+  const isCompactBadge = popupStyle === 'compact_badge';
+  const isLightSurface = popupStyle === 'modern_card' || popupStyle === 'outline_clean';
+  const isGlassSurface = popupStyle === 'glass';
+  const isNeonDark = popupStyle === 'neon_dark';
+
   const isOverlay = positioning === 'absolute' || positioning === 'fixed';
   const wrapperStyle: React.CSSProperties = {
     position: positioning,
@@ -1480,20 +1726,55 @@ export function FnbFloatingCartCapsule({
     zIndex: isOverlay ? 35 : 30,
     ...(isTop ? { top: `${safeOffset}px` } : { bottom: `${resolvedBottom}px` }),
     display: 'flex',
-    justifyContent: isLeft ? 'flex-start' : isRight ? 'flex-end' : 'center',
+    justifyContent: isLeft
+      ? 'flex-start'
+      : isRight || (isCompactBadge && !isLeft)
+      ? 'flex-end'
+      : 'center',
     paddingLeft: isDocked ? 0 : '14px',
     paddingRight: isDocked ? 0 : '14px',
     pointerEvents: 'none',
   };
 
+  const resolvedRadius = isDocked
+    ? '0px'
+    : popupStyle === 'modern_card' || popupStyle === 'glass' || popupStyle === 'neon_dark'
+    ? '18px'
+    : isCombinedTypes
+    ? '18px'
+    : '9999px';
+
   const buttonStyle: React.CSSProperties = {
-    backgroundColor: bgColor,
-    color: '#FFFFFF',
-    borderRadius: isDocked ? '0px' : isCombinedTypes ? '18px' : '9999px',
-    width: isLeft || isRight ? 'auto' : '100%',
-    maxWidth: isDocked ? '100%' : isLeft || isRight ? '320px' : '400px',
+    backgroundColor: isLightSurface
+      ? '#FFFFFF'
+      : isGlassSurface
+      ? 'rgba(15, 23, 42, 0.78)'
+      : isNeonDark
+      ? '#0F172A'
+      : bgColor,
+    color: isLightSurface ? '#0F172A' : '#FFFFFF',
+    borderRadius: resolvedRadius,
+    border:
+      popupStyle === 'outline_clean'
+        ? `2px solid ${bgColor}`
+        : popupStyle === 'modern_card'
+        ? '1px solid #E2E8F0'
+        : isGlassSurface
+        ? '1px solid rgba(255, 255, 255, 0.2)'
+        : isNeonDark
+        ? '1px solid rgba(255, 255, 255, 0.12)'
+        : '0',
+    backdropFilter: isGlassSurface ? 'blur(14px)' : undefined,
+    WebkitBackdropFilter: isGlassSurface ? 'blur(14px)' : undefined,
+    width: isLeft || isRight || isCompactBadge ? 'auto' : '100%',
+    maxWidth: isDocked ? '100%' : isLeft || isRight || isCompactBadge ? '320px' : '400px',
     pointerEvents: 'auto',
-    boxShadow: '0 10px 26px rgba(15, 23, 42, 0.22)',
+    boxShadow:
+      popupStyle === 'modern_card'
+        ? '0 12px 28px rgba(15, 23, 42, 0.14)'
+        : popupStyle === 'outline_clean'
+        ? '0 8px 22px rgba(15, 23, 42, 0.10)'
+        : '0 10px 26px rgba(15, 23, 42, 0.24)',
   };
 
   const leadIcon = isCombinedTypes
@@ -1534,51 +1815,132 @@ export function FnbFloatingCartCapsule({
     ? displayConfig?.combinedActionIcon
     : displayConfig?.singleActionIcon;
 
+  if (isCompactBadge) {
+    return (
+      <div style={wrapperStyle}>
+        <button
+          type="button"
+          onClick={onClick}
+          style={{
+            backgroundColor: bgColor,
+            color: '#FFFFFF',
+            borderRadius: '9999px',
+            pointerEvents: 'auto',
+            boxShadow: '0 12px 28px rgba(15, 23, 42, 0.26)',
+          }}
+          className="pl-2.5 pr-3.5 py-2 flex items-center gap-2 border border-white/20 cursor-pointer transition-transform hover:scale-[1.02] active:scale-[0.98]"
+        >
+          <span className="relative w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+            <OrderButtonIcon
+              icon={leadIcon === 'none' ? 'shopping-bag' : leadIcon}
+              className="w-4 h-4 text-white"
+            />
+            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-white text-[#0F172A] text-[10px] font-black flex items-center justify-center leading-none tabular-nums shadow-xs">
+              {count}
+            </span>
+          </span>
+          <div className="text-left leading-tight">
+            <div className="text-[10px] font-semibold text-white/85 whitespace-nowrap">
+              {resolvedActionLabel.trim() || 'Keranjang'}
+            </div>
+            {headlineAmount !== null && (
+              <div className="text-[12.5px] font-extrabold tabular-nums whitespace-nowrap">
+                {headlineAmount}
+              </div>
+            )}
+          </div>
+        </button>
+      </div>
+    );
+  }
+
+  const iconWrapStyle: React.CSSProperties = isLightSurface
+    ? { backgroundColor: `${bgColor}1A`, color: bgColor }
+    : isGlassSurface || isNeonDark
+    ? { backgroundColor: bgColor, color: '#FFFFFF' }
+    : { backgroundColor: 'rgba(255,255,255,0.2)', color: '#FFFFFF' };
+
+  const badgeTagStyle: React.CSSProperties = isLightSurface
+    ? { backgroundColor: `${bgColor}18`, color: bgColor }
+    : { backgroundColor: 'rgba(255,255,255,0.18)', color: '#FFFFFF' };
+
+  const mutedTextClass = isLightSurface ? 'text-slate-500' : 'text-white/85';
+  const usePillCta = isLightSurface || isGlassSurface || isNeonDark;
+
   return (
     <div style={wrapperStyle}>
       <button
         type="button"
         onClick={onClick}
         style={buttonStyle}
-        className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 border-0 cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
+        className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition-transform hover:scale-[1.01] active:scale-[0.99]"
       >
         <div className="flex items-center gap-2.5 min-w-0 text-left">
           {leadIcon !== 'none' && (
-            <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-              <OrderButtonIcon icon={leadIcon} className="w-4 h-4 text-white" />
+            <span
+              style={iconWrapStyle}
+              className="relative w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+            >
+              <OrderButtonIcon icon={leadIcon} className="w-4 h-4" />
+              {usePillCta && count > 0 && (
+                <span
+                  style={{ backgroundColor: bgColor, color: '#FFFFFF' }}
+                  className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-extrabold flex items-center justify-center leading-none tabular-nums ring-2 ring-white"
+                >
+                  {count}
+                </span>
+              )}
             </span>
           )}
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap leading-tight">
               {isCombinedTypes ? (
                 combinedBadgeText ? (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-bold text-white whitespace-nowrap">
+                  <span
+                    style={badgeTagStyle}
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap"
+                  >
                     {combinedBadgeText}
                   </span>
                 ) : null
               ) : isSingleType ? (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-bold text-white truncate max-w-[120px]">
+                <span
+                  style={badgeTagStyle}
+                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold truncate max-w-[120px]"
+                >
                   {activeOrderTypes[0].label}
                 </span>
               ) : null}
-              <span className="text-[11px] font-semibold text-white/90 tabular-nums whitespace-nowrap">
+              <span className={`text-[11px] font-semibold tabular-nums whitespace-nowrap ${mutedTextClass}`}>
                 {itemUnit ? `${count} ${itemUnit}` : count}
               </span>
             </div>
             {isCombinedTypes && showCombinedOrderTypes && (
-              <div className="text-[10px] font-medium text-white/85 truncate mt-0.5">
+              <div className={`text-[10px] font-medium truncate mt-0.5 ${mutedTextClass}`}>
                 {activeOrderTypes.map((t) => `${t.label} (${t.count})`).join(' · ')}
               </div>
             )}
             {headlineAmount !== null && (
-              <div className="text-[13px] font-extrabold leading-tight tabular-nums truncate mt-0.5">
+              <div
+                style={popupStyle === 'outline_clean' ? { color: bgColor } : undefined}
+                className="text-[13px] font-extrabold leading-tight tabular-nums truncate mt-0.5"
+              >
                 {headlineAmount}
               </div>
             )}
           </div>
         </div>
         {(resolvedActionLabel.trim() !== '' || resolvedActionIcon !== 'none') && (
-          <span className="inline-flex items-center gap-1 text-xs font-extrabold shrink-0 whitespace-nowrap">
+          <span
+            style={
+              usePillCta
+                ? { backgroundColor: bgColor, color: '#FFFFFF' }
+                : undefined
+            }
+            className={`inline-flex items-center gap-1 text-xs font-extrabold shrink-0 whitespace-nowrap ${
+              usePillCta ? 'px-3 py-1.5 rounded-full shadow-xs' : ''
+            }`}
+          >
             {resolvedActionLabel.trim() !== '' && <span>{resolvedActionLabel}</span>}
             {resolvedActionIcon === undefined ? (
               <Check className="w-3.5 h-3.5 shrink-0" />

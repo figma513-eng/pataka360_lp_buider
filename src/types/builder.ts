@@ -170,7 +170,14 @@ export type UniversalActionType =
 export type HeroProfileVariant = 'compact' | 'banner' | 'brand_bar';
 export type HeroBarRole = 'primary' | 'secondary';
 export type HeroBrandDisplay = 'logo_text' | 'image_only' | 'text_only';
-export type HeroBarRightAction = 'auto' | 'cart' | 'wa' | 'consult' | 'both' | 'none';
+export type HeroBarRightAction =
+  | 'auto'
+  | 'profile'
+  | 'cart'
+  | 'wa'
+  | 'consult'
+  | 'both'
+  | 'none';
 export type BottomNavbarLayoutStyle = 'bar' | 'icon_tiles' | 'curved_notch';
 export type BottomNavbarNotchAnimStyle = 'smooth' | 'elastic' | 'snappy';
 export type FloatingCartPosition =
@@ -249,12 +256,33 @@ export interface FnbHeroSlideItem {
   extraBlocks?: BuilderBlock[];
 }
 
+export type CategoryVisualVariant = 'pill' | 'vertical_icon_card' | 'horizontal_icon_chip';
+
+export type CategoryLineIconKey =
+  | 'flame'
+  | 'burger'
+  | 'pizza'
+  | 'fries'
+  | 'drink'
+  | 'coffee'
+  | 'ice_cream'
+  | 'donut'
+  | 'hotdog'
+  | 'chicken'
+  | 'utensils'
+  | 'star'
+  | 'bag'
+  | 'tag';
+
 export interface CategoryJumpItem {
   id: string;
   label: string;
   targetTitle?: string;
   isShowAll?: boolean;
   targetIds?: string[];
+  iconKey?: CategoryLineIconKey;
+  emoji?: string;
+  image?: string;
 }
 
 export type CarouselAspectRatio =
@@ -578,10 +606,33 @@ export interface ShippingNoteGroup {
   items: string[];
 }
 
-export type CourierServiceId = 'kurir_toko' | 'maxim' | 'grab' | 'gosend';
+export type CourierServiceId =
+  | 'kurir_toko'
+  | 'kurir_toko_express'
+  | 'kurir_armada_toko'
+  | 'kurir_armada_toko_express'
+  | 'reguler'
+  | 'maxim'
+  | 'grab'
+  | 'gosend';
 export type CourierBillingMode = 'seller_billed' | 'seller_cod' | 'buyer_self';
 export type CourierBillingPolicy = CourierBillingMode | 'buyer_choice';
 export type CourierFeeLabelMode = 'auto' | 'ongkir' | 'biaya_transport';
+export type LocalCourierPricingMode = 'per_kilo' | 'per_kota';
+
+export interface LocalCourierPricingConfig {
+  pricingMode?: LocalCourierPricingMode;
+  regulerEnabled?: boolean;
+  regulerBaseFare?: number;
+  regulerBaseKm?: number;
+  regulerPerKmFare?: number;
+  regulerCityFare?: number;
+  expressEnabled?: boolean;
+  expressBaseFare?: number;
+  expressBaseKm?: number;
+  expressPerKmFare?: number;
+  expressCityFare?: number;
+}
 
 export interface CourierServiceConfig {
   id: CourierServiceId;
@@ -591,6 +642,8 @@ export interface CourierServiceConfig {
   baseFare: number;
   baseKm: number;
   perKmFare: number;
+  pricingMode?: LocalCourierPricingMode;
+  flatCityFare?: number;
   maxDistanceKm?: number;
   freeShippingMinSubtotal?: number;
   localWhatsappPhone?: string;
@@ -606,6 +659,8 @@ export interface CourierEstimatorConfig {
 }
 
 export interface StoreLocationConfig {
+  enabled?: boolean;
+  shippingEstimatorEnabled?: boolean;
   lat?: number;
   lng?: number;
   address?: string;
@@ -613,6 +668,11 @@ export interface StoreLocationConfig {
   mapsUrl?: string;
   localCourierPhone?: string;
   localCourierName?: string;
+  localCourierPricing?: LocalCourierPricingConfig;
+  storeCourierEnabled?: boolean;
+  storeCourierPhone?: string;
+  storeCourierName?: string;
+  storeCourierPricing?: LocalCourierPricingConfig;
 }
 
 export interface CatalogShippingOptionConfig {
@@ -1171,6 +1231,9 @@ export interface BlockContent {
   heroBarTopOffset?: number;
   heroBarRightAction?: HeroBarRightAction;
   heroBarRightOnlyWhenActive?: boolean;
+  heroBarRightIcon?: ButtonIconId;
+  heroBarCartIcon?: ButtonIconId;
+  heroBarProfilePageId?: string;
   heroBarWaNumber?: string;
   heroBarWaMessage?: string;
   // Katalog F&B
@@ -1214,13 +1277,16 @@ export interface BlockContent {
   fnbItemOrder?: string[];
   // Tombol Kategori Lompat Judul
   categoryButtons?: CategoryJumpItem[];
+  categoryVisualVariant?: CategoryVisualVariant;
   categoryScrollMode?: CategoryScrollMode;
   categoryShowScrollbar?: boolean;
   categoryMaxHeight?: number;
   categoryActiveBg?: string;
   categoryActiveText?: string;
+  categoryActiveBorderColor?: string;
   categoryInactiveBg?: string;
   categoryInactiveText?: string;
+  categoryIconBoxBg?: string;
   categoryRadius?: number;
   categoryFontSize?: number;
   categoryButtonPaddingX?: number;
@@ -1940,6 +2006,8 @@ export type CardButtonPosition =
   | 'bottom-right';
 
 export interface ItemOrderButtonStyle {
+  /** Explicit ON/OFF visibility controlled from Pusat Atur Pesanan (overrides legacy block flags) */
+  enabled?: boolean;
   /** Custom button text shown on the product card */
   label?: string;
   /** Icon rendered inside the product order button */
@@ -2052,7 +2120,17 @@ export type FloatingCartCombinedTotalMode =
   | 'custom'
   | 'hidden';
 
+export type FloatingCartPopupStyle =
+  | 'capsule'
+  | 'modern_card'
+  | 'glass'
+  | 'compact_badge'
+  | 'neon_dark'
+  | 'outline_clean';
+
 export interface FloatingCartDisplayConfig {
+  /** Visual preset for the floating cart pop-up bar */
+  popupStyle?: FloatingCartPopupStyle;
   /** Mode Tunggal */
   singleIcon?: OrderButtonIconId;
   singleItemUnit?: string;
@@ -2069,6 +2147,64 @@ export interface FloatingCartDisplayConfig {
   combinedActionIcon?: OrderButtonIconId;
 }
 
+export type FlowMethodMode = 'wa_only' | 'wa_courier' | 'app_payment' | 'flexible';
+
+export type FlowScreenId =
+  | 'splash'
+  | 'home'
+  | 'subpages'
+  | 'order_popup'
+  | 'checkout'
+  | 'payment_method'
+  | 'payment_confirm'
+  | 'payment_success';
+
+export interface SplashScreenConfig {
+  enabled: boolean;
+  title: string;
+  subtitle: string;
+  bgColor: string;
+  bgGradientTo?: string;
+  textColor: string;
+  logoUrl?: string;
+  heroImageUrl?: string;
+  durationMs: number;
+  oncePerSession: boolean;
+  skipWhenTransactionActive: boolean;
+}
+
+export interface FlowPaymentMethodItem {
+  id: string;
+  type: 'bank_transfer' | 'qris' | 'ewallet' | 'cod' | 'wa_confirm';
+  label: string;
+  bankOrProvider?: string;
+  accountName?: string;
+  accountNumber?: string;
+  qrisImageUrl?: string;
+  instructions?: string;
+  enabled: boolean;
+}
+
+export interface ProjectFlowConfig {
+  method: FlowMethodMode;
+  screens: {
+    splash: boolean;
+    subpages: boolean;
+    order_popup: boolean;
+    checkout: boolean;
+    payment_method: boolean;
+    payment_confirm: boolean;
+    payment_success: boolean;
+  };
+  splash: SplashScreenConfig;
+  paymentMethods: FlowPaymentMethodItem[];
+  paymentConfirmTitle?: string;
+  paymentConfirmNote?: string;
+  successTitle?: string;
+  successSubtitle?: string;
+  successBackLabel?: string;
+}
+
 export interface BuilderProject {
   title: string;
   theme: PageTheme;
@@ -2080,6 +2216,7 @@ export interface BuilderProject {
   adsConfig?: ProjectAdsConfig;
   whatsappCenter?: WhatsappCenterConfig;
   cartCheckout?: GlobalCartCheckoutConfig;
+  flowConfig?: ProjectFlowConfig;
 }
 
 export interface ProjectRecord {

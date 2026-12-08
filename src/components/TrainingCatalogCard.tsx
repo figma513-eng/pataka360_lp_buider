@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import {
   BlockContent,
+  GlobalCartCheckoutConfig,
+  PageTheme,
   TextAlign,
 } from '../types/builder';
 import {
@@ -21,8 +23,11 @@ import {
   resolveTrainingFormFields,
 } from '../utils/cartHelpers';
 import { formatRichHtmlWithSpacing } from '../utils/richTextHelpers';
+import { resolveStandaloneToolButtonStyle } from '../utils/cardActionResolver';
+import { OrderButtonIcon } from './OrderButtonIcon';
 
 interface TrainingCatalogCardProps {
+  blockId?: string;
   content: BlockContent;
   borderRadius: number;
   cardBg: string;
@@ -31,10 +36,13 @@ interface TrainingCatalogCardProps {
   accentColor: string;
   align?: TextAlign;
   isEditor?: boolean;
+  cartCheckout?: GlobalCartCheckoutConfig;
+  theme?: PageTheme;
   onTrackWaClick?: (label: string, href: string, orderValue?: number) => void;
 }
 
 export function TrainingCatalogCard({
+  blockId,
   content,
   borderRadius,
   cardBg,
@@ -43,6 +51,8 @@ export function TrainingCatalogCard({
   accentColor,
   align = 'left',
   isEditor = false,
+  cartCheckout,
+  theme,
   onTrackWaClick,
 }: TrainingCatalogCardProps) {
   const programs = content.trainingPrograms ?? [];
@@ -94,7 +104,20 @@ export function TrainingCatalogCard({
     formEntries,
   });
 
-  const waLabel = content.trainingWaButtonLabel?.trim() || 'Konsultasi via WhatsApp';
+  const syncedBtn = blockId
+    ? resolveStandaloneToolButtonStyle({
+        blockId,
+        itemId: activeProgram?.id,
+        blockOrderButtonId: content.cardActionButtons?.orderButtonId,
+        cartCheckout,
+        theme,
+        fallbackLabel: content.trainingWaButtonLabel?.trim() || 'Konsultasi via WhatsApp',
+        fallbackBg: '#059669',
+        fallbackTextColor: '#FFFFFF',
+        fallbackIcon: 'message-circle',
+      })
+    : null;
+  const waLabel = syncedBtn?.label || content.trainingWaButtonLabel?.trim() || 'Konsultasi via WhatsApp';
   const expandLabel = content.trainingExpandLabel?.trim() || 'Selengkapnya';
   const collapseLabel = content.trainingCollapseLabel?.trim() || 'Tutup Detail';
 
@@ -590,50 +613,105 @@ export function TrainingCatalogCard({
               </div>
             )}
 
-            {/* Tombol Konsultasi via WA */}
-            {isEditor ? (
-              <div className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm">
-                <MessageCircle className="w-4 h-4 shrink-0" />
-                <span>{waLabel}</span>
-              </div>
-            ) : (
-              <a
-                href={waUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-wa-tracked="1"
-                onClick={(e) => {
-                  const missingField = formFields.find(
-                    (f) => f.required && !(formValues[f.id] ?? '').trim()
-                  );
-                  if (missingField) {
-                    e.preventDefault();
-                    setValidationError(`Mohon lengkapi kolom wajib: ${missingField.label}`);
-                    return;
-                  }
-                  if (
-                    checklistRequired &&
-                    checklistItems.length > 0 &&
-                    checkedList.length < checklistItems.length
-                  ) {
-                    e.preventDefault();
-                    setValidationError(
-                      `Mohon centang seluruh checklist wajib (${content.trainingChecklistTitle?.trim() || 'Checklist Syarat Berkas'}).`
-                    );
-                    return;
-                  }
-                  setValidationError('');
-                  const rawNum = activeProgram?.price
-                    ? Number(String(activeProgram.price).replace(/[^\d]/g, ''))
-                    : 0;
-                  onTrackWaClick?.(waLabel, waUrl, rawNum > 0 ? rawNum : undefined);
-                }}
-                className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
-              >
-                <MessageCircle className="w-4 h-4 shrink-0" />
-                <span>{waLabel}</span>
-              </a>
-            )}
+            {/* Tombol Konsultasi / Pesan Terkoneksi Pusat Atur Pesanan */}
+            {(!syncedBtn || syncedBtn.enabled) && (() => {
+              const btnBg = syncedBtn?.bgColor || '#059669';
+              const btnFg = syncedBtn?.textColor || '#FFFFFF';
+              const btnIconColor = syncedBtn?.iconColor || btnFg;
+              const btnIcon = syncedBtn?.icon ?? 'message-circle';
+              const isIconOnly = Boolean(syncedBtn?.iconOnly);
+              const btnJustify =
+                syncedBtn?.buttonPosition?.endsWith('-left')
+                  ? 'justify-start'
+                  : syncedBtn?.buttonPosition?.endsWith('-right')
+                  ? 'justify-end'
+                  : 'justify-center';
+              const btnInlineStyle: React.CSSProperties = {
+                backgroundColor: btnBg,
+                color: btnFg,
+                ...(isIconOnly
+                  ? {
+                      width: syncedBtn?.paddingX !== undefined ? undefined : 38,
+                      height: syncedBtn?.paddingY !== undefined ? undefined : 38,
+                      paddingLeft: syncedBtn?.paddingX,
+                      paddingRight: syncedBtn?.paddingX,
+                      paddingTop: syncedBtn?.paddingY,
+                      paddingBottom: syncedBtn?.paddingY,
+                    }
+                  : {
+                      paddingLeft: syncedBtn?.paddingX ?? 16,
+                      paddingRight: syncedBtn?.paddingX ?? 16,
+                      paddingTop: syncedBtn?.paddingY ?? 10,
+                      paddingBottom: syncedBtn?.paddingY ?? 10,
+                    }),
+              };
+              const widthCls =
+                isIconOnly || syncedBtn?.paddingX !== undefined
+                  ? 'inline-flex rounded-full'
+                  : 'w-full flex rounded-xl';
+              const innerContent = (
+                <>
+                  {btnIcon !== 'none' && (
+                    <OrderButtonIcon
+                      icon={btnIcon}
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: btnIconColor }}
+                    />
+                  )}
+                  {!isIconOnly && <span>{waLabel}</span>}
+                </>
+              );
+              return (
+                <div className={`w-full flex ${btnJustify}`}>
+                  {isEditor ? (
+                    <div
+                      style={btnInlineStyle}
+                      className={`${widthCls} text-xs font-bold items-center justify-center gap-2 shadow-sm`}
+                    >
+                      {innerContent}
+                    </div>
+                  ) : (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-wa-tracked="1"
+                      aria-label={waLabel}
+                      onClick={(e) => {
+                        const missingField = formFields.find(
+                          (f) => f.required && !(formValues[f.id] ?? '').trim()
+                        );
+                        if (missingField) {
+                          e.preventDefault();
+                          setValidationError(`Mohon lengkapi kolom wajib: ${missingField.label}`);
+                          return;
+                        }
+                        if (
+                          checklistRequired &&
+                          checklistItems.length > 0 &&
+                          checkedList.length < checklistItems.length
+                        ) {
+                          e.preventDefault();
+                          setValidationError(
+                            `Mohon centang seluruh checklist wajib (${content.trainingChecklistTitle?.trim() || 'Checklist Syarat Berkas'}).`
+                          );
+                          return;
+                        }
+                        setValidationError('');
+                        const rawNum = activeProgram?.price
+                          ? Number(String(activeProgram.price).replace(/[^\d]/g, ''))
+                          : 0;
+                        onTrackWaClick?.(waLabel, waUrl, rawNum > 0 ? rawNum : undefined);
+                      }}
+                      style={btnInlineStyle}
+                      className={`${widthCls} text-xs font-bold items-center justify-center gap-2 shadow-sm hover:opacity-95 transition-opacity`}
+                    >
+                      {innerContent}
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

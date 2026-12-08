@@ -427,6 +427,8 @@ export const SECTION_ICONS: Record<string, React.ReactNode> = {
   'hero-profil-kompak': <UserCheck className="w-4 h-4" strokeWidth={1.85} />,
   'hero-profil-banner': <PanelTop className="w-4 h-4" strokeWidth={1.85} />,
   'tombol-kategori-scroll': <Tags className="w-4 h-4" strokeWidth={1.85} />,
+  'kategori-kartu-ikon-vertikal': <LayoutGrid className="w-4 h-4" strokeWidth={1.85} />,
+  'kategori-kartu-ikon-horizontal': <Grid3X3 className="w-4 h-4" strokeWidth={1.85} />,
   'row-slide-horizontal': <Columns3 className="w-4 h-4" strokeWidth={1.85} />,
   'slide-produk-fnb': <Coffee className="w-4 h-4" strokeWidth={1.85} />,
   'slide-kuliner-putar': <Disc3 className="w-4 h-4" strokeWidth={1.85} />,

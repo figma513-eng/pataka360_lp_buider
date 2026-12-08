@@ -7,6 +7,7 @@ import type {
   CourierFeeLabelMode,
   CourierServiceConfig,
   CourierServiceId,
+  LocalCourierPricingConfig,
   StoreLocationConfig,
 } from '../types/builder';
 
@@ -27,53 +28,53 @@ export function getStoreLocationMeta(
       return {
         title: 'Titik Lokasi Dapur / Outlet',
         subtitle:
-          'Digunakan untuk menghitung jarak rute, estimasi ongkir antar makanan, dan titik jemput kurir instan.',
+          'Biar jarak, perkiraan ongkir antar makanan, dan titik jemput kurir instan langsung pas.',
         pinLabel: 'Lokasi Dapur / Outlet',
         defaultFeeLabel: 'Ongkir',
         localCourierLabel: 'Kurir Outlet / Antar Sendiri',
-        localCourierSubtitle: 'Diantar langsung oleh kurir outlet',
+        localCourierSubtitle: 'Diantar langsung sama kurir outlet',
       };
     case 'produk_jasa':
     case 'produk_layanan':
       return {
         title: 'Titik Basecamp / Workshop',
         subtitle:
-          'Digunakan untuk menghitung jarak kunjungan dan estimasi biaya transport teknisi/petugas ke lokasi pelanggan.',
+          'Biar jarak kunjungan & perkiraan transport teknisi ke lokasi pembeli langsung pas.',
         pinLabel: 'Basecamp / Workshop',
         defaultFeeLabel: 'Biaya Transport',
         localCourierLabel: 'Petugas / Teknisi Sendiri',
-        localCourierSubtitle: 'Kunjungan langsung dari basecamp',
+        localCourierSubtitle: 'Datang langsung dari basecamp',
       };
     case 'produk_pelatihan':
       return {
-        title: 'Titik Lokasi Studio / Tempat Pelatihan',
+        title: 'Titik Lokasi Studio / Pelatihan',
         subtitle:
-          'Opsional — digunakan jika ada pengiriman modul fisik atau kunjungan trainer ke lokasi peserta.',
+          'Opsional — nyalain kalau ada kirim modul fisik atau kunjungan trainer ke lokasi peserta.',
         pinLabel: 'Lokasi Pelatihan',
         defaultFeeLabel: 'Biaya Transport',
         localCourierLabel: 'Kurir / Transport Internal',
-        localCourierSubtitle: 'Pengiriman modul atau kunjungan langsung',
+        localCourierSubtitle: 'Kirim modul atau datang langsung',
       };
     case 'produk_digital':
       return {
         title: 'Titik Lokasi Usaha (Opsional)',
         subtitle:
-          'Opsional — aktifkan jika sewaktu-waktu mengirim paket fisik, merchandise, atau kunjungan klien.',
+          'Opsional — nyalain kalau sewaktu-waktu kirim paket fisik, merchandise, atau ketemu klien.',
         pinLabel: 'Lokasi Usaha',
         defaultFeeLabel: 'Ongkir',
         localCourierLabel: 'Kurir Internal',
-        localCourierSubtitle: 'Pengiriman langsung dari lokasi usaha',
+        localCourierSubtitle: 'Dikirim langsung dari lokasi usahamu',
       };
     case 'belanja_fisik':
     default:
       return {
         title: 'Titik Lokasi Toko',
         subtitle:
-          'Digunakan untuk menghitung jarak rute, estimasi ongkir kurir instan (GoSend, Grab, Maxim), dan titik jemput.',
+          'Biar jarak rute, perkiraan ongkir (GoSend, Grab, Maxim), dan titik jemput kurir langsung pas.',
         pinLabel: 'Lokasi Toko Penjual',
         defaultFeeLabel: 'Ongkir',
         localCourierLabel: 'Kurir Toko / Antar Sendiri',
-        localCourierSubtitle: 'Diantar langsung oleh kurir toko',
+        localCourierSubtitle: 'Diantar langsung sama kurir toko',
       };
   }
 }
@@ -85,6 +86,358 @@ export function resolveCourierFeeLabel(
   if (mode === 'ongkir') return 'Ongkir';
   if (mode === 'biaya_transport') return 'Biaya Transport';
   return getStoreLocationMeta(businessCategory).defaultFeeLabel;
+}
+
+export const DEFAULT_LOCAL_COURIER_PRICING: Required<LocalCourierPricingConfig> = {
+  pricingMode: 'per_kilo',
+  regulerEnabled: true,
+  regulerBaseFare: 7000,
+  regulerBaseKm: 2,
+  regulerPerKmFare: 2000,
+  regulerCityFare: 10000,
+  expressEnabled: true,
+  expressBaseFare: 12000,
+  expressBaseKm: 2,
+  expressPerKmFare: 3000,
+  expressCityFare: 18000,
+};
+
+export function resolveLocalCourierPricingFromRaw(
+  raw?: LocalCourierPricingConfig
+): Required<LocalCourierPricingConfig> {
+  const pickNum = (val: unknown, fallback: number, max?: number) => {
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      const safe = Math.max(0, Math.round(val));
+      return typeof max === 'number' ? Math.min(max, safe) : safe;
+    }
+    return fallback;
+  };
+  return {
+    pricingMode: raw?.pricingMode === 'per_kota' ? 'per_kota' : 'per_kilo',
+    regulerEnabled: raw?.regulerEnabled !== false,
+    regulerBaseFare: pickNum(raw?.regulerBaseFare, DEFAULT_LOCAL_COURIER_PRICING.regulerBaseFare),
+    regulerBaseKm: pickNum(raw?.regulerBaseKm, DEFAULT_LOCAL_COURIER_PRICING.regulerBaseKm, 50),
+    regulerPerKmFare: pickNum(raw?.regulerPerKmFare, DEFAULT_LOCAL_COURIER_PRICING.regulerPerKmFare),
+    regulerCityFare: pickNum(raw?.regulerCityFare, DEFAULT_LOCAL_COURIER_PRICING.regulerCityFare),
+    expressEnabled: raw?.expressEnabled !== false,
+    expressBaseFare: pickNum(raw?.expressBaseFare, DEFAULT_LOCAL_COURIER_PRICING.expressBaseFare),
+    expressBaseKm: pickNum(raw?.expressBaseKm, DEFAULT_LOCAL_COURIER_PRICING.expressBaseKm, 50),
+    expressPerKmFare: pickNum(raw?.expressPerKmFare, DEFAULT_LOCAL_COURIER_PRICING.expressPerKmFare),
+    expressCityFare: pickNum(raw?.expressCityFare, DEFAULT_LOCAL_COURIER_PRICING.expressCityFare),
+  };
+}
+
+export function resolveLocalCourierPricing(
+  storeLocation?: StoreLocationConfig
+): Required<LocalCourierPricingConfig> {
+  return resolveLocalCourierPricingFromRaw(storeLocation?.localCourierPricing);
+}
+
+export function resolveStoreCourierPricing(
+  storeLocation?: StoreLocationConfig
+): Required<LocalCourierPricingConfig> {
+  return resolveLocalCourierPricingFromRaw(storeLocation?.storeCourierPricing);
+}
+
+export interface RegionalOjolPerKmInfo {
+  regionProfile: RegionalTariffProfile;
+  cityLabel: string;
+  gojek: { baseFare: number; baseKm: number; perKmFare: number };
+  grab: { baseFare: number; baseKm: number; perKmFare: number };
+  maxim: { baseFare: number; baseKm: number; perKmFare: number };
+}
+
+/**
+ * Mengembalikan info acuan tarif per-km Gojek, Grab, dan Maxim sesuai kota/kabupaten toko.
+ */
+export function getRegionalOjolPerKmInfo(address?: string): RegionalOjolPerKmInfo {
+  const regionProfile = detectRegionalTariffProfile(address);
+  const round500 = (val: number) => Math.max(0, Math.round(val / 500) * 500);
+  const round100 = (val: number) => Math.max(500, Math.round(val / 100) * 100);
+  const mult = regionProfile.multiplier;
+
+  return {
+    regionProfile,
+    cityLabel: regionProfile.detectedCity || regionProfile.zoneLabel,
+    gojek: {
+      baseFare: round500(13000 * mult),
+      baseKm: 2,
+      perKmFare: round100(3000 * mult),
+    },
+    grab: {
+      baseFare: round500(12000 * mult),
+      baseKm: 2,
+      perKmFare: round100(2800 * mult),
+    },
+    maxim: {
+      baseFare: round500(8900 * mult),
+      baseKm: 2,
+      perKmFare: round100(2200 * mult),
+    },
+  };
+}
+
+export type RegionalTariffZoneId = 'zona_2_jabodetabek' | 'zona_1_kota_besar' | 'zona_1_kabupaten' | 'zona_3_timur';
+
+export interface RegionalTariffProfile {
+  zoneId: RegionalTariffZoneId;
+  zoneLabel: string;
+  detectedCity: string | null;
+  multiplier: number;
+  regulerBaseAdjustment: number;
+  note: string;
+}
+
+/**
+ * Deteksi otomatis Kota/Kabupaten dari alamat Google Maps toko dan petakan ke Zona Tarif Indonesia
+ * (mengacu pola zona Kemenhub KP 564/2022 & profil tarif ojol/ekspedisi per kota/kabupaten).
+ */
+export function detectRegionalTariffProfile(address?: string): RegionalTariffProfile {
+  const raw = (address || '').trim();
+  if (!raw) {
+    return {
+      zoneId: 'zona_1_kota_besar',
+      zoneLabel: 'Zona I (Standar Kota Besar)',
+      detectedCity: null,
+      multiplier: 1,
+      regulerBaseAdjustment: 0,
+      note: 'Menggunakan acuan tarif standar kota besar. Simpan lokasi usaha agar zona kota/kabupaten terdeteksi otomatis.',
+    };
+  }
+
+  // Extract explicit "Kota ..." or "Kabupaten ..." / "Kab. ..." from address
+  const cityMatch = raw.match(/\b((?:Kota|Kabupaten|Kab\.)\s+[A-Za-z][A-Za-z\s.'-]{1,36}?)(?=,|\s+\d{5}|$)/i);
+  const lower = raw.toLowerCase();
+
+  let detectedCity: string | null = cityMatch ? cityMatch[1].replace(/\s+/g, ' ').trim() : null;
+
+  // Zona II: Jabodetabek
+  const jabodetabekMatches: [RegExp, string][] = [
+    [/jakarta\s+pusat|jakarta\s+selatan|jakarta\s+barat|jakarta\s+timur|jakarta\s+utara|dki\s+jakarta|\bjakarta\b/i, 'DKI Jakarta'],
+    [/\bbogor\b/i, 'Bogor'],
+    [/\bdepok\b/i, 'Depok'],
+    [/tangerang\s+selatan|\btangerang\b/i, 'Tangerang'],
+    [/\bbekasi\b/i, 'Bekasi'],
+  ];
+  for (const [re, fallbackName] of jabodetabekMatches) {
+    if (re.test(raw)) {
+      return {
+        zoneId: 'zona_2_jabodetabek',
+        zoneLabel: 'Zona II (Jabodetabek)',
+        detectedCity: detectedCity || fallbackName,
+        multiplier: 1.12,
+        regulerBaseAdjustment: 0,
+        note: 'Estimasi disesuaikan otomatis dengan acuan tarif Zona II Jabodetabek.',
+      };
+    }
+  }
+
+  // Zona III: Kalimantan, Sulawesi, Nusa Tenggara, Maluku, Papua
+  const zona3Keywords = [
+    'kalimantan', 'balikpapan', 'samarinda', 'banjarmasin', 'pontianak', 'palangkaraya', 'palangka raya', 'tarakan', 'bontang',
+    'sulawesi', 'makassar', 'manado', 'palu', 'kendari', 'gorontalo', 'mamuju', 'parepare', 'bitung',
+    'nusa tenggara', 'mataram', 'kupang', 'lombok', 'sumbawa', 'flores', 'labuan bajo',
+    'maluku', 'ambon', 'ternate', 'tidore',
+    'papua', 'jayapura', 'sorong', 'merauke', 'timika', 'manokwari', 'biak',
+  ];
+  if (zona3Keywords.some((k) => lower.includes(k))) {
+    return {
+      zoneId: 'zona_3_timur',
+      zoneLabel: 'Zona III (Kalimantan, Sulawesi & Timur)',
+      detectedCity: detectedCity || 'Wilayah Zona III',
+      multiplier: 1.08,
+      regulerBaseAdjustment: 4000,
+      note: 'Estimasi disesuaikan otomatis dengan acuan tarif Zona III (Kalimantan, Sulawesi, NTT/NTB, Maluku & Papua).',
+    };
+  }
+
+  // Zona I Kota Besar: Sumatra, Jawa (non-Jabodetabek), Bali
+  const kotaBesarKeywords: [string, string][] = [
+    ['surabaya', 'Kota Surabaya'],
+    ['bandung', 'Kota Bandung'],
+    ['semarang', 'Kota Semarang'],
+    ['yogyakarta', 'Kota Yogyakarta'],
+    ['jogja', 'Kota Yogyakarta'],
+    ['malang', 'Kota Malang'],
+    ['surakarta', 'Kota Surakarta'],
+    ['solo', 'Kota Surakarta'],
+    ['denpasar', 'Kota Denpasar'],
+    ['badung', 'Kabupaten Badung'],
+    ['medan', 'Kota Medan'],
+    ['palembang', 'Kota Palembang'],
+    ['pekanbaru', 'Kota Pekanbaru'],
+    ['batam', 'Kota Batam'],
+    ['padang', 'Kota Padang'],
+    ['bandar lampung', 'Kota Bandar Lampung'],
+    ['jambi', 'Kota Jambi'],
+    ['bengkulu', 'Kota Bengkulu'],
+    ['banda aceh', 'Kota Banda Aceh'],
+    ['pangkalpinang', 'Kota Pangkalpinang'],
+    ['cirebon', 'Kota Cirebon'],
+    ['serang', 'Kota Serang'],
+  ];
+  for (const [kw, label] of kotaBesarKeywords) {
+    if (lower.includes(kw)) {
+      return {
+        zoneId: 'zona_1_kota_besar',
+        zoneLabel: 'Zona I (Kota Besar Sumatra, Jawa & Bali)',
+        detectedCity: detectedCity || label,
+        multiplier: 1.0,
+        regulerBaseAdjustment: 0,
+        note: 'Estimasi disesuaikan otomatis dengan acuan tarif Zona I Kota Besar.',
+      };
+    }
+  }
+
+  // Kabupaten / Kota Menengah Sumatra, Jawa, Bali
+  if (/\b(?:kabupaten|kab\.)\b/i.test(raw)) {
+    return {
+      zoneId: 'zona_1_kabupaten',
+      zoneLabel: 'Zona I-B (Kabupaten / Area Sekunder)',
+      detectedCity: detectedCity || 'Kabupaten',
+      multiplier: 0.9,
+      regulerBaseAdjustment: 2000,
+      note: 'Estimasi disesuaikan otomatis dengan acuan tarif area Kabupaten (Zona I-B).',
+    };
+  }
+
+  return {
+    zoneId: 'zona_1_kota_besar',
+    zoneLabel: 'Zona I (Sumatra, Jawa & Bali)',
+    detectedCity,
+    multiplier: 1.0,
+    regulerBaseAdjustment: 0,
+    note: 'Estimasi disesuaikan otomatis dengan acuan tarif Zona I.',
+  };
+}
+
+/**
+ * Gabungkan setting Kurir Lokal (Merchant: Per Kilo/Per Kota + Reguler/Express)
+ * serta penyesuaian Zona Kota/Kabupaten otomatis ke daftar layanan Estimasi Ongkir.
+ */
+export function applyLocalCourierAndRegionToServices(
+  services: CourierServiceConfig[],
+  storeLocation?: StoreLocationConfig,
+  businessCategory?: BusinessCategoryId
+): { services: CourierServiceConfig[]; regionProfile: RegionalTariffProfile } {
+  const regionProfile = detectRegionalTariffProfile(storeLocation?.address);
+  const localPricing = resolveLocalCourierPricing(storeLocation);
+  const storeCourierPricing = resolveStoreCourierPricing(storeLocation);
+  const meta = getStoreLocationMeta(businessCategory);
+  const existingLocal = services.find((s) => s.id === 'kurir_toko');
+
+  const localBrand = storeLocation?.localCourierName?.trim() || 'Kurir Lokal';
+  const localModeTag =
+    localPricing.pricingMode === 'per_kota' ? 'Tarif Flat Per Kota' : 'Tarif Per Kilo (km)';
+
+  const builtLocalServices: CourierServiceConfig[] = [];
+  if (localPricing.regulerEnabled) {
+    builtLocalServices.push({
+      id: 'kurir_toko',
+      enabled: true,
+      label: `${localBrand} — Reguler`,
+      subtitle: `Banyak orderan & rute · ${localModeTag}`,
+      pricingMode: localPricing.pricingMode,
+      baseFare: localPricing.regulerBaseFare,
+      baseKm: localPricing.regulerBaseKm,
+      perKmFare: localPricing.regulerPerKmFare,
+      flatCityFare: localPricing.regulerCityFare,
+      maxDistanceKm: existingLocal?.maxDistanceKm ?? 25,
+      freeShippingMinSubtotal: existingLocal?.freeShippingMinSubtotal ?? 0,
+      localWhatsappPhone:
+        storeLocation?.localCourierPhone || existingLocal?.localWhatsappPhone || '',
+    });
+  }
+
+  if (localPricing.expressEnabled) {
+    builtLocalServices.push({
+      id: 'kurir_toko_express',
+      enabled: true,
+      label: `${localBrand} — Express`,
+      subtitle: `Hanya satu orderan (prioritas) · ${localModeTag}`,
+      pricingMode: localPricing.pricingMode,
+      baseFare: localPricing.expressBaseFare,
+      baseKm: localPricing.expressBaseKm,
+      perKmFare: localPricing.expressPerKmFare,
+      flatCityFare: localPricing.expressCityFare,
+      maxDistanceKm: existingLocal?.maxDistanceKm ?? 25,
+      freeShippingMinSubtotal: existingLocal?.freeShippingMinSubtotal ?? 0,
+      localWhatsappPhone:
+        storeLocation?.localCourierPhone || existingLocal?.localWhatsappPhone || '',
+    });
+  }
+
+  // Kurir Toko (Armada internal toko, setting terpisah seperti Kurir Lokal)
+  const isStoreCourierEnabled = storeLocation?.storeCourierEnabled !== false;
+  const storeBrand = storeLocation?.storeCourierName?.trim() || meta.localCourierLabel;
+  const storeModeTag =
+    storeCourierPricing.pricingMode === 'per_kota' ? 'Tarif Flat Per Kota' : 'Tarif Per Kilo (km)';
+
+  if (isStoreCourierEnabled) {
+    if (storeCourierPricing.regulerEnabled) {
+      builtLocalServices.push({
+        id: 'kurir_armada_toko',
+        enabled: true,
+        label: `${storeBrand} — Reguler`,
+        subtitle: `Banyak orderan & rute · ${storeModeTag}`,
+        pricingMode: storeCourierPricing.pricingMode,
+        baseFare: storeCourierPricing.regulerBaseFare,
+        baseKm: storeCourierPricing.regulerBaseKm,
+        perKmFare: storeCourierPricing.regulerPerKmFare,
+        flatCityFare: storeCourierPricing.regulerCityFare,
+        maxDistanceKm: existingLocal?.maxDistanceKm ?? 25,
+        freeShippingMinSubtotal: existingLocal?.freeShippingMinSubtotal ?? 0,
+        localWhatsappPhone: storeLocation?.storeCourierPhone || '',
+      });
+    }
+    if (storeCourierPricing.expressEnabled) {
+      builtLocalServices.push({
+        id: 'kurir_armada_toko_express',
+        enabled: true,
+        label: `${storeBrand} — Express`,
+        subtitle: `Hanya satu orderan (prioritas) · ${storeModeTag}`,
+        pricingMode: storeCourierPricing.pricingMode,
+        baseFare: storeCourierPricing.expressBaseFare,
+        baseKm: storeCourierPricing.expressBaseKm,
+        perKmFare: storeCourierPricing.expressPerKmFare,
+        flatCityFare: storeCourierPricing.expressCityFare,
+        maxDistanceKm: existingLocal?.maxDistanceKm ?? 25,
+        freeShippingMinSubtotal: existingLocal?.freeShippingMinSubtotal ?? 0,
+        localWhatsappPhone: storeLocation?.storeCourierPhone || '',
+      });
+    }
+  }
+
+  const round500 = (val: number) => Math.max(0, Math.round(val / 500) * 500);
+  const otherServices = services
+    .filter(
+      (s) =>
+        s.id !== 'kurir_toko' &&
+        s.id !== 'kurir_toko_express' &&
+        s.id !== 'kurir_armada_toko' &&
+        s.id !== 'kurir_armada_toko_express'
+    )
+    .map((svc) => {
+      if (svc.id === 'reguler') {
+        return {
+          ...svc,
+          baseFare: Math.max(0, svc.baseFare + regionProfile.regulerBaseAdjustment),
+        };
+      }
+      if (svc.id === 'maxim' || svc.id === 'grab' || svc.id === 'gosend') {
+        return {
+          ...svc,
+          baseFare: round500(svc.baseFare * regionProfile.multiplier),
+          perKmFare: Math.max(500, Math.round((svc.perKmFare * regionProfile.multiplier) / 100) * 100),
+        };
+      }
+      return svc;
+    });
+
+  return {
+    services: [...builtLocalServices, ...otherServices],
+    regionProfile,
+  };
 }
 
 export function createDefaultCourierServices(
@@ -103,6 +456,16 @@ export function createDefaultCourierServices(
       maxDistanceKm: 15,
       freeShippingMinSubtotal: 0,
       localWhatsappPhone: '',
+    },
+    {
+      id: 'reguler',
+      enabled: true,
+      label: 'Kurir Reguler (JNE / J&T / SiCepat)',
+      subtitle: 'Pengiriman reguler standar (1–3 hari)',
+      baseFare: 10000,
+      baseKm: 10,
+      perKmFare: 500,
+      maxDistanceKm: 150,
     },
     {
       id: 'maxim',
@@ -627,16 +990,27 @@ export function calculateCourierQuote(
   billedKm: number,
   subtotal = 0
 ): CourierQuote {
-  const extraKm = Math.max(0, billedKm - (service.baseKm || 0));
-  const rawFee = Math.max(
-    0,
-    Math.round(((service.baseFare || 0) + extraKm * (service.perKmFare || 0)) / 100) * 100
-  );
+  let rawFee = 0;
+  if (service.pricingMode === 'per_kota') {
+    rawFee = Math.max(0, Math.round(service.flatCityFare ?? service.baseFare ?? 0));
+  } else {
+    const extraKm = Math.max(0, billedKm - (service.baseKm || 0));
+    rawFee = Math.max(
+      0,
+      Math.round(((service.baseFare || 0) + extraKm * (service.perKmFare || 0)) / 100) * 100
+    );
+  }
   const maxDistanceKm = service.maxDistanceKm || 0;
-  const exceedsMaxDistance = maxDistanceKm > 0 && billedKm > maxDistanceKm;
+  const exceedsMaxDistance =
+    service.pricingMode === 'per_kota' ? false : maxDistanceKm > 0 && billedKm > maxDistanceKm;
 
+  const isLocalService =
+    service.id === 'kurir_toko' ||
+    service.id === 'kurir_toko_express' ||
+    service.id === 'kurir_armada_toko' ||
+    service.id === 'kurir_armada_toko_express';
   const freeMinSubtotal =
-    service.id === 'kurir_toko' && (service.freeShippingMinSubtotal || 0) > 0
+    isLocalService && (service.freeShippingMinSubtotal || 0) > 0
       ? service.freeShippingMinSubtotal!
       : 0;
   const isFree =
@@ -680,7 +1054,7 @@ export function formatCourierSelectionWaLines(sel: BuyerCourierSelection): strin
   const billingMeta = getBillingModeMeta(sel.billingMode, sel.feeLabel);
   const feeText = sel.isFree
     ? `GRATIS (Syarat minimal belanja terpenuhi)`
-    : `${formatRpCourier(sel.fee)} (Estimasi)`;
+    : `${formatRpCourier(sel.fee)} (Estimasi — tarif aktual dapat berbeda dengan aplikasi ojek online)`;
   const buyerMapsLink = `https://maps.google.com/?q=${sel.buyerLat.toFixed(6)},${sel.buyerLng.toFixed(6)}`;
   const routeMapsLink = `https://www.google.com/maps/dir/?api=1&origin=${sel.storeLat.toFixed(
     6

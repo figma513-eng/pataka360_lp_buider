@@ -18,7 +18,11 @@ import {
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
-import { UnifiedCardActionBar } from './UnifiedCardActionBar';
+import {
+  UnifiedCardActionBar,
+  getCardButtonOverlayPositionClass,
+  isOverlayCardButtonPosition,
+} from './UnifiedCardActionBar';
 
 export interface MixRasaCartPayload {
   itemId: string;
@@ -452,6 +456,7 @@ export function MixRasaConfigurator({
     theme,
     cartCheckout,
     {
+      itemId: selectedFlavors[0]?.id || flavors[0]?.id,
       fallbackWaPhone: fallbackWaNumber || waNumber,
       defaultPrimaryBg: cartButtonBg,
     }
@@ -799,27 +804,44 @@ export function MixRasaConfigurator({
         </div>
 
         {/* Unified Card Action Buttons */}
-        {unifiedButtons.hasVisibleButtons && (
-          <div data-canvas-sublayer="mr_actions" className="pt-1">
+        {unifiedButtons.hasVisibleButtons &&
+          !isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
+            <div data-canvas-sublayer="mr_actions" className="pt-1">
+              <UnifiedCardActionBar
+                buttons={
+                  justAdded
+                    ? {
+                        ...unifiedButtons,
+                        primary: {
+                          ...unifiedButtons.primary,
+                          label: 'Masuk Keranjang!',
+                          bgColor: '#059669',
+                        },
+                      }
+                    : unifiedButtons
+                }
+                isEditor={isEditor}
+                onPrimaryClick={handlePrimaryUnified}
+                onSecondaryClick={handleSecondaryUnified}
+              />
+            </div>
+          )}
+      </div>
+      {unifiedButtons.hasVisibleButtons &&
+        isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
+          <div
+            data-canvas-sublayer="mr_actions"
+            className={getCardButtonOverlayPositionClass(unifiedButtons.buttonPosition)}
+          >
             <UnifiedCardActionBar
-              buttons={
-                justAdded
-                  ? {
-                      ...unifiedButtons,
-                      primary: {
-                        ...unifiedButtons.primary,
-                        label: 'Masuk Keranjang!',
-                        bgColor: '#059669',
-                      },
-                    }
-                  : unifiedButtons
-              }
+              buttons={unifiedButtons}
+              inline
+              isEditor={isEditor}
               onPrimaryClick={handlePrimaryUnified}
               onSecondaryClick={handleSecondaryUnified}
             />
           </div>
         )}
-      </div>
     </div>
   );
 }

@@ -344,7 +344,7 @@ export function CanvasProductsHubLeft({
   };
 
   return (
-    <section className="bg-white rounded-xl border border-[#DCE5EF] flex flex-col lg:flex-1 min-h-0 overflow-hidden">
+    <section className="order-hub-admin-panel flex flex-col lg:flex-1 min-h-0 overflow-hidden">
       <input
         ref={fileInputRef}
         type="file"
@@ -353,39 +353,48 @@ export function CanvasProductsHubLeft({
         className="hidden"
       />
 
-      {/* Sticky Header: Title + Search + Managed Kategori Produk Strip */}
-      <div className="px-4 py-3 border-b border-[#EEF3F8] shrink-0 space-y-2.5">
+      {/* Header Profil Usaha Style — Ringkas di atas kanvas */}
+      <div className="px-1 pt-0.5 pb-3 shrink-0 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-[13px] font-bold text-[#17243D] truncate">
-              Kelola Produk
-            </h2>
-            <span className="text-[11px] font-medium text-[#5B708B] tabular-nums shrink-0">
-              {allProducts.length} produk · {managedCategories.length} kategori
-            </span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-white border border-[#C5DCDC] shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)] text-[#1F9D97] flex items-center justify-center shrink-0">
+              <Package className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-[12.5px] font-bold text-[#1F1D48] tracking-[-0.01em] truncate">
+                  Produk Kamu
+                </h2>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white border border-[#C5DCDC] text-[#1F9D97] text-[10.5px] font-bold tabular-nums shrink-0">
+                  {allProducts.length} produk · {managedCategories.length} kategori
+                </span>
+              </div>
+            </div>
           </div>
           {onOpenOrderTypesTab && (
             <button
               type="button"
               onClick={onOpenOrderTypesTab}
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white text-[10.5px] font-semibold text-[#17243D] cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 h-8 px-3 rounded-full border border-[#C5DCDC] bg-white hover:border-[#1F9D97] hover:bg-[#E4F7F6] text-[12px] font-semibold text-[#1F1D48] hover:text-[#1F9D97] shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)] cursor-pointer whitespace-nowrap transition-colors"
             >
               <span>Tipe &amp; Tombol</span>
-              <ArrowRight className="w-3 h-3 text-[#00A873]" />
+              <ArrowRight className="w-3 h-3 text-[#1F9D97]" />
             </button>
           )}
         </div>
 
+        {/* Floating Search & Category Filter Card */}
+        <div className="rounded-2xl border border-[#C5DCDC] bg-white shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)] p-3 space-y-2.5">
         {/* Search & Block Filter */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[160px]">
-            <Search className="w-3.5 h-3.5 text-[#8FA4BF] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#1F9D97] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari nama produk, harga, atau kategori..."
-              className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11.5px] text-[#17243D] placeholder:text-[#94A3B8] outline-none focus:border-[#00C98A]"
+              className="w-full h-9 pl-8.5 pr-3 rounded-xl border border-[#C5DCDC] bg-[#F4FAFA] focus:bg-white text-[12px] text-[#1F1D48] placeholder:text-[#8FA8A8] outline-none focus:border-[#1F9D97]"
             />
           </div>
           {blockOptions.length > 1 && (
@@ -393,7 +402,7 @@ export function CanvasProductsHubLeft({
               value={blockFilter}
               onChange={(e) => setBlockFilter(e.target.value)}
               aria-label="Filter blok produk"
-              className="h-8 px-2.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11.5px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] max-w-[200px] cursor-pointer"
+              className="h-9 px-3 rounded-xl border border-[#C5DCDC] bg-[#F4FAFA] focus:bg-white text-[12px] font-semibold text-[#1F1D48] outline-none focus:border-[#1F9D97] max-w-[200px] cursor-pointer"
             >
               <option value="all">Semua Blok ({allProducts.length})</option>
               {blockOptions.map((opt) => (
@@ -410,10 +419,10 @@ export function CanvasProductsHubLeft({
           <button
             type="button"
             onClick={() => setCategoryFilter('all')}
-            className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`h-7 px-3 rounded-full text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               categoryFilter === 'all'
-                ? 'bg-[#17243D] text-white'
-                : 'bg-[#F0F5FA] text-[#51637D] hover:text-[#17243D]'
+                ? 'bg-[#1F9D97] text-white shadow-[0_2px_4px_-1px_rgba(31,29,72,0.12)]'
+                : 'bg-[#DCEAEA]/70 text-[#1F1D48]/80 hover:text-[#1F1D48] hover:bg-[#E4F7F6]'
             }`}
           >
             Semua ({allProducts.length})
@@ -547,32 +556,33 @@ export function CanvasProductsHubLeft({
             )}
           </div>
         </div>
+        </div>
       </div>
 
-      {/* Product Groups & Inline Product Editor */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-2.5">
+      {/* Floating Product Group Cards */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 pb-2 space-y-3">
         {allProducts.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FBFE] p-7 text-center space-y-2">
-            <Package className="w-6 h-6 text-[#8FA4BF] mx-auto" />
-            <div className="text-[12.5px] font-bold text-[#17243D]">
-              Belum ada produk di kanvas
+          <div className="rounded-2xl border border-dashed border-[#C5DCDC] bg-white p-7 text-center space-y-2 shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)]">
+            <Package className="w-6 h-6 text-[#1F9D97] mx-auto" />
+            <div className="text-[12px] font-bold text-[#1F1D48]">
+              Belum ada produk nih
             </div>
-            <p className="text-[11px] text-[#64748B] max-w-xs mx-auto leading-relaxed">
-              Tambahkan blok Katalog Menu F&amp;B, Katalog Produk, Hero Slider, Slide Piring Kuliner, atau Kartu Produk di Editor untuk mengelola produk di sini.
+            <p className="text-[12px] text-[#5A7575] max-w-xs mx-auto leading-relaxed">
+              Yuk, tambahin blok Menu F&amp;B, Katalog Produk, Hero Slider, atau Kartu Produk di Editor dulu biar bisa kamu atur di sini.
             </p>
           </div>
         ) : groups.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FBFE] p-6 text-center space-y-2">
-            <div className="text-[11.5px] text-[#5B708B]">
-              Tidak ada produk yang cocok dengan pencarian atau kategori ini.
+          <div className="rounded-2xl border border-dashed border-[#C5DCDC] bg-white p-6 text-center space-y-2 shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)]">
+            <div className="text-[12px] text-[#5A7575]">
+              Produk yang dicari nggak ketemu. Coba kata kunci atau kategori lain ya.
             </div>
             {categoryFilter !== 'all' && (
               <button
                 type="button"
                 onClick={() => setCategoryFilter('all')}
-                className="h-7 px-3 rounded-lg border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] cursor-pointer"
+                className="h-8 px-3 rounded-full border border-[#C5DCDC] bg-white text-[12px] font-semibold text-[#1F1D48] cursor-pointer"
               >
-                Tampilkan Semua Kategori
+                Lihat Semua Kategori
               </button>
             )}
           </div>
@@ -585,7 +595,7 @@ export function CanvasProductsHubLeft({
             return (
               <div
                 key={grp.blockId}
-                className="rounded-xl border border-[#DCE5EF] bg-white overflow-hidden"
+                className="rounded-2xl border border-[#C5DCDC] bg-white shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)] overflow-hidden"
               >
                 {/* Group Header */}
                 <div className="px-3 py-2 bg-[#F8FBFE] border-b border-[#EEF3F8] flex items-center justify-between gap-2">
@@ -1260,31 +1270,32 @@ export function CanvasProductsHubPreview({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-white">
-      <div className="px-4 py-3 border-b border-[#EEF3F8] bg-white shrink-0 flex items-center justify-between gap-2">
+      <div className="px-4 py-3 border-b border-[#D5E6E6] bg-white shrink-0 flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <h3 className="text-[13px] font-bold text-[#17243D] truncate">Live Preview Produk</h3>
-            <span className="text-[10.5px] font-semibold text-[#00A873] shrink-0">
-              · Real-time
+            <h3 className="text-[13px] font-bold text-[#1F1D48] truncate">Tampilan Produk</h3>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E4F7F6] text-[10px] font-bold text-[#1F9D97] shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#1F9D97]" aria-hidden="true" />
+              Langsung
             </span>
           </div>
-          <p className="text-[11px] text-[#5B708B] truncate mt-0.5">
+          <p className="text-[11px] text-[#5A7575] truncate mt-0.5">
             {scope === 'full_page'
               ? `Halaman Penuh · ${project.title || 'Kanvas'}`
               : activeProduct
               ? `${activeProduct.title || 'Produk'} · ${activeProduct.groupTitle}`
-              : 'Belum ada produk di kanvas'}
+              : 'Belum ada produk nih'}
           </p>
         </div>
 
-        <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] shrink-0">
+        <div className="inline-flex items-center p-0.5 rounded-full bg-[#E4F7F6]/80 border border-[#C5DCDC] shrink-0">
           <button
             type="button"
             onClick={() => setScope('focused')}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               scope === 'focused'
-                ? 'bg-white text-[#17243D] shadow-2xs'
-                : 'text-[#5B708B] hover:text-[#17243D]'
+                ? 'bg-white text-[#1F9D97] shadow-2xs'
+                : 'text-[#1F1D48]/70 hover:text-[#1F1D48]'
             }`}
           >
             <LayoutGrid className="w-3 h-3" />
@@ -1293,10 +1304,10 @@ export function CanvasProductsHubPreview({
           <button
             type="button"
             onClick={() => setScope('full_page')}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               scope === 'full_page'
-                ? 'bg-white text-[#17243D] shadow-2xs'
-                : 'text-[#5B708B] hover:text-[#17243D]'
+                ? 'bg-white text-[#1F9D97] shadow-2xs'
+                : 'text-[#1F1D48]/70 hover:text-[#1F1D48]'
             }`}
           >
             <Smartphone className="w-3 h-3" />
@@ -1305,17 +1316,17 @@ export function CanvasProductsHubPreview({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 bg-[#F8FBFE] p-3 flex flex-col items-center justify-center overflow-hidden">
+      <div className="flex-1 min-h-0 bg-[#EFF6F6] p-3 flex flex-col items-center justify-center overflow-hidden">
         {previewProject.blocks.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-white px-5 py-8 text-center max-w-[280px] space-y-1.5">
-            <Package className="w-6 h-6 text-[#8FA4BF] mx-auto" />
-            <div className="text-[12px] font-bold text-[#17243D]">Belum ada tampilan produk</div>
-            <p className="text-[11px] text-[#64748B] leading-relaxed">
-              Tambahkan blok produk di Editor agar live preview kartu muncul otomatis di sini.
+          <div className="rounded-2xl border border-dashed border-[#C5DCDC] bg-white px-5 py-8 text-center max-w-[280px] space-y-1.5">
+            <Package className="w-6 h-6 text-[#1F9D97] mx-auto" />
+            <div className="text-[12px] font-bold text-[#1F1D48]">Belum ada produk buat ditampilin</div>
+            <p className="text-[11px] text-[#5A7575] leading-relaxed">
+              Tambah blok produk dulu di Editor biar tampilannya langsung muncul di sini.
             </p>
           </div>
         ) : (
-          <div className="w-full max-w-[380px] h-full rounded-2xl border border-[#DCE5EF] bg-white shadow-xs overflow-hidden flex flex-col relative">
+          <div className="order-hub-preview-isolation w-full max-w-[380px] h-full rounded-2xl border border-[#C5DCDC] bg-white shadow-xs overflow-hidden flex flex-col relative">
             <PageRuntimeRenderer
               key={`produk-live-${activeProjectId || 'preview'}-${scope}-${
                 scope === 'focused' ? activeProduct?.key || 'none' : 'full'
@@ -1331,14 +1342,14 @@ export function CanvasProductsHubPreview({
 
       {/* Live Footer Summary Strip for Focused Product */}
       {activeProductMeta && (
-        <div className="px-3.5 py-2 border-t border-[#EEF3F8] bg-white shrink-0 flex items-center justify-between gap-2 text-[10.5px] text-[#5B708B]">
+        <div className="px-3.5 py-2 border-t border-[#D5E6E6] bg-white shrink-0 flex items-center justify-between gap-2 text-[10.5px] text-[#5A7575]">
           <div className="flex items-center gap-1.5 min-w-0 truncate">
             {activeProductMeta.isLoop ? (
-              <Repeat className="w-3 h-3 text-[#00A873] shrink-0" />
+              <Repeat className="w-3 h-3 text-[#1F9D97] shrink-0" />
             ) : (
-              <MessageCircle className="w-3 h-3 text-[#00A873] shrink-0" />
+              <MessageCircle className="w-3 h-3 text-[#1F9D97] shrink-0" />
             )}
-            <span className="font-semibold text-[#17243D] truncate">
+            <span className="font-semibold text-[#1F1D48] truncate">
               {activeProductMeta.orderLabel}
             </span>
             <span aria-hidden="true">·</span>
@@ -1347,7 +1358,7 @@ export function CanvasProductsHubPreview({
               {activeProductMeta.waPhone ? ` (${activeProductMeta.waPhone})` : ''}
             </span>
           </div>
-          <span className="shrink-0 tabular-nums font-medium text-[#51637D]">
+          <span className="shrink-0 tabular-nums font-semibold text-[#1F1D48]">
             Satuan: {activeProductMeta.unitLabel}
           </span>
         </div>

@@ -565,6 +565,11 @@ export function ShowcaseCardView({
 
           return null;
         })}
+        {showUnifiedButtons && (
+          <div className="w-full px-3.5 pb-3 pt-1">
+            {renderUnifiedCardBar(false)}
+          </div>
+        )}
       </div>
     );
   }

@@ -20,7 +20,11 @@ import {
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
-import { UnifiedCardActionBar } from './UnifiedCardActionBar';
+import {
+  UnifiedCardActionBar,
+  getCardButtonOverlayPositionClass,
+  isOverlayCardButtonPosition,
+} from './UnifiedCardActionBar';
 
 interface CulinarySpinSliderProps {
   blockId: string;
@@ -375,7 +379,6 @@ export function CulinarySpinSlider({
   const showInfo = content.culinaryShowInfo !== false;
   const showPrice = content.culinaryShowPrice !== false;
   const showDescription = Boolean(content.culinaryShowDescription);
-  const showCartButton = content.culinaryShowCartButton !== false;
   const showDots = Boolean(content.culinaryShowDots);
   const dotsPos = content.culinaryDotsPosition ?? 'below';
   const enableDetail = content.culinaryEnableDetail !== false;
@@ -413,6 +416,7 @@ export function CulinarySpinSlider({
       defaultPrimaryBg: accentColor,
     }
   );
+  const showCartButton = unifiedButtons.primary.enabled;
   const activePayload: CardActionItemPayload = {
     id: activeItem.id,
     title: activeItem.title,
@@ -995,22 +999,28 @@ export function CulinarySpinSlider({
             </div>
           )}
 
-          {unifiedButtons.hasVisibleButtons && (
-            <div className="pt-1 max-w-[260px] mx-auto w-full">
-              <UnifiedCardActionBar
-                buttons={unifiedButtons}
-                activeQty={activeQty}
-                onPrimaryClick={triggerPrimaryAction}
-                onIncQty={
-                  onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined
-                }
-                onDecQty={
-                  onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined
-                }
-                onSecondaryClick={triggerSecondaryAction}
-              />
-            </div>
-          )}
+          {unifiedButtons.hasVisibleButtons &&
+            !isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
+              <div
+                className={`pt-1 mx-auto w-full ${
+                  unifiedButtons.primary.paddingX !== undefined ? '' : 'max-w-[260px]'
+                }`}
+              >
+                <UnifiedCardActionBar
+                  buttons={unifiedButtons}
+                  isEditor={isEditor}
+                  activeQty={activeQty}
+                  onPrimaryClick={triggerPrimaryAction}
+                  onIncQty={
+                    onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined
+                  }
+                  onDecQty={
+                    onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined
+                  }
+                  onSecondaryClick={triggerSecondaryAction}
+                />
+              </div>
+            )}
 
           {showDots && dotsPos === 'below' && total > 1 && (
             <div className="flex items-center justify-center gap-1.5 pt-2">
@@ -1045,6 +1055,24 @@ export function CulinarySpinSlider({
           )}
         </div>
       )}
+      {unifiedButtons.hasVisibleButtons &&
+        isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
+          <div
+            data-canvas-sublayer="css_cart"
+            className={getCardButtonOverlayPositionClass(unifiedButtons.buttonPosition)}
+          >
+            <UnifiedCardActionBar
+              buttons={unifiedButtons}
+              inline
+              isEditor={isEditor}
+              activeQty={activeQty}
+              onPrimaryClick={triggerPrimaryAction}
+              onIncQty={onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined}
+              onDecQty={onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined}
+              onSecondaryClick={triggerSecondaryAction}
+            />
+          </div>
+        )}
     </div>
   );
 }

@@ -12,7 +12,11 @@ import {
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
-import { UnifiedCardActionBar } from './UnifiedCardActionBar';
+import {
+  UnifiedCardActionBar,
+  getCardButtonOverlayPositionClass,
+  isOverlayCardButtonPosition,
+} from './UnifiedCardActionBar';
 
 interface OrbitMenuShowcaseProps {
   blockId: string;
@@ -878,30 +882,54 @@ export function OrbitMenuShowcase({
           )}
 
           {/* Unified Card Idea Action Bar (Cart / Order / Consult WA) */}
-          {(unifiedButtons.primary.enabled || unifiedButtons.secondary.enabled) && (
-            <div
-              className={`mt-3.5 w-full mx-auto ${
-                unifiedButtons.primary.paddingX !== undefined ? '' : 'max-w-[230px]'
-              }`}
-            >
-              <UnifiedCardActionBar
-                buttons={unifiedButtons}
-                isEditor={isEditor}
-                activeQty={activeQty}
-                onPrimaryClick={triggerPrimary}
-                onIncQty={() => {
-                  if (onIncCart) onIncCart(activeItem, selectedVariant);
-                  else triggerPrimary();
-                }}
-                onDecQty={() => {
-                  if (onDecCart) onDecCart(activeItem, selectedVariant);
-                }}
-                onSecondaryClick={triggerSecondary}
-              />
-            </div>
-          )}
+          {(unifiedButtons.primary.enabled || unifiedButtons.secondary.enabled) &&
+            !isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
+              <div
+                className={`mt-3.5 w-full mx-auto ${
+                  unifiedButtons.primary.paddingX !== undefined ? '' : 'max-w-[230px]'
+                }`}
+              >
+                <UnifiedCardActionBar
+                  buttons={unifiedButtons}
+                  isEditor={isEditor}
+                  activeQty={activeQty}
+                  onPrimaryClick={triggerPrimary}
+                  onIncQty={() => {
+                    if (onIncCart) onIncCart(activeItem, selectedVariant);
+                    else triggerPrimary();
+                  }}
+                  onDecQty={() => {
+                    if (onDecCart) onDecCart(activeItem, selectedVariant);
+                  }}
+                  onSecondaryClick={triggerSecondary}
+                />
+              </div>
+            )}
         </div>
       )}
+      {unifiedButtons.hasVisibleButtons &&
+        isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
+          <div
+            data-canvas-sublayer="oms_cart"
+            className={getCardButtonOverlayPositionClass(unifiedButtons.buttonPosition)}
+          >
+            <UnifiedCardActionBar
+              buttons={unifiedButtons}
+              inline
+              isEditor={isEditor}
+              activeQty={activeQty}
+              onPrimaryClick={triggerPrimary}
+              onIncQty={() => {
+                if (onIncCart) onIncCart(activeItem, selectedVariant);
+                else triggerPrimary();
+              }}
+              onDecQty={() => {
+                if (onDecCart) onDecCart(activeItem, selectedVariant);
+              }}
+              onSecondaryClick={triggerSecondary}
+            />
+          </div>
+        )}
     </div>
   );
 }
