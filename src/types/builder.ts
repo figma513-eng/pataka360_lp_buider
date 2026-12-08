@@ -64,6 +64,11 @@ export interface InteractiveBoxItem {
   boxColorOverride?: string;
   variants?: string;
   description?: string;
+  comparePrice?: string;
+  promoBadge?: string;
+  stockText?: string;
+  shippingText?: string;
+  reviewCountText?: string;
   /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
   extraBlocks?: BuilderBlock[];
 }
@@ -71,7 +76,10 @@ export interface InteractiveBoxItem {
 export interface ProductBoxRevealItem {
   id: string;
   title: string;
+  category?: string;
   price: string;
+  comparePrice?: string;
+  promoBadge?: string;
   description?: string;
   image?: string;
   lidLogoImage?: string;
@@ -81,6 +89,10 @@ export interface ProductBoxRevealItem {
   boxShapeOverride?: 'square' | 'rounded' | 'circle';
   boxColorOverride?: string;
   variants?: string;
+  stockText?: string;
+  shippingText?: string;
+  rating?: string;
+  reviewCountText?: string;
   /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
   extraBlocks?: BuilderBlock[];
 }
@@ -88,8 +100,17 @@ export interface ProductBoxRevealItem {
 export interface MixRasaFlavorItem {
   id: string;
   name: string;
+  category?: string;
   subtitle?: string;
+  description?: string;
   price: string;
+  comparePrice?: string;
+  promoBadge?: string;
+  variants?: string;
+  stockText?: string;
+  shippingText?: string;
+  rating?: string;
+  reviewCountText?: string;
   image?: string;
   imageScale?: number;
   accentColor?: string;
@@ -102,10 +123,16 @@ export interface OrbitMenuItem {
   title: string;
   category?: string;
   price: string;
+  comparePrice?: string;
   description?: string;
   badge?: string;
+  promoBadge?: string;
   image?: string;
   variants?: string;
+  stockText?: string;
+  shippingText?: string;
+  rating?: string;
+  reviewCountText?: string;
   accentColor?: string;
   /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
   extraBlocks?: BuilderBlock[];
@@ -198,7 +225,14 @@ export interface FnbMenuItem {
   description: string;
   category: string;
   badge?: string;
+  promoBadge?: string;
   price: string;
+  comparePrice?: string;
+  variants?: string;
+  stockText?: string;
+  shippingText?: string;
+  rating?: string;
+  reviewCountText?: string;
   image?: string;
   monogram?: string;
   monogramBg?: string;
@@ -242,10 +276,17 @@ export interface FnbMenuItem {
 export interface FnbHeroSlideItem {
   id: string;
   title: string;
+  category?: string;
   price: string;
+  comparePrice?: string;
   subtitle?: string;
   description?: string;
   badge?: string;
+  promoBadge?: string;
+  stockText?: string;
+  shippingText?: string;
+  rating?: string;
+  reviewCountText?: string;
   image: string;
   gradientFrom: string;
   gradientTo: string;
@@ -700,14 +741,21 @@ export interface CatalogShippingOptionConfig {
 export interface CatalogItem {
   id: string;
   title: string;
+  category?: string;
   subtitle: string;
   description?: string;
   badge?: string;
+  promoBadge?: string;
   variants?: string;
   gallery?: string[];
   productType?: 'inherit' | CatalogProductType;
   pickupNote?: string;
   price: string;
+  comparePrice?: string;
+  stockText?: string;
+  shippingText?: string;
+  rating?: string;
+  reviewCountText?: string;
   ctaLabel: string;
   url: string;
   image: string;
@@ -716,6 +764,70 @@ export interface CatalogItem {
   unitSold: number;
   /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
   extraBlocks?: BuilderBlock[];
+}
+
+/** 15 Elemen Standar Produk (5 Kelompok) — berlaku universal di semua Alat & Blok Produk */
+export type ProductElementKey =
+  | 'media'
+  | 'title'
+  | 'category'
+  | 'description'
+  | 'extraText'
+  | 'price'
+  | 'comparePrice'
+  | 'promoBadge'
+  | 'variants'
+  | 'stock'
+  | 'shipping'
+  | 'rating'
+  | 'quantity'
+  | 'cta'
+  | 'wishlist';
+
+export type ProductElementTypoKey =
+  | 'title'
+  | 'category'
+  | 'description'
+  | 'extraText'
+  | 'price'
+  | 'comparePrice'
+  | 'promoBadge'
+  | 'meta';
+
+export interface ProductElementTypoOverride {
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeightCss?: '400' | '500' | '600' | '700' | '800';
+  fontStyle?: 'normal' | 'italic';
+  color?: string;
+  lineHeight?: number;
+  letterSpacing?: number;
+  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  align?: TextAlign;
+}
+
+export interface ProductElementsDefaults {
+  category?: string;
+  description?: string;
+  extraText?: string;
+  comparePrice?: string;
+  promoBadge?: string;
+  variants?: string;
+  stockText?: string;
+  shippingText?: string;
+  ratingText?: string;
+  reviewCountText?: string;
+}
+
+export interface ProductElementsConfig {
+  /** ON/OFF per elemen (15 elemen standar produk). Undefined = ikuti bawaan blok/alat */
+  show?: Partial<Record<ProductElementKey, boolean>>;
+  /** Nilai bawaan saat item belum mengisi field spesifik (atau pada Alat/Kartu tunggal) */
+  defaults?: ProductElementsDefaults;
+  /** Override tipografi per elemen yang terhubung ke panel Tipografi */
+  typography?: Partial<Record<ProductElementTypoKey, ProductElementTypoOverride>>;
+  /** Hubungkan setting Tipografi blok (Font, Ukuran, Rata, Jarak Baris, Huruf, Warna) ke seluruh elemen teks produk (default: true) */
+  connectBlockTypography?: boolean;
 }
 
 export type FullscreenButtonPosition = 'top_auto_hide' | 'bottom_right' | 'bottom_left' | 'hidden';
@@ -1433,6 +1545,8 @@ export interface BlockContent {
   freePosition?: BlockFreePosition;
   /** Fix Pesanan/Keranjang: Opsi Tombol Seragam di Setiap Item Card */
   cardActionButtons?: CardActionButtonsConfig;
+  /** Aturan Universal 14 Elemen Produk (ON/OFF + Default + Tipografi Terhubung) untuk semua Alat & Blok Produk */
+  productElements?: ProductElementsConfig;
   /** Garis vertikal aksen halus di kiri bawah harga pada Kartu Produk 3D Pop-Out */
   cardPopoutAccentLine?: boolean;
   /** Posisi tombol keranjang / aksi pada Kartu Produk 3D Pop-Out (9 arah) */
@@ -1897,6 +2011,32 @@ export interface OrderCanvasButton {
   waContactTarget?: string;
 }
 
+export type ExtraActionButtonKind = 'order_type' | 'whatsapp' | 'detail' | 'url' | 'call';
+export type MultiButtonLayoutMode = 'row' | 'grid' | 'stack';
+
+export interface ExtraActionButtonConfig {
+  id: string;
+  enabled: boolean;
+  /** Distinct function for this button slot (cart/order type, WA chat, product detail, external link, phone call) */
+  kind: ExtraActionButtonKind;
+  /** Linked OrderCanvasButton id when kind === 'order_type' (supports cart pop-up & direct WA) */
+  orderButtonId?: string;
+  label?: string;
+  icon?: OrderButtonIconId;
+  iconOnly?: boolean;
+  bgColor?: string;
+  textColor?: string;
+  iconColor?: string;
+  /** Target URL when kind === 'url' */
+  url?: string;
+  /** Phone override when kind === 'call' or 'whatsapp' (empty = Pusat WA Utama) */
+  phone?: string;
+  /** Custom WhatsApp message template when kind === 'whatsapp' */
+  waMessage?: string;
+  paddingX?: number;
+  paddingY?: number;
+}
+
 export interface CardActionButtonsConfig {
   primaryEnabled?: boolean;
   primaryLabel?: string;
@@ -1913,6 +2053,10 @@ export interface CardActionButtonsConfig {
   secondaryWhatsappMessage?: string;
   /** Optional manual color/icon override for secondary button (empty = follow Pusat default) */
   secondaryStyleOverride?: ItemOrderButtonStyle;
+  /** Extra button slots (Tombol 2, 3, 4) with distinct actions & styles, synced with Cart/Order center */
+  extraButtons?: ExtraActionButtonConfig[];
+  /** Multi-button arrangement ('row' | 'grid' | 'stack') when 2-4 buttons are active */
+  buttonsLayout?: MultiButtonLayoutMode;
   layout?: CardActionLayoutStyle;
   /** Penempatan tombol/ikon di kartu (9 posisi arah) */
   buttonPosition?: CardButtonPosition;
@@ -1992,6 +2136,10 @@ export type OrderButtonIconId =
   | 'zap'
   | 'plus'
   | 'check-circle'
+  | 'eye'
+  | 'external-link'
+  | 'phone'
+  | 'info'
   | 'none';
 
 export type CardButtonPosition =
@@ -2026,6 +2174,10 @@ export interface ItemOrderButtonStyle {
   paddingX?: number;
   /** Ukuran tinggi dalam atas/bawah tombol (px) untuk penyeragaman */
   paddingY?: number;
+  /** Extra button slots (Tombol 2, 3, 4) configured from Pusat Atur Pesanan (per-item or per-group) */
+  extraButtons?: ExtraActionButtonConfig[];
+  /** Multi-button arrangement ('row' | 'grid' | 'stack') when 2-4 buttons are configured */
+  buttonsLayout?: MultiButtonLayoutMode;
 }
 
 export interface ProductStockTypeConfig {

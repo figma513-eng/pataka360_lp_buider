@@ -36,8 +36,12 @@ import {
   validateCheckoutSubmission,
 } from '../utils/cartHelpers.ts';
 import { MULTI_ITEM_CONTENT_KEYS } from '../utils/treeHelpers.ts';
-import { resolveStandaloneToolButtonStyle } from '../utils/cardActionResolver.ts';
+import {
+  resolveStandaloneToolButtonStyle,
+  type ResolvedExtraCardActionSpec,
+} from '../utils/cardActionResolver.ts';
 import { OrderButtonIcon } from './OrderButtonIcon';
+import { StandaloneToolActionBar } from './UnifiedCardActionBar';
 
 function formatIdrNumber(value: number): string {
   return Math.max(0, Math.round(Number.isFinite(value) ? value : 0)).toLocaleString('id-ID');
@@ -203,12 +207,20 @@ export function ConsultButtonCard({
   cartCheckout,
   theme,
   onOpenConsult,
+  onExtraButtonClick,
+  getExtraButtonQty,
+  onExtraButtonIncQty,
+  onExtraButtonDecQty,
 }: {
   block: BuilderBlock;
   accentFallback?: string;
   cartCheckout?: GlobalCartCheckoutConfig;
   theme?: PageTheme;
   onOpenConsult: (block: BuilderBlock) => void;
+  onExtraButtonClick?: (btn: ResolvedExtraCardActionSpec) => void;
+  getExtraButtonQty?: (btn: ResolvedExtraCardActionSpec) => number;
+  onExtraButtonIncQty?: (btn: ResolvedExtraCardActionSpec) => void;
+  onExtraButtonDecQty?: (btn: ResolvedExtraCardActionSpec) => void;
 }) {
   const c = block.content;
   const synced = resolveStandaloneToolButtonStyle({
@@ -220,7 +232,10 @@ export function ConsultButtonCard({
     fallbackBg: c.consultAccentColor?.trim() || accentFallback,
     fallbackIcon: 'message-circle',
     preferBlockBgOverCenter: Boolean(c.consultAccentColor?.trim()),
+    blockExtraButtons: c.cardActionButtons?.extraButtons,
+    blockButtonsLayout: c.cardActionButtons?.buttonsLayout,
   });
+  const hasExtras = synced.extraButtons.some((b) => b.enabled);
   const accent = synced.bgColor || accentFallback;
   const showInfo = c.consultShowInfo !== false;
   const title = c.consultTitle?.trim() || 'Konsultasi & Tanya Admin';
@@ -261,7 +276,7 @@ export function ConsultButtonCard({
       : 'justify-center';
 
   return (
-    <div className="flex items-center justify-between gap-2.5 text-left">
+    <div className={hasExtras && showInfo ? 'space-y-2.5 text-left' : 'flex items-center justify-between gap-2.5 text-left'}>
       {showInfo && (
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           {c.consultImage ? (
@@ -293,7 +308,18 @@ export function ConsultButtonCard({
         </div>
       )}
 
-      {synced.enabled && (
+      {synced.hasAnyVisibleButton && hasExtras ? (
+        <div className="w-full">
+          <StandaloneToolActionBar
+            synced={synced}
+            onPrimaryClick={() => onOpenConsult(block)}
+            onExtraButtonClick={onExtraButtonClick}
+            getExtraButtonQty={getExtraButtonQty}
+            onExtraButtonIncQty={onExtraButtonIncQty}
+            onExtraButtonDecQty={onExtraButtonDecQty}
+          />
+        </div>
+      ) : synced.enabled ? (
         <div
           className={`shrink-0 flex items-center ${!showInfo ? `w-full ${standaloneJustify}` : ''}`}
         >
@@ -309,17 +335,17 @@ export function ConsultButtonCard({
               !showInfo && !synced.iconOnly && synced.paddingX === undefined ? 'w-full' : ''
             }`}
           >
-          {synced.icon !== 'none' && (
-            <OrderButtonIcon
-              icon={synced.icon}
-              className="w-3.5 h-3.5 shrink-0"
-              style={{ color: synced.iconColor }}
-            />
-          )}
-          {!synced.iconOnly && <span>{btnLabel}</span>}
+            {synced.icon !== 'none' && (
+              <OrderButtonIcon
+                icon={synced.icon}
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: synced.iconColor }}
+              />
+            )}
+            {!synced.iconOnly && <span>{btnLabel}</span>}
           </button>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

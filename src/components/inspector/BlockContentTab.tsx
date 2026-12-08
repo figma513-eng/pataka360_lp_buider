@@ -118,6 +118,7 @@ import { removeSelectedItemByIdOrIndex } from '../../utils/itemListHelpers';
 import { ButtonGlyph } from '../ButtonIcon';
 import { IconPicker } from '../IconPicker';
 import { CardButtonPositionPicker } from '../CardButtonPositionPicker';
+import { MultiButtonConfigPanel } from '../MultiButtonConfigPanel';
 import { RichTextEditor } from '../RichTextEditor';
 import { SocialGlyph } from '../SocialIcon';
 import { useUiLabel } from '../../contexts/UiLabelsContext';
@@ -146,6 +147,8 @@ import {
 } from './InspectorPrimitives';
 import { ColorLibraryPicker } from './ColorLibraryPicker';
 import { CardActionButtonsEditor } from './CardActionButtonsEditor';
+import { ProductElementsEditor } from './ProductElementsEditor';
+import { canConfigureProductElements } from '../../utils/productElements';
 import {
   resolveItemOrderButton,
   resolveOrderCanvasButtons,
@@ -4042,6 +4045,25 @@ export function BlockContentTab({
               )}
             </div>
 
+            {/* Opsi 1, 2, 3, 4 Tombol dengan Fungsi Berbeda (Alat Tombol) */}
+            <MultiButtonConfigPanel
+              compact
+              title="Jumlah & Fungsi Tombol (1–4)"
+              extraButtons={c.cardActionButtons?.extraButtons}
+              buttonsLayout={c.cardActionButtons?.buttonsLayout}
+              orderButtons={resolveOrderCanvasButtons(cartCheckout)}
+              primaryOrderButtonId={c.actionOrderButtonId || c.cardActionButtons?.orderButtonId}
+              onChange={(multiPatch) =>
+                updateContent({
+                  cardActionButtons: {
+                    ...(c.cardActionButtons ?? {}),
+                    extraButtons: multiPatch.extraButtons,
+                    buttonsLayout: multiPatch.buttonsLayout,
+                  },
+                })
+              }
+            />
+
             {/* Ikon Tombol */}
             <div className="p-2.5 rounded-xl bg-white border border-[#DCE5EF] space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -4470,6 +4492,25 @@ export function BlockContentTab({
                 )}
               </div>
             )}
+
+            {/* Opsi 1, 2, 3, 4 Tombol dengan Fungsi Berbeda (Alat Keranjang) */}
+            <MultiButtonConfigPanel
+              compact
+              title="Jumlah & Fungsi Tombol (1–4)"
+              extraButtons={c.cardActionButtons?.extraButtons}
+              buttonsLayout={c.cardActionButtons?.buttonsLayout}
+              orderButtons={resolveOrderCanvasButtons(cartCheckout)}
+              primaryOrderButtonId={c.actionOrderButtonId || c.cardActionButtons?.orderButtonId}
+              onChange={(multiPatch) =>
+                updateContent({
+                  cardActionButtons: {
+                    ...(c.cardActionButtons ?? {}),
+                    extraButtons: multiPatch.extraButtons,
+                    buttonsLayout: multiPatch.buttonsLayout,
+                  },
+                })
+              }
+            />
           </div>
         );
       }
@@ -4580,6 +4621,23 @@ export function BlockContentTab({
                     ))}
                 </select>
               </div>
+              <MultiButtonConfigPanel
+                compact
+                title="Jumlah & Fungsi Tombol (1–4)"
+                extraButtons={c.cardActionButtons?.extraButtons}
+                buttonsLayout={c.cardActionButtons?.buttonsLayout}
+                orderButtons={resolveOrderCanvasButtons(cartCheckout)}
+                primaryOrderButtonId={c.actionOrderButtonId || c.cardActionButtons?.orderButtonId}
+                onChange={(multiPatch) =>
+                  updateContent({
+                    cardActionButtons: {
+                      ...(c.cardActionButtons ?? {}),
+                      extraButtons: multiPatch.extraButtons,
+                      buttonsLayout: multiPatch.buttonsLayout,
+                    },
+                  })
+                }
+              />
               <div>
                 <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Keterangan Singkat
@@ -13632,6 +13690,13 @@ export function BlockContentTab({
           onChange={updateContent}
           onUpdateCartCheckout={onUpdateCartCheckout}
           onOpenWaCheckoutCenter={onOpenWaCheckoutCenter}
+        />
+      )}
+
+      {canConfigureProductElements(selectedBlock) && (
+        <ProductElementsEditor
+          block={selectedBlock}
+          onChange={updateContent}
         />
       )}
 

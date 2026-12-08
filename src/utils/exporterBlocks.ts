@@ -73,6 +73,7 @@ import {
   resolveCenterDefaultButtonStyle,
   resolveStandaloneToolButtonStyle,
   resolveUnifiedCardButtons,
+  type ResolvedExtraCardActionSpec,
 } from './cardActionResolver.ts';
 import {
   applyMergedHeaderContrastToBlock,
@@ -97,6 +98,14 @@ import {
   isShowAllCategoryButton,
   isStructuralCategoryBlock,
 } from './categoryMatching.ts';
+import {
+  cssPropsToInlineStyle,
+  isProductBlockType,
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+  type RawProductItemLike,
+} from './productElements.ts';
 
 export { extractYouTubeId };
 
@@ -125,6 +134,14 @@ function renderOrderIconSvgHtml(
       return `<svg ${common}><path d="M5 12h14"/><path d="M12 5v14"/></svg>`;
     case 'check-circle':
       return `<svg ${common}><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`;
+    case 'eye':
+      return `<svg ${common}><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`;
+    case 'external-link':
+      return `<svg ${common}><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>`;
+    case 'phone':
+      return `<svg ${common}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
+    case 'info':
+      return `<svg ${common}><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>`;
     case 'shopping-bag':
     default:
       return `<svg ${common}><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`;
@@ -135,6 +152,25 @@ function resolveToolButtonAlignCss(pos?: string): 'flex-start' | 'center' | 'fle
   if (pos === 'top-left' || pos === 'middle-left' || pos === 'bottom-left') return 'flex-start';
   if (pos === 'top-right' || pos === 'middle-right' || pos === 'bottom-right') return 'flex-end';
   return 'center';
+}
+
+interface ExportExtraBtn {
+  id: string;
+  on: boolean;
+  kind: 'order_type' | 'whatsapp' | 'detail' | 'url' | 'call';
+  label: string;
+  bg: string;
+  fg: string;
+  iconColor: string;
+  iconSvg: string;
+  iconOnly: boolean;
+  px: number | null;
+  py: number | null;
+  dest: 'loop_pesanan' | 'direct_wa';
+  orderButtonId: string;
+  waHref: string;
+  url: string;
+  phone: string;
 }
 
 interface ExportItemPrimaryBtn {
@@ -149,6 +185,154 @@ interface ExportItemPrimaryBtn {
   py: number | null;
   dest: 'loop_pesanan' | 'direct_wa';
   waHref: string;
+  buttonsLayout?: 'row' | 'grid' | 'stack';
+  extraBtns: ExportExtraBtn[];
+}
+
+function buildExportExtraBtnsFromResolved(
+  extraButtons: ResolvedExtraCardActionSpec[] | undefined,
+  opts: {
+    itemTitle?: string;
+    itemPrice?: string;
+    fallbackWaNumber?: string;
+    storeName?: string;
+    iconSize?: number;
+  }
+): ExportExtraBtn[] {
+  if (!Array.isArray(extraButtons) || extraButtons.length === 0) return [];
+  return extraButtons
+    .filter((b) => b.enabled)
+    .slice(0, 3)
+    .map((b) => {
+      const bg = sanitizeCssColor(b.bgColor, '#17243D');
+      const fg = sanitizeCssColor(b.textColor, '#FFFFFF');
+      const iconColor = sanitizeCssColor(b.iconColor, fg);
+      const iconOnly = Boolean(b.iconOnly);
+      const iconSvg =
+        b.icon !== 'none' || iconOnly
+          ? renderOrderIconSvgHtml(
+              b.icon === 'none' ? 'message-circle' : b.icon,
+              iconColor,
+              opts.iconSize ?? 13
+            )
+          : '';
+      let waHref = '';
+      if (b.kind === 'whatsapp' || (b.kind === 'order_type' && b.destination === 'direct_wa')) {
+        const waDigits = normalizeWhatsappNumber(
+          b.waPhone || b.phone || opts.fallbackWaNumber || '6281234567890'
+        );
+        if (waDigits) {
+          const msg = buildDirectWaOrderMessage({
+            template: b.waMessage || b.orderButton?.waMessageTemplate,
+            orderTypeLabel: b.orderButton?.label || b.label,
+            productTitle: opts.itemTitle,
+            productPrice: opts.itemPrice,
+            storeName: opts.storeName,
+          });
+          waHref = `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`;
+        }
+      }
+      return {
+        id: b.id,
+        on: b.enabled,
+        kind: b.kind,
+        label: b.label,
+        bg,
+        fg,
+        iconColor,
+        iconSvg,
+        iconOnly,
+        px: typeof b.paddingX === 'number' && Number.isFinite(b.paddingX) ? Math.round(b.paddingX) : null,
+        py: typeof b.paddingY === 'number' && Number.isFinite(b.paddingY) ? Math.round(b.paddingY) : null,
+        dest: b.destination,
+        orderButtonId: b.orderButton?.id || '',
+        waHref,
+        url: b.url ? sanitizeExternalUrl(b.url, '') : '',
+        phone: (b.phone || b.waPhone || '').replace(/[^\d+]/g, ''),
+      };
+    });
+}
+
+function renderExportExtraBtnElementHtml(
+  btn: ExportExtraBtn,
+  opts: {
+    pairKey?: string;
+    detailKey?: string;
+    fontSize?: number;
+    fullWidth?: boolean;
+  }
+): string {
+  const fontSize = opts.fontSize ?? 11.5;
+  const padY = btn.py ?? (btn.iconOnly ? 7 : 6);
+  const padX = btn.px ?? (btn.iconOnly ? 7 : 12);
+  const sizeCss = btn.iconOnly
+    ? btn.px !== null || btn.py !== null
+      ? `padding:${padY}px ${padX}px;`
+      : 'width:34px; height:34px; padding:0;'
+    : `${opts.fullWidth ? 'width:100%; ' : ''}padding:${padY}px ${padX}px;`;
+  const baseCss = `display:inline-flex; align-items:center; justify-content:center; gap:5px; ${sizeCss} border-radius:9999px; border:0; background:${btn.bg}; color:${btn.fg}; font-size:${fontSize}px; font-weight:700; cursor:pointer; font-family:inherit; text-decoration:none; box-sizing:border-box;`;
+  const inner = `${btn.iconSvg}${btn.iconOnly ? '' : `<span>${escapeHtml(btn.label)}</span>`}`;
+  const aria = escapeHtml(btn.label);
+
+  if (btn.kind === 'order_type' && btn.dest === 'loop_pesanan') {
+    const orderAttr = btn.orderButtonId
+      ? ` data-order-btn-id="${escapeHtml(btn.orderButtonId)}"`
+      : '';
+    if (opts.pairKey) {
+      return `<button type="button" data-quick-add="${escapeHtml(opts.pairKey)}"${orderAttr} aria-label="${aria}" style="${baseCss}">${inner}</button>`;
+    }
+    return `<button type="button" data-open-cart="1"${orderAttr} aria-label="${aria}" style="${baseCss}">${inner}</button>`;
+  }
+  if (btn.kind === 'detail') {
+    const dKey = opts.detailKey || opts.pairKey || '';
+    return `<button type="button" data-open-detail="${escapeHtml(dKey)}" aria-label="${aria}" style="${baseCss}">${inner}</button>`;
+  }
+  if (btn.kind === 'url') {
+    const safeUrl = escapeHtml(sanitizeExternalUrl(btn.url, '#'));
+    return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" aria-label="${aria}" style="${baseCss}">${inner}</a>`;
+  }
+  if (btn.kind === 'call') {
+    const telHref = btn.phone ? `tel:${escapeHtml(btn.phone)}` : '#';
+    return `<a href="${telHref}" aria-label="${aria}" style="${baseCss}">${inner}</a>`;
+  }
+  const waHref = escapeHtml(btn.waHref || '#');
+  return `<a href="${waHref}" target="_blank" rel="noopener noreferrer" aria-label="${aria}" style="${baseCss}">${inner}</a>`;
+}
+
+function renderExportMultiActionBarHtml(params: {
+  primaryHtml: string;
+  extraBtns: ExportExtraBtn[];
+  buttonsLayout?: 'row' | 'grid' | 'stack';
+  pairKey?: string;
+  detailKey?: string;
+  fontSize?: number;
+  inline?: boolean;
+}): string {
+  const activeExtras = params.extraBtns.filter((b) => b.on);
+  if (activeExtras.length === 0) return params.primaryHtml;
+  const allIconOnly = activeExtras.every((b) => b.iconOnly);
+  const mode = params.inline
+    ? 'row'
+    : params.buttonsLayout || (allIconOnly ? 'row' : 'grid');
+  const fullWidth = mode === 'grid' || mode === 'stack';
+  const extrasHtml = activeExtras
+    .map((b) =>
+      renderExportExtraBtnElementHtml(b, {
+        pairKey: params.pairKey,
+        detailKey: params.detailKey,
+        fontSize: params.fontSize,
+        fullWidth,
+      })
+    )
+    .join('');
+
+  if (mode === 'stack') {
+    return `<div data-multi-action-bar="stack" style="display:flex; flex-direction:column; gap:6px; width:100%;">${params.primaryHtml}${extrasHtml}</div>`;
+  }
+  if (mode === 'row' || allIconOnly) {
+    return `<div data-multi-action-bar="row" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:${params.inline ? 'flex-end' : 'center'}; gap:6px;${params.inline ? '' : ' width:100%;'}">${params.primaryHtml}${extrasHtml}</div>`;
+  }
+  return `<div data-multi-action-bar="grid" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; width:100%; align-items:center;">${params.primaryHtml}${extrasHtml}</div>`;
 }
 
 function buildExportItemPrimaryBtn(params: {
@@ -202,6 +386,15 @@ function buildExportItemPrimaryBtn(params: {
       waHref = `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`;
     }
   }
+  const extraBtns = unified.isCardClickMode
+    ? []
+    : buildExportExtraBtnsFromResolved(unified.extraButtons, {
+        itemTitle: params.itemTitle,
+        itemPrice: params.itemPrice,
+        fallbackWaNumber: params.fallbackWaNumber,
+        storeName: params.cartCheckout?.storeName,
+        iconSize: Math.max(12, (params.iconSize ?? 14) - 1),
+      });
   return {
     on,
     label: p.label,
@@ -214,6 +407,8 @@ function buildExportItemPrimaryBtn(params: {
     py: typeof p.paddingY === 'number' && Number.isFinite(p.paddingY) ? Math.round(p.paddingY) : null,
     dest: p.destination,
     waHref,
+    buttonsLayout: unified.buttonsLayout,
+    extraBtns,
   };
 }
 
@@ -528,6 +723,17 @@ export function renderBlockHtml(
   const action = rawAction && rawAction.type !== 'none' ? rawAction : null;
   const isButtonHandledDirectly = block.type === 'button';
   const uc = resolveUniversalCartMeta(block, theme);
+  const hasStandalonePe =
+    !isProductBlockType(block.type) &&
+    Boolean(
+      block.content.productElements?.show &&
+        Object.values(block.content.productElements.show).some((v) => v === true)
+    );
+  const hasProductBlockPeStrip =
+    isProductBlockType(block.type) &&
+    block.type !== 'catalog' &&
+    block.type !== 'fnb_catalog' &&
+    Boolean(block.content.productElements);
   const needsAdminSheet = Boolean(
     block.content.adminCtaEnabled &&
       block.content.adminCtaActionType === 'sheet' &&
@@ -703,8 +909,15 @@ ${indent}  </div>`;
     return `${indent}<div data-standard-block-wrap="${escapeHtml(block.id)}"${mergedAttr} style="width:${block.style.widthPercent}%; margin:${mt}px auto ${mb}px auto; background-color:${unifiedSurfaceBg};${bgImgCss}${cssVarsStr} border-radius:${cardRadius}px; border:${cardBorder}; box-shadow:${shadowCss};${posCss} box-sizing:border-box;">\n${sectionHeaderHtml}${topSlotHtml}${coreHtml}${footerBlocksHtml}${freeFooterBlocksHtml}\n${indent}</div>`;
   };
 
-  if (!action && !uc && !needsAdminSheet) return wrapWithStandardChrome(html);
-  if (isButtonHandledDirectly && (!action || action.type !== 'sheet') && !uc) {
+  if (!action && !uc && !hasStandalonePe && !hasProductBlockPeStrip && !needsAdminSheet) {
+    return wrapWithStandardChrome(html);
+  }
+  if (
+    isButtonHandledDirectly &&
+    (!action || action.type !== 'sheet') &&
+    !uc &&
+    !hasStandalonePe
+  ) {
     return wrapWithStandardChrome(html);
   }
 
@@ -853,7 +1066,35 @@ ${indent}</div>`;
   }
 
   let cartBarHtml = '';
+  const peVisWrap = resolveProductElementsVisibility(block.content, block.type);
+  const peTypoWrap = resolveProductTypography(block.style, block.content, theme);
+  const peContainerCssWrap = cssPropsToInlineStyle(peTypoWrap.container);
+
   if (uc) {
+    const ucPeData = resolveProductElementData(
+      {
+        title: uc.name,
+        price: uc.price,
+        image: uc.image,
+        unitSold: uc.unitSold,
+      },
+      block.content,
+      peVisWrap
+    );
+    const ucMetaHtml = renderExportProductMetaHtml(
+      block,
+      {
+        title: uc.name,
+        price: uc.price,
+        image: uc.image,
+        unitSold: uc.unitSold,
+      },
+      theme,
+      uc.accentColor || theme.accentColor || '#059669',
+      {
+        skip: { rating: Boolean(uc.showUnitSold && !ucPeData.ratingText) },
+      }
+    );
     const ucBtn = resolveStandaloneToolButtonStyle({
       blockId: block.id,
       blockOrderButtonId: block.content.actionOrderButtonId,
@@ -862,8 +1103,11 @@ ${indent}</div>`;
       fallbackLabel: uc.buttonLabel,
       fallbackBg: uc.accentColor,
       preferBlockBgOverCenter: Boolean(block.content.universalCartAccentColor?.trim()),
+      blockExtraButtons: block.content.cardActionButtons?.extraButtons,
+      blockButtonsLayout: block.content.cardActionButtons?.buttonsLayout,
+      fallbackWaPhone: whatsappCenter?.mainPhone || uc.whatsappNumber,
     });
-    if (ucBtn.enabled) {
+    if (ucBtn.hasAnyVisibleButton || ucMetaHtml || peVisWrap.price) {
       const itemKey = escapeHtml(uc.compositeKey);
       const accent = sanitizeCssColor(ucBtn.bgColor, uc.accentColor || theme.accentColor || '#EA580C');
       const ucTextCol = sanitizeCssColor(ucBtn.textColor, '#FFFFFF');
@@ -881,18 +1125,22 @@ ${indent}</div>`;
       const ucPadX = ucBtn.paddingX ?? (ucIconOnly ? 7 : 12);
       const ucBtnStyle = `display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: ${ucPadY}px ${ucPadX}px; border-radius: 9999px; border: 0; background: ${accent}; color: ${ucTextCol}; font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit; text-decoration: none;`;
       const ucBtnInner = `${ucIconHtml}${ucIconOnly ? '' : `<span>${escapeHtml(ucBtn.label)}</span>`}`;
-      const soldHtml = uc.showUnitSold
-        ? `<div style="font-size: 10px; color: #64748B; font-variant-numeric: tabular-nums;">${escapeHtml(
-            String(uc.unitSold)
-          )} terjual</div>`
-        : '';
-      let ucActionHtml = `<button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${escapeHtml(ucBtn.label)}" style="${ucBtnStyle}">${ucBtnInner}</button>
+      const soldHtml =
+        uc.showUnitSold && peVisWrap.rating
+          ? `<div style="font-size: 10px; color: #64748B; font-variant-numeric: tabular-nums;${cssPropsToInlineStyle(peTypoWrap.meta) ? ` ${cssPropsToInlineStyle(peTypoWrap.meta)};` : ''}">${escapeHtml(
+              String(uc.unitSold)
+            )} terjual</div>`
+          : '';
+      let ucActionHtml =
+        peVisWrap.cta && ucBtn.enabled
+          ? `<button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${escapeHtml(ucBtn.label)}" style="${ucBtnStyle}">${ucBtnInner}</button>
 ${indent}      <div data-fnb-stepper="${itemKey}" style="display: none; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 9999px; border: 1px solid ${accent}; background: #FFFFFF; color: #0F172A;">
 ${indent}        <button type="button" data-fnb-dec="${itemKey}" style="width: 22px; height: 22px; border-radius: 9999px; border: 0; background: #F1F5F9; color: #0F172A; font-weight: 700; cursor: pointer;">-</button>
 ${indent}        <span data-fnb-qty="${itemKey}" style="min-width: 16px; text-align: center; font-size: 11px; font-weight: 700;">0</span>
 ${indent}        <button type="button" data-fnb-inc="${itemKey}" style="width: 22px; height: 22px; border-radius: 9999px; border: 0; background: ${accent}; color: ${ucTextCol}; font-weight: 700; cursor: pointer;">+</button>
-${indent}      </div>`;
-      if (ucBtn.destination === 'direct_wa') {
+${indent}      </div>`
+          : '';
+      if (peVisWrap.cta && ucBtn.enabled && ucBtn.destination === 'direct_wa') {
         const waContact = resolveItemWaContact(
           cartCheckout,
           block.id,
@@ -915,30 +1163,267 @@ ${indent}      </div>`;
           : '#';
         ucActionHtml = `<a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(ucBtn.label)}" style="${ucBtnStyle}">${ucBtnInner}</a>`;
       }
+      const ucExtraExport = peVisWrap.cta
+        ? buildExportExtraBtnsFromResolved(ucBtn.extraButtons, {
+            itemTitle: uc.name,
+            itemPrice: uc.price,
+            fallbackWaNumber: whatsappCenter?.mainPhone || uc.whatsappNumber,
+            storeName: cartCheckout?.storeName || uc.storeName,
+            iconSize: 12,
+          })
+        : [];
+      const ucFinalActions = peVisWrap.cta
+        ? renderExportMultiActionBarHtml({
+            primaryHtml: ucActionHtml,
+            extraBtns: ucExtraExport,
+            buttonsLayout: ucBtn.buttonsLayout,
+            pairKey: uc.compositeKey,
+            fontSize: 11,
+            inline: true,
+          })
+        : '';
+      const ucPriceCss = cssPropsToInlineStyle(peTypoWrap.price);
       cartBarHtml = `\n${indent}  <div data-universal-cart-box="1" style="width: ${
         block.style.widthPercent
-      }%; margin: -4px auto 8px auto; padding: 8px 10px; border-radius: 0 0 12px 12px; border: 1px solid rgba(15,23,42,0.1); border-top: 0; background: rgba(255,255,255,0.96); color: #0F172A; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box;">
-${indent}    <div style="min-width: 0; text-align: left;">
-${indent}      <div style="font-size: 12px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;">${escapeHtml(
-        uc.price
-      )}</div>${soldHtml}
-${indent}    </div>
-${indent}    <div style="display: inline-flex; align-items: center;">
-${indent}      ${ucActionHtml}
+      }%; margin: -4px auto 8px auto; padding: 8px 10px; border-radius: 0 0 12px 12px; border: 1px solid rgba(15,23,42,0.1); border-top: 0; background: rgba(255,255,255,0.96); color: #0F172A; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box;${
+        peContainerCssWrap ? ` ${peContainerCssWrap};` : ''
+      }">
+${ucMetaHtml ? `${indent}    ${ucMetaHtml}\n` : ''}${indent}    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; width: 100%;">
+${indent}      <div style="min-width: 0; text-align: left;">
+${
+        peVisWrap.price
+          ? `${indent}        <div style="font-size: 12px; font-weight: 800; color: ${accent}; font-variant-numeric: tabular-nums;${
+              ucPriceCss ? ` ${ucPriceCss};` : ''
+            }">${escapeHtml(uc.price)}</div>`
+          : ''
+      }${soldHtml}
+${indent}      </div>
+${
+        ucFinalActions
+          ? `${indent}      <div style="display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+${indent}        ${ucFinalActions}
+${indent}      </div>`
+          : ''
+      }
 ${indent}    </div>
 ${indent}  </div>`;
     }
+  } else if (hasStandalonePe) {
+    const stData = resolveProductElementData(
+      {
+        title: block.content.universalCartName || block.content.text,
+        price: block.content.universalCartPrice,
+        image: block.content.universalCartImage || block.content.src,
+      },
+      block.content,
+      peVisWrap
+    );
+    const stAccent = sanitizeCssColor(theme.accentColor, '#059669');
+    const stMeta = renderExportProductMetaHtml(
+      block,
+      {
+        title: stData.title,
+        price: stData.price,
+        image: stData.mediaUrl,
+      },
+      theme,
+      stAccent
+    );
+    const stTitleHtml =
+      peVisWrap.title && stData.title && block.type !== 'text'
+        ? `<div style="font-size: 12.5px; font-weight: 700;${
+            cssPropsToInlineStyle(peTypoWrap.title)
+              ? ` ${cssPropsToInlineStyle(peTypoWrap.title)};`
+              : ''
+          }">${escapeHtml(stData.title)}</div>`
+        : '';
+    const stPriceHtml =
+      peVisWrap.price && stData.price
+        ? `<div style="font-size: 12.5px; font-weight: 800; color: ${stAccent}; font-variant-numeric: tabular-nums;${
+            cssPropsToInlineStyle(peTypoWrap.price)
+              ? ` ${cssPropsToInlineStyle(peTypoWrap.price)};`
+              : ''
+          }">${escapeHtml(stData.price)}</div>`
+        : '';
+    if (stTitleHtml || stPriceHtml || stMeta) {
+      cartBarHtml = `\n${indent}  <div data-universal-product-meta="1" style="width: ${
+        block.style.widthPercent
+      }%; margin: -4px auto 8px auto; padding: 8px 10px; border-radius: 0 0 12px 12px; border: 1px solid rgba(15,23,42,0.1); border-top: 0; background: rgba(255,255,255,0.96); color: #0F172A; display: flex; flex-direction: column; gap: 5px; box-sizing: border-box;${
+        peContainerCssWrap ? ` ${peContainerCssWrap};` : ''
+      }">
+${stTitleHtml ? `${indent}    ${stTitleHtml}\n` : ''}${stPriceHtml ? `${indent}    ${stPriceHtml}\n` : ''}${stMeta ? `${indent}    ${stMeta}\n` : ''}${indent}  </div>`;
+    }
+  } else if (hasProductBlockPeStrip) {
+    const firstItem = primaryItems[0] as RawProductItemLike | undefined;
+    const pbMeta = renderExportProductMetaHtml(
+      block,
+      firstItem || {
+        title: block.content.cardTitle || block.content.trainingHeading,
+        category: block.content.trainingBatch,
+        description: block.content.cardSubtitle || block.content.trainingSubheading,
+        price: block.content.cardPrice,
+        promoBadge: block.content.cardBadge,
+      },
+      theme,
+      sanitizeCssColor(theme.accentColor, '#059669'),
+      {
+        skip: {
+          title: true,
+          price: true,
+          category: true,
+          description: true,
+        },
+      }
+    );
+    if (pbMeta) {
+      cartBarHtml = `\n${indent}  <div data-product-elements-meta="1" style="width: ${
+        block.style.widthPercent
+      }%; margin: -2px auto 8px auto; padding: 8px 12px; border-radius: 0 0 12px 12px; border: 1px solid rgba(15,23,42,0.08); border-top: 0; background: rgba(255,255,255,0.96); color: #0F172A; box-sizing: border-box;${
+        peContainerCssWrap ? ` ${peContainerCssWrap};` : ''
+      }">${pbMeta}</div>`;
+    }
   }
+
+  const finalCoreHtml =
+    peContainerCssWrap && isProductBlockType(block.type)
+      ? `${indent}<div data-pe-typo-scope="${escapeHtml(block.id)}" style="${peContainerCssWrap};">${html}</div>`
+      : html;
 
   if (actionAttr || cartBarHtml) {
     return `${wrapWithStandardChrome(
-      `${indent}<div data-universal-layer="${escapeHtml(block.id)}"${actionAttr}>\n${html}${cartBarHtml}\n${indent}</div>`
+      `${indent}<div data-universal-layer="${escapeHtml(block.id)}"${actionAttr}>\n${finalCoreHtml}${cartBarHtml}\n${indent}</div>`
     )}${actionSheetModalHtml}`;
   }
   if (actionSheetModalHtml) {
-    return `${wrapWithStandardChrome(html)}${actionSheetModalHtml}`;
+    return `${wrapWithStandardChrome(finalCoreHtml)}${actionSheetModalHtml}`;
   }
-  return wrapWithStandardChrome(html);
+  return wrapWithStandardChrome(finalCoreHtml);
+}
+
+function renderExportProductMetaHtml(
+  block: BuilderBlock,
+  item: RawProductItemLike | null | undefined,
+  theme: PageTheme,
+  accentColor: string,
+  opts?: {
+    skip?: Partial<Record<'category' | 'promoBadge' | 'comparePrice' | 'description' | 'extraText' | 'rating' | 'stock' | 'shipping' | 'variants' | 'quantity' | 'wishlist' | 'title' | 'price', boolean>>;
+    showUnitSold?: boolean;
+  }
+): string {
+  const vis = resolveProductElementsVisibility(block.content, block.type, {
+    showUnitSold: opts?.showUnitSold,
+    hasItemData: {
+      extraText: Boolean(item?.extraText?.trim()),
+      comparePrice: Boolean(item?.comparePrice?.trim() || item?.originalPrice?.trim()),
+      promoBadge: Boolean(item?.promoBadge?.trim() || item?.badge?.trim() || item?.discountLabel?.trim()),
+      stock: Boolean(item?.stockText?.trim()),
+      shipping: Boolean(item?.shippingText?.trim()),
+      rating: Boolean(item?.rating?.trim() || item?.ratingText?.trim() || item?.reviewCountText?.trim()),
+    },
+  });
+  const data = resolveProductElementData(item, block.content, vis);
+  const typo = resolveProductTypography(block.style, block.content, theme);
+  const skip = opts?.skip ?? {};
+  const safeAccent = sanitizeCssColor(accentColor, '#059669');
+  const parts: string[] = [];
+
+  const catCss = cssPropsToInlineStyle(typo.category);
+  const badgeCss = cssPropsToInlineStyle(typo.promoBadge);
+  const cpCss = cssPropsToInlineStyle(typo.comparePrice);
+  const descCss = cssPropsToInlineStyle(typo.description);
+  const extraTextCss = cssPropsToInlineStyle(typo.extraText);
+  const metaCss = cssPropsToInlineStyle(typo.meta);
+
+  const showCat = !skip.category && vis.category && Boolean(data.category);
+  const showPromo = !skip.promoBadge && vis.promoBadge && Boolean(data.promoBadge);
+  if (showCat || showPromo) {
+    const row: string[] = [];
+    if (showCat) {
+      row.push(
+        `<span style="display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; background:#F1F5F9; color:#475569; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em;${catCss ? ` ${catCss};` : ''}">${escapeHtml(data.category)}</span>`
+      );
+    }
+    if (showPromo) {
+      row.push(
+        `<span style="display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; background:#EF4444; color:#FFFFFF; font-size:10px; font-weight:800;${badgeCss ? ` ${badgeCss};` : ''}">${escapeHtml(data.promoBadge)}</span>`
+      );
+    }
+    parts.push(`<div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px;">${row.join('')}</div>`);
+  }
+
+  if (!skip.comparePrice && vis.comparePrice && data.comparePrice) {
+    parts.push(
+      `<div style="font-size:11px; color:#94A3B8; text-decoration:line-through; font-variant-numeric:tabular-nums;${cpCss ? ` ${cpCss};` : ''}">${escapeHtml(data.comparePrice)}</div>`
+    );
+  }
+
+  if (!skip.description && vis.description && data.description) {
+    parts.push(
+      `<p style="margin:0; font-size:11.5px; line-height:1.45; opacity:0.8;${descCss ? ` ${descCss};` : ''}">${escapeHtml(data.description)}</p>`
+    );
+  }
+
+  if (!skip.extraText && vis.extraText && data.extraText) {
+    parts.push(
+      `<p style="margin:0; font-size:11.5px; line-height:1.45; white-space:pre-line;${extraTextCss ? ` ${extraTextCss};` : ''}">${escapeHtml(data.extraText)}</p>`
+    );
+  }
+
+  const chips: string[] = [];
+  if (!skip.rating && vis.rating && (data.ratingText || data.reviewCountText)) {
+    const rtText = [data.ratingText, data.reviewCountText ? `(${data.reviewCountText})` : '']
+      .filter(Boolean)
+      .join(' ');
+    chips.push(
+      `<span style="display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:9999px; background:#FFFBEB; border:1px solid #FDE68A; color:#92400E; font-size:10px; font-weight:700;${metaCss ? ` ${metaCss};` : ''}">★ ${escapeHtml(rtText)}</span>`
+    );
+  }
+  if (!skip.stock && vis.stock && data.stockText) {
+    chips.push(
+      `<span style="display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:9999px; background:#ECFDF5; border:1px solid #A7F3D0; color:#047857; font-size:10px; font-weight:600;${metaCss ? ` ${metaCss};` : ''}">${escapeHtml(data.stockText)}</span>`
+    );
+  }
+  if (!skip.shipping && vis.shipping && data.shippingText) {
+    chips.push(
+      `<span style="display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:9999px; background:#F0F9FF; border:1px solid #BAE6FD; color:#0369A1; font-size:10px; font-weight:600;${metaCss ? ` ${metaCss};` : ''}">${escapeHtml(data.shippingText)}</span>`
+    );
+  }
+  if (!skip.wishlist && vis.wishlist) {
+    chips.push(
+      `<button type="button" data-pe-wish="0" aria-label="Simpan favorit" style="display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:9999px; background:#F8FAFC; border:1px solid #E2E8F0; color:#475569; font-size:10px; font-weight:600; cursor:pointer; font-family:inherit;">♡ <span>Favorit</span></button>`
+    );
+  }
+  if (chips.length > 0) {
+    parts.push(`<div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px;">${chips.join('')}</div>`);
+  }
+
+  if (!skip.variants && vis.variants && data.variants.length > 0) {
+    const varBtns = data.variants
+      .map((v, idx) => {
+        const active = idx === 0;
+        return `<button type="button" data-pe-variant="${escapeHtml(v)}" data-pe-accent="${safeAccent}" style="padding:2px 8px; border-radius:9999px; border:1px solid ${
+          active ? safeAccent : '#CBD5E1'
+        }; background:${active ? safeAccent : '#F8FAFC'}; color:${
+          active ? '#FFFFFF' : '#334155'
+        }; font-size:10px; font-weight:600; cursor:pointer; font-family:inherit;${
+          metaCss ? ` ${metaCss};` : ''
+        }">${escapeHtml(v)}</button>`;
+      })
+      .join('');
+    parts.push(
+      `<div data-pe-variants-group="1" style="display:flex; flex-wrap:wrap; align-items:center; gap:4px;">${varBtns}</div>`
+    );
+  }
+
+  if (!skip.quantity && vis.quantity) {
+    parts.push(
+      `<div data-pe-qty-box="1" style="display:inline-flex; align-items:center; gap:6px; padding:2px 6px; border-radius:9999px; border:1px solid #E2E8F0; background:#FFFFFF; width:fit-content;"><button type="button" data-pe-qty-dec="1" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#334155; font-weight:700; cursor:pointer;">-</button><span data-pe-qty-val="1" style="min-width:18px; text-align:center; font-size:11px; font-weight:800; font-variant-numeric:tabular-nums;">1</span><button type="button" data-pe-qty-inc="1" style="width:20px; height:20px; border-radius:9999px; border:0; background:${safeAccent}; color:#FFFFFF; font-weight:700; cursor:pointer;">+</button></div>`
+    );
+  }
+
+  if (parts.length === 0) return '';
+  const containerCss = cssPropsToInlineStyle(typo.container);
+  return `<div data-pe-meta-supplement="1" style="display:flex; flex-direction:column; gap:5px; margin-top:4px;${containerCss ? ` ${containerCss};` : ''}">${parts.join('')}</div>`;
 }
 
 function renderBlockHtmlInner(
@@ -2034,20 +2519,38 @@ ${indent}</div>`;
       const action = resolveBlockAction(block);
       const isCartLinkedBtn = action.type === 'order_type' || action.type === 'cart';
       const syncCartStyle = isCartLinkedBtn && block.content.buttonSyncCartStyle !== false;
-      const syncedCartBtn = syncCartStyle
-        ? resolveStandaloneToolButtonStyle({
-            blockId: block.id,
-            blockOrderButtonId: action.orderButtonId,
-            cartCheckout,
-            theme,
-            fallbackLabel: block.content.label?.trim() || undefined,
-            fallbackBg: block.content.buttonBg,
-            fallbackTextColor: block.content.buttonText,
-          })
-        : null;
-      if (syncedCartBtn && !syncedCartBtn.enabled) {
+      const rawExtraBtnCfg = block.content.cardActionButtons?.extraButtons;
+      const hasExplicitBtnExtras = Boolean(
+        rawExtraBtnCfg && rawExtraBtnCfg.some((b) => b.enabled !== false)
+      );
+      const syncedCartBtn =
+        syncCartStyle || hasExplicitBtnExtras
+          ? resolveStandaloneToolButtonStyle({
+              blockId: block.id,
+              blockOrderButtonId: action.orderButtonId,
+              cartCheckout,
+              theme,
+              fallbackLabel: block.content.label?.trim() || undefined,
+              fallbackBg: block.content.buttonBg,
+              fallbackTextColor: block.content.buttonText,
+              preferBlockBgOverCenter: !syncCartStyle,
+              blockExtraButtons: rawExtraBtnCfg,
+              blockButtonsLayout: block.content.cardActionButtons?.buttonsLayout,
+              fallbackWaPhone: whatsappCenter?.mainPhone,
+            })
+          : null;
+      if (syncedCartBtn && !syncedCartBtn.hasAnyVisibleButton) {
         return '';
       }
+      const btnExtraExport = syncedCartBtn
+        ? buildExportExtraBtnsFromResolved(syncedCartBtn.extraButtons, {
+            itemTitle: action.orderProductName || block.content.label || 'Produk',
+            itemPrice: action.orderProductPrice || '',
+            fallbackWaNumber: whatsappCenter?.mainPhone,
+            storeName: cartCheckout?.storeName,
+            iconSize: 13,
+          })
+        : [];
       const rawLabel = syncedCartBtn
         ? syncedCartBtn.label
         : block.content.label ?? 'Tautan';
@@ -2231,15 +2734,34 @@ ${indent}</div>`;
         !disabledPatch?.bg && !syncedCartBtn && btnGrad ? ` background-image: ${btnGrad};` : ''
       } color: ${fg}; ${btnSizeCss}${disabledCss}`;
 
+      const wrapWithBtnExtras = (primaryElHtml: string): string => {
+        if (btnExtraExport.length === 0) return `${indent}${primaryElHtml}`;
+        const primaryPart = syncedCartBtn?.enabled === false ? '' : primaryElHtml;
+        const barHtml = renderExportMultiActionBarHtml({
+          primaryHtml: primaryPart,
+          extraBtns: btnExtraExport,
+          buttonsLayout: syncedCartBtn?.buttonsLayout,
+          pairKey: action.orderProductName?.trim()
+            ? `${block.id}::ord_${block.id}`
+            : '',
+          fontSize: 12.5,
+        });
+        return `${indent}<div style="${css}; padding:0; background:transparent; border:0; box-shadow:none;">${barHtml}</div>`;
+      };
+
       if (isDisabled) {
-        return `${indent}<button type="button" disabled${tooltipAttr}${waTrackAttrs} aria-label="${label}" style="${commonStyle} font-family: inherit;">${leftIconHtml}${textHtml}</button>`;
+        return wrapWithBtnExtras(
+          `<button type="button" disabled${tooltipAttr}${waTrackAttrs} aria-label="${label}" style="${commonStyle} font-family: inherit;">${leftIconHtml}${textHtml}</button>`
+        );
       }
 
       if (hasWaOverride || action.type === 'url') {
         const href = escapeHtml(resolvedHref);
         const targetAttr =
           hasWaOverride || action.openInNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
-        return `${indent}<a href="${href}"${targetAttr}${tooltipAttr}${hoverCls}${waTrackAttrs} aria-label="${label}" style="${commonStyle}">${leftIconHtml}${textHtml}</a>`;
+        return wrapWithBtnExtras(
+          `<a href="${href}"${targetAttr}${tooltipAttr}${hoverCls}${waTrackAttrs} aria-label="${label}" style="${commonStyle}">${leftIconHtml}${textHtml}</a>`
+        );
       }
 
       const safeId = block.id.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -2256,7 +2778,9 @@ ${indent}</div>`;
         }
       }
       const cursorCss = action.type === 'none' ? 'cursor: default;' : 'cursor: pointer;';
-      return `${indent}<button type="button"${tooltipAttr}${hoverCls}${waTrackAttrs}${directActionAttr} aria-label="${label}" style="${commonStyle} ${cursorCss} font-family: inherit;">${leftIconHtml}${textHtml}</button>`;
+      return wrapWithBtnExtras(
+        `<button type="button"${tooltipAttr}${hoverCls}${waTrackAttrs}${directActionAttr} aria-label="${label}" style="${commonStyle} ${cursorCss} font-family: inherit;">${leftIconHtml}${textHtml}</button>`
+      );
     }
 
     case 'form': {
@@ -2603,11 +3127,27 @@ ${indent}</div>`;
           ? ` transform: scale(${(catalogZoom / 100).toFixed(2)}); transform-origin: center center;`
           : '';
 
+      const catPeTypo = resolveProductTypography(block.style, block.content, theme);
+      const catTitleCss = cssPropsToInlineStyle(catPeTypo.title);
+      const catPriceCss = cssPropsToInlineStyle(catPeTypo.price);
+      const catDescCss = cssPropsToInlineStyle(catPeTypo.description);
+      const catBadgeCss = cssPropsToInlineStyle(catPeTypo.promoBadge);
+
       const itemCards = items
         .map((item) => {
-          const soldHtml = advance.showUnitSold
-            ? ` · ${item.unitSold} terjual`
-            : '';
+          const peVis = resolveProductElementsVisibility(block.content, 'catalog', {
+            showUnitSold: advance.showUnitSold,
+            hasItemData: {
+              comparePrice: Boolean(item.comparePrice?.trim()),
+              promoBadge: Boolean(item.promoBadge?.trim() || item.badge?.trim()),
+              stock: Boolean(item.stockText?.trim()),
+              shipping: Boolean(item.shippingText?.trim()),
+              rating: Boolean(item.rating?.trim() || item.reviewCountText?.trim()),
+            },
+          });
+          const peData = resolveProductElementData(item, block.content, peVis);
+          const soldHtml =
+            advance.showUnitSold && peVis.rating ? ` · ${item.unitSold} terjual` : '';
           const meta = `${escapeHtml(item.price)}${soldHtml}`;
           const cardBase = `background: ${theme.cardBg}; border: 1px solid ${theme.borderColor}; border-radius: 14px; overflow: hidden; text-decoration: none; color: ${theme.textColor};`;
           const fit = item.imageObjectFit ?? 'cover';
@@ -2616,9 +3156,20 @@ ${indent}</div>`;
             const eff = ratio === 'auto' ? undefined : ratio ?? fallback;
             return eff ? `aspect-ratio: ${eff};` : '';
           };
-          const badgeHtml = item.badge?.trim()
-            ? `<span style="display:inline-block; padding:2px 6px; border-radius:6px; font-size:9px; font-weight:700; color:#FFFFFF; background:${theme.accentColor};">${escapeHtml(item.badge.trim())}</span>`
-            : '';
+          const badgeText = peData.promoBadge || item.badge?.trim() || '';
+          const badgeHtml =
+            peVis.promoBadge && badgeText
+              ? `<span style="display:inline-block; padding:2px 6px; border-radius:6px; font-size:9px; font-weight:700; color:#FFFFFF; background:${theme.accentColor};${catBadgeCss ? ` ${catBadgeCss};` : ''}">${escapeHtml(badgeText)}</span>`
+              : '';
+          const catMetaHtml = (skipDesc = false) =>
+            renderExportProductMetaHtml(block, item, theme, theme.accentColor, {
+              showUnitSold: advance.showUnitSold,
+              skip: {
+                promoBadge: Boolean(badgeHtml),
+                description: skipDesc,
+                rating: Boolean(soldHtml && !peData.ratingText),
+              },
+            });
           const detailAttr = detailEnabled
             ? `data-open-detail="${escapeHtml(block.id)}::${escapeHtml(item.id)}" role="button" tabindex="0"`
             : '';
@@ -2635,20 +3186,38 @@ ${indent}</div>`;
             fallbackWaNumber: whatsappCenter?.mainPhone || block.content.catalogWhatsappNumber,
             iconSize: isGrid ? cartBtn.gridIconSize : cartBtn.iconOnlySize,
           });
-          const itemCartOn = itemBtn.on;
+          const itemCartOn = peVis.cta && itemBtn.on;
+          const itemHasExtras = peVis.cta && itemBtn.extraBtns.length > 0;
+          const itemAnyBtnOn = peVis.cta && (itemCartOn || itemHasExtras);
+          const itemPairRaw = `${block.id}::${item.id}`;
           const itemBtnLabel = escapeHtml(itemBtn.label || '+ Keranjang');
           const itemBtnIconHtml = itemBtn.iconSvg;
           const itemBtnInner = `${itemBtnIconHtml}${itemBtn.iconOnly ? '' : `<span>${itemBtnLabel}</span>`}`;
           const renderCatQuickAction = (
             styleCss: string,
             contentHtml: string,
-            ariaLabel = itemBtnLabel
+            ariaLabel = itemBtnLabel,
+            inlineMulti = false
           ) => {
-            if (!itemCartOn) return '';
-            if (itemBtn.dest === 'direct_wa' && itemBtn.waHref) {
-              return `<a href="${escapeHtml(itemBtn.waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${ariaLabel}" style="${styleCss} text-decoration:none;">${contentHtml}</a>`;
+            if (!itemAnyBtnOn) return '';
+            let primaryHtml = '';
+            if (itemCartOn) {
+              if (itemBtn.dest === 'direct_wa' && itemBtn.waHref) {
+                primaryHtml = `<a href="${escapeHtml(itemBtn.waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${ariaLabel}" style="${styleCss} text-decoration:none;">${contentHtml}</a>`;
+              } else {
+                primaryHtml = `<button type="button" ${quickBtnAttr} aria-label="${ariaLabel}" style="${styleCss}">${contentHtml}</button>`;
+              }
             }
-            return `<button type="button" ${quickBtnAttr} aria-label="${ariaLabel}" style="${styleCss}">${contentHtml}</button>`;
+            if (!itemHasExtras) return primaryHtml;
+            return renderExportMultiActionBarHtml({
+              primaryHtml,
+              extraBtns: itemBtn.extraBtns,
+              buttonsLayout: itemBtn.buttonsLayout,
+              pairKey: itemPairRaw,
+              detailKey: itemPairRaw,
+              fontSize: isGrid ? cartBtn.gridFontSize : 11.5,
+              inline: inlineMulti,
+            });
           };
 
           const catCardAttrs = `data-cat-card-id="${escapeHtml(
@@ -2665,17 +3234,27 @@ ${indent}</div>`;
                 : itemBtn.iconOnly
                 ? '7px 10px'
                 : cartBtn.gridPadding;
-            const gridStyle = `${itemBtn.iconOnly ? '' : 'width:100%; '}padding:${gridPad}; border:0; border-radius:${cartBtn.gridRadius}px; background:${itemBtn.bg}; color:${itemBtn.fg}; font-size:${cartBtn.gridFontSize}px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:${cartBtn.gridGap}px; cursor:pointer;`;
+            const gridStyle = `${itemBtn.iconOnly ? '' : 'width:100%; '}padding:${gridPad}; border:0; border-radius:${cartBtn.gridRadius}px; background:${itemBtn.bg}; color:${itemBtn.fg}; font-size:${cartBtn.gridFontSize}px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:${cartBtn.gridGap}px; cursor:pointer; box-sizing:border-box;`;
             const mediaAndText = `
-${indent}    ${badgeHtml ? `<div style="position:absolute; top:8px; left:8px; z-index:2;">${badgeHtml}</div>` : ''}
-${indent}    <div style="width: 100%; ${ratioCss('1/1')} overflow: hidden; background: #F1F5F9;">
+${indent}    ${badgeHtml ? `<div style="position:absolute; top:8px; left:8px; z-index:2;">${badgeHtml}</div>` : ''}${
+              peVis.media
+                ? `\n${indent}    <div style="width: 100%; ${ratioCss('1/1')} overflow: hidden; background: #F1F5F9;">
 ${indent}      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${catalogZoomCss}" />
-${indent}    </div>
-${indent}    <div style="padding: 10px 10px ${itemCartOn ? '8px' : '10px'} 10px;">
-${indent}      <div style="font-size: 13px; font-weight: 700; margin-bottom: 4px;">${escapeHtml(item.title)}</div>
-${indent}      <div style="font-size: 11px; opacity: 0.75;">${meta}</div>
+${indent}    </div>`
+                : ''
+            }
+${indent}    <div style="padding: 10px 10px ${itemAnyBtnOn ? '8px' : '10px'} 10px;">
+${
+              peVis.title
+                ? `${indent}      <div style="font-size: 13px; font-weight: 700; margin-bottom: 4px;${catTitleCss ? ` ${catTitleCss};` : ''}">${escapeHtml(item.title)}</div>\n`
+                : ''
+            }${
+              peVis.price
+                ? `${indent}      <div style="font-size: 11px; opacity: 0.75;${catPriceCss ? ` ${catPriceCss};` : ''}">${meta}</div>\n`
+                : ''
+            }${indent}      ${catMetaHtml(false)}
 ${indent}    </div>`;
-            const quickBtnHtml = itemCartOn
+            const quickBtnHtml = itemAnyBtnOn
               ? `\n${indent}    <div style="padding: 0 10px 10px 10px; margin-top: auto; display:flex; justify-content:center;">${renderCatQuickAction(gridStyle, itemBtnInner)}</div>`
               : '';
             if (detailEnabled) {
@@ -2696,38 +3275,62 @@ ${indent}    </div>`;
             const quickBtnHtml = renderCatQuickAction(largeBtnStyle, itemBtnInner);
             if (detailEnabled) {
               const inner = `
-${indent}    ${badgeHtml ? `<div style="position:absolute; top:10px; left:10px; z-index:2;">${badgeHtml}</div>` : ''}
-${indent}    <div style="width: 100%; ${ratioCss('16/10')} overflow: hidden; background: #F1F5F9;">
+${indent}    ${badgeHtml ? `<div style="position:absolute; top:10px; left:10px; z-index:2;">${badgeHtml}</div>` : ''}${
+                peVis.media
+                  ? `\n${indent}    <div style="width: 100%; ${ratioCss('16/10')} overflow: hidden; background: #F1F5F9;">
 ${indent}      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${catalogZoomCss}" />
-${indent}    </div>
+${indent}    </div>`
+                  : ''
+              }
 ${indent}    <div style="padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-${indent}      <div style="min-width: 0;">
-${indent}        <div style="font-size: 14px; font-weight: 700;">${escapeHtml(item.title)}</div>
-${indent}        <div style="font-size: 12px; opacity: 0.75; margin-top: 2px;">${meta}</div>
+${indent}      <div style="min-width: 0; flex: 1;">
+${
+                peVis.title
+                  ? `${indent}        <div style="font-size: 14px; font-weight: 700;${catTitleCss ? ` ${catTitleCss};` : ''}">${escapeHtml(item.title)}</div>\n`
+                  : ''
+              }${
+                peVis.price
+                  ? `${indent}        <div style="font-size: 12px; opacity: 0.75; margin-top: 2px;${catPriceCss ? ` ${catPriceCss};` : ''}">${meta}</div>\n`
+                  : ''
+              }${indent}        ${catMetaHtml(false)}
 ${indent}      </div>
-${indent}      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+${
+                peVis.cta
+                  ? `${indent}      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
 ${indent}        <span style="font-size: 12px; font-weight: 600; color: ${theme.accentColor}; white-space: nowrap;">${escapeHtml(item.ctaLabel)}</span>
 ${indent}        ${quickBtnHtml}
-${indent}      </div>
+${indent}      </div>`
+                  : ''
+              }
 ${indent}    </div>`;
               return `${indent}  <div ${catCardAttrs} ${detailAttr} style="${cardBase} position: relative; display: block; cursor: pointer;">${inner}\n${indent}  </div>`;
             }
             return `${indent}  <div ${catCardAttrs} style="${cardBase} position: relative; display: block;">
 ${indent}    <a href="${safeItemUrl}" target="_blank" rel="noopener noreferrer" style="display: block; position: relative; text-decoration: none; color: inherit;">
-${indent}      ${badgeHtml ? `<div style="position:absolute; top:10px; left:10px; z-index:2;">${badgeHtml}</div>` : ''}
-${indent}      <div style="width: 100%; ${ratioCss('16/10')} overflow: hidden; background: #F1F5F9;">
+${indent}      ${badgeHtml ? `<div style="position:absolute; top:10px; left:10px; z-index:2;">${badgeHtml}</div>` : ''}${
+              peVis.media
+                ? `\n${indent}      <div style="width: 100%; ${ratioCss('16/10')} overflow: hidden; background: #F1F5F9;">
 ${indent}        <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${catalogZoomCss}" />
-${indent}      </div>
+${indent}      </div>`
+                : ''
+            }
 ${indent}    </a>
 ${indent}    <div style="padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
 ${indent}      <a href="${safeItemUrl}" target="_blank" rel="noopener noreferrer" style="flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-decoration: none; color: inherit;">
-${indent}        <div style="min-width: 0;">
-${indent}          <div style="font-size: 14px; font-weight: 700;">${escapeHtml(item.title)}</div>
-${indent}          <div style="font-size: 12px; opacity: 0.75; margin-top: 2px;">${meta}</div>
+${indent}        <div style="min-width: 0; flex: 1;">
+${
+              peVis.title
+                ? `${indent}          <div style="font-size: 14px; font-weight: 700;${catTitleCss ? ` ${catTitleCss};` : ''}">${escapeHtml(item.title)}</div>\n`
+                : ''
+            }${
+              peVis.price
+                ? `${indent}          <div style="font-size: 12px; opacity: 0.75; margin-top: 2px;${catPriceCss ? ` ${catPriceCss};` : ''}">${meta}</div>\n`
+                : ''
+            }${indent}          ${catMetaHtml(false)}
 ${indent}        </div>
-${indent}        <span style="font-size: 12px; font-weight: 600; color: ${theme.accentColor}; white-space: nowrap;">${escapeHtml(item.ctaLabel)}</span>
+${peVis.cta ? `${indent}        <span style="font-size: 12px; font-weight: 600; color: ${theme.accentColor}; white-space: nowrap;">${escapeHtml(item.ctaLabel)}</span>` : ''}
 ${indent}      </a>
-${indent}      ${quickBtnHtml}
+${peVis.cta ? `${indent}      ${quickBtnHtml}` : ''}
 ${indent}    </div>
 ${indent}  </div>`;
           }
@@ -2746,20 +3349,34 @@ ${indent}  </div>`;
                 : cartBtn.compactPadding;
             const compactBtnStyle = `padding:${compactPad}; border-radius:${cartBtn.compactRadius}px; border:0; background:${itemBtn.bg}; color:${itemBtn.fg}; font-size:11.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:5px; flex-shrink:0; cursor:pointer;`;
             return `${indent}  <div ${catCardAttrs} style="${cardBase} padding: 12px;">
-${indent}    <div ${detailAttr} style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px; ${detailEnabled ? 'cursor: pointer;' : ''}">
-${indent}      <div style="${thumbSize} border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #F1F5F9;">
+${indent}    <div ${detailAttr} style="display: flex; gap: 10px; align-items: center; margin-bottom: 8px; ${detailEnabled ? 'cursor: pointer;' : ''}">
+${
+              peVis.media
+                ? `${indent}      <div style="${thumbSize} border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #F1F5F9;">
 ${indent}        <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${catalogZoomCss}" />
-${indent}      </div>
-${indent}      <div style="min-width: 0;">
+${indent}      </div>\n`
+                : ''
+            }${indent}      <div style="min-width: 0; flex: 1;">
 ${indent}        ${badgeHtml ? `<div style="margin-bottom: 3px;">${badgeHtml}</div>` : ''}
-${indent}        <div style="font-size: 13px; font-weight: 700;">${escapeHtml(item.title)}</div>
-${indent}        <div style="font-size: 11px; opacity: 0.75; margin-top: 2px;">${meta}</div>
-${indent}      </div>
+${
+              peVis.title
+                ? `${indent}        <div style="font-size: 13px; font-weight: 700;${catTitleCss ? ` ${catTitleCss};` : ''}">${escapeHtml(item.title)}</div>\n`
+                : ''
+            }${
+              peVis.price
+                ? `${indent}        <div style="font-size: 11px; opacity: 0.75; margin-top: 2px;${catPriceCss ? ` ${catPriceCss};` : ''}">${meta}</div>\n`
+                : ''
+            }${indent}      </div>
 ${indent}    </div>
-${indent}    <div style="display:flex; align-items:center; gap:6px;">
+${indent}    ${catMetaHtml(false)}
+${
+              peVis.cta
+                ? `${indent}    <div style="display:flex; align-items:center; gap:6px; margin-top:8px;">
 ${indent}      ${primaryBtn}
 ${indent}      ${renderCatQuickAction(compactBtnStyle, itemBtnInner)}
-${indent}    </div>
+${indent}    </div>`
+                : ''
+            }
 ${indent}  </div>`;
           }
 
@@ -2767,15 +3384,28 @@ ${indent}  </div>`;
           const defaultThumbSize = ratio && ratio !== 'auto'
             ? `width: 64px; ${ratioCss()}`
             : 'width: 56px; height: 56px;';
-          const defaultBody = `
-${indent}    <div style="${defaultThumbSize} border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #F1F5F9;">
+          const defaultBody = `${
+            peVis.media
+              ? `\n${indent}    <div style="${defaultThumbSize} border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #F1F5F9;">
 ${indent}      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${catalogZoomCss}" />
-${indent}    </div>
+${indent}    </div>`
+              : ''
+          }
 ${indent}    <div style="flex: 1; min-width: 0;">
 ${indent}      ${badgeHtml ? `<div style="margin-bottom: 3px;">${badgeHtml}</div>` : ''}
-${indent}      <div style="font-size: 13px; font-weight: 700;">${escapeHtml(item.title)}</div>
-${indent}      <div style="font-size: 11px; opacity: 0.72; margin-top: 2px;">${escapeHtml(item.subtitle)}</div>
-${indent}      <div style="font-size: 12px; font-weight: 600; color: ${theme.accentColor}; margin-top: 4px;">${meta}</div>
+${
+            peVis.title
+              ? `${indent}      <div style="font-size: 13px; font-weight: 700;${catTitleCss ? ` ${catTitleCss};` : ''}">${escapeHtml(item.title)}</div>\n`
+              : ''
+          }${
+            peVis.description && item.subtitle
+              ? `${indent}      <div style="font-size: 11px; opacity: 0.72; margin-top: 2px;${catDescCss ? ` ${catDescCss};` : ''}">${escapeHtml(item.subtitle)}</div>\n`
+              : ''
+          }${
+            peVis.price
+              ? `${indent}      <div style="font-size: 12px; font-weight: 600; color: ${theme.accentColor}; margin-top: 4px;${catPriceCss ? ` ${catPriceCss};` : ''}">${meta}</div>\n`
+              : ''
+          }${indent}      ${catMetaHtml(Boolean(item.subtitle))}
 ${indent}    </div>`;
           const defSizeCss =
             !itemBtn.iconOnly
@@ -2784,10 +3414,16 @@ ${indent}    </div>`;
               ? `padding:${itemBtn.py ?? 8}px ${itemBtn.px ?? 8}px;`
               : `width:${cartBtn.iconBoxSize}px; height:${cartBtn.iconBoxSize}px;`;
           const defBtnStyle = `${defSizeCss} border:0; border-radius:${cartBtn.iconBoxRadius}px; background:${itemBtn.bg}; color:${itemBtn.fg}; font-size:11.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:5px; flex-shrink:0; cursor:pointer;`;
-          const defaultQuickBtn = itemCartOn
-            ? `\n${indent}    ${renderCatQuickAction(defBtnStyle, itemBtnInner)}`
+          const defaultQuickBtn = itemAnyBtnOn
+            ? `\n${indent}    ${renderCatQuickAction(defBtnStyle, itemBtnInner, itemBtnLabel, !itemHasExtras)}`
             : '';
           const safeItemUrl = escapeHtml(sanitizeExternalUrl(item.url, '#'));
+          if (itemHasExtras) {
+            const topRow = detailEnabled
+              ? `<div ${detailAttr} style="display: flex; align-items: center; gap: 12px; cursor: pointer;">${defaultBody}</div>`
+              : `<a href="${safeItemUrl}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit;">${defaultBody}</a>`;
+            return `${indent}  <div ${catCardAttrs} style="${cardBase} display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;">\n${indent}    ${topRow}${defaultQuickBtn}\n${indent}  </div>`;
+          }
           if (detailEnabled) {
             return `${indent}  <div ${catCardAttrs} ${detailAttr} style="${cardBase} display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer;">${defaultBody}${defaultQuickBtn}\n${indent}  </div>`;
           }
@@ -4688,14 +5324,30 @@ ${indent}</div>`;
               };">${escapeHtml(seg.heading)}</h3>`
             : '';
 
+          const fnbPeTypo = resolveProductTypography(block.style, c, theme);
+          const fnbTitleCss = cssPropsToInlineStyle(fnbPeTypo.title);
+          const fnbDescCss = cssPropsToInlineStyle(fnbPeTypo.description);
+          const fnbPriceCss = cssPropsToInlineStyle(fnbPeTypo.price);
+          const fnbBadgeCss = cssPropsToInlineStyle(fnbPeTypo.promoBadge);
+
           const cardsHtml = seg.items
             .map((item) => {
+              const fnbPeVis = resolveProductElementsVisibility(c, 'fnb_catalog', {
+                hasItemData: {
+                  comparePrice: Boolean(item.comparePrice?.trim()),
+                  promoBadge: Boolean(item.promoBadge?.trim() || item.badge?.trim()),
+                  stock: Boolean(item.stockText?.trim()),
+                  shipping: Boolean(item.shippingText?.trim()),
+                  rating: Boolean(item.rating?.trim() || item.reviewCountText?.trim()),
+                },
+              });
+              const fnbPeData = resolveProductElementData(item, c, fnbPeVis);
               const origIdx = allItems.indexOf(item);
               const itemKey = String(item.id || (origIdx >= 0 ? origIdx : 0));
               const itemAccent = item.accentColor || accent;
               const itemCardBg = item.cardBgColor || cardBgDefault;
               const geom = resolveFnbItemImageGeometry(item, c, itemAccent);
-              const hideItemImg = hiddenSubSet.has(`fnb_img_${itemKey}`);
+              const hideItemImg = !fnbPeVis.media || hiddenSubSet.has(`fnb_img_${itemKey}`);
               const mono =
                 (item.monogram || item.title || 'MN').trim().slice(0, 2).toUpperCase() || 'MN';
               const fnbZoomCss =
@@ -4720,16 +5372,32 @@ ${indent}</div>`;
                   }; color:${item.monogramColor || itemAccent};${borderCss}"><div style="width:100%; height:100%; border-radius:${geom.innerRadiusCss}; overflow:hidden; display:flex; align-items:center; justify-content:center;">${mediaInnerHtml}</div></div>`;
               const badgeBg = item.badgeBgColor || '#F1F5F9';
               const badgeColor = item.badgeTextColor || '#334155';
-              const badgeHtml = (item.badge || '').trim()
-                ? `<span style="display:inline-block; padding:2px 8px; border-radius:9999px; background:${badgeBg}; color:${badgeColor}; font-size:10px; font-weight:700; width:fit-content;">${escapeHtml(
-                    (item.badge || '').trim()
-                  )}</span>`
-                : '';
-              const descHtml = (item.description || '').trim()
-                ? `<p style="margin:0; font-size:${descSize}px; line-height:1.4; opacity:0.7;">${escapeHtml(
-                    item.description || ''
-                  )}</p>`
-                : '';
+              const badgeText = fnbPeData.promoBadge || (item.badge || '').trim();
+              const badgeHtml =
+                fnbPeVis.promoBadge && badgeText
+                  ? `<span style="display:inline-block; padding:2px 8px; border-radius:9999px; background:${badgeBg}; color:${badgeColor}; font-size:10px; font-weight:700; width:fit-content;${fnbBadgeCss ? ` ${fnbBadgeCss};` : ''}">${escapeHtml(
+                      badgeText
+                    )}</span>`
+                  : '';
+              const descHtml =
+                fnbPeVis.description && (item.description || '').trim()
+                  ? `<p style="margin:0; font-size:${descSize}px; line-height:1.4; opacity:0.7;${fnbDescCss ? ` ${fnbDescCss};` : ''}">${escapeHtml(
+                      item.description || ''
+                    )}</p>`
+                  : '';
+              const fnbMetaSupplementHtml = renderExportProductMetaHtml(
+                block,
+                item,
+                theme,
+                itemAccent,
+                {
+                  skip: {
+                    promoBadge: Boolean(badgeHtml),
+                    description: Boolean((item.description || '').trim()),
+                    category: Boolean(seg.heading),
+                  },
+                }
+              );
               const searchHaystack = `${item.title} ${item.description || ''} ${
                 item.category || ''
               }`.toLowerCase();
@@ -4817,14 +5485,41 @@ ${indent}              </div>
 ${indent}            </div>`;
                 }
               }
-              const priceElHtml = `<div style="font-size:14px; font-weight:800; color:${itemAccent}; font-variant-numeric:tabular-nums;">${escapeHtml(
-                item.price || 'Rp 0'
-              )}</div>`;
+              const fnbExtraExport = itemUnified.isCardClickMode
+                ? []
+                : buildExportExtraBtnsFromResolved(itemUnified.extraButtons, {
+                    itemTitle: item.title,
+                    itemPrice: item.price,
+                    fallbackWaNumber: whatsappCenter?.mainPhone,
+                    storeName: cartCheckout?.storeName,
+                    iconSize: 13,
+                  });
+              const fnbHasExtras = fnbExtraExport.length > 0;
+              if (fnbHasExtras) {
+                actionControlHtml = renderExportMultiActionBarHtml({
+                  primaryHtml: actionControlHtml,
+                  extraBtns: fnbExtraExport,
+                  buttonsLayout: itemUnified.buttonsLayout,
+                  pairKey: `${block.id}::${item.id}`,
+                  detailKey: `${block.id}::${item.id}`,
+                  fontSize: 11.5,
+                });
+              }
+              const finalFnbActionHtml = fnbPeVis.cta ? actionControlHtml : '';
+              const priceElHtml = fnbPeVis.price
+                ? `<div style="font-size:14px; font-weight:800; color:${itemAccent}; font-variant-numeric:tabular-nums;${fnbPriceCss ? ` ${fnbPriceCss};` : ''}">${escapeHtml(
+                    item.price || 'Rp 0'
+                  )}</div>`
+                : '<div></div>';
               const isTopPos =
-                pPos === 'top-left' || pPos === 'top-center' || pPos === 'top-right';
+                !fnbHasExtras &&
+                (pPos === 'top-left' || pPos === 'top-center' || pPos === 'top-right');
               const isStackedBottomPos =
-                pPos === 'middle-center' || pPos === 'bottom-left' || pPos === 'bottom-center';
-              const isInlineLeftPos = pPos === 'middle-left';
+                fnbHasExtras ||
+                pPos === 'middle-center' ||
+                pPos === 'bottom-left' ||
+                pPos === 'bottom-center';
+              const isInlineLeftPos = !fnbHasExtras && pPos === 'middle-left';
               const stackedJustify =
                 pPos === 'top-left' || pPos === 'bottom-left'
                   ? 'flex-start'
@@ -4833,22 +5528,22 @@ ${indent}            </div>`;
                   : 'center';
               const footerRowHtml = isTopPos
                 ? `${indent}          <div style="display:flex; flex-direction:column; gap:6px; padding-top:2px;">
-${indent}            <div style="display:flex; justify-content:${stackedJustify};">${actionControlHtml}</div>
+${indent}            <div style="display:flex; justify-content:${stackedJustify};">${finalFnbActionHtml}</div>
 ${indent}            ${priceElHtml}
 ${indent}          </div>`
                 : isStackedBottomPos
                 ? `${indent}          <div style="display:flex; flex-direction:column; gap:6px; padding-top:2px;">
 ${indent}            ${priceElHtml}
-${indent}            <div style="display:flex; justify-content:${stackedJustify};">${actionControlHtml}</div>
+${indent}            <div style="display:flex; justify-content:${stackedJustify}; width:100%;">${finalFnbActionHtml}</div>
 ${indent}          </div>`
                 : isInlineLeftPos
                 ? `${indent}          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:2px;">
-${indent}            ${actionControlHtml}
+${indent}            ${finalFnbActionHtml}
 ${indent}            ${priceElHtml}
 ${indent}          </div>`
                 : `${indent}          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:2px;">
 ${indent}            ${priceElHtml}
-${indent}            ${actionControlHtml}
+${indent}            ${finalFnbActionHtml}
 ${indent}          </div>`;
 
               return `${indent}      <div data-fnb-item="${escapeHtml(
@@ -4865,10 +5560,14 @@ ${indent}          </div>`;
 ${indent}        <div style="min-width:0; flex:1; display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
 ${indent}          <div style="display:flex; flex-direction:column; gap:4px;">
 ${indent}            ${badgeHtml}
-${indent}            <div style="font-size:${titleSize}px; line-height:1.25; font-weight:700;">${escapeHtml(
-                item.title
-              )}</div>
-${indent}            ${descHtml}
+${
+                fnbPeVis.title
+                  ? `${indent}            <div style="font-size:${titleSize}px; line-height:1.25; font-weight:700;${fnbTitleCss ? ` ${fnbTitleCss};` : ''}">${escapeHtml(
+                      item.title
+                    )}</div>\n`
+                  : ''
+              }${indent}            ${descHtml}
+${indent}            ${fnbMetaSupplementHtml}
 ${indent}          </div>
 ${footerRowHtml}
 ${indent}        </div>
@@ -6865,6 +7564,7 @@ ${indent}</div>`;
     case 'cart_button': {
       const c = block.content;
       const itemKey = `${escapeHtml(block.id)}::cb_${escapeHtml(block.id)}`;
+      const rawPairKey = `${block.id}::cb_${block.id}`;
       const resolvedBtn = resolveStandaloneToolButtonStyle({
         blockId: block.id,
         blockOrderButtonId: c.actionOrderButtonId,
@@ -6873,6 +7573,9 @@ ${indent}</div>`;
         fallbackLabel: c.cartButtonLabel,
         fallbackBg: c.cartAccentColor,
         preferBlockBgOverCenter: Boolean(c.cartAccentColor?.trim()),
+        blockExtraButtons: c.cardActionButtons?.extraButtons,
+        blockButtonsLayout: c.cardActionButtons?.buttonsLayout,
+        fallbackWaPhone: whatsappCenter?.mainPhone,
       });
       const linkedOrderBtn = resolvedBtn.linkedOrderBtn;
       const accent = sanitizeCssColor(resolvedBtn.bgColor, theme.accentColor || '#059669');
@@ -6897,11 +7600,19 @@ ${indent}</div>`;
           : '';
       const btnPadY = resolvedBtn.paddingY ?? (isIconOnly ? 9 : 8);
       const btnPadX = resolvedBtn.paddingX ?? (isIconOnly ? 9 : 14);
+      const cartExtraExport = buildExportExtraBtnsFromResolved(resolvedBtn.extraButtons, {
+        itemTitle: prodNameRaw,
+        itemPrice: prodPriceRaw,
+        fallbackWaNumber: whatsappCenter?.mainPhone,
+        storeName: cartCheckout?.storeName,
+        iconSize: 13,
+      });
+      const hasCartExtras = cartExtraExport.length > 0;
       const btnSizeCss = isIconOnly
         ? resolvedBtn.paddingX !== undefined || resolvedBtn.paddingY !== undefined
           ? `padding:${btnPadY}px ${btnPadX}px;`
           : 'width:36px; height:36px; padding:0;'
-        : `${showInfo ? '' : 'width:100%; '}padding:${btnPadY}px ${btnPadX}px;`;
+        : `${showInfo && !hasCartExtras ? '' : 'width:100%; '}padding:${btnPadY}px ${btnPadX}px;`;
       const standaloneJustify = resolveToolButtonAlignCss(resolvedBtn.buttonPosition);
       const imgHtml = c.cartProductImage
         ? `<img src="${escapeHtml(
@@ -6916,9 +7627,9 @@ ${indent}</div>`;
           }<div style="font-size:12.5px; font-weight:800; color:${accent}; margin-top:3px; font-variant-numeric:tabular-nums;">${prodPrice}</div></div></div>`
         : '';
       const btnInnerHtml = `${iconHtml}${isIconOnly ? '' : `<span>${btnLabel}</span>`}`;
-      const btnBaseCss = `display:inline-flex; align-items:center; justify-content:center; gap:6px; ${btnSizeCss} border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;`;
+      const btnBaseCss = `display:inline-flex; align-items:center; justify-content:center; gap:6px; ${btnSizeCss} border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; box-sizing:border-box;`;
 
-      if (!resolvedBtn.enabled) {
+      if (!resolvedBtn.hasAnyVisibleButton) {
         if (!showInfo) return '';
         return `${indent}<div data-cart-button="${escapeHtml(
           block.id
@@ -6927,46 +7638,55 @@ ${indent}  ${infoHtml}
 ${indent}</div>`;
       }
 
-      if (linkedOrderBtn?.destination === 'direct_wa') {
-        const waContact = resolveItemWaContact(
-          cartCheckout,
-          block.id,
-          whatsappCenter?.mainPhone,
-          block.id,
-          linkedOrderBtn.id
-        );
-        const waDigits = normalizeWhatsappNumber(
-          waContact.phone || whatsappCenter?.mainPhone || '6281234567890'
-        );
-        const waMsg = buildDirectWaOrderMessage({
-          template: c.actionOrderMessage || linkedOrderBtn.waMessageTemplate,
-          orderTypeLabel: linkedOrderBtn.label,
-          productTitle: showInfo || hasProductSpec ? prodNameRaw : undefined,
-          productPrice: showInfo || hasProductSpec ? prodPriceRaw : undefined,
-          storeName: cartCheckout?.storeName,
-        });
-        const waHref = waDigits
-          ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`
-          : '#';
-        return `${indent}<div data-cart-button="${escapeHtml(
-          block.id
-        )}" style="${css}; display:flex; align-items:center; justify-content:${
-          showInfo ? 'space-between' : standaloneJustify
-        }; gap:10px; text-align:left;">
-${infoHtml ? `${indent}  ${infoHtml}\n` : ''}${indent}  <div style="flex-shrink:0;${
-          showInfo ? '' : ` width:100%; display:flex; justify-content:${standaloneJustify};`
-        }">
-${indent}    <a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${btnLabel}" style="${btnBaseCss} text-decoration:none;">${btnInnerHtml}</a>
-${indent}  </div>
-${indent}</div>`;
+      let primaryCartHtml = '';
+      if (resolvedBtn.enabled) {
+        if (linkedOrderBtn?.destination === 'direct_wa') {
+          const waContact = resolveItemWaContact(
+            cartCheckout,
+            block.id,
+            whatsappCenter?.mainPhone,
+            block.id,
+            linkedOrderBtn.id
+          );
+          const waDigits = normalizeWhatsappNumber(
+            waContact.phone || whatsappCenter?.mainPhone || '6281234567890'
+          );
+          const waMsg = buildDirectWaOrderMessage({
+            template: c.actionOrderMessage || linkedOrderBtn.waMessageTemplate,
+            orderTypeLabel: linkedOrderBtn.label,
+            productTitle: showInfo || hasProductSpec ? prodNameRaw : undefined,
+            productPrice: showInfo || hasProductSpec ? prodPriceRaw : undefined,
+            storeName: cartCheckout?.storeName,
+          });
+          const waHref = waDigits
+            ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`
+            : '#';
+          primaryCartHtml = `<a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${btnLabel}" style="${btnBaseCss} text-decoration:none;">${btnInnerHtml}</a>`;
+        } else if (!showInfo && !hasProductSpec) {
+          primaryCartHtml = `<button type="button" data-open-cart="1" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>`;
+        } else {
+          primaryCartHtml = `<button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>
+${indent}    <div data-fnb-stepper="${itemKey}" style="display:none; align-items:center; gap:8px; padding:4px 6px; border-radius:9999px; border:1px solid ${accent}; background:#FFFFFF;">
+${indent}      <button type="button" data-fnb-dec="${itemKey}" aria-label="Kurangi" style="width:24px; height:24px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">-</button>
+${indent}      <span data-fnb-qty="${itemKey}" style="min-width:18px; text-align:center; font-size:12px; font-weight:800; color:#0F172A; font-variant-numeric:tabular-nums;">0</span>
+${indent}      <button type="button" data-fnb-inc="${itemKey}" aria-label="Tambah" style="width:24px; height:24px; border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">+</button>
+${indent}    </div>`;
+        }
       }
 
-      if (!showInfo && !hasProductSpec) {
+      if (hasCartExtras) {
+        const multiHtml = renderExportMultiActionBarHtml({
+          primaryHtml: primaryCartHtml,
+          extraBtns: cartExtraExport,
+          buttonsLayout: resolvedBtn.buttonsLayout,
+          pairKey: showInfo || hasProductSpec ? rawPairKey : '',
+          fontSize: 12,
+        });
         return `${indent}<div data-cart-button="${escapeHtml(
           block.id
-        )}" style="${css}; display:flex; align-items:center; justify-content:${standaloneJustify}; gap:10px; text-align:left;">
-${indent}  <div style="flex-shrink:0; width:100%; display:flex; justify-content:${standaloneJustify};">
-${indent}    <button type="button" data-open-cart="1" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>
+        )}" style="${css}; display:flex; flex-direction:column; gap:10px; text-align:left;">
+${infoHtml ? `${indent}  ${infoHtml}\n` : ''}${indent}  <div style="width:100%;">
+${indent}    ${multiHtml}
 ${indent}  </div>
 ${indent}</div>`;
       }
@@ -6979,12 +7699,7 @@ ${indent}</div>`;
 ${infoHtml ? `${indent}  ${infoHtml}\n` : ''}${indent}  <div style="flex-shrink:0;${
         showInfo ? '' : ` width:100%; display:flex; justify-content:${standaloneJustify};`
       }">
-${indent}    <button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>
-${indent}    <div data-fnb-stepper="${itemKey}" style="display:none; align-items:center; gap:8px; padding:4px 6px; border-radius:9999px; border:1px solid ${accent}; background:#FFFFFF;">
-${indent}      <button type="button" data-fnb-dec="${itemKey}" aria-label="Kurangi" style="width:24px; height:24px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">-</button>
-${indent}      <span data-fnb-qty="${itemKey}" style="min-width:18px; text-align:center; font-size:12px; font-weight:800; color:#0F172A; font-variant-numeric:tabular-nums;">0</span>
-${indent}      <button type="button" data-fnb-inc="${itemKey}" aria-label="Tambah" style="width:24px; height:24px; border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:14px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">+</button>
-${indent}    </div>
+${indent}    ${primaryCartHtml}
 ${indent}  </div>
 ${indent}</div>`;
     }
@@ -7005,12 +7720,16 @@ ${indent}</div>`;
         fallbackBg: c.consultAccentColor,
         fallbackIcon: 'message-circle',
         preferBlockBgOverCenter: Boolean(c.consultAccentColor?.trim()),
+        blockExtraButtons: c.cardActionButtons?.extraButtons,
+        blockButtonsLayout: c.cardActionButtons?.buttonsLayout,
+        fallbackWaPhone: whatsappCenter?.mainPhone,
       });
       const accent = sanitizeCssColor(resolvedConsult.bgColor, theme.accentColor || '#059669');
       const btnTextCol = sanitizeCssColor(resolvedConsult.textColor, '#FFFFFF');
       const btnIconCol = sanitizeCssColor(resolvedConsult.iconColor, btnTextCol);
       const showInfo = c.consultShowInfo !== false;
-      const title = escapeHtml(c.consultTitle?.trim() || 'Konsultasi Admin');
+      const titleRaw = c.consultTitle?.trim() || 'Konsultasi Admin';
+      const title = escapeHtml(titleRaw);
       const desc = escapeHtml(c.consultSubtitle?.trim() || '');
       const btnLabel = escapeHtml(
         resolvedConsult.hasCustomItemStyle
@@ -7035,11 +7754,18 @@ ${indent}</div>`;
       const btnInnerHtml = `${btnIconHtml}${isIconOnly ? '' : `<span>${btnLabel}</span>`}`;
       const btnPadY = resolvedConsult.paddingY ?? (isIconOnly ? 9 : 8);
       const btnPadX = resolvedConsult.paddingX ?? (isIconOnly ? 9 : 14);
+      const consultExtraExport = buildExportExtraBtnsFromResolved(resolvedConsult.extraButtons, {
+        itemTitle: titleRaw,
+        fallbackWaNumber: whatsappCenter?.mainPhone,
+        storeName: cartCheckout?.storeName,
+        iconSize: 13,
+      });
+      const hasConsultExtras = consultExtraExport.length > 0;
       const btnSizeCss = isIconOnly
         ? resolvedConsult.paddingX !== undefined || resolvedConsult.paddingY !== undefined
           ? `padding:${btnPadY}px ${btnPadX}px;`
           : 'width:36px; height:36px; padding:0;'
-        : `${showInfo ? '' : 'width:100%; '}padding:${btnPadY}px ${btnPadX}px;`;
+        : `${showInfo && !hasConsultExtras ? '' : 'width:100%; '}padding:${btnPadY}px ${btnPadX}px;`;
       const standaloneJustify = resolveToolButtonAlignCss(resolvedConsult.buttonPosition);
       const imgHtml = imgUrl
         ? `<img src="${escapeHtml(imgUrl)}" alt="${title}" style="width:44px; height:44px; border-radius:12px; object-fit:cover; flex-shrink:0;" />`
@@ -7051,11 +7777,13 @@ ${indent}</div>`;
               : ''
           }</div></div>`
         : '';
-      const btnBaseCss = `display:inline-flex; align-items:center; justify-content:center; gap:6px; ${btnSizeCss} border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit;`;
+      const btnBaseCss = `display:inline-flex; align-items:center; justify-content:center; gap:6px; ${btnSizeCss} border-radius:9999px; border:0; background:${accent}; color:${btnTextCol}; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; box-sizing:border-box;`;
 
-      let actionBtnHtml = `<button type="button" data-consult-open="consult" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>`;
+      let actionBtnHtml = resolvedConsult.enabled
+        ? `<button type="button" data-consult-open="consult" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>`
+        : '';
 
-      if (linkedOrderBtn?.destination === 'direct_wa') {
+      if (resolvedConsult.enabled && linkedOrderBtn?.destination === 'direct_wa') {
         const waContact = resolveItemWaContact(
           cartCheckout,
           block.id,
@@ -7075,16 +7803,30 @@ ${indent}</div>`;
           ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMsg)}`
           : '#';
         actionBtnHtml = `<a href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${btnLabel}" style="${btnBaseCss} text-decoration:none;">${btnInnerHtml}</a>`;
-      } else if (linkedOrderBtn?.destination === 'loop_pesanan') {
+      } else if (resolvedConsult.enabled && linkedOrderBtn?.destination === 'loop_pesanan') {
         actionBtnHtml = `<button type="button" data-open-cart="1" aria-label="${btnLabel}" style="${btnBaseCss}">${btnInnerHtml}</button>`;
       }
 
-      if (!resolvedConsult.enabled) {
+      if (!resolvedConsult.hasAnyVisibleButton) {
         if (!showInfo) return '';
         return `${indent}<div data-consult-button="${escapeHtml(
           block.id
         )}" style="${css}; display:flex; align-items:center; justify-content:space-between; gap:10px; text-align:left;">
 ${indent}  ${infoHtml}
+${indent}</div>`;
+      }
+
+      if (hasConsultExtras) {
+        const multiConsultHtml = renderExportMultiActionBarHtml({
+          primaryHtml: actionBtnHtml,
+          extraBtns: consultExtraExport,
+          buttonsLayout: resolvedConsult.buttonsLayout,
+          fontSize: 12,
+        });
+        return `${indent}<div data-consult-button="${escapeHtml(block.id)}" style="${css}; display:flex; flex-direction:column; gap:10px; text-align:left;">
+${infoHtml ? `${indent}  ${infoHtml}\n` : ''}${indent}  <div style="width:100%;">
+${indent}    ${multiConsultHtml}
+${indent}  </div>
 ${indent}</div>`;
       }
 
@@ -7110,9 +7852,10 @@ ${indent}</div>`;
       const hiddenSubs = c.hiddenSubLayers ?? [];
       const deletedSubs = c.deletedSubLayers ?? [];
       const isSubOff = (id: string) => hiddenSubs.includes(id) || deletedSubs.includes(id);
+      const scPeVis = resolveProductElementsVisibility(c, 'showcase_card');
       const hideDefaultContent = Boolean(c.cardHideDefaultContent) || isSubOff('card_body');
       const hideDefaultFooter = Boolean(c.cardHideDefaultFooter) || isSubOff('card_footer');
-      const isMediaOff = isSubOff('card_media');
+      const isMediaOff = isSubOff('card_media') || !scPeVis.media;
       const isHeaderOff = isSubOff('card_header');
       const headerSt = c.subLayerStyles?.card_header;
       const cardHeaderHtml =
@@ -7370,17 +8113,25 @@ ${indent}</div>`;
         const storeBtnInner = `${storeBtn.iconSvg}${
           storeBtn.iconOnly ? '' : `<span>${escapeHtml(storeBtn.label)}</span>`
         }`;
+        const storePrimaryHtml = storeBtn.on
+          ? storeBtn.dest === 'direct_wa' && storeBtn.waHref
+            ? `<a href="${escapeHtml(storeBtn.waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+                storeBtn.label
+              )}" style="${storeBtnStyle}">${storeBtnInner}</a>`
+            : `<button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${escapeHtml(
+                storeBtn.label
+              )}" style="${storeBtnStyle}">${storeBtnInner}</button><div data-fnb-stepper="${itemKey}" style="display:none; align-items:center; gap:6px; padding:2px 6px; border-radius:9999px; background:#FFFFFF; color:#0F172A;"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:${storeBtn.bg}; color:${storeBtn.fg}; font-weight:700; cursor:pointer;">+</button></div>`
+          : '';
+        const storeActionsInner = renderExportMultiActionBarHtml({
+          primaryHtml: storePrimaryHtml,
+          extraBtns: storeBtn.extraBtns,
+          buttonsLayout: storeBtn.buttonsLayout,
+          pairKey: `${block.id}::sc_${block.id}`,
+          fontSize: 10.5,
+        });
         const cartHtml =
-          !hideDefaultContent && storeBtn.on && !c.universalCartEnabled
-            ? storeBtn.dest === 'direct_wa' && storeBtn.waHref
-              ? `<div style="width:100%; padding-top:4px; display:flex; justify-content:center;" data-cart-stop-link="1"><a href="${escapeHtml(
-                  storeBtn.waHref
-                )}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
-                  storeBtn.label
-                )}" style="${storeBtnStyle}">${storeBtnInner}</a></div>`
-              : `<div style="width:100%; padding-top:4px; display:flex; justify-content:center;" data-cart-stop-link="1"><button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${escapeHtml(
-                  storeBtn.label
-                )}" style="${storeBtnStyle}">${storeBtnInner}</button><div data-fnb-stepper="${itemKey}" style="display:none; align-items:center; gap:6px; padding:2px 6px; border-radius:9999px; background:#FFFFFF; color:#0F172A;"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:${storeBtn.bg}; color:${storeBtn.fg}; font-weight:700; cursor:pointer;">+</button></div></div>`
+          !hideDefaultContent && (storeBtn.on || storeBtn.extraBtns.length > 0) && !c.universalCartEnabled
+            ? `<div style="width:100%; padding-top:4px; display:flex; justify-content:center;" data-cart-stop-link="1">${storeActionsInner}</div>`
             : '';
         const storeMediaEl =
           !isMediaOff && c.cardImage
@@ -7493,17 +8244,26 @@ ${indent}</div>`;
         const popBtnInner = `${popBtn.iconSvg}${
           popBtn.iconOnly ? '' : `<span>${escapeHtml(popBtn.label)}</span>`
         }`;
+        const popPrimaryHtml = popBtn.on
+          ? popBtn.dest === 'direct_wa' && popBtn.waHref
+            ? `<a href="${escapeHtml(popBtn.waHref)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
+                popBtn.label
+              )}" style="${popBtnStyle}">${popBtnInner}</a>`
+            : `<button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${escapeHtml(
+                popBtn.label
+              )}" style="${popBtnStyle}">${popBtnInner}</button><div data-fnb-stepper="${itemKey}" style="display:none; ${stepperLayoutCss} align-items:center; border-radius:9999px; background:rgba(255,255,255,0.96); color:#0F172A; box-shadow:0 4px 12px rgba(15,23,42,0.18);"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;${isVerticalStepper ? ' line-height:1; padding:2px 0;' : ''}">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:${popBtn.bg}; color:${popBtn.fg}; font-weight:700; cursor:pointer;">+</button></div>`
+          : '';
+        const popActionsInner = renderExportMultiActionBarHtml({
+          primaryHtml: popPrimaryHtml,
+          extraBtns: popBtn.extraBtns,
+          buttonsLayout: popBtn.buttonsLayout,
+          pairKey: `${block.id}::sc_${block.id}`,
+          fontSize: 11,
+          inline: true,
+        });
         const cartHtml =
-          !hideDefaultContent && popBtn.on && !c.universalCartEnabled
-            ? popBtn.dest === 'direct_wa' && popBtn.waHref
-              ? `<div style="${cartPosCss}" data-cart-stop-link="1"><a href="${escapeHtml(
-                  popBtn.waHref
-                )}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(
-                  popBtn.label
-                )}" style="${popBtnStyle}">${popBtnInner}</a></div>`
-              : `<div style="${cartPosCss}" data-cart-stop-link="1"><button type="button" data-fnb-add="${itemKey}" data-add-display="inline-flex" aria-label="${escapeHtml(
-                  popBtn.label
-                )}" style="${popBtnStyle}">${popBtnInner}</button><div data-fnb-stepper="${itemKey}" style="display:none; ${stepperLayoutCss} align-items:center; border-radius:9999px; background:rgba(255,255,255,0.96); color:#0F172A; box-shadow:0 4px 12px rgba(15,23,42,0.18);"><button type="button" data-fnb-dec="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:#F1F5F9; color:#0F172A; font-weight:700; cursor:pointer;">-</button><span data-fnb-qty="${itemKey}" style="min-width:14px; text-align:center; font-size:11px; font-weight:700;${isVerticalStepper ? ' line-height:1; padding:2px 0;' : ''}">0</span><button type="button" data-fnb-inc="${itemKey}" style="width:20px; height:20px; border-radius:9999px; border:0; background:${popBtn.bg}; color:${popBtn.fg}; font-weight:700; cursor:pointer;">+</button></div></div>`
+          !hideDefaultContent && (popBtn.on || popBtn.extraBtns.length > 0) && !c.universalCartEnabled
+            ? `<div style="${cartPosCss}" data-cart-stop-link="1">${popActionsInner}</div>`
             : '';
         const popMediaEl =
           !isMediaOff && c.cardImage

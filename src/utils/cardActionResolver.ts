@@ -6,8 +6,11 @@ import type {
   CardActionLayoutStyle,
   CardActionSecondaryKind,
   CardButtonPosition,
+  ExtraActionButtonConfig,
+  ExtraActionButtonKind,
   GlobalCartCheckoutConfig,
   ItemOrderButtonStyle,
+  MultiButtonLayoutMode,
   OrderButtonDestination,
   OrderButtonIconId,
   OrderCanvasButton,
@@ -47,16 +50,235 @@ export interface ResolvedSecondaryCardActionSpec extends ResolvedCardActionButto
   borderColor: string;
 }
 
+export interface ResolvedExtraCardActionSpec extends ResolvedCardActionButtonSpec {
+  id: string;
+  /** 1 = Tombol 2, 2 = Tombol 3, 3 = Tombol 4 */
+  slotIndex: number;
+  kind: ExtraActionButtonKind;
+  url: string;
+  phone: string;
+  borderColor: string;
+}
+
 export interface ResolvedUnifiedCardButtons {
   layout: CardActionLayoutStyle;
+  /** Multi-button arrangement ('row' | 'grid' | 'stack') when 2-4 buttons are configured */
+  buttonsLayout?: MultiButtonLayoutMode;
   /** Resolved 9-direction button placement on the card (popout_product defaults to 'bottom-left') */
   buttonPosition?: CardButtonPosition;
   primary: ResolvedCardActionButtonSpec;
   secondary: ResolvedSecondaryCardActionSpec;
+  /** Resolved extra buttons (Tombol 2, 3, 4) with distinct actions & cart/WA bindings */
+  extraButtons: ResolvedExtraCardActionSpec[];
   /** True when card click itself should trigger primary action (layout === 'card_click') */
   isCardClickMode: boolean;
   /** True when at least one visible button bar should render below/inside card */
   hasVisibleButtons: boolean;
+}
+
+const EXTRA_SLOT_DEFAULT_COLORS = ['#17243D', '#2563EB', '#EA580C'];
+
+/**
+ * Generates a sensible default configuration for an extra button slot (Tombol 2, 3, or 4)
+ * that automatically connects to distinct Tipe Order entries when available.
+ */
+export function createDefaultExtraActionButton(
+  slotIndex: 1 | 2 | 3,
+  orderButtons: OrderCanvasButton[] = [],
+  usedOrderButtonIds: string[] = []
+): ExtraActionButtonConfig {
+  const id = `extra_btn_${slotIndex + 1}`;
+  const unusedOrderBtns = orderButtons.filter(
+    (b) => b.enabled && !usedOrderButtonIds.includes(b.id)
+  );
+  if (slotIndex === 1) {
+    if (unusedOrderBtns[0]) {
+      const ob = unusedOrderBtns[0];
+      return {
+        id,
+        enabled: true,
+        kind: 'order_type',
+        orderButtonId: ob.id,
+        label: ob.label,
+        icon: ob.destination === 'direct_wa' ? 'message-circle' : 'shopping-cart',
+        bgColor: EXTRA_SLOT_DEFAULT_COLORS[0],
+        textColor: '#FFFFFF',
+      };
+    }
+    return {
+      id,
+      enabled: true,
+      kind: 'whatsapp',
+      label: 'Tanya WA',
+      icon: 'message-circle',
+      bgColor: EXTRA_SLOT_DEFAULT_COLORS[0],
+      textColor: '#FFFFFF',
+    };
+  }
+  if (slotIndex === 2) {
+    if (unusedOrderBtns[0]) {
+      const ob = unusedOrderBtns[0];
+      return {
+        id,
+        enabled: true,
+        kind: 'order_type',
+        orderButtonId: ob.id,
+        label: ob.label,
+        icon: ob.destination === 'direct_wa' ? 'message-circle' : 'calendar',
+        bgColor: EXTRA_SLOT_DEFAULT_COLORS[1],
+        textColor: '#FFFFFF',
+      };
+    }
+    return {
+      id,
+      enabled: true,
+      kind: 'detail',
+      label: 'Detail',
+      icon: 'eye',
+      bgColor: EXTRA_SLOT_DEFAULT_COLORS[1],
+      textColor: '#FFFFFF',
+    };
+  }
+  return {
+    id,
+    enabled: true,
+    kind: 'url',
+    label: 'Lihat Link',
+    icon: 'external-link',
+    bgColor: EXTRA_SLOT_DEFAULT_COLORS[2],
+    textColor: '#FFFFFF',
+  };
+}
+
+/**
+ * Resolves up to 3 extra action buttons (Tombol 2, 3, 4) into full actionable button specs
+ * integrated with Daftar Tipe Order (cart pop-up & direct WA), WhatsApp, Detail, URL, and Call.
+ */
+export function resolveExtraActionButtonsList(params: {
+  rawExtraButtons?: ExtraActionButtonConfig[];
+  cartCheckout?: GlobalCartCheckoutConfig;
+  itemKey: string;
+  blockId?: string;
+  fallbackWaPhone?: string;
+  defaultPaddingX?: number;
+  defaultPaddingY?: number;
+  fallbackIconOnly?: boolean;
+}): ResolvedExtraCardActionSpec[] {
+  const {
+    rawExtraButtons,
+    cartCheckout,
+    itemKey,
+    blockId,
+    fallbackWaPhone,
+    defaultPaddingX,
+    defaultPaddingY,
+    fallbackIconOnly = false,
+  } = params;
+  if (!Array.isArray(rawExtraButtons) || rawExtraButtons.length === 0) return [];
+  const allOrderButtons = resolveOrderCanvasButtons(cartCheckout);
+  const itemWaDest = resolveItemWaContact(cartCheckout, itemKey, fallbackWaPhone, blockId);
+
+  return rawExtraButtons.slice(0, 3).map((entry, idx) => {
+    const slotIndex = idx + 1;
+    const kind: ExtraActionButtonKind = entry.kind || 'whatsapp';
+    const enabled = entry.enabled !== false;
+    const defaultSlotBg = EXTRA_SLOT_DEFAULT_COLORS[idx] || '#17243D';
+
+    let linkedOrderBtn: OrderCanvasButton | null = null;
+    if (kind === 'order_type') {
+      linkedOrderBtn =
+        (entry.orderButtonId
+          ? allOrderButtons.find((b) => b.id === entry.orderButtonId && b.enabled)
+          : null) ||
+        allOrderButtons.find((b) => b.enabled && !b.isPrimary) ||
+        allOrderButtons.find((b) => b.enabled) ||
+        null;
+    }
+
+    const destination: OrderButtonDestination =
+      kind === 'order_type'
+        ? linkedOrderBtn?.destination ?? 'loop_pesanan'
+        : 'direct_wa';
+
+    const defaultLabel =
+      kind === 'order_type'
+        ? linkedOrderBtn?.label || `Tombol ${slotIndex + 1}`
+        : kind === 'detail'
+        ? 'Detail'
+        : kind === 'url'
+        ? 'Lihat Link'
+        : kind === 'call'
+        ? 'Telepon'
+        : 'Tanya WA';
+
+    const label = entry.label?.trim() || defaultLabel;
+
+    const defaultIcon: OrderButtonIconId =
+      kind === 'order_type'
+        ? destination === 'direct_wa'
+          ? 'message-circle'
+          : 'shopping-cart'
+        : kind === 'detail'
+        ? 'eye'
+        : kind === 'url'
+        ? 'external-link'
+        : kind === 'call'
+        ? 'phone'
+        : 'message-circle';
+
+    const iconOnly =
+      entry.iconOnly !== undefined ? Boolean(entry.iconOnly) : Boolean(fallbackIconOnly);
+    const rawIcon: OrderButtonIconId = entry.icon ?? defaultIcon;
+    const icon: OrderButtonIconId =
+      iconOnly && rawIcon === 'none' ? defaultIcon : rawIcon;
+
+    const bgColor = entry.bgColor?.trim() || defaultSlotBg;
+    const textColor =
+      entry.textColor?.trim() || resolveButtonContrastText(bgColor, '#FFFFFF');
+    const iconColor = entry.iconColor?.trim() || textColor;
+
+    const waDest =
+      kind === 'order_type' && linkedOrderBtn
+        ? resolveOrderButtonWaContact(cartCheckout, linkedOrderBtn.id, fallbackWaPhone)
+        : itemWaDest;
+    const resolvedPhone = entry.phone?.trim() || waDest.phone;
+    const waMessage =
+      entry.waMessage?.trim() ||
+      (kind === 'order_type' ? linkedOrderBtn?.waMessageTemplate?.trim() || '' : '');
+
+    const rawPadX = entry.paddingX ?? defaultPaddingX;
+    const rawPadY = entry.paddingY ?? defaultPaddingY;
+    const paddingX =
+      typeof rawPadX === 'number' && Number.isFinite(rawPadX)
+        ? Math.max(4, Math.min(80, Math.round(rawPadX)))
+        : undefined;
+    const paddingY =
+      typeof rawPadY === 'number' && Number.isFinite(rawPadY)
+        ? Math.max(2, Math.min(32, Math.round(rawPadY)))
+        : undefined;
+
+    return {
+      id: entry.id || `extra_btn_${slotIndex + 1}`,
+      slotIndex,
+      kind,
+      enabled,
+      label,
+      icon,
+      iconOnly,
+      bgColor,
+      textColor,
+      iconColor,
+      paddingX,
+      paddingY,
+      orderButton: linkedOrderBtn,
+      destination,
+      waPhone: resolvedPhone,
+      waMessage,
+      url: (entry.url || '').trim(),
+      phone: resolvedPhone,
+      borderColor: 'rgba(15,23,42,0.12)',
+    };
+  });
 }
 
 /**
@@ -77,6 +299,8 @@ export function resolveCenterDefaultButtonStyle(
   buttonPosition?: CardButtonPosition;
   paddingX?: number;
   paddingY?: number;
+  extraButtons?: ExtraActionButtonConfig[];
+  buttonsLayout?: MultiButtonLayoutMode;
   hasExplicitBg: boolean;
 } {
   const def = cartCheckout?.defaultOrderButtonStyle;
@@ -108,6 +332,8 @@ export function resolveCenterDefaultButtonStyle(
     buttonPosition,
     paddingX,
     paddingY,
+    extraButtons: def?.extraButtons,
+    buttonsLayout: def?.buttonsLayout,
     hasExplicitBg,
   };
 }
@@ -540,11 +766,40 @@ export function resolveUnifiedCardButtons(
       ? 'bottom-left'
       : undefined);
 
+  const rawExtraButtons =
+    primaryItemStyle?.extraButtons && primaryItemStyle.extraButtons.length > 0
+      ? primaryItemStyle.extraButtons
+      : cfg.extraButtons && cfg.extraButtons.length > 0
+      ? cfg.extraButtons
+      : centerDefault.extraButtons && centerDefault.extraButtons.length > 0
+      ? centerDefault.extraButtons
+      : undefined;
+
+  const extraButtons = resolveExtraActionButtonsList({
+    rawExtraButtons,
+    cartCheckout,
+    itemKey,
+    blockId: block.id,
+    fallbackWaPhone: options?.fallbackWaPhone,
+    defaultPaddingX: centerDefault.paddingX,
+    defaultPaddingY: centerDefault.paddingY,
+    fallbackIconOnly: primaryIconOnly,
+  });
+
+  const buttonsLayout: MultiButtonLayoutMode | undefined =
+    primaryItemStyle?.buttonsLayout || cfg.buttonsLayout || centerDefault.buttonsLayout;
+
+  // When explicit multi-button extraButtons (Tombol 2-4) are configured, suppress legacy secondary to prevent duplicate buttons
+  const effectiveSecondaryEnabled = extraButtons.length > 0 ? false : secondaryEnabled;
+  const hasEnabledExtra = extraButtons.some((b) => b.enabled);
+
   return {
     layout,
+    buttonsLayout,
     buttonPosition: resolvedButtonPosition,
-    isCardClickMode: isCardClickMode && primaryItemStyle?.enabled !== true,
-    hasVisibleButtons: primaryEnabled || secondaryEnabled,
+    isCardClickMode:
+      isCardClickMode && primaryItemStyle?.enabled !== true && !hasEnabledExtra,
+    hasVisibleButtons: primaryEnabled || effectiveSecondaryEnabled || hasEnabledExtra,
     primary: {
       enabled: primaryEnabled,
       label: primaryLabel,
@@ -561,7 +816,7 @@ export function resolveUnifiedCardButtons(
       waMessage: primaryOrderButton?.waMessageTemplate?.trim() || '',
     },
     secondary: {
-      enabled: secondaryEnabled,
+      enabled: effectiveSecondaryEnabled,
       kind: secondaryKind,
       label: secondaryLabel,
       icon: secondaryIcon,
@@ -578,6 +833,7 @@ export function resolveUnifiedCardButtons(
       waPhone: secondaryWaDest.phone,
       waMessage: secondaryWaMessage,
     },
+    extraButtons,
   };
 }
 
@@ -671,6 +927,9 @@ export interface ResolvedToolCartButtonStyle {
   buttonPosition?: CardButtonPosition;
   paddingX?: number;
   paddingY?: number;
+  extraButtons: ResolvedExtraCardActionSpec[];
+  buttonsLayout?: MultiButtonLayoutMode;
+  hasAnyVisibleButton: boolean;
   hasCustomItemStyle: boolean;
 }
 
@@ -690,6 +949,9 @@ export function resolveStandaloneToolButtonStyle(params: {
   fallbackTextColor?: string;
   fallbackIcon?: OrderButtonIconId;
   preferBlockBgOverCenter?: boolean;
+  blockExtraButtons?: ExtraActionButtonConfig[];
+  blockButtonsLayout?: MultiButtonLayoutMode;
+  fallbackWaPhone?: string;
 }): ResolvedToolCartButtonStyle {
   const {
     blockId,
@@ -702,6 +964,9 @@ export function resolveStandaloneToolButtonStyle(params: {
     fallbackTextColor,
     fallbackIcon,
     preferBlockBgOverCenter = false,
+    blockExtraButtons,
+    blockButtonsLayout,
+    fallbackWaPhone,
   } = params;
 
   const lookupKey = itemId ? `${blockId}::${itemId}` : blockId;
@@ -772,6 +1037,31 @@ export function resolveStandaloneToolButtonStyle(params: {
   const paddingY = itemStyle?.paddingY ?? centerDef.paddingY;
   const buttonPosition = itemStyle?.buttonPosition ?? centerDef.buttonPosition;
 
+  const rawExtraButtons =
+    itemStyle?.extraButtons && itemStyle.extraButtons.length > 0
+      ? itemStyle.extraButtons
+      : blockExtraButtons && blockExtraButtons.length > 0
+      ? blockExtraButtons
+      : centerDef.extraButtons && centerDef.extraButtons.length > 0
+      ? centerDef.extraButtons
+      : undefined;
+
+  const extraButtons = resolveExtraActionButtonsList({
+    rawExtraButtons,
+    cartCheckout,
+    itemKey: lookupKey,
+    blockId,
+    fallbackWaPhone,
+    defaultPaddingX: centerDef.paddingX,
+    defaultPaddingY: centerDef.paddingY,
+    fallbackIconOnly: iconOnly,
+  });
+
+  const buttonsLayout: MultiButtonLayoutMode | undefined =
+    itemStyle?.buttonsLayout || blockButtonsLayout || centerDef.buttonsLayout;
+
+  const hasAnyVisibleButton = enabled || extraButtons.some((b) => b.enabled);
+
   return {
     enabled,
     linkedOrderBtn,
@@ -785,6 +1075,9 @@ export function resolveStandaloneToolButtonStyle(params: {
     buttonPosition,
     paddingX,
     paddingY,
+    extraButtons,
+    buttonsLayout,
+    hasAnyVisibleButton,
     hasCustomItemStyle: Boolean(itemStyle),
   };
 }
@@ -894,18 +1187,22 @@ export function resolveOrderableItemButtonVisible(
     return resolveStandaloneToolButtonStyle({
       blockId: block.id,
       itemId,
+      blockOrderButtonId: block.content?.actionOrderButtonId || block.content?.cardActionButtons?.orderButtonId,
       cartCheckout,
       theme,
-    }).enabled;
+      blockExtraButtons: block.content?.cardActionButtons?.extraButtons,
+      blockButtonsLayout: block.content?.cardActionButtons?.buttonsLayout,
+    }).hasAnyVisibleButton;
   }
-  return resolveUnifiedCardButtons({
+  const resolved = resolveUnifiedCardButtons({
     blockType: block.type,
     blockId: block.id,
     content: block.content,
     cartCheckout,
     theme,
     itemId,
-  }).primary.enabled;
+  });
+  return resolved.primary.enabled || resolved.extraButtons.some((b) => b.enabled);
 }
 
 /**

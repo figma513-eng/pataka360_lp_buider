@@ -2,12 +2,23 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Heart, MessageCircle, ShoppingBag, Star } from 'lucide-react';
 import {
   BlockContent,
+  BlockStyle,
   GlobalCartCheckoutConfig,
   InteractiveBoxItem,
   PageTheme,
 } from '../types/builder';
 import {
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductPromoBadgeOverlay,
+} from './ProductMetaSupplement';
+import {
   type CardActionItemPayload,
+  type ResolvedExtraCardActionSpec,
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
@@ -20,6 +31,7 @@ import {
 interface InteractiveBoxShowcaseProps {
   blockId: string;
   content: BlockContent;
+  blockStyle?: Partial<BlockStyle>;
   theme: PageTheme;
   borderRadius?: number;
   isEditor?: boolean;
@@ -39,6 +51,7 @@ interface InteractiveBoxShowcaseProps {
   onCardSecondaryAction?: (payload: {
     item: CardActionItemPayload;
     buttons: ResolvedUnifiedCardButtons;
+    extraButton?: ResolvedExtraCardActionSpec;
   }) => void;
 }
 
@@ -111,6 +124,7 @@ function deriveBoxPalette(baseColor?: string) {
 export function InteractiveBoxShowcase({
   blockId,
   content,
+  blockStyle,
   theme,
   borderRadius = 24,
   isEditor = false,
@@ -398,6 +412,24 @@ export function InteractiveBoxShowcase({
     return [center - 2, center - 1, center, center + 1, center + 2];
   }, [total, Math.round(virtualPos)]);
 
+  const [selectedVariantByItem, setSelectedVariantByItem] = useState<Record<string, string>>({});
+  const [preQtyByItem, setPreQtyByItem] = useState<Record<string, number>>({});
+
+  const peVis = resolveProductElementsVisibility(content, 'interactive_box_showcase', {
+    hasItemData: {
+      comparePrice: Boolean(activeItem?.comparePrice),
+      stock: Boolean(activeItem?.stockText),
+      shipping: Boolean(activeItem?.shippingText),
+      rating: Boolean(activeItem?.rating),
+    },
+  });
+  const peData = resolveProductElementData(activeItem, content, peVis);
+  const peTypo = resolveProductTypography(blockStyle, content, theme);
+  const activeSelectedVar = activeItem
+    ? selectedVariantByItem[activeItem.id] || peData.variants[0] || ''
+    : '';
+  const activePreQty = activeItem ? preQtyByItem[activeItem.id] ?? 1 : 1;
+
   const unifiedButtons = resolveUnifiedCardButtons(
     { id: blockId, type: 'interactive_box_showcase', content },
     theme,
@@ -415,6 +447,7 @@ export function InteractiveBoxShowcase({
         title: activeItem.title,
         price: activeItem.price,
         image: activeItem.image,
+        variant: activeSelectedVar || undefined,
       }
     : null;
 
@@ -431,10 +464,10 @@ export function InteractiveBoxShowcase({
     window.setTimeout(() => setAddedPulse(false), 380);
   };
 
-  const triggerSecondaryAction = () => {
+  const triggerSecondaryAction = (extraButton?: ResolvedExtraCardActionSpec) => {
     if (!activeItem || !activePayload || isEditor) return;
     if (onCardSecondaryAction) {
-      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons });
+      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons, extraButton });
     } else {
       onAdminCtaClick?.(activeItem);
     }
@@ -476,9 +509,17 @@ export function InteractiveBoxShowcase({
         backgroundImage: `linear-gradient(180deg, ${stageBgColor} 0%, #FFFFFF 100%)`,
         borderRadius: `${borderRadius}px`,
         fontFamily: theme.fontFamily ? undefined : "'Plus Jakarta Sans', system-ui, sans-serif",
+        ...peTypo.container,
       }}
       className="relative w-full select-none overflow-hidden flex flex-col justify-between pt-3.5 pb-4"
     >
+      <ProductPromoBadgeOverlay
+        vis={peVis}
+        data={peData}
+        typo={peTypo}
+        accentColor={defaultBoxColor}
+        position="top-left"
+      />
       {/* Top Header Bar — only shown when brandLabel is filled (empty hides logo & arrows cleanly) */}
       {brandLabel && (
         <div
@@ -520,6 +561,7 @@ export function InteractiveBoxShowcase({
       )}
 
       {/* 3D Interactive Shoebox Carousel Stage */}
+      {peVis.media && (
       <div
         data-canvas-sublayer="ibs_stage"
         onPointerDown={handlePointerDown}
@@ -863,8 +905,10 @@ export function InteractiveBoxShowcase({
           );
         })}
       </div>
+      )}
 
-      {/* Synchronized Center-Aligned Product Info Block */}
+      {/* Synchronized Product Info Block (connected to Tipografi & 14 Product Elements) */}
+      {(peVis.category || peVis.title || peVis.price || peVis.comparePrice || peVis.description || peVis.variants || peVis.stock || peVis.shipping || peVis.quantity) && (
       <div
         data-canvas-sublayer="ibs_info"
         style={{
@@ -872,48 +916,109 @@ export function InteractiveBoxShowcase({
           transform: `translate3d(${textShiftX.toFixed(2)}px, 0, 0)`,
           willChange: 'transform, opacity',
         }}
-        className="px-6 pt-1 pb-3 text-center min-h-[78px] flex flex-col items-center justify-center"
+        className={`px-6 pt-1 pb-2 min-h-[56px] flex flex-col justify-center ${
+          peTypo.align === 'left'
+            ? 'items-start text-left'
+            : peTypo.align === 'right'
+            ? 'items-end text-right'
+            : 'items-center text-center'
+        }`}
       >
-        {(activeItem?.category || '').trim() && (
-          <div className="text-[9.5px] font-semibold tracking-[0.12em] uppercase text-[#9AA0AA] mb-1">
-            {activeItem?.category}
+        {peVis.category && peData.category && (
+          <div
+            style={peTypo.category}
+            className="text-[9.5px] font-semibold tracking-[0.12em] uppercase text-[#9AA0AA] mb-1"
+          >
+            {peData.category}
           </div>
         )}
-        <div
-          style={{ textWrap: 'balance' }}
-          className="text-[14.5px] font-semibold text-[#23262D] leading-snug max-w-[210px] line-clamp-2"
-        >
-          {activeItem?.title || 'Produk'}
+        {peVis.title && (
+          <div
+            style={{ textWrap: 'balance', ...peTypo.title }}
+            className="text-[14.5px] font-semibold text-[#23262D] leading-snug max-w-[240px] line-clamp-2"
+          >
+            {peData.title || 'Produk'}
+          </div>
+        )}
+        {(peVis.price || peVis.comparePrice) && (peData.price || peData.comparePrice) && (
+          <div className="flex flex-wrap items-baseline justify-center gap-1.5 mt-1.5">
+            {peVis.price && peData.price && (
+              <div
+                style={peTypo.price}
+                className="text-[18px] font-extrabold text-[#14161B] tabular-nums tracking-tight"
+              >
+                {peData.price}
+              </div>
+            )}
+            {peVis.comparePrice && peData.comparePrice && (
+              <div
+                style={peTypo.comparePrice}
+                className="text-[12px] font-medium text-[#94A3B8] line-through tabular-nums"
+              >
+                {peData.comparePrice}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="w-full mt-1.5">
+          <ProductMetaSupplement
+            vis={peVis}
+            data={peData}
+            typo={peTypo}
+            accentColor={defaultBoxColor}
+            align={peTypo.align ?? 'center'}
+            compact
+            skip={{
+              category: true,
+              promoBadge: true,
+              comparePrice: true,
+              rating: showRating && peVis.rating,
+              wishlist: showFavorite && peVis.wishlist,
+            }}
+            selectedVariant={activeSelectedVar}
+            onSelectVariant={(v) => {
+              if (activeItem) {
+                setSelectedVariantByItem((prev) => ({ ...prev, [activeItem.id]: v }));
+              }
+            }}
+            quantity={activePreQty}
+            onChangeQuantity={(q) => {
+              if (activeItem) {
+                setPreQtyByItem((prev) => ({ ...prev, [activeItem.id]: q }));
+              }
+            }}
+          />
         </div>
-        {(activeItem?.price || '').trim() && (
-          <div className="text-[18px] font-extrabold text-[#14161B] tabular-nums mt-1.5 tracking-tight">
-            {activeItem?.price}
-          </div>
-        )}
       </div>
+      )}
 
       {/* Bottom Meta Row (Rating Left · Heart Right) */}
-      {(showRating || showFavorite) && (
+      {((showRating && peVis.rating) || (showFavorite && peVis.wishlist)) && (
         <div
           data-canvas-sublayer="ibs_actions"
           className="relative z-20 flex items-center justify-between px-6 pt-1"
         >
           <div className="flex items-center justify-start">
-            {showRating && (activeItem?.rating || '').trim() && (
+            {showRating && peVis.rating && (peData.ratingText || peData.reviewCountText) && (
               <div
                 style={{
                   opacity: clamp(0.35 + textOpacity * 0.65, 0.35, 1),
+                  ...peTypo.meta,
                 }}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white shadow-[0_3px_10px_rgba(15,23,42,0.08)] border border-black/[0.04] text-[10.5px] font-bold text-[#252830] tabular-nums"
               >
-                <span>{activeItem?.rating}</span>
+                <span>
+                  {[peData.ratingText, peData.reviewCountText ? `(${peData.reviewCountText})` : '']
+                    .filter(Boolean)
+                    .join(' ')}
+                </span>
                 <Star className="w-2.5 h-2.5 fill-[#252830] text-[#252830]" />
               </div>
             )}
           </div>
 
           <div className="flex items-center justify-end">
-            {showFavorite && activeItem && (
+            {showFavorite && peVis.wishlist && activeItem && (
               <button
                 type="button"
                 onClick={handleToggleFavorite}
@@ -933,7 +1038,8 @@ export function InteractiveBoxShowcase({
       )}
 
       {/* Unified Card Action Buttons (9-direction overlay when top/middle, bottom flow otherwise) */}
-      {unifiedButtons.hasVisibleButtons &&
+      {peVis.cta &&
+        unifiedButtons.hasVisibleButtons &&
         activeItem &&
         (isOverlayCardButtonPosition(unifiedButtons.buttonPosition) ? (
           <div
@@ -952,7 +1058,8 @@ export function InteractiveBoxShowcase({
               onPrimaryClick={triggerPrimaryAction}
               onIncQty={onIncCart ? () => onIncCart(activeItem) : undefined}
               onDecQty={onDecCart ? () => onDecCart(activeItem) : undefined}
-              onSecondaryClick={triggerSecondaryAction}
+              onSecondaryClick={() => triggerSecondaryAction()}
+              onExtraButtonClick={(btn) => triggerSecondaryAction(btn)}
             />
           </div>
         ) : (
@@ -973,7 +1080,8 @@ export function InteractiveBoxShowcase({
               onPrimaryClick={triggerPrimaryAction}
               onIncQty={onIncCart ? () => onIncCart(activeItem) : undefined}
               onDecQty={onDecCart ? () => onDecCart(activeItem) : undefined}
-              onSecondaryClick={triggerSecondaryAction}
+              onSecondaryClick={() => triggerSecondaryAction()}
+              onExtraButtonClick={(btn) => triggerSecondaryAction(btn)}
             />
           </div>
         ))}

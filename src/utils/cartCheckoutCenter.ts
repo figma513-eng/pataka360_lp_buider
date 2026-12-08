@@ -1957,7 +1957,9 @@ export function resolveItemButtonStyle(
           st.iconColor ||
           st.buttonPosition ||
           st.paddingX !== undefined ||
-          st.paddingY !== undefined)
+          st.paddingY !== undefined ||
+          (Array.isArray(st.extraButtons) && st.extraButtons.length > 0) ||
+          st.buttonsLayout !== undefined)
     );
   const direct = map[itemKey];
   if (hasAnyField(direct)) {

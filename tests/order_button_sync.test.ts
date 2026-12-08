@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import vm from 'node:vm';
 import type {
   BuilderBlock,
   BuilderProject,
@@ -498,3 +499,421 @@ describe('Order Button Audit & Pre-Update Compatibility Sync', () => {
     assert.match(htmlOff, /data-fps-show-cart="0"/);
   });
 });
+
+describe('Multi-Action Buttons (2, 3, 4 Tombol pada Blok & Alat)', () => {
+  function makeThreeOrderButtons(): OrderCanvasButton[] {
+    return [
+      {
+        id: 'btn_siap_order',
+        orderTypeKey: 'siap_order',
+        label: 'Siap-Order',
+        enabled: true,
+        isPrimary: true,
+        destination: 'loop_pesanan',
+        waContactTarget: '6281111111111',
+      },
+      {
+        id: 'btn_pre_order_cart',
+        orderTypeKey: 'pre_order',
+        label: 'Pre-Order',
+        enabled: true,
+        destination: 'loop_pesanan',
+        waContactTarget: '6282222222222',
+      },
+      {
+        id: 'btn_tanya_wa',
+        orderTypeKey: 'konsultasi',
+        label: 'Tanya Paket',
+        enabled: true,
+        destination: 'direct_wa',
+        waContactTarget: '628999888777',
+        waMessageTemplate: 'Halo, tanya paket {produk} ({harga})',
+      },
+    ];
+  }
+
+  it('resolves up to 4 buttons with distinct functions (2 Cart Types + WA + Detail/URL/Call) on Blok', () => {
+    const cat = createBlock('catalog');
+    cat.id = 'cat_multi_4';
+    cat.content.catalogItems = [
+      {
+        id: 'kambing_utuh',
+        title: 'Kepala Kambing Utuh',
+        subtitle: 'Tongseng + Kaki Kambing',
+        price: 'Rp 150.000',
+        image: 'https://example.com/kepala.png',
+        ctaLabel: 'Pesan',
+        url: 'https://toko.example.com/kambing',
+        unitSold: 25,
+      },
+    ];
+
+    const checkout: GlobalCartCheckoutConfig = {
+      enabled: true,
+      storeName: 'Dapur Kambing',
+      orderButtons: makeThreeOrderButtons(),
+      itemOrderButtonMap: {
+        'cat_multi_4::kambing_utuh': 'btn_siap_order',
+      },
+      itemButtonStyleMap: {
+        'cat_multi_4::kambing_utuh': {
+          enabled: true,
+          label: 'Siap Order',
+          bgColor: '#059669',
+          textColor: '#FFFFFF',
+          icon: 'shopping-cart',
+          buttonsLayout: 'grid',
+          extraButtons: [
+            {
+              id: 'slot_2',
+              enabled: true,
+              kind: 'order_type',
+              orderButtonId: 'btn_pre_order_cart',
+              label: 'Pre-Order',
+              bgColor: '#EA580C',
+              textColor: '#FFFFFF',
+              icon: 'calendar',
+            },
+            {
+              id: 'slot_3',
+              enabled: true,
+              kind: 'whatsapp',
+              label: 'Chat WA',
+              phone: '628777666555',
+              waMessage: 'Halo mau tanya stok {produk}',
+              bgColor: '#16A34A',
+              textColor: '#FFFFFF',
+              icon: 'message-circle',
+            },
+            {
+              id: 'slot_4',
+              enabled: true,
+              kind: 'detail',
+              label: 'Lihat Detail',
+              bgColor: '#0F172A',
+              textColor: '#FFFFFF',
+              icon: 'eye',
+            },
+          ],
+        },
+      },
+    };
+
+    const resolved = resolveUnifiedCardButtons({
+      blockType: 'catalog',
+      blockId: cat.id,
+      itemId: 'kambing_utuh',
+      content: cat.content,
+      cartCheckout: checkout,
+      themeAccent: '#059669',
+    });
+
+    assert.equal(resolved.primary.enabled, true);
+    assert.equal(resolved.primary.orderButton?.id, 'btn_siap_order');
+    assert.equal(resolved.primary.destination, 'loop_pesanan');
+    assert.equal(resolved.buttonsLayout, 'grid');
+    assert.equal(resolved.extraButtons.length, 3);
+    assert.equal((resolved.primary.enabled ? 1 : 0) + resolved.extraButtons.length, 4);
+    assert.equal(resolved.hasVisibleButtons, true);
+
+    const [b2, b3, b4] = resolved.extraButtons;
+    assert.equal(b2.kind, 'order_type');
+    assert.equal(b2.orderButton?.id, 'btn_pre_order_cart');
+    assert.equal(b2.destination, 'loop_pesanan');
+    assert.equal(b2.bgColor, '#EA580C');
+    assert.equal(b2.icon, 'calendar');
+
+    assert.equal(b3.kind, 'whatsapp');
+    assert.equal(b3.waPhone, '628777666555');
+    assert.equal(b3.label, 'Chat WA');
+
+    assert.equal(b4.kind, 'detail');
+    assert.equal(b4.icon, 'eye');
+  });
+
+  it('resolves 2, 3, and 4 buttons on standalone Alat (cart_button & button) and keeps visible when primary is OFF', () => {
+    const cartTool = createBlock('cart_button');
+    cartTool.id = 'tool_multi_1';
+
+    const checkout: GlobalCartCheckoutConfig = {
+      enabled: true,
+      orderButtons: makeThreeOrderButtons(),
+      itemButtonStyleMap: {
+        tool_multi_1: {
+          enabled: false,
+          buttonsLayout: 'row',
+          extraButtons: [
+            {
+              id: 't_slot_2',
+              enabled: true,
+              kind: 'order_type',
+              orderButtonId: 'btn_pre_order_cart',
+              label: 'Keranjang PO',
+              bgColor: '#7C3AED',
+              textColor: '#FFFFFF',
+              icon: 'shopping-bag',
+            },
+            {
+              id: 't_slot_3',
+              enabled: true,
+              kind: 'url',
+              label: 'Katalog PDF',
+              url: 'https://example.com/menu.pdf',
+              bgColor: '#0284C7',
+              textColor: '#FFFFFF',
+              icon: 'external-link',
+            },
+            {
+              id: 't_slot_4',
+              enabled: true,
+              kind: 'call',
+              label: 'Telepon Toko',
+              phone: '08123456789',
+              bgColor: '#0F172A',
+              textColor: '#FFFFFF',
+              icon: 'phone',
+            },
+          ],
+        },
+      },
+    };
+
+    const toolStyle = resolveStandaloneToolButtonStyle({
+      blockId: cartTool.id,
+      blockExtraButtons: cartTool.content.cardActionButtons?.extraButtons,
+      blockButtonsLayout: cartTool.content.cardActionButtons?.buttonsLayout,
+      cartCheckout: checkout,
+      theme: THEMES[0],
+      fallbackLabel: 'Keranjang',
+    });
+
+    assert.equal(toolStyle.enabled, false);
+    assert.equal(toolStyle.buttonsLayout, 'row');
+    assert.equal(toolStyle.extraButtons.length, 3);
+    assert.equal(toolStyle.hasAnyVisibleButton, true);
+    assert.equal(toolStyle.extraButtons[0].orderButton?.id, 'btn_pre_order_cart');
+    assert.equal(toolStyle.extraButtons[1].kind, 'url');
+    assert.equal(toolStyle.extraButtons[1].url, 'https://example.com/menu.pdf');
+    assert.equal(toolStyle.extraButtons[2].kind, 'call');
+    assert.equal(toolStyle.extraButtons[2].phone, '08123456789');
+
+    assert.equal(
+      resolveOrderableItemButtonVisible(cartTool, cartTool.id, checkout, THEMES[0]),
+      true
+    );
+  });
+
+  it('preserves extraButtons, buttonsLayout, and new icons through sanitizeBuilderProject', () => {
+    const blk = createBlock('button');
+    blk.id = 'btn_san_1';
+    blk.content.cardActionButtons = {
+      primaryEnabled: true,
+      buttonsLayout: 'stack',
+      extraButtons: [
+        {
+          id: 'ex_1',
+          enabled: true,
+          kind: 'detail',
+          label: 'Info Produk',
+          icon: 'info',
+          bgColor: '#1E293B',
+          textColor: '#FFFFFF',
+        },
+        {
+          id: 'ex_2',
+          enabled: true,
+          kind: 'url',
+          label: 'Website',
+          url: 'https://example.com/shop',
+          icon: 'external-link',
+          bgColor: '#2563EB',
+          textColor: '#FFFFFF',
+        },
+        {
+          id: 'ex_3',
+          enabled: true,
+          kind: 'call',
+          label: 'Hubungi',
+          phone: '+628123456789',
+          icon: 'phone',
+          bgColor: '#059669',
+          textColor: '#FFFFFF',
+        },
+      ],
+    };
+
+    const proj = makeProject([blk], {
+      enabled: true,
+      orderButtons: makeThreeOrderButtons(),
+      itemButtonStyleMap: {
+        btn_san_1: {
+          enabled: true,
+          buttonsLayout: 'grid',
+          extraButtons: [
+            {
+              id: 'm_ex_1',
+              enabled: true,
+              kind: 'order_type',
+              orderButtonId: 'btn_pre_order_cart',
+              label: 'Pre-Order Sekarang',
+              icon: 'eye',
+              bgColor: '#EA580C',
+              textColor: '#FFFFFF',
+            },
+          ],
+        },
+      },
+    });
+
+    const sanitized = sanitizeBuilderProject(proj);
+    const sanCard = sanitized.blocks[0].content.cardActionButtons;
+    assert.equal(sanCard?.buttonsLayout, 'stack');
+    assert.equal(sanCard?.extraButtons?.length, 3);
+    assert.equal(sanCard?.extraButtons?.[0].icon, 'info');
+    assert.equal(sanCard?.extraButtons?.[1].icon, 'external-link');
+    assert.equal(sanCard?.extraButtons?.[2].icon, 'phone');
+
+    const sanItemStyle = sanitized.cartCheckout?.itemButtonStyleMap?.btn_san_1;
+    assert.equal(sanItemStyle?.buttonsLayout, 'grid');
+    assert.equal(sanItemStyle?.extraButtons?.length, 1);
+    assert.equal(sanItemStyle?.extraButtons?.[0].orderButtonId, 'btn_pre_order_cart');
+    assert.equal(sanItemStyle?.extraButtons?.[0].icon, 'eye');
+  });
+
+  it('exports 4 multi-action buttons on Blok & Alat with valid JavaScript syntax in every <script> block', () => {
+    const cat = createBlock('catalog');
+    cat.id = 'cat_exp_4';
+    cat.content.catalogItems = [
+      {
+        id: 'item_exp_1',
+        title: 'Nasi Box Premium',
+        subtitle: 'Ayam Bakar + Sambal',
+        price: 'Rp 35.000',
+        image: 'https://example.com/nasibox.png',
+        ctaLabel: 'Pesan',
+        url: 'https://example.com/nasibox',
+        unitSold: 40,
+      },
+    ];
+
+    const cartTool = createBlock('cart_button');
+    cartTool.id = 'tool_exp_4';
+
+    const fps = createBlock('floating_product_studio');
+    fps.id = 'fps_exp_4';
+    fps.content.floatingStudioItems = [
+      {
+        id: 'studio_1',
+        title: 'Kambing Guling',
+        price: 'Rp 2.500.000',
+        image: 'https://example.com/kambing.png',
+        gradientFrom: '#E11D48',
+        gradientTo: '#BE123C',
+      },
+    ];
+
+    const proj = makeProject([cat, cartTool, fps], {
+      enabled: true,
+      storeName: 'Catering Nusantara',
+      orderButtons: makeThreeOrderButtons(),
+      itemButtonStyleMap: {
+        'cat_exp_4::item_exp_1': {
+          enabled: true,
+          label: 'Siap-Order',
+          bgColor: '#059669',
+          textColor: '#FFFFFF',
+          buttonsLayout: 'grid',
+          extraButtons: [
+            {
+              id: 'e2',
+              enabled: true,
+              kind: 'order_type',
+              orderButtonId: 'btn_pre_order_cart',
+              label: 'Pre-Order Box',
+              bgColor: '#EA580C',
+              textColor: '#FFFFFF',
+              icon: 'calendar',
+            },
+            {
+              id: 'e3',
+              enabled: true,
+              kind: 'url',
+              label: 'Brosur Menu',
+              url: 'https://example.com/brosur',
+              bgColor: '#0284C7',
+              textColor: '#FFFFFF',
+              icon: 'external-link',
+            },
+            {
+              id: 'e4',
+              enabled: true,
+              kind: 'call',
+              label: 'Telpon Admin',
+              phone: '081234567890',
+              bgColor: '#0F172A',
+              textColor: '#FFFFFF',
+              icon: 'phone',
+            },
+          ],
+        },
+        tool_exp_4: {
+          enabled: true,
+          label: 'Buka Keranjang',
+          extraButtons: [
+            {
+              id: 'te2',
+              enabled: true,
+              kind: 'whatsapp',
+              label: 'Chat Cepat',
+              phone: '628555444333',
+              bgColor: '#16A34A',
+              textColor: '#FFFFFF',
+              icon: 'message-circle',
+            },
+          ],
+        },
+        'fps_exp_4::studio_1': {
+          enabled: true,
+          label: 'Pesan Sekarang',
+          extraButtons: [
+            {
+              id: 'fe2',
+              enabled: true,
+              kind: 'order_type',
+              orderButtonId: 'btn_pre_order_cart',
+              label: 'Booking Tanggal',
+              bgColor: '#D97706',
+              textColor: '#FFFFFF',
+              icon: 'calendar',
+            },
+          ],
+        },
+      },
+    });
+
+    const html = generateProjectHtml(proj);
+    assert.match(html, /Pre-Order Box/);
+    assert.match(html, /data-order-btn-id="btn_pre_order_cart"/);
+    assert.match(html, /https:\/\/example\.com\/brosur/);
+    assert.match(html, /tel:081234567890/);
+    assert.match(html, /Chat Cepat/);
+    assert.match(html, /Booking Tanggal/);
+    assert.match(html, /__lynkRenderMultiBtns/);
+
+    // Verify every inline <script> tag parses cleanly without JS SyntaxError
+    const scriptRegex = /<script(?![^>]*type="application\/(?:json|ld\+json)")(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+    let match: RegExpExecArray | null;
+    let checkedScripts = 0;
+    while ((match = scriptRegex.exec(html)) !== null) {
+      const code = match[1].trim();
+      if (!code) continue;
+      checkedScripts += 1;
+      assert.doesNotThrow(
+        () => new vm.Script(code),
+        `Exported inline script #${checkedScripts} failed JS syntax validation`
+      );
+    }
+    assert.ok(checkedScripts > 0, 'Expected at least one inline <script> in exported HTML');
+  });
+});
+

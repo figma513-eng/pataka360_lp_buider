@@ -37,8 +37,14 @@ import {
   FnbMenuItem,
   HeroProfileVariant,
   PageTheme,
+  ProductElementTypoKey,
+  ProductElementTypoOverride,
   ViewportBreakpoint,
 } from '../../types/builder';
+import {
+  PRODUCT_TYPO_ELEMENT_OPTIONS,
+  isProductCapableBlock,
+} from '../../utils/productElements';
 import { FONT_OPTIONS } from '../../utils/fontHelpers';
 import {
   FNB_IMAGE_SHAPE_OPTIONS,
@@ -7693,7 +7699,9 @@ export function BlockDesignTab({
       )}
 
       {/* 4. TIPOGRAFI TERPADU — Single source of truth in Desain tab (sub-layer isolated for button_text) */}
-      {caps.showTypographyAccordion && isVisible('desain.sec.typo') && isDesignSectionAllowed('typo') && (() => {
+      {(caps.showTypographyAccordion || isProductCapableBlock(selectedBlock)) &&
+        isVisible('desain.sec.typo') &&
+        (isDesignSectionAllowed('typo') || isProductCapableBlock(selectedBlock)) && (() => {
         const isButtonTextSub =
           selectedBlock.type === 'button' && selectedSubLayer?.id === 'button_text';
         const btnTextSt = c.buttonTextStyle ?? {};
@@ -8454,6 +8462,170 @@ export function BlockDesignTab({
                           current={c.cardLetterSpacing ?? 0}
                           onChange={(val) => updateContent({ cardLetterSpacing: val })}
                         />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Tipografi Per-Elemen Produk (berlaku universal di semua Blok Produk & Alat) */}
+              {!isButtonTextSub && isProductCapableBlock(selectedBlock) && (() => {
+                const pe = c.productElements ?? {};
+                const typoMap = pe.typography ?? {};
+                const connectTypo = pe.connectBlockTypography !== false;
+                const hasCustomElemTypo = Object.values(typoMap).some(
+                  (ov) =>
+                    ov &&
+                    (ov.fontFamily ||
+                      ov.fontSize !== undefined ||
+                      ov.fontWeightCss ||
+                      ov.fontStyle ||
+                      ov.color ||
+                      ov.textTransform)
+                );
+                const updateElemTypo = (
+                  elKey: ProductElementTypoKey,
+                  patch: Partial<ProductElementTypoOverride>
+                ) => {
+                  const prevSlot = typoMap[elKey] ?? {};
+                  const nextSlot: ProductElementTypoOverride = { ...prevSlot, ...patch };
+                  updateContent({
+                    productElements: {
+                      ...pe,
+                      typography: {
+                        ...typoMap,
+                        [elKey]: nextSlot,
+                      },
+                    },
+                  });
+                };
+                return (
+                  <div className="pt-2.5 mt-1 border-t border-[#DCE5EF] space-y-2">
+                    <div className="p-2.5 rounded-xl bg-[#F0F9F6] border border-[#CBEFE2] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-bold text-[#17243D] block">
+                            Tipografi Elemen Produk
+                          </span>
+                          <span className="text-[9.5px] text-[#4B635B] block leading-tight">
+                            {connectTypo
+                              ? 'Otomatis ikuti Tipografi blok + kustom per elemen'
+                              : 'Mode mandiri (hanya kustom per elemen)'}
+                          </span>
+                        </div>
+                        {hasCustomElemTypo && (
+                          <button
+                            type="button"
+                            title="Reset tipografi elemen produk"
+                            onClick={() =>
+                              updateContent({
+                                productElements: {
+                                  ...pe,
+                                  typography: undefined,
+                                },
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-[#DCE5EF] text-[10px] font-semibold text-[#51637D] hover:text-[#17243D] cursor-pointer shrink-0"
+                          >
+                            <RotateCcw className="w-2.5 h-2.5" />
+                            <span>Reset</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-white border border-[#DCE5EF] cursor-pointer">
+                        <span className="text-[10.5px] font-semibold text-[#17243D]">
+                          Sinkron dengan Tipografi Blok di atas
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={connectTypo}
+                          onChange={(e) =>
+                            updateContent({
+                              productElements: {
+                                ...pe,
+                                connectBlockTypography: e.target.checked,
+                              },
+                            })
+                          }
+                          className="w-3.5 h-3.5 accent-[#00A873] cursor-pointer"
+                        />
+                      </label>
+
+                      <div className="space-y-1.5">
+                        {PRODUCT_TYPO_ELEMENT_OPTIONS.map((opt) => {
+                          const ov = typoMap[opt.key] ?? {};
+                          const isBold = Number(ov.fontWeightCss || 0) >= 700;
+                          const isItalic = ov.fontStyle === 'italic';
+                          return (
+                            <div
+                              key={opt.key}
+                              className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10.5px] font-bold text-[#17243D]">
+                                  {opt.label}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="color"
+                                    title={`Warna ${opt.label}`}
+                                    value={
+                                      ov.color && /^#[0-9a-fA-F]{6}$/.test(ov.color)
+                                        ? ov.color
+                                        : '#17243D'
+                                    }
+                                    onChange={(e) =>
+                                      updateElemTypo(opt.key, { color: e.target.value })
+                                    }
+                                    className="w-5 h-5 rounded border border-[#DCE5EF] p-0 cursor-pointer bg-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    title="Tebal"
+                                    onClick={() =>
+                                      updateElemTypo(opt.key, {
+                                        fontWeightCss: isBold ? '400' : '700',
+                                      })
+                                    }
+                                    className={`w-6 h-5 rounded border text-[10px] font-bold cursor-pointer ${
+                                      isBold
+                                        ? 'bg-[#17243D] text-white border-[#17243D]'
+                                        : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF]'
+                                    }`}
+                                  >
+                                    B
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Miring"
+                                    onClick={() =>
+                                      updateElemTypo(opt.key, {
+                                        fontStyle: isItalic ? 'normal' : 'italic',
+                                      })
+                                    }
+                                    className={`w-6 h-5 rounded border text-[10px] italic cursor-pointer ${
+                                      isItalic
+                                        ? 'bg-[#17243D] text-white border-[#17243D]'
+                                        : 'bg-[#F8FAFC] text-[#17243D] border-[#DCE5EF]'
+                                    }`}
+                                  >
+                                    I
+                                  </button>
+                                </div>
+                              </div>
+                              <SliderRow
+                                label="Ukuran"
+                                value={ov.fontSize ? `${ov.fontSize}px` : 'Auto'}
+                                min={opt.minSize}
+                                max={opt.maxSize}
+                                step={1}
+                                current={ov.fontSize ?? opt.defaultSize}
+                                onChange={(val) => updateElemTypo(opt.key, { fontSize: val })}
+                              />
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>

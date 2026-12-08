@@ -29,6 +29,7 @@ import { UnifiedCardActionBar } from './UnifiedCardActionBar';
 import {
   resolveUnifiedCardButtons,
   type CardActionItemPayload,
+  type ResolvedExtraCardActionSpec,
   type ResolvedUnifiedCardButtons,
 } from '../utils/cardActionResolver';
 import { resolveButtonContrastText } from '../utils/cartCheckoutCenter';
@@ -43,6 +44,16 @@ import {
 import { isSubLayerHidden } from '../utils/layerStructure';
 import { extractBlockSearchText } from '../utils/categoryMatching';
 import { getCategoryLineIconMeta } from '../utils/categoryIcons';
+import {
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductPromoBadgeOverlay,
+  ProductWishlistIconOverlay,
+} from './ProductMetaSupplement';
 
 export function HeroProfileCard({
   block,
@@ -1111,6 +1122,7 @@ export function FnbCatalogCard({
   onCardSecondaryAction?: (payload: {
     item: CardActionItemPayload;
     buttons: ResolvedUnifiedCardButtons;
+    extraButton?: ResolvedExtraCardActionSpec;
   }) => void;
   getItemButtonStyle?: (itemId: string) => ItemOrderButtonStyle | undefined;
   renderChildNode?: (child: BuilderBlock) => React.ReactNode;
@@ -1122,6 +1134,10 @@ export function FnbCatalogCard({
   const [searchQuery, setSearchQuery] = useState('');
   const [localCat, setLocalCat] = useState<string>('Semua');
   const [brokenImgMap, setBrokenImgMap] = useState<Record<string, boolean>>({});
+  const [likedByItem, setLikedByItem] = useState<Record<string, boolean>>({});
+  const [variantByItem, setVariantByItem] = useState<Record<string, string>>({});
+  const [preQtyByItem, setPreQtyByItem] = useState<Record<string, number>>({});
+  const peTypo = resolveProductTypography(s, c, theme);
 
   const accent = c.fnbAccentColor || theme.accentColor || '#EA580C';
   const titleSize = Math.max(12, Math.min(24, c.fnbItemTitleSize ?? s.fontSize ?? 15));
@@ -1358,7 +1374,19 @@ export function FnbCatalogCard({
                   const imgGeo = resolveFnbItemImageGeometry(item, c, itemAccent);
                   const imgSrc = (item.image || '').trim();
                   const showImage = Boolean(imgSrc) && !brokenImgMap[`${itemKey}::${imgSrc}`];
-                  const showImgLayer = !isSubLayerHidden(block, `fnb_img_${itemKey}`);
+                  const peVis = resolveProductElementsVisibility(c, 'fnb_catalog', {
+                    hasItemData: {
+                      comparePrice: Boolean(item.comparePrice),
+                      stock: Boolean(item.stockText),
+                      shipping: Boolean(item.shippingText),
+                      rating: Boolean(item.rating),
+                      category: Boolean(item.category || item.badge),
+                      promoBadge: Boolean(item.promoBadge),
+                    },
+                  });
+                  const peData = resolveProductElementData(item, c, peVis);
+                  const showImgLayer =
+                    peVis.media && !isSubLayerHidden(block, `fnb_img_${itemKey}`);
                   const showInfoLayer = !isSubLayerHidden(block, `fnb_info_${itemKey}`);
                   const showActionLayer = !isSubLayerHidden(block, `fnb_action_${itemKey}`);
 
@@ -1379,6 +1407,7 @@ export function FnbCatalogCard({
                     title: item.title,
                     price: item.price || 'Rp 0',
                     image: item.image,
+                    variant: variantByItem[itemKey] || peData.variants[0] || undefined,
                     description: item.description,
                   };
                   const triggerPrimary = () => {
@@ -1388,9 +1417,13 @@ export function FnbCatalogCard({
                       onAddItem(item);
                     }
                   };
-                  const triggerSecondary = () => {
+                  const triggerSecondary = (extraButton?: ResolvedExtraCardActionSpec) => {
                     if (onCardSecondaryAction) {
-                      onCardSecondaryAction({ item: itemPayload, buttons: unifiedButtons });
+                      onCardSecondaryAction({
+                        item: itemPayload,
+                        buttons: unifiedButtons,
+                        extraButton,
+                      });
                     }
                   };
 
@@ -1404,11 +1437,28 @@ export function FnbCatalogCard({
                         borderColor: cardBorderColor,
                         borderRadius: `${cardRadius}px`,
                         color: theme.textColor,
+                        ...peTypo.container,
                       }}
-                      className={`p-3 border shadow-2xs flex items-stretch gap-3 transition-transform hover:-translate-y-0.5${
+                      className={`relative p-3 border shadow-2xs flex items-stretch gap-3 transition-transform hover:-translate-y-0.5${
                         unifiedButtons.isCardClickMode ? ' cursor-pointer' : ''
                       }`}
                     >
+                      <ProductPromoBadgeOverlay
+                        vis={peVis}
+                        data={peData}
+                        typo={peTypo}
+                        accentColor={itemAccent}
+                        position="top-left"
+                      />
+                      <ProductWishlistIconOverlay
+                        vis={peVis}
+                        isWishlisted={Boolean(likedByItem[itemKey])}
+                        onToggleWishlist={() =>
+                          setLikedByItem((prev) => ({ ...prev, [itemKey]: !prev[itemKey] }))
+                        }
+                        position="top-right"
+                        compact
+                      />
                       {showImgLayer && (
                         <div
                           data-canvas-sublayer={`fnb_img_${itemKey}`}
@@ -1478,10 +1528,12 @@ export function FnbCatalogCard({
                       <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
                         {(() => {
                           const hasActionBtns =
+                            peVis.cta &&
                             !unifiedButtons.isCardClickMode &&
-                            (unifiedButtons.primary.enabled || unifiedButtons.secondary.enabled);
+                            unifiedButtons.hasVisibleButtons;
+                          const hasExtraBtns = unifiedButtons.extraButtons.some((b) => b.enabled);
                           const isSingleAction =
-                            hasActionBtns && !unifiedButtons.secondary.enabled;
+                            hasActionBtns && !unifiedButtons.secondary.enabled && !hasExtraBtns;
                           const btnPos = unifiedButtons.buttonPosition;
                           const isTopPos =
                             isSingleAction &&
@@ -1513,7 +1565,8 @@ export function FnbCatalogCard({
                               onPrimaryClick={triggerPrimary}
                               onIncrement={() => onIncrementItem(item)}
                               onDecrement={() => onDecrementItem(item)}
-                              onSecondaryClick={triggerSecondary}
+                              onSecondaryClick={() => triggerSecondary()}
+                              onExtraButtonClick={(btn) => triggerSecondary(btn)}
                             />
                           );
 
@@ -1537,42 +1590,76 @@ export function FnbCatalogCard({
                                         {renderActionBar(true)}
                                       </div>
                                     )}
-                                  {(item.badge || '').trim() && (
+                                  {peVis.category && ((item.badge || '').trim() || peData.category) && (
                                     <span
                                       style={{
                                         backgroundColor: itemBadgeBg,
                                         color: itemBadgeText,
+                                        ...peTypo.category,
                                       }}
                                       className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold"
                                     >
-                                      {item.badge}
+                                      {(item.badge || '').trim() || peData.category}
                                     </span>
                                   )}
-                                  <div
-                                    className={
-                                      showActionLayer && isTopPos && btnPos === 'top-right'
-                                        ? 'flex items-start justify-between gap-2'
-                                        : undefined
-                                    }
-                                  >
+                                  {peVis.title && (
                                     <div
-                                      style={{ fontSize: `${titleSize}px`, lineHeight: 1.25 }}
-                                      className="font-bold break-words min-w-0 flex-1"
+                                      className={
+                                        showActionLayer && isTopPos && btnPos === 'top-right'
+                                          ? 'flex items-start justify-between gap-2'
+                                          : undefined
+                                      }
                                     >
-                                      {item.title}
+                                      <div
+                                        style={{
+                                          fontSize: `${titleSize}px`,
+                                          lineHeight: 1.25,
+                                          ...peTypo.title,
+                                        }}
+                                        className="font-bold break-words min-w-0 flex-1"
+                                      >
+                                        {item.title}
+                                      </div>
+                                      {showActionLayer && isTopPos && btnPos === 'top-right' && (
+                                        <div className="shrink-0">{renderActionBar(true)}</div>
+                                      )}
                                     </div>
-                                    {showActionLayer && isTopPos && btnPos === 'top-right' && (
-                                      <div className="shrink-0">{renderActionBar(true)}</div>
-                                    )}
-                                  </div>
-                                  {(item.description || '').trim() && (
+                                  )}
+                                  {peVis.description && peData.description && (
                                     <p
-                                      style={{ fontSize: `${descSize}px`, lineHeight: 1.4 }}
+                                      style={{
+                                        fontSize: `${descSize}px`,
+                                        lineHeight: 1.4,
+                                        ...peTypo.description,
+                                      }}
                                       className="m-0 opacity-70 line-clamp-2 break-words"
                                     >
-                                      {item.description}
+                                      {peData.description}
                                     </p>
                                   )}
+                                  <ProductMetaSupplement
+                                    vis={peVis}
+                                    data={peData}
+                                    typo={peTypo}
+                                    accentColor={itemAccent}
+                                    align={peTypo.align ?? 'left'}
+                                    compact
+                                    skip={{
+                                      category: true,
+                                      promoBadge: true,
+                                      comparePrice: true,
+                                      description: true,
+                                      wishlist: true,
+                                    }}
+                                    selectedVariant={variantByItem[itemKey]}
+                                    onSelectVariant={(v) =>
+                                      setVariantByItem((prev) => ({ ...prev, [itemKey]: v }))
+                                    }
+                                    quantity={preQtyByItem[itemKey] ?? 1}
+                                    onChangeQuantity={(next) =>
+                                      setPreQtyByItem((prev) => ({ ...prev, [itemKey]: next }))
+                                    }
+                                  />
                                   {showActionLayer && isMiddleCenter && (
                                     <div className="flex justify-center pt-1">
                                       {renderActionBar(true)}
@@ -1581,28 +1668,43 @@ export function FnbCatalogCard({
                                 </div>
                               )}
 
-                              {showActionLayer && (
-                                <div
-                                  data-canvas-sublayer={`fnb_action_${itemKey}`}
-                                  className={`pt-0.5 ${
-                                    isInlinePriceRight || isInlinePriceLeft
-                                      ? 'flex items-center justify-between gap-2'
-                                      : isBelowPriceStacked
-                                      ? 'space-y-1.5'
-                                      : 'flex items-center justify-between gap-2'
-                                  }`}
-                                >
-                                  {isInlinePriceLeft && renderActionBar(true)}
+                              {showActionLayer &&
+                                (peVis.price || peVis.comparePrice || hasActionBtns) && (
                                   <div
-                                    style={{ color: itemAccent }}
-                                    className="text-sm font-extrabold tabular-nums truncate"
+                                    data-canvas-sublayer={`fnb_action_${itemKey}`}
+                                    className={`pt-0.5 ${
+                                      isInlinePriceRight || isInlinePriceLeft
+                                        ? 'flex items-center justify-between gap-2'
+                                        : isBelowPriceStacked
+                                        ? 'space-y-1.5'
+                                        : 'flex items-center justify-between gap-2'
+                                    }`}
                                   >
-                                    {item.price || 'Rp 0'}
+                                    {isInlinePriceLeft && renderActionBar(true)}
+                                    {(peVis.price || peVis.comparePrice) && (
+                                      <div className="flex flex-wrap items-baseline gap-1.5 min-w-0">
+                                        {peVis.price && (
+                                          <div
+                                            style={{ color: itemAccent, ...peTypo.price }}
+                                            className="text-sm font-extrabold tabular-nums truncate"
+                                          >
+                                            {item.price || 'Rp 0'}
+                                          </div>
+                                        )}
+                                        {peVis.comparePrice && peData.comparePrice && (
+                                          <span
+                                            style={peTypo.comparePrice}
+                                            className="text-[11px] font-medium text-slate-400 line-through tabular-nums"
+                                          >
+                                            {peData.comparePrice}
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
+                                    {isInlinePriceRight && renderActionBar(true)}
+                                    {isBelowPriceStacked && renderActionBar(false)}
                                   </div>
-                                  {isInlinePriceRight && renderActionBar(true)}
-                                  {isBelowPriceStacked && renderActionBar(false)}
-                                </div>
-                              )}
+                                )}
                             </>
                           );
                         })()}

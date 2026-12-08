@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Eye, Minus, Play, Plus, ShoppingCart, Wallet } from 'lucide-react';
 import {
   BlockContent,
@@ -10,7 +10,18 @@ import {
 import { buildLineClampStyle } from '../utils/universalLayerHelpers';
 import { resolveImagePopoutMetrics } from '../utils/popoutHelpers';
 import {
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductPromoBadgeOverlay,
+  ProductWishlistIconOverlay,
+} from './ProductMetaSupplement';
+import {
   type CardActionItemPayload,
+  type ResolvedExtraCardActionSpec,
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
@@ -39,6 +50,7 @@ interface ShowcaseCardViewProps {
   onCardSecondaryAction?: (payload: {
     item: CardActionItemPayload;
     buttons: ResolvedUnifiedCardButtons;
+    extraButton?: ResolvedExtraCardActionSpec;
   }) => void;
   buttonStyle?: ItemOrderButtonStyle;
   bodySlot?: React.ReactNode;
@@ -80,6 +92,24 @@ export function ShowcaseCardView({
   const actionUrl = content.cardActionUrl?.trim() || '';
   const hasUniversalAction = Boolean(content.actionType && content.actionType !== 'none');
 
+  const [isWishlisted, setIsWishlisted] = useState(false);
+  const [selectedVariant, setSelectedVariant] = useState('');
+  const [preQty, setPreQty] = useState(1);
+
+  const peVis = resolveProductElementsVisibility(content, 'showcase_card');
+  const peData = resolveProductElementData(
+    {
+      title: content.cardTitle,
+      price: content.cardPrice || content.cardTotalValue,
+      description: content.cardSubtitle || content.cardQuote,
+      category: content.cardHeaderTitle,
+      image: content.cardImage,
+    },
+    content,
+    peVis
+  );
+  const peTypo = resolveProductTypography(blockStyle, content, theme);
+
   const unifiedButtons = resolveUnifiedCardButtons(
     { id: blockId || 'showcase_card', type: 'showcase_card', content },
     theme,
@@ -87,7 +117,7 @@ export function ShowcaseCardView({
     { fallbackWaPhone: fallbackWaNumber, itemStyleOverride: buttonStyle }
   );
   const showUnifiedButtons =
-    !content.universalCartEnabled && unifiedButtons.hasVisibleButtons;
+    peVis.cta && !content.universalCartEnabled && unifiedButtons.hasVisibleButtons;
   const isUnifiedIconOnly = Boolean(
     unifiedButtons.primary.iconOnly &&
       (!unifiedButtons.secondary.enabled || unifiedButtons.secondary.iconOnly)
@@ -97,6 +127,7 @@ export function ShowcaseCardView({
     title: (content.cardTitle || 'Produk').trim(),
     price: (content.cardPrice || content.cardTotalValue || '').trim(),
     image: content.cardImage,
+    variant: selectedVariant || peData.variants[0] || undefined,
   };
   const triggerPrimaryAction = () => {
     if (isEditor) return;
@@ -106,10 +137,10 @@ export function ShowcaseCardView({
       onAddCart?.();
     }
   };
-  const triggerSecondaryAction = () => {
+  const triggerSecondaryAction = (extraButton?: ResolvedExtraCardActionSpec) => {
     if (isEditor) return;
     if (onCardSecondaryAction) {
-      onCardSecondaryAction({ item: cardPayload, buttons: unifiedButtons });
+      onCardSecondaryAction({ item: cardPayload, buttons: unifiedButtons, extraButton });
     }
   };
   const renderUnifiedCardBar = (darkSurface = false, extraClass = '', shrinkWrap = false) => {
@@ -124,20 +155,65 @@ export function ShowcaseCardView({
           buttons={unifiedButtons}
           dense
           darkSurface={darkSurface}
+          isEditor={isEditor}
           activeQty={cartQty}
           onPrimaryClick={triggerPrimaryAction}
           onIncQty={onIncCart}
           onDecQty={onDecCart}
-          onSecondaryClick={triggerSecondaryAction}
+          onSecondaryClick={() => triggerSecondaryAction()}
+          onExtraButtonClick={(btn) => triggerSecondaryAction(btn)}
         />
       </div>
     );
   };
 
+  const renderPeOverlays = () => (
+    <>
+      <ProductPromoBadgeOverlay
+        vis={peVis}
+        data={peData}
+        typo={peTypo}
+        accentColor={accent}
+        position="top-left"
+      />
+      <ProductWishlistIconOverlay
+        vis={peVis}
+        isWishlisted={isWishlisted}
+        onToggleWishlist={() => setIsWishlisted((v) => !v)}
+        position="top-right"
+        compact
+      />
+    </>
+  );
+
+  const renderPeSupplement = (
+    darkSurface: boolean,
+    align: 'left' | 'center' | 'right' = 'left'
+  ) => (
+    <ProductMetaSupplement
+      vis={peVis}
+      data={peData}
+      typo={peTypo}
+      accentColor={accent}
+      darkSurface={darkSurface}
+      align={peTypo.align ?? align}
+      compact
+      skip={{
+        promoBadge: true,
+        wishlist: true,
+        description: Boolean(content.cardSubtitle?.trim()),
+      }}
+      selectedVariant={selectedVariant}
+      onSelectVariant={setSelectedVariant}
+      quantity={preQty}
+      onChangeQuantity={setPreQty}
+    />
+  );
+
   const hiddenSet = new Set(content.hiddenSubLayers ?? []);
   const deletedSet = new Set(content.deletedSubLayers ?? []);
   const isHeaderRemoved = deletedSet.has('card_header') || hiddenSet.has('card_header');
-  const isMediaRemoved = deletedSet.has('card_media') || hiddenSet.has('card_media');
+  const isMediaRemoved = deletedSet.has('card_media') || hiddenSet.has('card_media') || !peVis.media;
   const hideDefaultContent =
     Boolean(content.cardHideDefaultContent) ||
     deletedSet.has('card_body') ||
@@ -335,12 +411,15 @@ export function ShowcaseCardView({
     ) : null;
 
   const bodyTextStyleOverride: React.CSSProperties = {
-    color: bodySubStyle?.textColor || undefined,
-    fontStyle: bodySubStyle?.fontStyle,
-    fontWeight: bodySubStyle?.fontWeightCss ? Number(bodySubStyle.fontWeightCss) : undefined,
-    textAlign: bodySubStyle?.align,
-    textTransform: bodySubStyle?.textTransform,
-    textDecoration: bodySubStyle?.textDecoration,
+    ...peTypo.container,
+    color: bodySubStyle?.textColor || peTypo.container.color || undefined,
+    fontStyle: bodySubStyle?.fontStyle ?? peTypo.container.fontStyle,
+    fontWeight: bodySubStyle?.fontWeightCss
+      ? Number(bodySubStyle.fontWeightCss)
+      : peTypo.container.fontWeight,
+    textAlign: bodySubStyle?.align ?? peTypo.container.textAlign,
+    textTransform: bodySubStyle?.textTransform ?? peTypo.container.textTransform,
+    textDecoration: bodySubStyle?.textDecoration ?? peTypo.container.textDecoration,
     opacity: typeof bodySubStyle?.opacity === 'number' ? bodySubStyle.opacity / 100 : undefined,
   };
 
@@ -391,6 +470,7 @@ export function ShowcaseCardView({
           variant === 'event_poster' ? 'border-2' : isDarkSurface ? '' : 'border'
         }`}
       >
+        {renderPeOverlays()}
         {unifiedOrder!.map((entryKey) => {
           if (entryKey === 'card_header') {
             return <React.Fragment key={entryKey}>{renderCardHeaderBar(isDarkSurface)}</React.Fragment>;
@@ -472,35 +552,41 @@ export function ShowcaseCardView({
                     {content.cardQuote}
                   </p>
                 )}
-                {content.cardTitle?.trim() && (
+                {peVis.title && content.cardTitle?.trim() && (
                   <div
                     style={{
                       fontSize: `${titleSize}px`,
                       lineHeight,
                       ...buildLineClampStyle(titleLines || 2),
+                      ...peTypo.title,
                     }}
                     className="font-extrabold"
                   >
                     {content.cardTitle}
                   </div>
                 )}
-                {content.cardSubtitle?.trim() && (
+                {peVis.description && content.cardSubtitle?.trim() && (
                   <div
                     style={{
                       fontSize: `${subtitleSize}px`,
                       lineHeight,
                       ...buildLineClampStyle(subtitleLines || 2),
+                      ...peTypo.description,
                     }}
                     className="opacity-85"
                   >
                     {content.cardSubtitle}
                   </div>
                 )}
-                {content.cardPrice?.trim() && !content.universalCartEnabled && (
-                  <div className="text-[12px] font-bold opacity-95 tabular-nums">
+                {peVis.price && content.cardPrice?.trim() && !content.universalCartEnabled && (
+                  <div
+                    style={peTypo.price}
+                    className="text-[12px] font-bold opacity-95 tabular-nums"
+                  >
                     {content.cardPrice}
                   </div>
                 )}
+                {renderPeSupplement(isDarkSurface, 'left')}
                 {variant === 'membership_ticket' && feeItems.length > 0 && (
                   <div
                     style={{ display: 'flex', flexDirection: 'column', gap: `${Math.max(3, textGap)}px` }}
@@ -930,9 +1016,11 @@ export function ShowcaseCardView({
           minHeight: minHStyle ?? '168px',
           maxHeight: maxHStyle,
           letterSpacing,
+          ...peTypo.container,
         }}
         className="relative overflow-hidden flex flex-col shadow-sm"
       >
+        {renderPeOverlays()}
         {renderCardHeaderBar(true)}
         <div className="px-2.5 pt-3 pb-3 flex flex-col items-center text-center justify-between gap-2 flex-1">
           {!isMediaRemoved && content.cardImage && (
@@ -955,7 +1043,7 @@ export function ShowcaseCardView({
           )}
           {!hideDefaultContent && (
             <>
-              {content.cardShowPlayIcon !== false && (
+              {content.cardShowPlayIcon !== false && !peVis.wishlist && (
                 <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-white/30 backdrop-blur-sm flex items-center justify-center text-white">
                   <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
                 </span>
@@ -965,33 +1053,41 @@ export function ShowcaseCardView({
                 className={`w-full flex flex-col items-center ${subOutlineClass('card_body')}`}
                 style={{ gap: `${textGap}px`, ...bodyTextStyleOverride }}
               >
-                <div
-                  style={{
-                    fontSize: `${bodySubStyle?.fontSize ?? titleSize}px`,
-                    lineHeight,
-                    ...buildLineClampStyle(titleLines || 2),
-                  }}
-                  className="font-extrabold w-full"
-                >
-                  {content.cardTitle || 'Nama Produk'}
-                </div>
-                {content.cardSubtitle?.trim() && (
+                {peVis.title && (
+                  <div
+                    style={{
+                      fontSize: `${bodySubStyle?.fontSize ?? titleSize}px`,
+                      lineHeight,
+                      ...buildLineClampStyle(titleLines || 2),
+                      ...peTypo.title,
+                    }}
+                    className="font-extrabold w-full"
+                  >
+                    {content.cardTitle || 'Nama Produk'}
+                  </div>
+                )}
+                {peVis.description && content.cardSubtitle?.trim() && (
                   <div
                     style={{
                       fontSize: `${subtitleSize}px`,
                       lineHeight,
                       ...buildLineClampStyle(subtitleLines || 2),
+                      ...peTypo.description,
                     }}
                     className="opacity-85 w-full"
                   >
                     {content.cardSubtitle}
                   </div>
                 )}
-                {content.cardPrice?.trim() && !content.universalCartEnabled && (
-                  <div className="text-[11px] font-semibold opacity-95 tabular-nums">
+                {peVis.price && content.cardPrice?.trim() && !content.universalCartEnabled && (
+                  <div
+                    style={peTypo.price}
+                    className="text-[11px] font-semibold opacity-95 tabular-nums"
+                  >
                     {content.cardPrice}
                   </div>
                 )}
+                {renderPeSupplement(true, 'center')}
               </div>
 
               {(!unifiedButtons.buttonPosition ||
@@ -1113,9 +1209,10 @@ export function ShowcaseCardView({
     const cardNode = (
       <div className="relative pr-3.5 pb-2.5 overflow-visible">
         <div
-          style={cardSurfaceStyle}
+          style={{ ...cardSurfaceStyle, ...peTypo.container }}
           className={`lynk-popout-card ${pop.hoverFloat3D ? 'has-float-3d' : ''} relative flex flex-col justify-between`}
         >
+          {renderPeOverlays()}
           {renderCardHeaderBar(true)}
 
           <div
@@ -1129,25 +1226,29 @@ export function ShowcaseCardView({
                 className={`relative z-10 w-full flex flex-col items-start text-left ${subOutlineClass('card_body')}`}
                 style={{ gap: `${Math.max(2, textGap)}px`, ...bodyTextStyleOverride }}
               >
-                <div
-                  style={{
-                    fontSize: `${content.cardTitleSize ?? bodySubStyle?.fontSize ?? titleSize}px`,
-                    fontWeight: titleTypo.fontWeight,
-                    fontStyle: titleTypo.fontStyle,
-                    lineHeight: lineHeight || 1.18,
-                    ...buildLineClampStyle(titleLines || 2),
-                  }}
-                  className="tracking-tight w-full pr-6"
-                >
-                  {content.cardTitle || 'Produk Pilihan'}
-                </div>
+                {peVis.title && (
+                  <div
+                    style={{
+                      fontSize: `${content.cardTitleSize ?? bodySubStyle?.fontSize ?? titleSize}px`,
+                      fontWeight: titleTypo.fontWeight,
+                      fontStyle: titleTypo.fontStyle,
+                      lineHeight: lineHeight || 1.18,
+                      ...buildLineClampStyle(titleLines || 2),
+                      ...peTypo.title,
+                    }}
+                    className="tracking-tight w-full pr-6"
+                  >
+                    {content.cardTitle || 'Produk Pilihan'}
+                  </div>
+                )}
 
-                {content.cardPrice?.trim() && !content.universalCartEnabled && (
+                {peVis.price && content.cardPrice?.trim() && !content.universalCartEnabled && (
                   <div
                     style={{
                       fontSize: `${priceSize}px`,
                       fontWeight: priceTypo.fontWeight,
                       fontStyle: priceTypo.fontStyle,
+                      ...peTypo.price,
                     }}
                     className="opacity-85 tabular-nums"
                   >
@@ -1155,7 +1256,7 @@ export function ShowcaseCardView({
                   </div>
                 )}
 
-                {content.cardSubtitle?.trim() && (
+                {peVis.description && content.cardSubtitle?.trim() && (
                   <div
                     style={{
                       fontSize: `${subtitleSize}px`,
@@ -1163,12 +1264,17 @@ export function ShowcaseCardView({
                       fontStyle: subtitleTypo.fontStyle,
                       lineHeight,
                       ...buildLineClampStyle(subtitleLines || 2),
+                      ...peTypo.description,
                     }}
                     className="opacity-80 max-w-[78%]"
                   >
                     {content.cardSubtitle}
                   </div>
                 )}
+
+                <div className="max-w-[78%] w-full">
+                  {renderPeSupplement(true, 'left')}
+                </div>
 
                 {showAccentLine && (
                   <span

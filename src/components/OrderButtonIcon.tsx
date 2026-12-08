@@ -2,8 +2,12 @@ import type React from 'react';
 import {
   Calendar,
   CheckCircle2,
+  ExternalLink,
+  Eye,
+  Info,
   MessageCircle,
   Package,
+  Phone,
   Plus,
   ShoppingBag,
   ShoppingCart,
@@ -27,6 +31,10 @@ export const ORDER_BUTTON_ICON_OPTIONS: OrderButtonIconOption[] = [
   { id: 'zap', label: 'Cepat' },
   { id: 'plus', label: 'Tambah' },
   { id: 'check-circle', label: 'Pilih' },
+  { id: 'eye', label: 'Detail' },
+  { id: 'external-link', label: 'Tautan' },
+  { id: 'phone', label: 'Telepon' },
+  { id: 'info', label: 'Info' },
   { id: 'none', label: 'Tanpa Ikon' },
 ];
 
@@ -89,6 +97,14 @@ export function OrderButtonIcon({
       return <Plus className={effectiveClass} style={mergedStyle} />;
     case 'check-circle':
       return <CheckCircle2 className={effectiveClass} style={mergedStyle} />;
+    case 'eye':
+      return <Eye className={effectiveClass} style={mergedStyle} />;
+    case 'external-link':
+      return <ExternalLink className={effectiveClass} style={mergedStyle} />;
+    case 'phone':
+      return <Phone className={effectiveClass} style={mergedStyle} />;
+    case 'info':
+      return <Info className={effectiveClass} style={mergedStyle} />;
     case 'shopping-bag':
     default:
       return <ShoppingBag className={effectiveClass} style={mergedStyle} />;

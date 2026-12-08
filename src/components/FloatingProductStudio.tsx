@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   BlockContent,
+  BlockStyle,
   BuilderBlock,
   FnbHeroSlideItem,
   GlobalCartCheckoutConfig,
@@ -20,6 +21,16 @@ import {
   PageTheme,
   SubLayerPosition,
 } from '../types/builder';
+import {
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductPromoBadgeOverlay,
+  ProductWishlistIconOverlay,
+} from './ProductMetaSupplement';
 import { OrderButtonIcon } from './OrderButtonIcon';
 import {
   UnifiedCardActionBar,
@@ -28,6 +39,7 @@ import {
 } from './UnifiedCardActionBar';
 import {
   type CardActionItemPayload,
+  type ResolvedExtraCardActionSpec,
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
@@ -41,6 +53,7 @@ import {
 interface FloatingProductStudioProps {
   blockId: string;
   content: BlockContent;
+  blockStyle?: Partial<BlockStyle>;
   theme: PageTheme;
   borderRadius?: number;
   seamlessSurface?: boolean;
@@ -72,6 +85,7 @@ interface FloatingProductStudioProps {
   onCardSecondaryAction?: (payload: {
     item: CardActionItemPayload;
     buttons: ResolvedUnifiedCardButtons;
+    extraButton?: ResolvedExtraCardActionSpec;
   }) => void;
   onUpdateSubLayerLayout?: (patch: {
     subLayerLayoutMode?: 'flow' | 'free';
@@ -186,6 +200,7 @@ function easeOutCubic(t: number): number {
 export function FloatingProductStudio({
   blockId,
   content,
+  blockStyle,
   theme,
   borderRadius = 24,
   seamlessSurface = false,
@@ -213,6 +228,8 @@ export function FloatingProductStudio({
   const [virtualPos, setVirtualPos] = useState<number>(0);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [selectedVariantByItem, setSelectedVariantByItem] = useState<Record<string, string>>({});
+  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
+  const [preQtyByItem, setPreQtyByItem] = useState<Record<string, number>>({});
   const [stageWidth, setStageWidth] = useState<number>(340);
 
   // Fix Drag: 350ms Long-Press sub-element drag (Susun Rapi default; Bebas X/Y hanya jika dipilih manual)
@@ -567,16 +584,29 @@ export function FloatingProductStudio({
     }
   );
   const btnLayout = unifiedButtons.layout;
+  const peVis = resolveProductElementsVisibility(content, 'floating_product_studio', {
+    hasItemData: {
+      comparePrice: Boolean(activeItem.comparePrice),
+      stock: Boolean(activeItem.stockText),
+      shipping: Boolean(activeItem.shippingText),
+      rating: Boolean(activeItem.rating),
+      category: Boolean(activeItem.category),
+      promoBadge: Boolean(activeItem.promoBadge),
+    },
+  });
+  const peData = resolveProductElementData(activeItem, content, peVis);
+  const peTypo = resolveProductTypography(blockStyle, content, theme);
+
   const showHeader = Boolean(content.studioShowHeader);
   const showCornerPreview = content.studioShowCornerPreview !== false && total > 1;
-  const showInfo = content.studioShowInfo !== false;
-  const showPrice = content.studioShowPrice !== false;
+  const showInfo = peVis.title || peVis.category || peVis.price || peVis.comparePrice;
+  const showPrice = peVis.price;
   const showSwatches = content.studioShowSwatches !== false && total > 1;
-  const showDescription = Boolean(content.studioShowDescription);
-  const showCartButton = unifiedButtons.primary.enabled;
+  const showDescription = peVis.description;
+  const showCartButton = peVis.cta && unifiedButtons.primary.enabled;
   const primaryBtnLabel = unifiedButtons.primary.label;
   const secondaryKind = unifiedButtons.secondary.kind;
-  const adminCtaEnabled = unifiedButtons.secondary.enabled;
+  const adminCtaEnabled = peVis.cta && unifiedButtons.secondary.enabled;
   const adminCtaLabel = unifiedButtons.secondary.label;
   const adminCtaBg = unifiedButtons.secondary.bgColor;
   const adminCtaText = unifiedButtons.secondary.textColor;
@@ -828,11 +858,14 @@ export function FloatingProductStudio({
     onAddCart?.(activeItem, currentVariant);
   };
 
-  const handleTriggerSecondary = (e?: React.MouseEvent) => {
+  const handleTriggerSecondary = (
+    e?: React.MouseEvent,
+    extraButton?: ResolvedExtraCardActionSpec
+  ) => {
     e?.stopPropagation();
     if (isEditor) return;
     if (onCardSecondaryAction) {
-      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons });
+      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons, extraButton });
       return;
     }
     if (onSecondaryActionClick) {
@@ -879,15 +912,24 @@ export function FloatingProductStudio({
     }
 
     if (subId === 'studio_title') {
-      if (!showInfo) return null;
+      if (!showInfo || (!peVis.title && !peVis.category)) return null;
       return (
         <div className="relative min-h-[24px]">
-          {isTransitioningText ? (
+          {peVis.category && peData.category && (
+            <div
+              style={peTypo.category}
+              className="text-[10px] font-bold uppercase tracking-widest opacity-80 mb-0.5"
+            >
+              {peData.category}
+            </div>
+          )}
+          {peVis.title && (isTransitioningText ? (
             <>
               <div
                 style={{
                   transform: `translate3d(${(-frac * 42).toFixed(1)}px, 0, 0)`,
                   opacity: Math.max(0, 1 - frac * 1.45),
+                  ...peTypo.title,
                 }}
                 className="text-[18px] font-bold tracking-tight leading-snug"
               >
@@ -901,6 +943,7 @@ export function FloatingProductStudio({
                   transform: `translate3d(${((1 - frac) * 42).toFixed(1)}px, 0, 0)`,
                   opacity: Math.max(0, (frac - 0.12) * 1.35),
                   pointerEvents: 'none',
+                  ...peTypo.title,
                 }}
                 className="text-[18px] font-bold tracking-tight leading-snug"
               >
@@ -908,34 +951,74 @@ export function FloatingProductStudio({
               </div>
             </>
           ) : (
-            <div className="text-[18px] font-bold tracking-tight leading-snug">
-              {activeItem.title}
+            <div style={peTypo.title} className="text-[18px] font-bold tracking-tight leading-snug">
+              {peData.title || activeItem.title}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (subId === 'studio_price') {
+      if (!showInfo || (!peVis.price && !peVis.comparePrice)) return null;
+      if (!showPrice && !content.productElements?.show?.price && !peVis.comparePrice) return null;
+      return (
+        <div className="flex flex-wrap items-baseline justify-center gap-1.5">
+          {peVis.price && (
+            <div style={peTypo.price} className="text-[15px] font-extrabold opacity-95 tabular-nums">
+              {peData.price || activeItem.price}
+            </div>
+          )}
+          {peVis.comparePrice && peData.comparePrice && (
+            <div style={peTypo.comparePrice} className="text-[12px] font-medium opacity-70 line-through tabular-nums">
+              {peData.comparePrice}
             </div>
           )}
         </div>
       );
     }
 
-    if (subId === 'studio_price') {
-      if (!showInfo || !showPrice) return null;
+    if (subId === 'studio_description') {
+      if (!peVis.description) return null;
+      const descTxt = peData.description || activeItem.description || activeItem.subtitle || '';
+      if (!showDescription && !content.productElements?.show?.description) return null;
+      if (!descTxt) return null;
       return (
-        <div className="text-[15px] font-extrabold opacity-95 tabular-nums">
-          {activeItem.price}
+        <div className="space-y-1.5 w-full">
+          <p style={peTypo.description} className="text-[11.5px] leading-relaxed opacity-90 px-1">
+            {descTxt}
+          </p>
+          <ProductMetaSupplement
+            vis={peVis}
+            data={peData}
+            typo={peTypo}
+            accentColor="#FFFFFF"
+            darkSurface
+            align={peTypo.align ?? 'center'}
+            compact
+            skip={{
+              category: true,
+              promoBadge: true,
+              comparePrice: true,
+              description: true,
+              variants: activeVariants.length > 0,
+              wishlist: true,
+            }}
+            selectedVariant={currentVariant}
+            onSelectVariant={(v) =>
+              setSelectedVariantByItem((prev) => ({ ...prev, [activeItem.id]: v }))
+            }
+            quantity={preQtyByItem[activeItem.id] ?? 1}
+            onChangeQuantity={(q) =>
+              setPreQtyByItem((prev) => ({ ...prev, [activeItem.id]: q }))
+            }
+          />
         </div>
       );
     }
 
-    if (subId === 'studio_description') {
-      if (!showDescription || !(activeItem.description || activeItem.subtitle)) return null;
-      return (
-        <p className="text-[11.5px] leading-relaxed opacity-90 px-1">
-          {activeItem.description || activeItem.subtitle}
-        </p>
-      );
-    }
-
     if (subId === 'studio_sizes') {
-      if (!showCartButton || activeVariants.length === 0) return null;
+      if (!peVis.variants || activeVariants.length === 0) return null;
       return (
         <div className="flex flex-wrap items-center justify-center gap-1.5">
           {activeVariants.map((variant) => {
@@ -951,6 +1034,7 @@ export function FloatingProductStudio({
                     [activeItem.id]: variant,
                   }));
                 }}
+                style={peTypo.meta}
                 className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold transition-all cursor-pointer ${
                   isSel
                     ? 'bg-white text-slate-900 shadow-xs'
@@ -966,6 +1050,7 @@ export function FloatingProductStudio({
     }
 
     if (subId === 'studio_cta') {
+      if (!peVis.cta) return null;
       if (isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && !isFreeSub('studio_cta')) {
         return null;
       }
@@ -999,6 +1084,7 @@ export function FloatingProductStudio({
               if (onDecCart) onDecCart(activeItem, currentVariant);
             }}
             onSecondaryClick={() => handleTriggerSecondary()}
+            onExtraButtonClick={(btn) => handleTriggerSecondary(undefined, btn)}
           />
         </div>
       );
@@ -1092,14 +1178,30 @@ export function FloatingProductStudio({
           : `radial-gradient(circle at 50% 42%, ${morphedSpotlight} 0%, ${morphedBackdrop} 78%)`,
         backgroundColor: seamlessSurface ? 'transparent' : undefined,
         borderRadius: `${Math.max(0, borderRadius)}px`,
-        minHeight: `${minHeight}px`,
+        minHeight: peVis.media ? `${minHeight}px` : undefined,
         color: textColor,
+        ...peTypo.container,
         touchAction: 'pan-y',
         userSelect: 'none',
         cursor: total <= 1 ? 'default' : isDragging ? 'grabbing' : 'grab',
       }}
       className="relative w-full overflow-hidden flex flex-col justify-between select-none"
     >
+      <ProductPromoBadgeOverlay
+        vis={peVis}
+        data={peData}
+        typo={peTypo}
+        accentColor={theme.accentColor || '#EF4444'}
+        position="top-left"
+      />
+      <ProductWishlistIconOverlay
+        vis={peVis}
+        isWishlisted={Boolean(likedIds[activeItem.id])}
+        onToggleWishlist={() =>
+          setLikedIds((prev) => ({ ...prev, [activeItem.id]: !prev[activeItem.id] }))
+        }
+        position="top-right"
+      />
       <style>{`
         @keyframes fpsLevitate {
           0%, 100% { transform: translate3d(0, 0px, 0); }
@@ -1248,6 +1350,7 @@ export function FloatingProductStudio({
                 if (onDecCart) onDecCart(activeItem, currentVariant);
               }}
               onSecondaryClick={() => handleTriggerSecondary()}
+              onExtraButtonClick={(btn) => handleTriggerSecondary(undefined, btn)}
             />
           </div>
         )}
@@ -1272,6 +1375,7 @@ export function FloatingProductStudio({
         )}
 
       {/* Main Levitating 3D Product Studio Stage */}
+      {peVis.media && (
       <div
         style={{
           height: `${Math.round(productSize + 64)}px`,
@@ -1475,6 +1579,7 @@ export function FloatingProductStudio({
           </div>
         )}
       </div>
+      )}
 
       {/* Flow Sub-Elements Footer + Zona B (Bawah Foto Item Aktif, Susun Rapi default) */}
       {(showInfo ||
@@ -1482,6 +1587,11 @@ export function FloatingProductStudio({
         showDescription ||
         showCartButton ||
         adminCtaEnabled ||
+        peVis.stock ||
+        peVis.shipping ||
+        peVis.rating ||
+        peVis.variants ||
+        peVis.quantity ||
         (showDots && dotsPos === 'below') ||
         (Array.isArray(activeItem.extraBlocks) && activeItem.extraBlocks.length > 0)) && (
         <div className="relative z-20 px-5 pb-5 pt-2 text-center space-y-2">

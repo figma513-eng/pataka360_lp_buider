@@ -11,13 +11,25 @@ import {
 } from 'lucide-react';
 import {
   BlockContent,
+  BlockStyle,
   FnbHeroSlideItem,
   GlobalCartCheckoutConfig,
   ItemOrderButtonStyle,
   PageTheme,
 } from '../types/builder';
 import {
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductPromoBadgeOverlay,
+  ProductWishlistIconOverlay,
+} from './ProductMetaSupplement';
+import {
   type CardActionItemPayload,
+  type ResolvedExtraCardActionSpec,
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
@@ -30,6 +42,7 @@ import {
 interface FnbHeroSliderProps {
   blockId: string;
   content: BlockContent;
+  blockStyle?: Partial<BlockStyle>;
   theme: PageTheme;
   borderRadius?: number;
   seamlessTopArch?: boolean;
@@ -52,6 +65,7 @@ interface FnbHeroSliderProps {
   onCardSecondaryAction?: (payload: {
     item: CardActionItemPayload;
     buttons: ResolvedUnifiedCardButtons;
+    extraButton?: ResolvedExtraCardActionSpec;
   }) => void;
 }
 
@@ -123,6 +137,7 @@ function easeOutCubic(t: number): number {
 export function FnbHeroSlider({
   blockId,
   content,
+  blockStyle,
   theme,
   borderRadius = 24,
   seamlessTopArch = false,
@@ -151,6 +166,8 @@ export function FnbHeroSlider({
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedVariantByItem, setSelectedVariantByItem] = useState<Record<string, string>>({});
+  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
+  const [preQtyByItem, setPreQtyByItem] = useState<Record<string, number>>({});
   const [stageWidth, setStageWidth] = useState<number>(340);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -363,6 +380,18 @@ export function FnbHeroSlider({
   const peekScale = Math.max(55, Math.min(92, content.fnbSliderPeekScale ?? 74)) / 100;
   const hasShadow = content.fnbSliderDropShadow !== false;
   const lowerBg = content.fnbSliderCardBg || '#FFFFFF';
+  const peVis = resolveProductElementsVisibility(content, 'fnb_hero_slider', {
+    hasItemData: {
+      comparePrice: Boolean(activeItem.comparePrice),
+      stock: Boolean(activeItem.stockText),
+      shipping: Boolean(activeItem.shippingText),
+      rating: Boolean(activeItem.rating),
+      category: Boolean(activeItem.category || activeItem.badge),
+      promoBadge: Boolean(activeItem.promoBadge),
+    },
+  });
+  const peData = resolveProductElementData(activeItem, content, peVis);
+  const peTypo = resolveProductTypography(blockStyle, content, theme);
 
   const swipeStepPx = Math.max(140, stageWidth * 0.56);
   const slotSpacingPx = Math.max(142, stageWidth * 0.49);
@@ -404,14 +433,18 @@ export function FnbHeroSlider({
       onAddCart?.(activeItem, currentVariant);
     }
   };
-  const triggerSecondaryAction = () => {
+  const triggerSecondaryAction = (extraButton?: ResolvedExtraCardActionSpec) => {
     if (isEditor) return;
-    if (unifiedButtons.secondary.kind === 'detail') {
+    if (!extraButton && unifiedButtons.secondary.kind === 'detail') {
+      toggleDetailState((prev) => !prev);
+      return;
+    }
+    if (extraButton && extraButton.kind === 'detail') {
       toggleDetailState((prev) => !prev);
       return;
     }
     if (onCardSecondaryAction) {
-      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons });
+      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons, extraButton });
     } else {
       onAdminCtaClick?.(activeItem);
     }
@@ -586,13 +619,29 @@ export function FnbHeroSlider({
       style={{
         backgroundColor: lowerBg,
         borderRadius: `${Math.max(0, borderRadius)}px`,
-        minHeight: `${cardMinHeight}px`,
+        minHeight: peVis.media ? `${cardMinHeight}px` : undefined,
+        ...peTypo.container,
         touchAction: 'pan-y',
         userSelect: 'none',
         cursor: detailOpen || total <= 1 ? 'default' : isDragging ? 'grabbing' : 'grab',
       }}
       className="relative w-full overflow-hidden flex flex-col justify-between select-none"
     >
+      <ProductPromoBadgeOverlay
+        vis={peVis}
+        data={peData}
+        typo={peTypo}
+        accentColor={morphedAccentRgb || theme.accentColor || '#EF4444'}
+        position="top-left"
+      />
+      <ProductWishlistIconOverlay
+        vis={peVis}
+        isWishlisted={Boolean(likedIds[activeItem.id])}
+        onToggleWishlist={() =>
+          setLikedIds((prev) => ({ ...prev, [activeItem.id]: !prev[activeItem.id] }))
+        }
+        position="top-right"
+      />
       {/* Dynamic Curved Arch Backdrop — Real-Time RGB Morphed Gradient */}
       <div
         aria-hidden="true"
@@ -768,6 +817,7 @@ export function FnbHeroSlider({
       )}
 
       {/* Center-Focus 3D Peek Product Stage (5 Persistent Virtual Slots) */}
+      {peVis.media && (
       <div
         style={{
           height: `${Math.round(productSize + 24)}px`,
@@ -893,84 +943,128 @@ export function FnbHeroSlider({
           </div>
         )}
       </div>
+      )}
 
       {/* Synchronized Title, Price (Dual-Layer Cross-Glide) & Expanded Detail Body */}
       <div
         className={`relative z-20 px-5 text-center ${detailOpen ? 'pb-5 pt-2' : 'pb-6 pt-1'}`}
       >
-        {activeItem.badge?.trim() && detailOpen && (
-          <span className="inline-block mb-1.5 px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-xs text-[10px] font-bold tracking-wide text-white uppercase">
-            {activeItem.badge}
+        {((peVis.category && peData.category) || (activeItem.badge?.trim() && detailOpen)) && (
+          <span
+            style={peTypo.category}
+            className={`inline-block mb-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase ${
+              detailOpen
+                ? 'bg-white/20 backdrop-blur-xs text-white'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {peData.category || activeItem.badge}
           </span>
         )}
 
-        <div className="relative min-h-[52px]">
-          {isTransitioningText ? (
-            <>
-              {/* Outgoing label A */}
-              <div
-                style={{
-                  transform: `translate3d(${(-frac * 46).toFixed(1)}px, 0, 0)`,
-                  opacity: Math.max(0, 1 - frac * 1.45),
-                  willChange: 'transform, opacity',
-                }}
-              >
+        {(peVis.title || peVis.price || peVis.comparePrice) && (
+          <div className="relative min-h-[52px]">
+            {isTransitioningText ? (
+              <>
+                {/* Outgoing label A */}
                 <div
-                  style={{ color: itemA.titleColor || '#B5836D' }}
-                  className="text-[19px] font-semibold tracking-tight leading-snug"
+                  style={{
+                    transform: `translate3d(${(-frac * 46).toFixed(1)}px, 0, 0)`,
+                    opacity: Math.max(0, 1 - frac * 1.45),
+                    willChange: 'transform, opacity',
+                  }}
                 >
-                  {itemA.title}
+                  {peVis.title && (
+                    <div
+                      style={{ color: itemA.titleColor || '#B5836D', ...peTypo.title }}
+                      className="text-[19px] font-semibold tracking-tight leading-snug"
+                    >
+                      {itemA.title}
+                    </div>
+                  )}
+                  {peVis.price && (
+                    <div
+                      style={peTypo.price}
+                      className="text-[17px] font-extrabold mt-0.5 text-slate-800 tabular-nums"
+                    >
+                      {itemA.price}
+                    </div>
+                  )}
                 </div>
-                <div className="text-[17px] font-extrabold mt-0.5 text-slate-800 tabular-nums">
-                  {itemA.price}
-                </div>
-              </div>
-              {/* Incoming label B */}
-              <div
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  transform: `translate3d(${((1 - frac) * 46).toFixed(1)}px, 0, 0)`,
-                  opacity: Math.max(0, (frac - 0.12) * 1.35),
-                  pointerEvents: 'none',
-                  willChange: 'transform, opacity',
-                }}
-              >
+                {/* Incoming label B */}
                 <div
-                  style={{ color: itemB.titleColor || '#B5836D' }}
-                  className="text-[19px] font-semibold tracking-tight leading-snug"
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    transform: `translate3d(${((1 - frac) * 46).toFixed(1)}px, 0, 0)`,
+                    opacity: Math.max(0, (frac - 0.12) * 1.35),
+                    pointerEvents: 'none',
+                    willChange: 'transform, opacity',
+                  }}
                 >
-                  {itemB.title}
+                  {peVis.title && (
+                    <div
+                      style={{ color: itemB.titleColor || '#B5836D', ...peTypo.title }}
+                      className="text-[19px] font-semibold tracking-tight leading-snug"
+                    >
+                      {itemB.title}
+                    </div>
+                  )}
+                  {peVis.price && (
+                    <div
+                      style={peTypo.price}
+                      className="text-[17px] font-extrabold mt-0.5 text-slate-800 tabular-nums"
+                    >
+                      {itemB.price}
+                    </div>
+                  )}
                 </div>
-                <div className="text-[17px] font-extrabold mt-0.5 text-slate-800 tabular-nums">
-                  {itemB.price}
-                </div>
+              </>
+            ) : (
+              <div>
+                {peVis.title && (
+                  <div
+                    style={{
+                      color: detailOpen ? '#FFFFFF' : activeItem.titleColor || '#B5836D',
+                      transition: 'color 300ms ease',
+                      ...peTypo.title,
+                    }}
+                    className="text-[19px] font-semibold tracking-tight leading-snug"
+                  >
+                    {peData.title}
+                  </div>
+                )}
+                {(peVis.price || peVis.comparePrice) && (peData.price || peData.comparePrice) && (
+                  <div className="flex flex-wrap items-baseline justify-center gap-1.5 mt-0.5">
+                    {peVis.price && peData.price && (
+                      <div
+                        style={{
+                          color: detailOpen ? 'rgba(255,255,255,0.95)' : '#1E293B',
+                          transition: 'color 300ms ease',
+                          ...peTypo.price,
+                        }}
+                        className="text-[17px] font-extrabold tabular-nums"
+                      >
+                        {peData.price}
+                      </div>
+                    )}
+                    {peVis.comparePrice && peData.comparePrice && (
+                      <span
+                        style={peTypo.comparePrice}
+                        className={`text-[12px] font-medium line-through tabular-nums ${
+                          detailOpen ? 'text-white/70' : 'text-slate-400'
+                        }`}
+                      >
+                        {peData.comparePrice}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
-            </>
-          ) : (
-            <div>
-              <div
-                style={{
-                  color: detailOpen ? '#FFFFFF' : activeItem.titleColor || '#B5836D',
-                  transition: 'color 300ms ease',
-                }}
-                className="text-[19px] font-semibold tracking-tight leading-snug"
-              >
-                {activeItem.title}
-              </div>
-              <div
-                style={{
-                  color: detailOpen ? 'rgba(255,255,255,0.95)' : '#1E293B',
-                  transition: 'color 300ms ease',
-                }}
-                className="text-[17px] font-extrabold mt-0.5 tabular-nums"
-              >
-                {activeItem.price}
-              </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         {/* Expanded Hero Detail Controls (Visible when tapped!) */}
         {detailOpen && (
@@ -979,15 +1073,18 @@ export function FnbHeroSlider({
             onPointerDown={(e) => e.stopPropagation()}
             className="mt-3 space-y-3 text-left"
           >
-            {(activeItem.description || activeItem.subtitle) && (
-              <p className="text-[12px] leading-relaxed text-white/90 text-center px-1">
-                {activeItem.description || activeItem.subtitle}
+            {peData.description && (
+              <p
+                style={peTypo.description}
+                className="text-[12px] leading-relaxed text-white/90 text-center px-1"
+              >
+                {peData.description}
               </p>
             )}
 
-            {activeVariants.length > 0 && (
+            {peData.variants.length > 0 && (
               <div className="flex flex-wrap items-center justify-center gap-1.5">
-                {activeVariants.map((variant) => {
+                {peData.variants.map((variant) => {
                   const isSel = currentVariant === variant;
                   return (
                     <button
@@ -999,6 +1096,7 @@ export function FnbHeroSlider({
                           [activeItem.id]: variant,
                         }))
                       }
+                      style={peTypo.meta}
                       className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
                         isSel
                           ? 'bg-white text-slate-900 shadow-sm'
@@ -1012,7 +1110,29 @@ export function FnbHeroSlider({
               </div>
             )}
 
-            {unifiedButtons.hasVisibleButtons && (
+            <ProductMetaSupplement
+              vis={peVis}
+              data={peData}
+              typo={peTypo}
+              accentColor={morphedAccentRgb || theme.accentColor}
+              darkSurface
+              align={peTypo.align ?? 'center'}
+              compact
+              skip={{
+                category: true,
+                promoBadge: true,
+                comparePrice: true,
+                description: true,
+                variants: true,
+                wishlist: true,
+              }}
+              quantity={preQtyByItem[activeItem.id] ?? 1}
+              onChangeQuantity={(next) =>
+                setPreQtyByItem((prev) => ({ ...prev, [activeItem.id]: next }))
+              }
+            />
+
+            {peVis.cta && unifiedButtons.hasVisibleButtons && (
               <div
                 className={`pt-1 mx-auto w-full ${
                   unifiedButtons.primary.paddingX !== undefined ? '' : 'max-w-[260px]'
@@ -1026,15 +1146,45 @@ export function FnbHeroSlider({
                   onPrimaryClick={triggerPrimaryAction}
                   onIncQty={onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined}
                   onDecQty={onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined}
-                  onSecondaryClick={triggerSecondaryAction}
+                  onSecondaryClick={() => triggerSecondaryAction()}
+                  onExtraButtonClick={(btn) => triggerSecondaryAction(btn)}
                 />
               </div>
             )}
           </div>
         )}
 
+        {/* Non-detail supplemental elements (Description, Variants, Stock, Shipping, Rating, Qty) */}
+        {!detailOpen && (
+          <div className="mt-1.5">
+            <ProductMetaSupplement
+              vis={peVis}
+              data={peData}
+              typo={peTypo}
+              accentColor={morphedAccentRgb || theme.accentColor}
+              align={peTypo.align ?? 'center'}
+              compact
+              skip={{
+                category: true,
+                promoBadge: true,
+                comparePrice: true,
+                wishlist: true,
+              }}
+              selectedVariant={currentVariant}
+              onSelectVariant={(v) =>
+                setSelectedVariantByItem((prev) => ({ ...prev, [activeItem.id]: v }))
+              }
+              quantity={preQtyByItem[activeItem.id] ?? 1}
+              onChangeQuantity={(next) =>
+                setPreQtyByItem((prev) => ({ ...prev, [activeItem.id]: next }))
+              }
+            />
+          </div>
+        )}
+
         {/* Unified Action Buttons when not expanded */}
         {!detailOpen &&
+          peVis.cta &&
           unifiedButtons.hasVisibleButtons &&
           !isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
             <div
@@ -1049,7 +1199,8 @@ export function FnbHeroSlider({
                 onPrimaryClick={triggerPrimaryAction}
                 onIncQty={onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined}
                 onDecQty={onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined}
-                onSecondaryClick={triggerSecondaryAction}
+                onSecondaryClick={() => triggerSecondaryAction()}
+                onExtraButtonClick={(btn) => triggerSecondaryAction(btn)}
               />
             </div>
           )}
@@ -1089,6 +1240,7 @@ export function FnbHeroSlider({
         )}
       </div>
       {!detailOpen &&
+        peVis.cta &&
         unifiedButtons.hasVisibleButtons &&
         isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
           <div
@@ -1103,7 +1255,8 @@ export function FnbHeroSlider({
               onPrimaryClick={triggerPrimaryAction}
               onIncQty={onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined}
               onDecQty={onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined}
-              onSecondaryClick={triggerSecondaryAction}
+              onSecondaryClick={() => triggerSecondaryAction()}
+              onExtraButtonClick={(btn) => triggerSecondaryAction(btn)}
             />
           </div>
         )}

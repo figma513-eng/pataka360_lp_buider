@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   BlockContent,
+  BlockStyle,
   GlobalCartCheckoutConfig,
   PageTheme,
   TextAlign,
@@ -25,10 +26,21 @@ import {
 import { formatRichHtmlWithSpacing } from '../utils/richTextHelpers';
 import { resolveStandaloneToolButtonStyle } from '../utils/cardActionResolver';
 import { OrderButtonIcon } from './OrderButtonIcon';
+import {
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductPromoBadgeOverlay,
+  ProductWishlistIconOverlay,
+} from './ProductMetaSupplement';
 
 interface TrainingCatalogCardProps {
   blockId?: string;
   content: BlockContent;
+  blockStyle?: Partial<BlockStyle>;
   borderRadius: number;
   cardBg: string;
   borderColor: string;
@@ -44,6 +56,7 @@ interface TrainingCatalogCardProps {
 export function TrainingCatalogCard({
   blockId,
   content,
+  blockStyle,
   borderRadius,
   cardBg,
   borderColor,
@@ -69,6 +82,9 @@ export function TrainingCatalogCard({
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [brokenMedia, setBrokenMedia] = useState<Record<string, boolean>>({});
   const [validationError, setValidationError] = useState('');
+  const [liked, setLiked] = useState(false);
+  const [selectedVar, setSelectedVar] = useState('');
+  const [preQty, setPreQty] = useState(1);
   const checklistRequired = Boolean(content.trainingChecklistRequired);
 
   useEffect(() => {
@@ -126,12 +142,31 @@ export function TrainingCatalogCard({
     [activeProgram?.description]
   );
 
+  const peVis = resolveProductElementsVisibility(content, 'training_catalog', {
+    hasItemData: {
+      comparePrice: Boolean(activeProgram?.originalPrice?.trim()),
+      promoBadge: Boolean(activeProgram?.discountLabel?.trim() || activeProgram?.badge?.trim()),
+    },
+  });
+  const peData = resolveProductElementData(
+    {
+      title: activeProgram?.title || content.trainingHeading,
+      category: content.trainingBatch,
+      description: content.trainingSubheading || activeProgram?.subtitle,
+      price: activeProgram?.price,
+      comparePrice: activeProgram?.originalPrice,
+      promoBadge: activeProgram?.discountLabel || activeProgram?.badge,
+    },
+    content,
+    peVis
+  );
+  const peTypo = resolveProductTypography(blockStyle, content, theme);
+
   const hasSummaryPricing = Boolean(
     activeProgram &&
-      (activeProgram.price?.trim() ||
-        activeProgram.originalPrice?.trim() ||
-        activeProgram.discountLabel?.trim() ||
-        activeProgram.cashbackLabel?.trim())
+      ((peVis.price && activeProgram.price?.trim()) ||
+        (peVis.comparePrice && (activeProgram.originalPrice?.trim() || peData.comparePrice)) ||
+        (peVis.promoBadge && (activeProgram.discountLabel?.trim() || activeProgram.cashbackLabel?.trim())))
   );
 
   return (
@@ -139,15 +174,16 @@ export function TrainingCatalogCard({
       style={{
         color: textColor,
         textAlign: align,
+        ...peTypo.container,
       }}
       className="w-full space-y-3"
     >
       {/* Header: Nama Pelatihan, Angkatan, Jadwal */}
-      {(content.trainingHeading?.trim() ||
-        content.trainingBatch?.trim() ||
+      {((peVis.title && content.trainingHeading?.trim()) ||
+        (peVis.category && content.trainingBatch?.trim()) ||
         content.trainingSchedule?.trim()) && (
         <div data-canvas-sublayer="training_header" className="space-y-1.5 rounded-lg">
-          {content.trainingHeading?.trim() && (
+          {peVis.title && content.trainingHeading?.trim() && (
             <div className="flex items-center gap-2">
               <span
                 style={{ backgroundColor: `${accentColor}1A`, color: accentColor }}
@@ -155,7 +191,7 @@ export function TrainingCatalogCard({
               >
                 <GraduationCap className="w-4 h-4" />
               </span>
-              <h3 className="text-[15px] font-bold leading-snug">
+              <h3 style={peTypo.title} className="text-[15px] font-bold leading-snug">
                 {content.trainingHeading.trim()}
               </h3>
             </div>
@@ -181,7 +217,7 @@ export function TrainingCatalogCard({
       )}
 
       {/* Foto Pelatihan Carousel */}
-      {mediaList.length > 0 && activeMedia && (
+      {peVis.media && mediaList.length > 0 && activeMedia && (
         <div
           data-canvas-sublayer={`tr_media_${activeMedia.id || safeMediaIdx}`}
           style={{
@@ -192,6 +228,20 @@ export function TrainingCatalogCard({
           className="border overflow-hidden"
         >
           <div className="relative bg-slate-100 overflow-hidden" style={{ aspectRatio: mediaRatio }}>
+            <ProductPromoBadgeOverlay
+              vis={peVis}
+              data={peData}
+              typo={peTypo}
+              accentColor={accentColor}
+              position="top-left"
+            />
+            <ProductWishlistIconOverlay
+              vis={peVis}
+              isWishlisted={liked}
+              onToggleWishlist={() => setLiked((v) => !v)}
+              position={mediaList.length > 1 ? 'top-left' : 'top-right'}
+              compact
+            />
             {mediaList.length > 1 && (
               <span className="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-full bg-slate-900/65 text-white text-[10px] font-semibold tabular-nums">
                 {safeMediaIdx + 1} / {mediaList.length}
@@ -282,45 +332,80 @@ export function TrainingCatalogCard({
             Biaya Pelatihan
           </div>
           <div className="flex flex-wrap items-baseline gap-2">
-            {activeProgram.originalPrice?.trim() && (
-              <span className="text-xs line-through opacity-55 tabular-nums">
-                {activeProgram.originalPrice.trim()}
+            {peVis.comparePrice && (activeProgram.originalPrice?.trim() || peData.comparePrice) && (
+              <span
+                style={peTypo.comparePrice}
+                className="text-xs line-through opacity-55 tabular-nums"
+              >
+                {activeProgram.originalPrice?.trim() || peData.comparePrice}
               </span>
             )}
-            {activeProgram.price?.trim() && (
+            {peVis.price && activeProgram.price?.trim() && (
               <span
-                style={{ color: accentColor }}
+                style={{ color: accentColor, ...peTypo.price }}
                 className="text-base font-extrabold tabular-nums"
               >
                 {activeProgram.price.trim()}
               </span>
             )}
           </div>
-          {(activeProgram.discountLabel?.trim() || activeProgram.cashbackLabel?.trim()) && (
-            <div className="flex flex-wrap gap-1.5">
-              {activeProgram.discountLabel?.trim() && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/12 text-rose-700 text-[11px] font-bold">
-                  <Tag className="w-3 h-3" />
-                  <span>{activeProgram.discountLabel.trim()}</span>
-                </span>
-              )}
-              {activeProgram.cashbackLabel?.trim() && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 text-[11px] font-bold">
-                  <Sparkles className="w-3 h-3" />
-                  <span>{activeProgram.cashbackLabel.trim()}</span>
-                </span>
-              )}
-            </div>
-          )}
+          {peVis.promoBadge &&
+            (activeProgram.discountLabel?.trim() || activeProgram.cashbackLabel?.trim()) && (
+              <div className="flex flex-wrap gap-1.5">
+                {activeProgram.discountLabel?.trim() && (
+                  <span
+                    style={peTypo.promoBadge}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/12 text-rose-700 text-[11px] font-bold"
+                  >
+                    <Tag className="w-3 h-3" />
+                    <span>{activeProgram.discountLabel.trim()}</span>
+                  </span>
+                )}
+                {activeProgram.cashbackLabel?.trim() && (
+                  <span
+                    style={peTypo.promoBadge}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 text-[11px] font-bold"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>{activeProgram.cashbackLabel.trim()}</span>
+                  </span>
+                )}
+              </div>
+            )}
         </div>
       )}
 
       {/* Deskripsi Singkat Card Utama */}
-      {content.trainingSubheading?.trim() && (
-        <p className="text-xs opacity-80 leading-relaxed whitespace-pre-line">
+      {peVis.description && content.trainingSubheading?.trim() && (
+        <p
+          style={peTypo.description}
+          className="text-xs opacity-80 leading-relaxed whitespace-pre-line"
+        >
           {content.trainingSubheading.trim()}
         </p>
       )}
+
+      <ProductMetaSupplement
+        vis={peVis}
+        data={peData}
+        typo={peTypo}
+        accentColor={accentColor}
+        align={align}
+        compact
+        skip={{
+          category: Boolean(content.trainingBatch?.trim()),
+          description: Boolean(content.trainingSubheading?.trim()),
+          comparePrice: Boolean(hasSummaryPricing),
+          promoBadge: Boolean(peVis.media && mediaList.length > 0),
+          wishlist: Boolean(peVis.media && mediaList.length > 0),
+        }}
+        selectedVariant={selectedVar}
+        onSelectVariant={setSelectedVar}
+        quantity={preQty}
+        onChangeQuantity={setPreQty}
+        isWishlisted={liked}
+        onToggleWishlist={() => setLiked((v) => !v)}
+      />
 
       {/* Tombol Selengkapnya (Show / Hide Wadah Detail) */}
       <button
@@ -614,7 +699,7 @@ export function TrainingCatalogCard({
             )}
 
             {/* Tombol Konsultasi / Pesan Terkoneksi Pusat Atur Pesanan */}
-            {(!syncedBtn || syncedBtn.enabled) && (() => {
+            {peVis.cta && (!syncedBtn || syncedBtn.enabled) && (() => {
               const btnBg = syncedBtn?.bgColor || '#059669';
               const btnFg = syncedBtn?.textColor || '#FFFFFF';
               const btnIconColor = syncedBtn?.iconColor || btnFg;

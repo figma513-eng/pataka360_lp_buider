@@ -2,13 +2,25 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ShoppingBag } from 'lucide-react';
 import {
   BlockContent,
+  BlockStyle,
   GlobalCartCheckoutConfig,
   ItemOrderButtonStyle,
   OrbitMenuItem,
   PageTheme,
 } from '../types/builder';
 import {
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductPromoBadgeOverlay,
+  ProductWishlistIconOverlay,
+} from './ProductMetaSupplement';
+import {
   type CardActionItemPayload,
+  type ResolvedExtraCardActionSpec,
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
@@ -21,6 +33,7 @@ import {
 interface OrbitMenuShowcaseProps {
   blockId: string;
   content: BlockContent;
+  blockStyle?: Partial<BlockStyle>;
   theme: PageTheme;
   borderRadius?: number;
   seamlessSurface?: boolean;
@@ -42,6 +55,7 @@ interface OrbitMenuShowcaseProps {
   onCardSecondaryAction?: (payload: {
     item: CardActionItemPayload;
     buttons: ResolvedUnifiedCardButtons;
+    extraButton?: ResolvedExtraCardActionSpec;
   }) => void;
 }
 
@@ -65,6 +79,7 @@ function parseVariantsList(raw?: string): string[] {
 export function OrbitMenuShowcase({
   blockId,
   content,
+  blockStyle,
   theme,
   borderRadius = 24,
   seamlessSurface = false,
@@ -89,6 +104,8 @@ export function OrbitMenuShowcase({
   const [stageWidth, setStageWidth] = useState<number>(340);
   const [isHovered, setIsHovered] = useState<boolean>(false);
   const [selectedVariantByItem, setSelectedVariantByItem] = useState<Record<string, string>>({});
+  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
+  const [preQtyByItem, setPreQtyByItem] = useState<Record<string, number>>({});
   const [brokenImgMap, setBrokenImgMap] = useState<Record<string, boolean>>({});
   const [crossfade, setCrossfade] = useState<{
     prevItem: OrbitMenuItem | null;
@@ -258,9 +275,21 @@ export function OrbitMenuShowcase({
   const arrowColor = content.orbitMenuArrowColor?.trim() || '#E16B8C';
   const accentColor = content.orbitMenuAccentColor?.trim() || arrowColor || theme.accentColor || '#E16B8C';
   const showTrack = content.orbitMenuShowTrack !== false;
-  const showInfo = content.orbitMenuShowInfo !== false;
-  const showPrice = content.orbitMenuShowPrice !== false;
-  const showDescription = content.orbitMenuShowDescription !== false;
+  const peVis = resolveProductElementsVisibility(content, 'orbit_menu_showcase', {
+    hasItemData: {
+      comparePrice: Boolean(activeItem?.comparePrice),
+      stock: Boolean(activeItem?.stockText),
+      shipping: Boolean(activeItem?.shippingText),
+      rating: Boolean(activeItem?.rating),
+      category: Boolean(activeItem?.category || activeItem?.badge),
+      promoBadge: Boolean(activeItem?.promoBadge),
+    },
+  });
+  const peData = resolveProductElementData(activeItem, content, peVis);
+  const peTypo = resolveProductTypography(blockStyle, content, theme);
+  const showInfo = peVis.title || peVis.category;
+  const showPrice = peVis.price || peVis.comparePrice;
+  const showDescription = peVis.description;
   const hiddenSet = new Set(content.hiddenSubLayers ?? []);
 
   // Display mode: 'screen_priority' (default) keeps 1-5 items prioritized on the visible upper arc
@@ -360,11 +389,11 @@ export function OrbitMenuShowcase({
     }
   };
 
-  const triggerSecondary = () => {
+  const triggerSecondary = (extraButton?: ResolvedExtraCardActionSpec) => {
     const payload = buildPayload();
     if (!payload || !activeItem) return;
     if (onCardSecondaryAction) {
-      onCardSecondaryAction({ item: payload, buttons: unifiedButtons });
+      onCardSecondaryAction({ item: payload, buttons: unifiedButtons, extraButton });
     } else if (onAdminCtaClick) {
       onAdminCtaClick(activeItem);
     }
@@ -420,10 +449,27 @@ export function OrbitMenuShowcase({
         backgroundColor: seamlessSurface ? 'transparent' : surfaceColor,
         borderRadius: `${borderRadius}px`,
         fontFamily: theme.fontFamily || 'inherit',
+        ...peTypo.container,
         cursor: !isEditor && unifiedButtons.isCardClickMode ? 'pointer' : undefined,
       }}
     >
+      <ProductPromoBadgeOverlay
+        vis={peVis}
+        data={peData}
+        typo={peTypo}
+        accentColor={activeItem.accentColor || accentColor}
+        position="top-left"
+      />
+      <ProductWishlistIconOverlay
+        vis={peVis}
+        isWishlisted={Boolean(likedIds[activeItemKey])}
+        onToggleWishlist={() =>
+          setLikedIds((prev) => ({ ...prev, [activeItemKey]: !prev[activeItemKey] }))
+        }
+        position="top-right"
+      />
       {/* Interactive Circular Orbit Stage */}
+      {peVis.media && (
       <div
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -816,9 +862,18 @@ export function OrbitMenuShowcase({
           </>
         )}
       </div>
+      )}
 
       {/* LAYER 6: Standard Card Idea Product Info + Variants + Unified Action Bar */}
-      {(showInfo || showPrice || showDescription || unifiedButtons.primary.enabled || unifiedButtons.secondary.enabled) && (
+      {(showInfo ||
+        showPrice ||
+        showDescription ||
+        peVis.stock ||
+        peVis.shipping ||
+        peVis.rating ||
+        peVis.variants ||
+        peVis.quantity ||
+        (peVis.cta && (unifiedButtons.primary.enabled || unifiedButtons.secondary.enabled))) && (
         <div
           className="relative px-5 pt-2 pb-5 text-center flex flex-col items-center"
           style={{ backgroundColor: surfaceColor, zIndex: 14 }}
@@ -828,36 +883,57 @@ export function OrbitMenuShowcase({
               data-canvas-sublayer={`oms_info_${activeItemKey}`}
               className="flex flex-col items-center max-w-[270px]"
             >
-              {showInfo && (activeItem.badge || activeItem.category) && (
+              {peVis.category && peData.category && (
                 <span
                   className="text-[10px] font-bold uppercase tracking-[0.14em] mb-1"
-                  style={{ color: accentColor }}
+                  style={{ color: accentColor, ...peTypo.category }}
                 >
-                  {activeItem.badge || activeItem.category}
+                  {peData.category}
                 </span>
               )}
-              {showInfo && (
-                <h3 className="text-[16.5px] font-bold text-[#1E2430] leading-snug">
-                  {activeItem.title || 'Menu Pilihan'}
+              {peVis.title && (
+                <h3
+                  style={peTypo.title}
+                  className="text-[16.5px] font-bold text-[#1E2430] leading-snug"
+                >
+                  {peData.title || 'Menu Pilihan'}
                 </h3>
               )}
-              {showPrice && activeItem.price && (
-                <div className="mt-1 text-[16px] font-extrabold text-[#111827] tabular-nums">
-                  {activeItem.price}
+              {(peVis.price || peVis.comparePrice) && (peData.price || peData.comparePrice) && (
+                <div className="mt-1 flex flex-wrap items-baseline justify-center gap-1.5">
+                  {peVis.price && peData.price && (
+                    <div
+                      style={peTypo.price}
+                      className="text-[16px] font-extrabold text-[#111827] tabular-nums"
+                    >
+                      {peData.price}
+                    </div>
+                  )}
+                  {peVis.comparePrice && peData.comparePrice && (
+                    <span
+                      style={peTypo.comparePrice}
+                      className="text-[12px] font-medium text-slate-400 line-through tabular-nums"
+                    >
+                      {peData.comparePrice}
+                    </span>
+                  )}
                 </div>
               )}
-              {showDescription && activeItem.description && (
-                <p className="mt-1.5 text-[12px] text-[#64748B] leading-relaxed line-clamp-2">
-                  {activeItem.description}
+              {peVis.description && peData.description && (
+                <p
+                  style={peTypo.description}
+                  className="mt-1.5 text-[12px] text-[#64748B] leading-relaxed line-clamp-2"
+                >
+                  {peData.description}
                 </p>
               )}
             </div>
           )}
 
           {/* Optional Variant Selector */}
-          {variantsList.length > 0 && (
+          {peVis.variants && peData.variants.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-              {variantsList.map((v) => {
+              {peData.variants.map((v) => {
                 const isSel = selectedVariant === v;
                 return (
                   <button
@@ -869,6 +945,7 @@ export function OrbitMenuShowcase({
                     }}
                     className="px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer border"
                     style={{
+                      ...peTypo.meta,
                       backgroundColor: isSel ? accentColor : '#F8FAFC',
                       color: isSel ? '#FFFFFF' : '#475569',
                       borderColor: isSel ? accentColor : '#E2E8F0',
@@ -881,8 +958,33 @@ export function OrbitMenuShowcase({
             </div>
           )}
 
+          {/* Universal 14-Element Supplements (Stok, Ongkir, Rating, Jumlah) */}
+          <div className="mt-2 w-full max-w-[270px]">
+            <ProductMetaSupplement
+              vis={peVis}
+              data={peData}
+              typo={peTypo}
+              accentColor={activeItem.accentColor || accentColor}
+              align={peTypo.align ?? 'center'}
+              compact
+              skip={{
+                category: true,
+                promoBadge: true,
+                comparePrice: true,
+                description: true,
+                variants: true,
+                wishlist: true,
+              }}
+              quantity={preQtyByItem[activeItemKey] ?? 1}
+              onChangeQuantity={(next) =>
+                setPreQtyByItem((prev) => ({ ...prev, [activeItemKey]: next }))
+              }
+            />
+          </div>
+
           {/* Unified Card Idea Action Bar (Cart / Order / Consult WA) */}
-          {(unifiedButtons.primary.enabled || unifiedButtons.secondary.enabled) &&
+          {peVis.cta &&
+            unifiedButtons.hasVisibleButtons &&
             !isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
               <div
                 className={`mt-3.5 w-full mx-auto ${
@@ -901,13 +1003,15 @@ export function OrbitMenuShowcase({
                   onDecQty={() => {
                     if (onDecCart) onDecCart(activeItem, selectedVariant);
                   }}
-                  onSecondaryClick={triggerSecondary}
+                  onSecondaryClick={() => triggerSecondary()}
+                  onExtraButtonClick={(btn) => triggerSecondary(btn)}
                 />
               </div>
             )}
         </div>
       )}
-      {unifiedButtons.hasVisibleButtons &&
+      {peVis.cta &&
+        unifiedButtons.hasVisibleButtons &&
         isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
           <div
             data-canvas-sublayer="oms_cart"
@@ -926,7 +1030,8 @@ export function OrbitMenuShowcase({
               onDecQty={() => {
                 if (onDecCart) onDecCart(activeItem, selectedVariant);
               }}
-              onSecondaryClick={triggerSecondary}
+              onSecondaryClick={() => triggerSecondary()}
+              onExtraButtonClick={(btn) => triggerSecondary(btn)}
             />
           </div>
         )}

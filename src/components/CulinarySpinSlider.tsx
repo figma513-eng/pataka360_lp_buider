@@ -10,13 +10,25 @@ import {
 } from 'lucide-react';
 import {
   BlockContent,
+  BlockStyle,
   FnbHeroSlideItem,
   GlobalCartCheckoutConfig,
   ItemOrderButtonStyle,
   PageTheme,
 } from '../types/builder';
 import {
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductPromoBadgeOverlay,
+  ProductWishlistIconOverlay,
+} from './ProductMetaSupplement';
+import {
   type CardActionItemPayload,
+  type ResolvedExtraCardActionSpec,
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
@@ -29,6 +41,7 @@ import {
 interface CulinarySpinSliderProps {
   blockId: string;
   content: BlockContent;
+  blockStyle?: Partial<BlockStyle>;
   theme: PageTheme;
   borderRadius?: number;
   seamlessSurface?: boolean;
@@ -51,6 +64,7 @@ interface CulinarySpinSliderProps {
   onCardSecondaryAction?: (payload: {
     item: CardActionItemPayload;
     buttons: ResolvedUnifiedCardButtons;
+    extraButton?: ResolvedExtraCardActionSpec;
   }) => void;
 }
 
@@ -79,6 +93,7 @@ function easeOutCubic(t: number): number {
 export function CulinarySpinSlider({
   blockId,
   content,
+  blockStyle,
   theme,
   borderRadius = 24,
   seamlessSurface = false,
@@ -103,6 +118,8 @@ export function CulinarySpinSlider({
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [detailOpen, setDetailOpen] = useState<boolean>(false);
   const [selectedVariantByItem, setSelectedVariantByItem] = useState<Record<string, string>>({});
+  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
+  const [preQtyByItem, setPreQtyByItem] = useState<Record<string, number>>({});
   const [stageWidth, setStageWidth] = useState<number>(340);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -376,9 +393,21 @@ export function CulinarySpinSlider({
   const showCartBadge = showHeader && content.culinaryShowCartBadge !== false;
   const hasTopActionRow = showBackButton || showCartBadge;
   const showAmbientBlur = content.culinaryShowAmbientBlur !== false;
-  const showInfo = content.culinaryShowInfo !== false;
-  const showPrice = content.culinaryShowPrice !== false;
-  const showDescription = Boolean(content.culinaryShowDescription);
+  const peVis = resolveProductElementsVisibility(content, 'culinary_spin_slider', {
+    hasItemData: {
+      comparePrice: Boolean(activeItem.comparePrice),
+      stock: Boolean(activeItem.stockText),
+      shipping: Boolean(activeItem.shippingText),
+      rating: Boolean(activeItem.rating),
+      category: Boolean(activeItem.category || activeItem.badge),
+      promoBadge: Boolean(activeItem.promoBadge),
+    },
+  });
+  const peData = resolveProductElementData(activeItem, content, peVis);
+  const peTypo = resolveProductTypography(blockStyle, content, theme);
+  const showInfo = peVis.title || peVis.category || peVis.price || peVis.comparePrice;
+  const showPrice = peVis.price;
+  const showDescription = peVis.description;
   const showDots = Boolean(content.culinaryShowDots);
   const dotsPos = content.culinaryDotsPosition ?? 'below';
   const enableDetail = content.culinaryEnableDetail !== false;
@@ -432,14 +461,18 @@ export function CulinarySpinSlider({
       onAddCart?.(activeItem, currentVariant);
     }
   };
-  const triggerSecondaryAction = () => {
+  const triggerSecondaryAction = (extraButton?: ResolvedExtraCardActionSpec) => {
     if (isEditor) return;
-    if (unifiedButtons.secondary.kind === 'detail') {
+    if (!extraButton && unifiedButtons.secondary.kind === 'detail') {
+      setDetailOpen((v) => !v);
+      return;
+    }
+    if (extraButton && extraButton.kind === 'detail') {
       setDetailOpen((v) => !v);
       return;
     }
     if (onCardSecondaryAction) {
-      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons });
+      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons, extraButton });
     } else {
       onAdminCtaClick?.(activeItem);
     }
@@ -606,7 +639,10 @@ export function CulinarySpinSlider({
       style={{
         backgroundColor: seamlessSurface ? 'transparent' : cardBg,
         borderRadius: `${Math.max(0, borderRadius)}px`,
-        minHeight: `${Math.max(330, plateSize + (showInfo || unifiedButtons.hasVisibleButtons ? 160 : 110))}px`,
+        minHeight: peVis.media
+          ? `${Math.max(330, plateSize + (showInfo || unifiedButtons.hasVisibleButtons ? 160 : 110))}px`
+          : undefined,
+        ...peTypo.container,
         touchAction: 'pan-y',
         userSelect: 'none',
         cursor: total <= 1 ? 'default' : isDragging ? 'grabbing' : 'grab',
@@ -618,6 +654,21 @@ export function CulinarySpinSlider({
         seamlessSurface ? '' : 'overflow-hidden'
       } flex flex-col justify-between select-none`}
     >
+      <ProductPromoBadgeOverlay
+        vis={peVis}
+        data={peData}
+        typo={peTypo}
+        accentColor={accentColor}
+        position="top-left"
+      />
+      <ProductWishlistIconOverlay
+        vis={peVis}
+        isWishlisted={Boolean(likedIds[activeItem.id])}
+        onToggleWishlist={() =>
+          setLikedIds((prev) => ({ ...prev, [activeItem.id]: !prev[activeItem.id] }))
+        }
+        position="top-right"
+      />
       {/* Ambient Blurred Mirror Backdrop (Video 1 signature) */}
       {showAmbientBlur && (
         <div
@@ -750,6 +801,7 @@ export function CulinarySpinSlider({
       )}
 
       {/* Spin-Arc Rotational Plate Stage */}
+      {peVis.media && (
       <div
         style={{
           height: `${Math.round(plateSize + 44)}px`,
@@ -871,9 +923,19 @@ export function CulinarySpinSlider({
           </div>
         )}
       </div>
+      )}
 
       {/* Optional Info, Variants & Unified Action Buttons Footer */}
-      {(showInfo || showDescription || unifiedButtons.hasVisibleButtons || detailOpen || (showDots && dotsPos === 'below')) && (
+      {(showInfo ||
+        showDescription ||
+        peVis.stock ||
+        peVis.shipping ||
+        peVis.rating ||
+        peVis.variants ||
+        peVis.quantity ||
+        (peVis.cta && unifiedButtons.hasVisibleButtons) ||
+        detailOpen ||
+        (showDots && dotsPos === 'below')) && (
         <div className="relative z-20 px-5 pb-5 pt-1 text-center space-y-2">
           {showInfo && (
             <div className="relative min-h-[44px]">
@@ -886,15 +948,17 @@ export function CulinarySpinSlider({
                       willChange: 'transform, opacity',
                     }}
                   >
-                    <div
-                      style={{ color: itemA.titleColor || '#1E293B' }}
-                      className="text-[18px] font-bold tracking-tight leading-snug"
-                    >
-                      {itemA.title}
-                    </div>
+                    {peVis.title && (
+                      <div
+                        style={{ color: itemA.titleColor || '#1E293B', ...peTypo.title }}
+                        className="text-[18px] font-bold tracking-tight leading-snug"
+                      >
+                        {itemA.title}
+                      </div>
+                    )}
                     {showPrice && (
                       <div
-                        style={{ color: accentColor }}
+                        style={{ color: accentColor, ...peTypo.price }}
                         className="text-[15px] font-extrabold mt-0.5 tabular-nums"
                       >
                         {itemA.price}
@@ -912,15 +976,17 @@ export function CulinarySpinSlider({
                       willChange: 'transform, opacity',
                     }}
                   >
-                    <div
-                      style={{ color: itemB.titleColor || '#1E293B' }}
-                      className="text-[18px] font-bold tracking-tight leading-snug"
-                    >
-                      {itemB.title}
-                    </div>
+                    {peVis.title && (
+                      <div
+                        style={{ color: itemB.titleColor || '#1E293B', ...peTypo.title }}
+                        className="text-[18px] font-bold tracking-tight leading-snug"
+                      >
+                        {itemB.title}
+                      </div>
+                    )}
                     {showPrice && (
                       <div
-                        style={{ color: accentColor }}
+                        style={{ color: accentColor, ...peTypo.price }}
                         className="text-[15px] font-extrabold mt-0.5 tabular-nums"
                       >
                         {itemB.price}
@@ -930,26 +996,44 @@ export function CulinarySpinSlider({
                 </>
               ) : (
                 <div>
-                  {activeItem.badge?.trim() && detailOpen && (
+                  {((peVis.category && peData.category) || (activeItem.badge?.trim() && detailOpen)) && (
                     <span
-                      style={{ backgroundColor: `${accentColor}18`, color: accentColor }}
+                      style={{
+                        backgroundColor: `${accentColor}18`,
+                        color: accentColor,
+                        ...peTypo.category,
+                      }}
                       className="inline-block mb-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide"
                     >
-                      {activeItem.badge}
+                      {peData.category || activeItem.badge}
                     </span>
                   )}
-                  <div
-                    style={{ color: activeItem.titleColor || '#1E293B' }}
-                    className="text-[18px] font-bold tracking-tight leading-snug"
-                  >
-                    {activeItem.title}
-                  </div>
-                  {showPrice && (
+                  {peVis.title && (
                     <div
-                      style={{ color: accentColor }}
-                      className="text-[15px] font-extrabold mt-0.5 tabular-nums"
+                      style={{ color: activeItem.titleColor || '#1E293B', ...peTypo.title }}
+                      className="text-[18px] font-bold tracking-tight leading-snug"
                     >
-                      {activeItem.price}
+                      {peData.title}
+                    </div>
+                  )}
+                  {(peVis.price || peVis.comparePrice) && (peData.price || peData.comparePrice) && (
+                    <div className="flex flex-wrap items-baseline justify-center gap-1.5 mt-0.5">
+                      {peVis.price && peData.price && (
+                        <div
+                          style={{ color: accentColor, ...peTypo.price }}
+                          className="text-[15px] font-extrabold tabular-nums"
+                        >
+                          {peData.price}
+                        </div>
+                      )}
+                      {peVis.comparePrice && peData.comparePrice && (
+                        <span
+                          style={peTypo.comparePrice}
+                          className="text-[12px] font-medium text-slate-400 line-through tabular-nums"
+                        >
+                          {peData.comparePrice}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -957,19 +1041,22 @@ export function CulinarySpinSlider({
             </div>
           )}
 
-          {(showDescription || detailOpen) && (activeItem.description || activeItem.subtitle) && (
-            <p className="text-[11.5px] leading-relaxed text-slate-600 px-1">
-              {activeItem.description || activeItem.subtitle}
+          {(showDescription || detailOpen) && peData.description && (
+            <p
+              style={peTypo.description}
+              className="text-[11.5px] leading-relaxed text-slate-600 px-1"
+            >
+              {peData.description}
             </p>
           )}
 
-          {detailOpen && activeVariants.length > 0 && (
+          {(detailOpen || peVis.variants) && peData.variants.length > 0 && (
             <div
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
               className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5"
             >
-              {activeVariants.map((variant) => {
+              {peData.variants.map((variant) => {
                 const isSel = currentVariant === variant;
                 return (
                   <button
@@ -983,8 +1070,8 @@ export function CulinarySpinSlider({
                     }
                     style={
                       isSel
-                        ? { backgroundColor: accentColor, color: '#FFFFFF', borderColor: accentColor }
-                        : undefined
+                        ? { ...peTypo.meta, backgroundColor: accentColor, color: '#FFFFFF', borderColor: accentColor }
+                        : peTypo.meta
                     }
                     className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
                       isSel
@@ -999,7 +1086,29 @@ export function CulinarySpinSlider({
             </div>
           )}
 
-          {unifiedButtons.hasVisibleButtons &&
+          <ProductMetaSupplement
+            vis={peVis}
+            data={peData}
+            typo={peTypo}
+            accentColor={accentColor}
+            align={peTypo.align ?? 'center'}
+            compact
+            skip={{
+              category: true,
+              promoBadge: true,
+              comparePrice: true,
+              description: true,
+              variants: true,
+              wishlist: true,
+            }}
+            quantity={preQtyByItem[activeItem.id] ?? 1}
+            onChangeQuantity={(next) =>
+              setPreQtyByItem((prev) => ({ ...prev, [activeItem.id]: next }))
+            }
+          />
+
+          {peVis.cta &&
+            unifiedButtons.hasVisibleButtons &&
             !isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
               <div
                 className={`pt-1 mx-auto w-full ${
@@ -1017,7 +1126,8 @@ export function CulinarySpinSlider({
                   onDecQty={
                     onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined
                   }
-                  onSecondaryClick={triggerSecondaryAction}
+                  onSecondaryClick={() => triggerSecondaryAction()}
+                  onExtraButtonClick={(btn) => triggerSecondaryAction(btn)}
                 />
               </div>
             )}
@@ -1055,7 +1165,8 @@ export function CulinarySpinSlider({
           )}
         </div>
       )}
-      {unifiedButtons.hasVisibleButtons &&
+      {peVis.cta &&
+        unifiedButtons.hasVisibleButtons &&
         isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
           <div
             data-canvas-sublayer="css_cart"
@@ -1069,7 +1180,8 @@ export function CulinarySpinSlider({
               onPrimaryClick={triggerPrimaryAction}
               onIncQty={onIncCart ? () => onIncCart(activeItem, currentVariant) : undefined}
               onDecQty={onDecCart ? () => onDecCart(activeItem, currentVariant) : undefined}
-              onSecondaryClick={triggerSecondaryAction}
+              onSecondaryClick={() => triggerSecondaryAction()}
+              onExtraButtonClick={(btn) => triggerSecondaryAction(btn)}
             />
           </div>
         )}

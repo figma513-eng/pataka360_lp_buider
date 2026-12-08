@@ -36,6 +36,7 @@ import {
 } from '../../utils/cardActionResolver';
 import { OrderButtonIcon } from '../OrderButtonIcon';
 import { CardButtonPositionPicker } from '../CardButtonPositionPicker';
+import { MultiButtonConfigPanel } from '../MultiButtonConfigPanel';
 import { ToggleSwitch } from './InspectorPrimitives';
 
 interface CardActionButtonsEditorProps {
@@ -835,6 +836,24 @@ export function CardActionButtonsEditor({
             )}
           </div>
         )}
+      </div>
+
+      {/* Opsi 1, 2, 3, 4 Tombol dengan Fungsi Berbeda */}
+      <div className="pt-2.5 border-t border-[#DCE5EF]">
+        <MultiButtonConfigPanel
+          compact
+          title="Jumlah & Fungsi Tombol (1–4)"
+          extraButtons={cfg.extraButtons}
+          buttonsLayout={cfg.buttonsLayout}
+          orderButtons={activeOrderButtons}
+          primaryOrderButtonId={cfg.orderButtonId}
+          onChange={(multiPatch) =>
+            patchCfg({
+              extraButtons: multiPatch.extraButtons,
+              buttonsLayout: multiPatch.buttonsLayout,
+            })
+          }
+        />
       </div>
 
       {/* Layout Style */}

@@ -9,12 +9,24 @@ import {
 } from 'lucide-react';
 import type {
   BlockContent,
+  BlockStyle,
   GlobalCartCheckoutConfig,
   MixRasaFlavorItem,
   PageTheme,
 } from '../types/builder';
 import {
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductPromoBadgeOverlay,
+  ProductWishlistIconOverlay,
+} from './ProductMetaSupplement';
+import {
   type CardActionItemPayload,
+  type ResolvedExtraCardActionSpec,
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
@@ -172,6 +184,7 @@ export function getMixRasaSlotLabel(sliceCount: 2 | 3 | 4, idx: number): string 
 interface MixRasaConfiguratorProps {
   blockId: string;
   content: BlockContent;
+  blockStyle?: Partial<BlockStyle>;
   theme: PageTheme;
   borderRadius?: number;
   isEditor?: boolean;
@@ -186,6 +199,7 @@ interface MixRasaConfiguratorProps {
   onCardSecondaryAction?: (payload: {
     item: CardActionItemPayload;
     buttons: ResolvedUnifiedCardButtons;
+    extraButton?: ResolvedExtraCardActionSpec;
   }) => void;
 }
 
@@ -316,6 +330,7 @@ function CircularSplitPreview({
 export function MixRasaConfigurator({
   blockId,
   content,
+  blockStyle,
   theme,
   borderRadius = 24,
   isEditor = false,
@@ -387,6 +402,8 @@ export function MixRasaConfigurator({
   const [selectedIds, setSelectedIds] = useState<string[]>(defaultSelectionIds);
   const [pickerSlotIdx, setPickerSlotIdx] = useState<number | null>(null);
   const [justAdded, setJustAdded] = useState(false);
+  const [isWishlisted, setIsWishlisted] = useState(false);
+  const [preQty, setPreQty] = useState(1);
 
   // Sync when slice count or flavor list changes in Inspector
   useEffect(() => {
@@ -504,12 +521,13 @@ export function MixRasaConfigurator({
     window.setTimeout(() => setJustAdded(false), 1400);
   };
 
-  const handleSecondaryUnified = () => {
+  const handleSecondaryUnified = (extraButton?: ResolvedExtraCardActionSpec) => {
     if (selectedFlavors.length === 0 || isEditor) return;
     if (onCardSecondaryAction) {
       onCardSecondaryAction({
         item: buildCurrentActionItem(),
         buttons: unifiedButtons,
+        extraButton,
       });
       return;
     }
@@ -536,6 +554,19 @@ export function MixRasaConfigurator({
     );
   }
 
+  const peVis = resolveProductElementsVisibility(content, 'mix_rasa');
+  const peData = resolveProductElementData(
+    {
+      title,
+      price: formatMixRasaRp(totalAmount),
+      description: descriptionText,
+      category: effectiveProductSize,
+    },
+    content,
+    peVis
+  );
+  const peTypo = resolveProductTypography(blockStyle, content, theme);
+
   return (
     <div
       data-mix-rasa-root={blockId}
@@ -545,8 +576,23 @@ export function MixRasaConfigurator({
         borderRadius: `${borderRadius}px`,
         color: '#0F172A',
         fontFamily: theme.fontFamily || 'inherit',
+        ...peTypo.container,
       }}
     >
+      <ProductPromoBadgeOverlay
+        vis={peVis}
+        data={peData}
+        typo={peTypo}
+        accentColor={accentColor}
+        position="top-left"
+      />
+      <ProductWishlistIconOverlay
+        vis={peVis}
+        isWishlisted={isWishlisted}
+        onToggleWishlist={() => setIsWishlisted((v) => !v)}
+        position="top-right"
+        compact
+      />
       <div className="px-4 pt-4 pb-5 flex flex-col gap-4">
         {/* Header Bar: Optional Back Button + Left/Center Title & Subtitle */}
         <div
@@ -577,30 +623,41 @@ export function MixRasaConfigurator({
                 : 'text-left flex-1'
             }`}
           >
-            <h3 className="text-[16px] font-extrabold leading-tight tracking-tight text-slate-900 truncate">
-              {title}
-            </h3>
-            {showProductSize && (
-              <p className="text-[11.5px] font-medium text-slate-500 mt-0.5 truncate">
-                {productSize} ({sliceCount} Rasa)
+            {peVis.title && (
+              <h3
+                style={peTypo.title}
+                className="text-[16px] font-extrabold leading-tight tracking-tight text-slate-900 truncate"
+              >
+                {title}
+              </h3>
+            )}
+            {(showProductSize || (peVis.category && peData.category)) && (
+              <p
+                style={peTypo.category}
+                className="text-[11.5px] font-medium text-slate-500 mt-0.5 truncate"
+              >
+                {peVis.category && peData.category
+                  ? `${peData.category} (${sliceCount} Rasa)`
+                  : `${productSize} (${sliceCount} Rasa)`}
               </p>
             )}
           </div>
         </div>
 
         {/* Keterangan Produk (Opsional via Toggle) */}
-        {showDescription && descriptionText && (
+        {peVis.description && peData.description && (
           <p
+            style={peTypo.description}
             className={`text-[12px] leading-relaxed text-slate-600 -mt-1.5 whitespace-pre-line ${
               centerHeader ? 'text-center px-1' : 'text-left'
             }`}
           >
-            {descriptionText}
+            {peData.description}
           </p>
         )}
 
         {/* Pilihan Jumlah Rasa (2 Rasa / 3 Rasa / 4 Rasa) */}
-        {allowSliceSwitch && (
+        {allowSliceSwitch && peVis.variants && (
           <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100/90 border border-slate-200/70">
             {([2, 3, 4] as const).map((cnt) => {
               const active = sliceCount === cnt;
@@ -617,11 +674,13 @@ export function MixRasaConfigurator({
                   style={
                     active
                       ? {
+                          ...peTypo.meta,
                           backgroundColor: accentColor,
                           color: '#FFFFFF',
                           boxShadow: `0 4px 10px -4px ${accentColor}99`,
                         }
                       : {
+                          ...peTypo.meta,
                           backgroundColor: 'transparent',
                           color: '#475569',
                         }
@@ -635,21 +694,23 @@ export function MixRasaConfigurator({
         )}
 
         {/* Live Split Circular Product Preview */}
-        <div
-          data-canvas-sublayer="mr_preview"
-          className="w-full flex items-center justify-center py-1"
-        >
-          <CircularSplitPreview
-            selectedFlavors={selectedFlavors}
-            sliceCount={sliceCount}
-            sizePx={previewSize}
-            dividerWidth={dividerWidth}
-            dividerColor={dividerColor}
-            interactive
-            activePickerSlot={pickerSlotIdx}
-            onSelectSlot={(idx) => setPickerSlotIdx((cur) => (cur === idx ? null : idx))}
-          />
-        </div>
+        {peVis.media && (
+          <div
+            data-canvas-sublayer="mr_preview"
+            className="w-full flex items-center justify-center py-1"
+          >
+            <CircularSplitPreview
+              selectedFlavors={selectedFlavors}
+              sliceCount={sliceCount}
+              sizePx={previewSize}
+              dividerWidth={dividerWidth}
+              dividerColor={dividerColor}
+              interactive
+              activePickerSlot={pickerSlotIdx}
+              onSelectSlot={(idx) => setPickerSlotIdx((cur) => (cur === idx ? null : idx))}
+            />
+          </div>
+        )}
 
         {/* Flavor Slot Selector Cards */}
         <div
@@ -794,17 +855,56 @@ export function MixRasaConfigurator({
             <div className="text-[12px] font-bold text-slate-800 leading-snug line-clamp-2 mt-0.5">
               {combinedNamesText}
             </div>
-            <div className="text-[10.5px] font-medium text-slate-500 mt-1">
-              Total Harga
-            </div>
-            <div className="text-[18px] font-black text-slate-900 leading-tight tabular-nums tracking-tight">
-              {formatMixRasaRp(totalAmount)}
-            </div>
+            {(peVis.price || peVis.comparePrice) && (
+              <>
+                <div className="text-[10.5px] font-medium text-slate-500 mt-1">
+                  Total Harga
+                </div>
+                <div className="flex flex-wrap items-baseline gap-1.5">
+                  {peVis.price && (
+                    <div
+                      style={peTypo.price}
+                      className="text-[18px] font-black text-slate-900 leading-tight tabular-nums tracking-tight"
+                    >
+                      {formatMixRasaRp(totalAmount)}
+                    </div>
+                  )}
+                  {peVis.comparePrice && peData.comparePrice && (
+                    <span
+                      style={peTypo.comparePrice}
+                      className="text-[12px] font-medium text-slate-400 line-through tabular-nums"
+                    >
+                      {peData.comparePrice}
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
 
+        <ProductMetaSupplement
+          vis={peVis}
+          data={peData}
+          typo={peTypo}
+          accentColor={accentColor}
+          align={peTypo.align ?? 'left'}
+          compact
+          skip={{
+            category: true,
+            promoBadge: true,
+            comparePrice: true,
+            description: true,
+            variants: true,
+            wishlist: true,
+          }}
+          quantity={preQty}
+          onChangeQuantity={setPreQty}
+        />
+
         {/* Unified Card Action Buttons */}
-        {unifiedButtons.hasVisibleButtons &&
+        {peVis.cta &&
+          unifiedButtons.hasVisibleButtons &&
           !isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
             <div data-canvas-sublayer="mr_actions" className="pt-1">
               <UnifiedCardActionBar
@@ -822,12 +922,14 @@ export function MixRasaConfigurator({
                 }
                 isEditor={isEditor}
                 onPrimaryClick={handlePrimaryUnified}
-                onSecondaryClick={handleSecondaryUnified}
+                onSecondaryClick={() => handleSecondaryUnified()}
+                onExtraButtonClick={(btn) => handleSecondaryUnified(btn)}
               />
             </div>
           )}
       </div>
-      {unifiedButtons.hasVisibleButtons &&
+      {peVis.cta &&
+        unifiedButtons.hasVisibleButtons &&
         isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
           <div
             data-canvas-sublayer="mr_actions"
@@ -838,7 +940,8 @@ export function MixRasaConfigurator({
               inline
               isEditor={isEditor}
               onPrimaryClick={handlePrimaryUnified}
-              onSecondaryClick={handleSecondaryUnified}
+              onSecondaryClick={() => handleSecondaryUnified()}
+              onExtraButtonClick={(btn) => handleSecondaryUnified(btn)}
             />
           </div>
         )}

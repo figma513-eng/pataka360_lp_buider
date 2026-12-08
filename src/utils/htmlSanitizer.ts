@@ -1,11 +1,256 @@
 import type {
   BuilderBlock,
   BuilderProject,
+  ExtraActionButtonConfig,
+  ExtraActionButtonKind,
+  MultiButtonLayoutMode,
   OrderButtonIconId,
   PageTheme,
+  ProductElementKey,
+  ProductElementTypoKey,
+  ProductElementTypoOverride,
+  ProductElementsConfig,
 } from '../types/builder.ts';
 import { sanitizeExternalUrl } from './urlHelpers.ts';
 import { sanitizeFontFamily } from './fontHelpers.ts';
+
+const ALLOWED_ORDER_BUTTON_ICONS = new Set<string>([
+  'shopping-bag',
+  'shopping-cart',
+  'message-circle',
+  'utensils',
+  'package',
+  'calendar',
+  'zap',
+  'plus',
+  'check-circle',
+  'eye',
+  'external-link',
+  'phone',
+  'info',
+  'none',
+]);
+
+const ALLOWED_EXTRA_BUTTON_KINDS = new Set<string>([
+  'order_type',
+  'whatsapp',
+  'detail',
+  'url',
+  'call',
+]);
+
+function sanitizeButtonsLayout(raw: unknown): MultiButtonLayoutMode | undefined {
+  return raw === 'row' || raw === 'grid' || raw === 'stack' ? raw : undefined;
+}
+
+function sanitizeExtraActionButtons(raw: unknown): ExtraActionButtonConfig[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const cleaned: ExtraActionButtonConfig[] = raw
+    .slice(0, 3)
+    .filter((entry) => entry && typeof entry === 'object')
+    .map((entry: any, idx: number) => {
+      const kind: ExtraActionButtonKind =
+        typeof entry.kind === 'string' && ALLOWED_EXTRA_BUTTON_KINDS.has(entry.kind)
+          ? (entry.kind as ExtraActionButtonKind)
+          : 'whatsapp';
+      const safeIcon =
+        typeof entry.icon === 'string' && ALLOWED_ORDER_BUTTON_ICONS.has(entry.icon)
+          ? (entry.icon as OrderButtonIconId)
+          : undefined;
+      const safeBg =
+        typeof entry.bgColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(entry.bgColor.trim())
+          ? entry.bgColor.trim()
+          : undefined;
+      const safeText =
+        typeof entry.textColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(entry.textColor.trim())
+          ? entry.textColor.trim()
+          : undefined;
+      const safeIconColor =
+        typeof entry.iconColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(entry.iconColor.trim())
+          ? entry.iconColor.trim()
+          : undefined;
+      const safePadX =
+        typeof entry.paddingX === 'number' && Number.isFinite(entry.paddingX)
+          ? Math.max(4, Math.min(80, Math.round(entry.paddingX)))
+          : undefined;
+      const safePadY =
+        typeof entry.paddingY === 'number' && Number.isFinite(entry.paddingY)
+          ? Math.max(2, Math.min(32, Math.round(entry.paddingY)))
+          : undefined;
+      return {
+        id: String(entry.id || `extra_btn_${idx + 2}`)
+          .replace(/[^\w-]/g, '')
+          .slice(0, 48),
+        enabled: entry.enabled !== false,
+        kind,
+        ...(typeof entry.orderButtonId === 'string' && entry.orderButtonId.trim()
+          ? { orderButtonId: entry.orderButtonId.replace(/[^\w-]/g, '').slice(0, 80) }
+          : {}),
+        ...(typeof entry.label === 'string' && entry.label.trim()
+          ? { label: entry.label.replace(/<[^>]+>/g, '').slice(0, 60) }
+          : {}),
+        ...(safeIcon ? { icon: safeIcon } : {}),
+        ...(typeof entry.iconOnly === 'boolean' ? { iconOnly: entry.iconOnly } : {}),
+        ...(safeBg ? { bgColor: safeBg } : {}),
+        ...(safeText ? { textColor: safeText } : {}),
+        ...(safeIconColor ? { iconColor: safeIconColor } : {}),
+        ...(typeof entry.url === 'string' && entry.url.trim()
+          ? { url: sanitizeExternalUrl(entry.url, '') }
+          : {}),
+        ...(typeof entry.phone === 'string' && entry.phone.trim()
+          ? { phone: entry.phone.replace(/[^\d+\s-]/g, '').slice(0, 32) }
+          : {}),
+        ...(typeof entry.waMessage === 'string' && entry.waMessage.trim()
+          ? { waMessage: entry.waMessage.replace(/<[^>]+>/g, '').slice(0, 300) }
+          : {}),
+        ...(safePadX !== undefined ? { paddingX: safePadX } : {}),
+        ...(safePadY !== undefined ? { paddingY: safePadY } : {}),
+      };
+    });
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+const ALLOWED_PRODUCT_ELEMENT_KEYS: ProductElementKey[] = [
+  'media',
+  'title',
+  'category',
+  'description',
+  'extraText',
+  'price',
+  'comparePrice',
+  'promoBadge',
+  'variants',
+  'stock',
+  'shipping',
+  'rating',
+  'quantity',
+  'cta',
+  'wishlist',
+];
+
+const ALLOWED_PRODUCT_TYPO_KEYS: ProductElementTypoKey[] = [
+  'title',
+  'category',
+  'description',
+  'extraText',
+  'price',
+  'comparePrice',
+  'promoBadge',
+  'meta',
+];
+
+function sanitizeProductElements(raw: unknown): ProductElementsConfig | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, any>;
+  const cleanStr = (v: unknown, maxLen = 140): string | undefined => {
+    if (typeof v !== 'string') return undefined;
+    const trimmed = v.replace(/<[^>]+>/g, '').trim().slice(0, maxLen);
+    return trimmed ? trimmed : undefined;
+  };
+
+  let show: Partial<Record<ProductElementKey, boolean>> | undefined;
+  if (obj.show && typeof obj.show === 'object') {
+    const nextShow: Partial<Record<ProductElementKey, boolean>> = {};
+    for (const k of ALLOWED_PRODUCT_ELEMENT_KEYS) {
+      if (typeof obj.show[k] === 'boolean') {
+        nextShow[k] = obj.show[k];
+      }
+    }
+    if (Object.keys(nextShow).length > 0) show = nextShow;
+  }
+
+  let defaults: ProductElementsConfig['defaults'];
+  if (obj.defaults && typeof obj.defaults === 'object') {
+    const d = obj.defaults as Record<string, unknown>;
+    const nextDef: NonNullable<ProductElementsConfig['defaults']> = {};
+    const cat = cleanStr(d.category, 80);
+    if (cat) nextDef.category = cat;
+    const desc = cleanStr(d.description, 400);
+    if (desc) nextDef.description = desc;
+    const ext = cleanStr(d.extraText, 400);
+    if (ext) nextDef.extraText = ext;
+    const cp = cleanStr(d.comparePrice, 40);
+    if (cp) nextDef.comparePrice = cp;
+    const pb = cleanStr(d.promoBadge, 48);
+    if (pb) nextDef.promoBadge = pb;
+    const vars = cleanStr(d.variants, 200);
+    if (vars) nextDef.variants = vars;
+    const st = cleanStr(d.stockText, 60);
+    if (st) nextDef.stockText = st;
+    const sh = cleanStr(d.shippingText, 80);
+    if (sh) nextDef.shippingText = sh;
+    const rt = cleanStr(d.ratingText, 40);
+    if (rt) nextDef.ratingText = rt;
+    const rv = cleanStr(d.reviewCountText, 48);
+    if (rv) nextDef.reviewCountText = rv;
+    if (Object.keys(nextDef).length > 0) defaults = nextDef;
+  }
+
+  let typography: Partial<Record<ProductElementTypoKey, ProductElementTypoOverride>> | undefined;
+  if (obj.typography && typeof obj.typography === 'object') {
+    const nextTypo: Partial<Record<ProductElementTypoKey, ProductElementTypoOverride>> = {};
+    for (const k of ALLOWED_PRODUCT_TYPO_KEYS) {
+      const entry = obj.typography[k];
+      if (!entry || typeof entry !== 'object') continue;
+      const ov: ProductElementTypoOverride = {};
+      if (typeof entry.fontFamily === 'string' && entry.fontFamily.trim()) {
+        const fam = sanitizeFontFamily(entry.fontFamily);
+        if (fam) ov.fontFamily = fam;
+      }
+      if (typeof entry.fontSize === 'number' && Number.isFinite(entry.fontSize)) {
+        ov.fontSize = Math.max(8, Math.min(48, Math.round(entry.fontSize)));
+      }
+      if (
+        entry.fontWeightCss === '400' ||
+        entry.fontWeightCss === '500' ||
+        entry.fontWeightCss === '600' ||
+        entry.fontWeightCss === '700' ||
+        entry.fontWeightCss === '800'
+      ) {
+        ov.fontWeightCss = entry.fontWeightCss;
+      }
+      if (entry.fontStyle === 'normal' || entry.fontStyle === 'italic') {
+        ov.fontStyle = entry.fontStyle;
+      }
+      if (typeof entry.color === 'string' && entry.color.trim()) {
+        const safeCol = sanitizeOptionalCssColor(entry.color);
+        if (safeCol) ov.color = safeCol;
+      }
+      if (typeof entry.lineHeight === 'number' && Number.isFinite(entry.lineHeight)) {
+        ov.lineHeight = Math.max(0.9, Math.min(2.6, Math.round(entry.lineHeight * 100) / 100));
+      }
+      if (typeof entry.letterSpacing === 'number' && Number.isFinite(entry.letterSpacing)) {
+        ov.letterSpacing = Math.max(-2, Math.min(12, Math.round(entry.letterSpacing * 10) / 10));
+      }
+      if (
+        entry.textTransform === 'none' ||
+        entry.textTransform === 'uppercase' ||
+        entry.textTransform === 'lowercase' ||
+        entry.textTransform === 'capitalize'
+      ) {
+        ov.textTransform = entry.textTransform;
+      }
+      if (entry.align === 'left' || entry.align === 'center' || entry.align === 'right') {
+        ov.align = entry.align;
+      }
+      if (Object.keys(ov).length > 0) nextTypo[k] = ov;
+    }
+    if (Object.keys(nextTypo).length > 0) typography = nextTypo;
+  }
+
+  const connectBlockTypography =
+    typeof obj.connectBlockTypography === 'boolean' ? obj.connectBlockTypography : undefined;
+
+  if (!show && !defaults && !typography && connectBlockTypography === undefined) {
+    return undefined;
+  }
+  return {
+    ...(show ? { show } : {}),
+    ...(defaults ? { defaults } : {}),
+    ...(typography ? { typography } : {}),
+    ...(connectBlockTypography !== undefined ? { connectBlockTypography } : {}),
+  };
+}
 
 const SAFE_COLOR_REGEX =
   /^(#[0-9a-fA-F]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)|rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(0|1|1\.0+|0?\.\d+)\s*\)|transparent|inherit|[a-zA-Z]{3,20})$/;
@@ -1839,6 +2084,8 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
                           : undefined,
                     }
                   : undefined,
+              extraButtons: sanitizeExtraActionButtons(c.cardActionButtons.extraButtons),
+              buttonsLayout: sanitizeButtonsLayout(c.cardActionButtons.buttonsLayout),
               layout:
                 c.cardActionButtons.layout === 'full' ||
                 c.cardActionButtons.layout === 'side_by_side' ||
@@ -1863,6 +2110,7 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
                   : undefined,
             }
           : undefined,
+      productElements: sanitizeProductElements(c.productElements),
       actionOrderButtonId:
         typeof c.actionOrderButtonId === 'string'
           ? c.actionOrderButtonId.replace(/[^\w-]/g, '').slice(0, 80)
@@ -2657,25 +2905,13 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                       typeof k === 'string' && k.trim().length > 0 && v && typeof v === 'object'
                   )
                   .map(([k, v]: [string, any]) => {
-                    const allowedIcons = new Set([
-                      'shopping-bag',
-                      'shopping-cart',
-                      'message-circle',
-                      'utensils',
-                      'package',
-                      'calendar',
-                      'zap',
-                      'plus',
-                      'check-circle',
-                      'none',
-                    ]);
                     const safeLabel =
                       typeof v.label === 'string' && v.label.trim()
                         ? v.label.replace(/<[^>]+>/g, '').slice(0, 60)
                         : undefined;
                     const safeIcon =
-                      typeof v.icon === 'string' && allowedIcons.has(v.icon)
-                        ? (v.icon as any)
+                      typeof v.icon === 'string' && ALLOWED_ORDER_BUTTON_ICONS.has(v.icon)
+                        ? (v.icon as OrderButtonIconId)
                         : undefined;
                     const safeBg =
                       typeof v.bgColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v.bgColor.trim())
@@ -2716,6 +2952,8 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                       typeof v.paddingY === 'number' && Number.isFinite(v.paddingY)
                         ? Math.max(2, Math.min(32, Math.round(v.paddingY)))
                         : undefined;
+                    const safeExtraButtons = sanitizeExtraActionButtons(v.extraButtons);
+                    const safeButtonsLayout = sanitizeButtonsLayout(v.buttonsLayout);
                     return [
                       k.replace(/[^\w:-]/g, '').slice(0, 120),
                       {
@@ -2729,6 +2967,8 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                         ...(safeButtonPos ? { buttonPosition: safeButtonPos } : {}),
                         ...(safePadX !== undefined ? { paddingX: safePadX } : {}),
                         ...(safePadY !== undefined ? { paddingY: safePadY } : {}),
+                        ...(safeExtraButtons ? { extraButtons: safeExtraButtons } : {}),
+                        ...(safeButtonsLayout ? { buttonsLayout: safeButtonsLayout } : {}),
                       },
                     ];
                   })
@@ -2796,6 +3036,20 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                       paddingY: Math.max(
                         2,
                         Math.min(32, Math.round(rawCheckout.defaultOrderButtonStyle.paddingY))
+                      ),
+                    }
+                  : {}),
+                ...(sanitizeExtraActionButtons(rawCheckout.defaultOrderButtonStyle.extraButtons)
+                  ? {
+                      extraButtons: sanitizeExtraActionButtons(
+                        rawCheckout.defaultOrderButtonStyle.extraButtons
+                      ),
+                    }
+                  : {}),
+                ...(sanitizeButtonsLayout(rawCheckout.defaultOrderButtonStyle.buttonsLayout)
+                  ? {
+                      buttonsLayout: sanitizeButtonsLayout(
+                        rawCheckout.defaultOrderButtonStyle.buttonsLayout
                       ),
                     }
                   : {}),

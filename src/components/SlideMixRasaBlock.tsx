@@ -8,10 +8,21 @@ import {
 } from 'lucide-react';
 import type {
   BlockContent,
+  BlockStyle,
   GlobalCartCheckoutConfig,
   MixRasaFlavorItem,
   PageTheme,
 } from '../types/builder';
+import {
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductPromoBadgeOverlay,
+  ProductWishlistIconOverlay,
+} from './ProductMetaSupplement';
 import {
   type MixRasaCartPayload,
   buildMixRasaCartPayload,
@@ -21,6 +32,7 @@ import {
 } from './MixRasaConfigurator';
 import {
   type CardActionItemPayload,
+  type ResolvedExtraCardActionSpec,
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
@@ -33,6 +45,7 @@ import {
 interface SlideMixRasaBlockProps {
   blockId: string;
   content: BlockContent;
+  blockStyle?: Partial<BlockStyle>;
   theme: PageTheme;
   borderRadius?: number;
   isEditor?: boolean;
@@ -48,6 +61,7 @@ interface SlideMixRasaBlockProps {
   onCardSecondaryAction?: (payload: {
     item: CardActionItemPayload;
     buttons: ResolvedUnifiedCardButtons;
+    extraButton?: ResolvedExtraCardActionSpec;
   }) => void;
 }
 
@@ -74,6 +88,7 @@ const WHEEL_OFFSETS = [-2, -1, 0, 1, 2] as const;
 export function SlideMixRasaBlock({
   blockId,
   content,
+  blockStyle,
   theme,
   borderRadius = 24,
   isEditor = false,
@@ -159,6 +174,8 @@ export function SlideMixRasaBlock({
   const [isDraggingSide, setIsDraggingSide] = useState<'left' | 'right' | null>(null);
   const [diceSpin, setDiceSpin] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
+  const [isWishlisted, setIsWishlisted] = useState(false);
+  const [preQty, setPreQty] = useState(1);
   const [stageAvailW, setStageAvailW] = useState<number>(360);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -439,12 +456,13 @@ export function SlideMixRasaBlock({
     window.setTimeout(() => setJustAdded(false), 1400);
   };
 
-  const handleSecondaryUnified = () => {
+  const handleSecondaryUnified = (extraButton?: ResolvedExtraCardActionSpec) => {
     if (isEditor) return;
     if (onCardSecondaryAction) {
       onCardSecondaryAction({
         item: buildCurrentActionItem(),
         buttons: unifiedButtons,
+        extraButton,
       });
       return;
     }
@@ -622,6 +640,19 @@ export function SlideMixRasaBlock({
   const headerLine = effectiveSize ? `${title}, ${effectiveSize}` : title;
   const sideLabelMaxW = Math.max(68, Math.floor(stageAvailW / 2 - peekD / 2 - 10));
 
+  const peVis = resolveProductElementsVisibility(content, 'slide_mix_rasa');
+  const peData = resolveProductElementData(
+    {
+      title: headerLine,
+      price: formatMixRasaRp(totalAmount),
+      description: descriptionText,
+      category: effectiveSize,
+    },
+    content,
+    peVis
+  );
+  const peTypo = resolveProductTypography(blockStyle, content, theme);
+
   return (
     <div
       data-slide-mix-rasa-root={blockId}
@@ -631,8 +662,23 @@ export function SlideMixRasaBlock({
         borderRadius: `${borderRadius}px`,
         color: '#0F172A',
         fontFamily: theme.fontFamily || 'inherit',
+        ...peTypo.container,
       }}
     >
+      <ProductPromoBadgeOverlay
+        vis={peVis}
+        data={peData}
+        typo={peTypo}
+        accentColor={accentColor}
+        position="top-left"
+      />
+      <ProductWishlistIconOverlay
+        vis={peVis}
+        isWishlisted={isWishlisted}
+        onToggleWishlist={() => setIsWishlisted((v) => !v)}
+        position="top-right"
+        compact
+      />
       <div className="px-3.5 pt-3.5 pb-4 flex flex-col gap-2">
         {/* Header Bar */}
         <div
@@ -665,24 +711,39 @@ export function SlideMixRasaBlock({
                 : 'text-left flex-1'
             }`}
           >
-            <h3 className="text-[14.5px] font-extrabold leading-tight tracking-tight text-slate-900 truncate">
-              {headerLine}
-            </h3>
+            {peVis.category && peData.category && (
+              <div
+                style={peTypo.category}
+                className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate"
+              >
+                {peData.category}
+              </div>
+            )}
+            {peVis.title && (
+              <h3
+                style={peTypo.title}
+                className="text-[14.5px] font-extrabold leading-tight tracking-tight text-slate-900 truncate"
+              >
+                {headerLine}
+              </h3>
+            )}
           </div>
         </div>
 
         {/* Optional Product Description */}
-        {showDescription && descriptionText && (
+        {peVis.description && peData.description && (
           <p
+            style={peTypo.description}
             className={`text-[11.5px] leading-relaxed text-slate-500 -mt-0.5 whitespace-pre-line ${
               centerHeader ? 'text-center px-2' : 'text-left'
             }`}
           >
-            {descriptionText}
+            {peData.description}
           </p>
         )}
 
         {/* Unified 3-Product Symmetric Wheel Stage (Atas, Tengah UTAMA, Bawah) */}
+        {peVis.media && (
         <div
           ref={stageRef}
           data-canvas-sublayer="smr_stage"
@@ -797,16 +858,52 @@ export function SlideMixRasaBlock({
             </button>
           )}
         </div>
+        )}
 
         {/* Live Total Price Line */}
-        <div className="text-center pt-0.5">
-          <div className="text-[14px] font-extrabold text-slate-900 tabular-nums tracking-tight">
-            {pricePrefix} {formatMixRasaRp(totalAmount)}
+        {(peVis.price || peVis.comparePrice) && (
+          <div className="text-center pt-0.5 flex flex-wrap items-baseline justify-center gap-1.5">
+            {peVis.price && (
+              <div
+                style={peTypo.price}
+                className="text-[14px] font-extrabold text-slate-900 tabular-nums tracking-tight"
+              >
+                {pricePrefix} {formatMixRasaRp(totalAmount)}
+              </div>
+            )}
+            {peVis.comparePrice && peData.comparePrice && (
+              <span
+                style={peTypo.comparePrice}
+                className="text-[12px] font-medium text-slate-400 line-through tabular-nums"
+              >
+                {peData.comparePrice}
+              </span>
+            )}
           </div>
-        </div>
+        )}
+
+        <ProductMetaSupplement
+          vis={peVis}
+          data={peData}
+          typo={peTypo}
+          accentColor={accentColor}
+          align={peTypo.align ?? 'center'}
+          compact
+          skip={{
+            category: true,
+            promoBadge: true,
+            comparePrice: true,
+            description: true,
+            variants: true,
+            wishlist: true,
+          }}
+          quantity={preQty}
+          onChangeQuantity={setPreQty}
+        />
 
         {/* Unified Card Action Buttons */}
-        {unifiedButtons.hasVisibleButtons &&
+        {peVis.cta &&
+          unifiedButtons.hasVisibleButtons &&
           !isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
             <div data-canvas-sublayer="smr_actions" className="pt-1">
               <UnifiedCardActionBar
@@ -824,12 +921,14 @@ export function SlideMixRasaBlock({
                 }
                 isEditor={isEditor}
                 onPrimaryClick={handlePrimaryUnified}
-                onSecondaryClick={handleSecondaryUnified}
+                onSecondaryClick={() => handleSecondaryUnified()}
+                onExtraButtonClick={(btn) => handleSecondaryUnified(btn)}
               />
             </div>
           )}
       </div>
-      {unifiedButtons.hasVisibleButtons &&
+      {peVis.cta &&
+        unifiedButtons.hasVisibleButtons &&
         isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
           <div
             data-canvas-sublayer="smr_actions"
@@ -840,7 +939,8 @@ export function SlideMixRasaBlock({
               inline
               isEditor={isEditor}
               onPrimaryClick={handlePrimaryUnified}
-              onSecondaryClick={handleSecondaryUnified}
+              onSecondaryClick={() => handleSecondaryUnified()}
+              onExtraButtonClick={(btn) => handleSecondaryUnified(btn)}
             />
           </div>
         )}

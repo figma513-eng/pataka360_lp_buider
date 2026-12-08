@@ -120,7 +120,7 @@ import {
   resolveTrackPrimaryButtonDefaults,
 } from '../utils/cartCheckoutCenter';
 import { OrderButtonIcon } from './OrderButtonIcon';
-import { UnifiedCardActionBar } from './UnifiedCardActionBar';
+import { StandaloneToolActionBar, UnifiedCardActionBar } from './UnifiedCardActionBar';
 import {
   resolveCenterDefaultButtonStyle,
   resolveStandaloneToolButtonStyle,
@@ -195,6 +195,16 @@ import { resolveShowcaseCardUnifiedOrder } from '../utils/layerStructure';
 import { resolveProjectFlowConfig } from '../utils/flowConfig';
 import { CanvasFlowView } from './CanvasFlowView';
 import { PageRuntimeRenderer } from './PageRuntimeRenderer';
+import {
+  isProductBlockType,
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductWishlistIconOverlay,
+} from './ProductMetaSupplement';
 
 interface MobileCanvasProps {
   projectId?: string;
@@ -3151,23 +3161,37 @@ export function MobileCanvas({
           const isCartLinkedBtn =
             (btnAction.type === 'order_type' || btnAction.type === 'cart') &&
             block.content.buttonSyncCartStyle !== false;
-          const cartSync = isCartLinkedBtn
-            ? resolveStandaloneToolButtonStyle({
-                blockId: block.id,
-                blockOrderButtonId: btnAction.orderButtonId,
-                cartCheckout,
-                theme,
-                fallbackLabel: block.content.label?.trim() || undefined,
-                fallbackBg: block.content.buttonBg || theme.accentColor,
-                fallbackTextColor: block.content.buttonText || '#FFFFFF',
-                fallbackIcon: 'shopping-bag',
-                preferBlockBgOverCenter: false,
-              })
-            : null;
-          if (cartSync && !cartSync.enabled) {
+          const rawExtraButtons = block.content.cardActionButtons?.extraButtons;
+          const hasExplicitExtraBtns = Boolean(
+            rawExtraButtons && rawExtraButtons.some((b) => b.enabled !== false)
+          );
+          const cartSync =
+            isCartLinkedBtn || hasExplicitExtraBtns
+              ? resolveStandaloneToolButtonStyle({
+                  blockId: block.id,
+                  blockOrderButtonId: btnAction.orderButtonId,
+                  cartCheckout,
+                  theme,
+                  fallbackLabel: block.content.label?.trim() || undefined,
+                  fallbackBg: block.content.buttonBg || theme.accentColor,
+                  fallbackTextColor: block.content.buttonText || '#FFFFFF',
+                  fallbackIcon: 'shopping-bag',
+                  preferBlockBgOverCenter: !isCartLinkedBtn,
+                  blockExtraButtons: rawExtraButtons,
+                  blockButtonsLayout: block.content.cardActionButtons?.buttonsLayout,
+                })
+              : null;
+          if (cartSync && !cartSync.hasAnyVisibleButton) {
             return (
               <div className="w-full py-2 px-3 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 text-[10.5px] font-semibold text-slate-400 text-center">
                 Tombol Pesan disembunyikan (OFF di Pusat Atur Pesanan)
+              </div>
+            );
+          }
+          if (cartSync && cartSync.extraButtons.some((b) => b.enabled)) {
+            return (
+              <div className="w-full">
+                <StandaloneToolActionBar synced={cartSync} isEditor />
               </div>
             );
           }
@@ -3555,9 +3579,9 @@ export function MobileCanvas({
         {block.type === 'catalog' && (() => {
           const detailEnabled = block.content.catalogDetailEnabled ?? true;
           const cartEnabled = block.content.catalogCartEnabled ?? true;
-          const cartBtn = resolveCartButtonMetrics(block.content.catalogCartButtonSize);
+          const peTypo = resolveProductTypography(s, block.content, theme);
           return (
-            <div className="space-y-2">
+            <div style={peTypo.container} className="space-y-2">
               <div
                 className={
                   advanceOptions.blockLayout === 'grid'
@@ -3566,9 +3590,21 @@ export function MobileCanvas({
                 }
               >
                 {(block.content.catalogItems ?? []).map((item, itemIdx) => {
-                  const unitSoldText = advanceOptions.showUnitSold
-                    ? ` · ${item.unitSold} terjual`
-                    : '';
+                  const peVis = resolveProductElementsVisibility(block.content, 'catalog', {
+                    showUnitSold: advanceOptions.showUnitSold,
+                    hasItemData: {
+                      comparePrice: Boolean(item.comparePrice?.trim()),
+                      promoBadge: Boolean(item.promoBadge?.trim() || item.badge?.trim()),
+                      stock: Boolean(item.stockText?.trim()),
+                      shipping: Boolean(item.shippingText?.trim()),
+                      rating: Boolean(item.rating?.trim() || item.reviewCountText?.trim()),
+                    },
+                  });
+                  const peData = resolveProductElementData(item, block.content, peVis);
+                  const unitSoldText =
+                    advanceOptions.showUnitSold && peVis.rating
+                      ? ` · ${item.unitSold} terjual`
+                      : '';
                   const imgKey = `${block.id}_${item.id}_${item.image}`;
                   const hasImgError = brokenImages[imgKey];
                   const fit = item.imageObjectFit ?? 'cover';
@@ -3585,6 +3621,7 @@ export function MobileCanvas({
                     className: string,
                     fallbackRatio?: string
                   ) => {
+                    if (!peVis.media) return null;
                     const effectiveRatio =
                       ratio === 'auto' ? undefined : ratio ?? fallbackRatio;
                     const frameStyle: React.CSSProperties = {
@@ -3622,14 +3659,16 @@ export function MobileCanvas({
                     );
                   };
 
-                  const badgeEl = item.badge?.trim() ? (
-                    <span
-                      className="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold text-white"
-                      style={{ backgroundColor: theme.accentColor }}
-                    >
-                      {item.badge.trim()}
-                    </span>
-                  ) : null;
+                  const badgeText = peData.promoBadge || item.badge?.trim() || '';
+                  const badgeEl =
+                    peVis.promoBadge && badgeText ? (
+                      <span
+                        className="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold text-white"
+                        style={{ backgroundColor: theme.accentColor, ...peTypo.promoBadge }}
+                      >
+                        {badgeText}
+                      </span>
+                    ) : null;
 
                   const itemButtons = resolveUnifiedCardButtons({
                     blockType: 'catalog',
@@ -3641,8 +3680,27 @@ export function MobileCanvas({
                     legacyPrimaryLabel: item.ctaLabel || '+ Keranjang',
                   });
                   const showCatalogBar =
-                    !itemButtons.isCardClickMode &&
-                    (itemButtons.primary.enabled || itemButtons.secondary.enabled);
+                    peVis.cta && !itemButtons.isCardClickMode && itemButtons.hasVisibleButtons;
+
+                  const renderCatalogMeta = (opts: {
+                    skipPromo?: boolean;
+                    skipWishlist?: boolean;
+                    skipDescription?: boolean;
+                  }) => (
+                    <ProductMetaSupplement
+                      vis={peVis}
+                      data={peData}
+                      typo={peTypo}
+                      accentColor={theme.accentColor}
+                      compact
+                      skip={{
+                        promoBadge: opts.skipPromo,
+                        wishlist: opts.skipWishlist,
+                        description: opts.skipDescription,
+                        rating: Boolean(unitSoldText && !peData.ratingText),
+                      }}
+                    />
+                  );
 
                   if (advanceOptions.blockLayout === 'grid') {
                     return (
@@ -3656,19 +3714,27 @@ export function MobileCanvas({
                         className="rounded-xl border overflow-hidden flex flex-col relative"
                       >
                         {badgeEl && <div className="absolute top-2 left-2 z-10">{badgeEl}</div>}
+                        {peVis.media && (
+                          <ProductWishlistIconOverlay vis={peVis} compact position="top-right" />
+                        )}
                         {renderThumb('w-full bg-slate-100', '1/1')}
                         <div className="p-2.5 space-y-1.5 flex-1 flex flex-col justify-between">
-                          <div>
-                            <div className="text-xs font-bold leading-snug line-clamp-2">
-                              {item.title}
-                            </div>
-                            <div
-                              className="text-[11px] font-semibold tabular-nums mt-0.5"
-                              style={{ color: theme.accentColor }}
-                            >
-                              {item.price}
-                              <span className="opacity-70 font-normal">{unitSoldText}</span>
-                            </div>
+                          <div className="space-y-1">
+                            {peVis.title && (
+                              <div style={peTypo.title} className="text-xs font-bold leading-snug line-clamp-2">
+                                {item.title}
+                              </div>
+                            )}
+                            {peVis.price && (
+                              <div
+                                className="text-[11px] font-semibold tabular-nums mt-0.5"
+                                style={{ color: theme.accentColor, ...peTypo.price }}
+                              >
+                                {item.price}
+                                <span className="opacity-70 font-normal">{unitSoldText}</span>
+                              </div>
+                            )}
+                            {renderCatalogMeta({ skipPromo: Boolean(badgeEl), skipWishlist: peVis.media })}
                           </div>
                           {showCatalogBar && (
                             <UnifiedCardActionBar
@@ -3695,14 +3761,27 @@ export function MobileCanvas({
                         className="rounded-2xl border overflow-hidden relative"
                       >
                         {badgeEl && <div className="absolute top-2.5 left-2.5 z-10">{badgeEl}</div>}
+                        {peVis.media && (
+                          <ProductWishlistIconOverlay vis={peVis} compact position="top-right" />
+                        )}
                         {renderThumb('w-full bg-slate-100', '16/10')}
                         <div className="p-3 space-y-2">
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold truncate">{item.title}</div>
-                            <div className="text-[11px] opacity-75 mt-0.5 tabular-nums">
-                              {item.price}
-                              {unitSoldText}
-                            </div>
+                          <div className="min-w-0 space-y-1">
+                            {peVis.title && (
+                              <div style={peTypo.title} className="text-xs font-bold truncate">
+                                {item.title}
+                              </div>
+                            )}
+                            {peVis.price && (
+                              <div
+                                style={peTypo.price}
+                                className="text-[11px] opacity-75 mt-0.5 tabular-nums"
+                              >
+                                {item.price}
+                                {unitSoldText}
+                              </div>
+                            )}
+                            {renderCatalogMeta({ skipPromo: Boolean(badgeEl), skipWishlist: peVis.media })}
                           </div>
                           {showCatalogBar && (
                             <UnifiedCardActionBar
@@ -3734,17 +3813,22 @@ export function MobileCanvas({
                               ? 'w-14 rounded-lg bg-slate-100 shrink-0'
                               : 'w-12 h-12 rounded-lg bg-slate-100 shrink-0'
                           )}
-                          <div className="min-w-0 flex-1">
+                          <div className="min-w-0 flex-1 space-y-0.5">
                             {badgeEl && <div className="mb-0.5">{badgeEl}</div>}
-                            <div className="text-xs font-bold leading-snug truncate">
-                              {item.title}
-                            </div>
-                            <div className="text-[11px] opacity-75 mt-0.5 tabular-nums">
-                              {item.price}
-                              {unitSoldText}
-                            </div>
+                            {peVis.title && (
+                              <div style={peTypo.title} className="text-xs font-bold leading-snug truncate">
+                                {item.title}
+                              </div>
+                            )}
+                            {peVis.price && (
+                              <div style={peTypo.price} className="text-[11px] opacity-75 mt-0.5 tabular-nums">
+                                {item.price}
+                                {unitSoldText}
+                              </div>
+                            )}
                           </div>
                         </div>
+                        {renderCatalogMeta({ skipPromo: Boolean(badgeEl) })}
                         {showCatalogBar && (
                           <UnifiedCardActionBar
                             buttons={itemButtons}
@@ -3759,9 +3843,11 @@ export function MobileCanvas({
 
                   // default horizontal list layout
                   const catPos = itemButtons.buttonPosition;
+                  const catHasExtras = itemButtons.extraButtons.some((b) => b.enabled);
                   const catSingleInline =
                     showCatalogBar &&
                     !itemButtons.secondary.enabled &&
+                    !catHasExtras &&
                     (itemButtons.layout === 'compact' ||
                       Boolean(itemButtons.primary.iconOnly) ||
                       catPos === 'middle-right' ||
@@ -3785,10 +3871,16 @@ export function MobileCanvas({
                         )}
                         <div className="min-w-0 flex-1">
                           {badgeEl && <div className="mb-0.5">{badgeEl}</div>}
-                          <div className="text-xs font-bold truncate">{item.title}</div>
-                          <div className="text-[11px] opacity-70 truncate mt-0.5">
-                            {item.subtitle}
-                          </div>
+                          {peVis.title && (
+                            <div style={peTypo.title} className="text-xs font-bold truncate">
+                              {item.title}
+                            </div>
+                          )}
+                          {peVis.description && item.subtitle && (
+                            <div style={peTypo.description} className="text-[11px] opacity-70 truncate mt-0.5">
+                              {item.subtitle}
+                            </div>
+                          )}
                           <div
                             className={`mt-1 ${
                               catSingleInline ? 'flex items-center justify-between gap-2' : ''
@@ -3803,13 +3895,15 @@ export function MobileCanvas({
                                 className="shrink-0"
                               />
                             )}
-                            <div
-                              className="text-[11px] font-semibold tabular-nums truncate"
-                              style={{ color: theme.accentColor }}
-                            >
-                              {item.price}
-                              <span className="opacity-70 font-normal">{unitSoldText}</span>
-                            </div>
+                            {peVis.price && (
+                              <div
+                                className="text-[11px] font-semibold tabular-nums truncate"
+                                style={{ color: theme.accentColor, ...peTypo.price }}
+                              >
+                                {item.price}
+                                <span className="opacity-70 font-normal">{unitSoldText}</span>
+                              </div>
+                            )}
                             {catSingleInline && catPos !== 'middle-left' && (
                               <UnifiedCardActionBar
                                 buttons={itemButtons}
@@ -3822,6 +3916,10 @@ export function MobileCanvas({
                           </div>
                         </div>
                       </div>
+                      {renderCatalogMeta({
+                        skipPromo: Boolean(badgeEl),
+                        skipDescription: Boolean(item.subtitle),
+                      })}
                       {showCatalogBar && !catSingleInline && (
                         <UnifiedCardActionBar
                           buttons={itemButtons}
@@ -4008,6 +4106,7 @@ export function MobileCanvas({
           <TrainingCatalogCard
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             borderRadius={s.borderRadius}
             cardBg={
               s.backgroundColor && s.backgroundColor !== 'transparent'
@@ -4141,6 +4240,7 @@ export function MobileCanvas({
           <FnbHeroSlider
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={theme}
             cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
@@ -4172,6 +4272,7 @@ export function MobileCanvas({
           <CulinarySpinSlider
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={theme}
             cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
@@ -4203,6 +4304,7 @@ export function MobileCanvas({
           <FloatingProductStudio
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={theme}
             cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
@@ -4281,6 +4383,7 @@ export function MobileCanvas({
           <InteractiveBoxShowcase
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={theme}
             cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
@@ -4311,6 +4414,7 @@ export function MobileCanvas({
           <ProductBoxReveal
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={theme}
             cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
@@ -4341,6 +4445,7 @@ export function MobileCanvas({
           <MixRasaConfigurator
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={theme}
             cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
@@ -4359,6 +4464,7 @@ export function MobileCanvas({
           <OrbitMenuShowcase
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={theme}
             cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
@@ -4389,6 +4495,7 @@ export function MobileCanvas({
           <SlideMixRasaBlock
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={theme}
             cartCheckout={cartCheckout}
             borderRadius={innerCardRadius}
@@ -4415,7 +4522,10 @@ export function MobileCanvas({
             fallbackBg: block.content.cartAccentColor?.trim() || undefined,
             fallbackIcon: 'shopping-bag',
             preferBlockBgOverCenter: Boolean(block.content.cartAccentColor?.trim()),
+            blockExtraButtons: block.content.cardActionButtons?.extraButtons,
+            blockButtonsLayout: block.content.cardActionButtons?.buttonsLayout,
           });
+          const hasExtraCartBtns = synced.extraButtons.some((b) => b.enabled);
           const accent = synced.bgColor;
           const btnText = synced.textColor;
           const btnIcon = synced.icon;
@@ -4456,7 +4566,7 @@ export function MobileCanvas({
               : 'justify-center';
 
           return (
-            <div className="flex items-center justify-between gap-2.5 text-left">
+            <div className={hasExtraCartBtns && showInfo ? 'space-y-2.5 text-left' : 'flex items-center justify-between gap-2.5 text-left'}>
               {showInfo && (
                 <div
                   data-canvas-sublayer="cart_product"
@@ -4487,7 +4597,22 @@ export function MobileCanvas({
                 </div>
               )}
 
-              {synced.enabled && (
+              {synced.hasAnyVisibleButton && hasExtraCartBtns ? (
+                <div
+                  data-canvas-sublayer="cart_action"
+                  className="w-full"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (interactionMode === 'pointer' && onSelectSubLayer) {
+                      onSelectSubLayer(block.id, 'cart_action');
+                    } else {
+                      onSelectBlock(block.id);
+                    }
+                  }}
+                >
+                  <StandaloneToolActionBar synced={synced} isEditor />
+                </div>
+              ) : synced.enabled ? (
                 <div
                   data-canvas-sublayer="cart_action"
                   className={`shrink-0 flex items-center rounded-full ${
@@ -4564,7 +4689,7 @@ export function MobileCanvas({
                     </button>
                   )}
                 </div>
-              )}
+              ) : null}
             </div>
           );
         })()}
@@ -4833,10 +4958,59 @@ export function MobileCanvas({
           );
         })()}
 
-        {/* Universal Cart Overlay on ANY Card/Layer when universalCartEnabled is active */}
+        {/* Universal Product Elements & Cart Overlay on ANY Standalone Tool/Card */}
         {(() => {
           const uc = resolveUniversalCartMeta(block, theme);
-          if (!uc) return null;
+          const hasStandalonePe =
+            !isProductBlockType(block.type) &&
+            Boolean(
+              block.content.productElements?.show &&
+                Object.values(block.content.productElements.show).some((v) => v === true)
+            );
+          if (!uc && !hasStandalonePe) return null;
+
+          const peVis = resolveProductElementsVisibility(block.content, block.type);
+          const peData = resolveProductElementData(
+            {
+              title: uc?.name || block.content.universalCartName || block.content.text,
+              price: uc?.price || block.content.universalCartPrice,
+              image: uc?.image || block.content.universalCartImage || block.content.src,
+              unitSold: uc?.unitSold,
+            },
+            block.content,
+            peVis
+          );
+          const peTypo = resolveProductTypography(s, block.content, theme);
+          const accent = uc?.accentColor || theme.accentColor;
+
+          if (!uc) {
+            return (
+              <div
+                data-canvas-sublayer="universal_product_meta"
+                style={peTypo.container}
+                className="mt-2 pt-2 border-t border-black/10 space-y-1.5 px-1 rounded-md"
+              >
+                {peVis.title && peData.title && block.type !== 'text' && (
+                  <div style={peTypo.title} className="text-xs font-bold leading-snug">
+                    {peData.title}
+                  </div>
+                )}
+                {peVis.price && peData.price && (
+                  <div style={{ color: accent, ...peTypo.price }} className="text-xs font-extrabold tabular-nums">
+                    {peData.price}
+                  </div>
+                )}
+                <ProductMetaSupplement
+                  vis={peVis}
+                  data={peData}
+                  typo={peTypo}
+                  accentColor={accent}
+                  compact
+                />
+              </div>
+            );
+          }
+
           const ucSynced = resolveStandaloneToolButtonStyle({
             blockId: block.id,
             blockOrderButtonId: block.content.actionOrderButtonId,
@@ -4846,7 +5020,10 @@ export function MobileCanvas({
             fallbackBg: uc.accentColor,
             fallbackIcon: 'shopping-cart',
             preferBlockBgOverCenter: Boolean(block.content.universalCartAccentColor?.trim()),
+            blockExtraButtons: block.content.cardActionButtons?.extraButtons,
+            blockButtonsLayout: block.content.cardActionButtons?.buttonsLayout,
           });
+          const ucHasExtras = ucSynced.extraButtons.some((b) => b.enabled);
           const qty = fnbPreviewQtys[uc.compositeKey] ?? 0;
           const ucHasPad = ucSynced.paddingX !== undefined || ucSynced.paddingY !== undefined;
           const ucBtnStyle: React.CSSProperties = {
@@ -4871,6 +5048,7 @@ export function MobileCanvas({
           return (
             <div
               data-canvas-sublayer="universal_cart"
+              style={peTypo.container}
               onClick={(e) => {
                 e.stopPropagation();
                 if (onSelectSubLayer) {
@@ -4879,76 +5057,95 @@ export function MobileCanvas({
                   onSelectBlock(block.id);
                 }
               }}
-              className="mt-2 pt-2 border-t border-black/10 flex flex-wrap items-center justify-between gap-1.5 px-1 rounded-md"
+              className="mt-2 pt-2 border-t border-black/10 space-y-1.5 px-1 rounded-md"
             >
-              <div className="min-w-0 text-left">
-                <div className="text-xs font-extrabold tabular-nums" style={{ color: ucSynced.bgColor }}>
-                  {uc.price}
+              <ProductMetaSupplement
+                vis={peVis}
+                data={peData}
+                typo={peTypo}
+                accentColor={ucSynced.bgColor}
+                compact
+                skip={{ rating: Boolean(uc.showUnitSold && !peData.ratingText) }}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="min-w-0 text-left">
+                  {peVis.price && (
+                    <div
+                      className="text-xs font-extrabold tabular-nums"
+                      style={{ color: ucSynced.bgColor, ...peTypo.price }}
+                    >
+                      {uc.price}
+                    </div>
+                  )}
+                  {uc.showUnitSold && peVis.rating && (
+                    <div style={peTypo.meta} className="text-[10px] opacity-70 tabular-nums">
+                      {uc.unitSold} terjual
+                    </div>
+                  )}
                 </div>
-                {uc.showUnitSold && (
-                  <div className="text-[10px] opacity-70 tabular-nums">
-                    {uc.unitSold} terjual
-                  </div>
-                )}
+                {peVis.cta &&
+                  (ucSynced.hasAnyVisibleButton && ucHasExtras ? (
+                    <StandaloneToolActionBar synced={ucSynced} isEditor dense inline />
+                  ) : ucSynced.enabled ? (
+                    qty > 0 && ucSynced.destination !== 'direct_wa' ? (
+                      <div
+                        style={{ borderColor: ucSynced.bgColor }}
+                        className="inline-flex items-center gap-1 rounded-full border bg-white px-1 py-0.5 text-[#0F172A] shadow-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFnbPreviewQtys((prev) => ({
+                              ...prev,
+                              [uc.compositeKey]: Math.max(0, (prev[uc.compositeKey] ?? 0) - 1),
+                            }))
+                          }
+                          className="w-5 h-5 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="text-[11px] font-bold min-w-[16px] text-center tabular-nums">
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFnbPreviewQtys((prev) => ({
+                              ...prev,
+                              [uc.compositeKey]: (prev[uc.compositeKey] ?? 0) + 1,
+                            }))
+                          }
+                          style={{ backgroundColor: ucSynced.bgColor, color: ucSynced.textColor }}
+                          className="w-5 h-5 rounded-full flex items-center justify-center cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={ucSynced.label}
+                        onClick={() =>
+                          setFnbPreviewQtys((prev) => ({
+                            ...prev,
+                            [uc.compositeKey]: (prev[uc.compositeKey] ?? 0) + 1,
+                          }))
+                        }
+                        style={ucBtnStyle}
+                        className="inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-bold shadow-xs cursor-pointer"
+                      >
+                        {ucSynced.icon !== 'none' && (
+                          <OrderButtonIcon
+                            icon={ucSynced.icon}
+                            className="w-3 h-3 shrink-0"
+                            style={{ color: ucSynced.iconColor }}
+                          />
+                        )}
+                        {!ucSynced.iconOnly && <span>{ucSynced.label}</span>}
+                      </button>
+                    )
+                  ) : null)}
               </div>
-              {ucSynced.enabled &&
-                (qty > 0 && ucSynced.destination !== 'direct_wa' ? (
-                  <div
-                    style={{ borderColor: ucSynced.bgColor }}
-                    className="inline-flex items-center gap-1 rounded-full border bg-white px-1 py-0.5 text-[#0F172A] shadow-xs"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFnbPreviewQtys((prev) => ({
-                          ...prev,
-                          [uc.compositeKey]: Math.max(0, (prev[uc.compositeKey] ?? 0) - 1),
-                        }))
-                      }
-                      className="w-5 h-5 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"
-                    >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <span className="text-[11px] font-bold min-w-[16px] text-center tabular-nums">
-                      {qty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFnbPreviewQtys((prev) => ({
-                          ...prev,
-                          [uc.compositeKey]: (prev[uc.compositeKey] ?? 0) + 1,
-                        }))
-                      }
-                      style={{ backgroundColor: ucSynced.bgColor, color: ucSynced.textColor }}
-                      className="w-5 h-5 rounded-full flex items-center justify-center cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    aria-label={ucSynced.label}
-                    onClick={() =>
-                      setFnbPreviewQtys((prev) => ({
-                        ...prev,
-                        [uc.compositeKey]: (prev[uc.compositeKey] ?? 0) + 1,
-                      }))
-                    }
-                    style={ucBtnStyle}
-                    className="inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-bold shadow-xs cursor-pointer"
-                  >
-                    {ucSynced.icon !== 'none' && (
-                      <OrderButtonIcon
-                        icon={ucSynced.icon}
-                        className="w-3 h-3 shrink-0"
-                        style={{ color: ucSynced.iconColor }}
-                      />
-                    )}
-                    {!ucSynced.iconOnly && <span>{ucSynced.label}</span>}
-                  </button>
-                ))}
             </div>
           );
         })()}

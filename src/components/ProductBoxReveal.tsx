@@ -10,13 +10,25 @@ import {
 } from 'lucide-react';
 import type {
   BlockContent,
+  BlockStyle,
   GlobalCartCheckoutConfig,
   ItemOrderButtonStyle,
   PageTheme,
   ProductBoxRevealItem,
 } from '../types/builder';
 import {
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductPromoBadgeOverlay,
+  ProductWishlistIconOverlay,
+} from './ProductMetaSupplement';
+import {
   type CardActionItemPayload,
+  type ResolvedExtraCardActionSpec,
   type ResolvedUnifiedCardButtons,
   resolveUnifiedCardButtons,
 } from '../utils/cardActionResolver';
@@ -29,6 +41,7 @@ import {
 interface ProductBoxRevealProps {
   blockId: string;
   content: BlockContent;
+  blockStyle?: Partial<BlockStyle>;
   theme: PageTheme;
   borderRadius?: number;
   isEditor?: boolean;
@@ -49,6 +62,7 @@ interface ProductBoxRevealProps {
   onCardSecondaryAction?: (payload: {
     item: CardActionItemPayload;
     buttons: ResolvedUnifiedCardButtons;
+    extraButton?: ResolvedExtraCardActionSpec;
   }) => void;
 }
 
@@ -123,6 +137,7 @@ export function buildWoodSurfacePalette(hex: string) {
 export function ProductBoxReveal({
   blockId,
   content,
+  blockStyle,
   theme,
   borderRadius = 24,
   isEditor = false,
@@ -156,6 +171,8 @@ export function ProductBoxReveal({
   const [slideDir, setSlideDir] = useState<1 | -1>(1);
   const [hasTriggeredView, setHasTriggeredView] = useState(false);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
+  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
+  const [preQtyByItem, setPreQtyByItem] = useState<Record<string, number>>({});
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const openTimerRef = useRef<number | null>(null);
@@ -327,10 +344,10 @@ export function ProductBoxReveal({
     }
   };
 
-  const triggerSecondaryAction = () => {
+  const triggerSecondaryAction = (extraButton?: ResolvedExtraCardActionSpec) => {
     if (!currentItem || !activePayload || isEditor) return;
     if (onCardSecondaryAction) {
-      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons });
+      onCardSecondaryAction({ item: activePayload, buttons: unifiedButtons, extraButton });
     } else {
       onAdminCtaClick?.(currentItem, activeVariant || undefined);
     }
@@ -541,6 +558,16 @@ export function ProductBoxReveal({
     );
   }
 
+  const peVis = resolveProductElementsVisibility(content, 'product_box_reveal', {
+    hasItemData: {
+      comparePrice: Boolean(currentItem?.comparePrice),
+      stock: Boolean(currentItem?.stockText),
+      shipping: Boolean(currentItem?.shippingText),
+      rating: Boolean(currentItem?.rating),
+    },
+  });
+  const peData = resolveProductElementData(currentItem, content, peVis);
+  const peTypo = resolveProductTypography(blockStyle, content, theme);
   const isVerticalDots = dotsPosition === 'right' || dotsPosition === 'left';
   const currentItemKey = String(currentItem.id || safeIndex);
 
@@ -716,9 +743,26 @@ export function ProductBoxReveal({
         borderRadius: `${borderRadius}px`,
         color: '#2A2421',
         fontFamily: theme.fontFamily || 'inherit',
+        ...peTypo.container,
         touchAction: verticalSwipeEnabled && items.length > 1 ? 'pan-x' : 'auto',
       }}
     >
+      <ProductPromoBadgeOverlay
+        vis={peVis}
+        data={peData}
+        typo={peTypo}
+        accentColor={activeBoxColor}
+        position="top-left"
+      />
+      <ProductWishlistIconOverlay
+        vis={peVis}
+        isWishlisted={Boolean(likedIds[currentItemKey])}
+        onToggleWishlist={() =>
+          setLikedIds((prev) => ({ ...prev, [currentItemKey]: !prev[currentItemKey] }))
+        }
+        position="top-left"
+      />
+
       {/* Subtle studio lighting vignette matching reference card */}
       <div
         aria-hidden="true"
@@ -764,6 +808,7 @@ export function ProductBoxReveal({
         {dotsPosition === 'top' && renderDotsStrip('top')}
 
         {/* 3D Perspective Wooden Box Stage with configurable inter-box transition */}
+        {peVis.media && (
         <div
           data-canvas-sublayer="pbr_box_frame"
           className="relative flex items-center justify-center"
@@ -949,31 +994,89 @@ export function ProductBoxReveal({
             </div>
           </div>
         </div>
+        )}
 
         {/* Product Title, Price & Description */}
         {!hiddenSet.has(`pbr_info_${currentItemKey}`) && (
           <div
             data-canvas-sublayer={`pbr_info_${currentItemKey}`}
-            className="mt-6 text-center max-w-[270px]"
+            className="mt-6 text-center max-w-[270px] w-full"
           >
-            <h3 className="text-[15.5px] font-bold tracking-tight text-[#231D1A] leading-snug">
-              {currentItem.title || 'Produk Eksklusif'}
-            </h3>
-            {currentItem.price && (
-              <p className="mt-1 text-[14px] font-bold text-[#6B5A50] tabular-nums">
-                {currentItem.price}
+            {peVis.category && peData.category && (
+              <div
+                style={peTypo.category}
+                className="text-[10px] font-bold uppercase tracking-widest text-[#7C6A60] mb-1"
+              >
+                {peData.category}
+              </div>
+            )}
+            {peVis.title && (
+              <h3
+                style={peTypo.title}
+                className="text-[15.5px] font-bold tracking-tight text-[#231D1A] leading-snug"
+              >
+                {peData.title || 'Produk Eksklusif'}
+              </h3>
+            )}
+            {(peVis.price || peVis.comparePrice) && (peData.price || peData.comparePrice) && (
+              <div className="mt-1 flex flex-wrap items-baseline justify-center gap-1.5">
+                {peVis.price && peData.price && (
+                  <p
+                    style={peTypo.price}
+                    className="text-[14px] font-bold text-[#6B5A50] tabular-nums"
+                  >
+                    {peData.price}
+                  </p>
+                )}
+                {peVis.comparePrice && peData.comparePrice && (
+                  <p
+                    style={peTypo.comparePrice}
+                    className="text-[11.5px] font-medium text-[#9A8B82] line-through tabular-nums"
+                  >
+                    {peData.comparePrice}
+                  </p>
+                )}
+              </div>
+            )}
+            {peVis.description && peData.description && (
+              <p
+                style={peTypo.description}
+                className="mt-2 text-[11.5px] leading-relaxed text-[#5D514A] whitespace-pre-line"
+              >
+                {peData.description}
               </p>
             )}
-            {currentItem.description && (
-              <p className="mt-2 text-[11.5px] leading-relaxed text-[#5D514A] whitespace-pre-line">
-                {currentItem.description}
-              </p>
-            )}
+            <div className="mt-2">
+              <ProductMetaSupplement
+                vis={peVis}
+                data={peData}
+                typo={peTypo}
+                accentColor={activeBoxColor}
+                align={peTypo.align ?? 'center'}
+                compact
+                skip={{
+                  category: true,
+                  promoBadge: true,
+                  comparePrice: true,
+                  description: true,
+                  variants: variantList.length > 0,
+                  wishlist: true,
+                }}
+                selectedVariant={activeVariant}
+                onSelectVariant={(v) =>
+                  setSelectedVariants((prev) => ({ ...prev, [currentItem.id]: v }))
+                }
+                quantity={preQtyByItem[currentItem.id] ?? 1}
+                onChangeQuantity={(q) =>
+                  setPreQtyByItem((prev) => ({ ...prev, [currentItem.id]: q }))
+                }
+              />
+            </div>
           </div>
         )}
 
         {/* Selectable Variants Chips */}
-        {variantList.length > 0 && !hiddenSet.has(`pbr_variant_${currentItemKey}`) && (
+        {peVis.variants && variantList.length > 0 && !hiddenSet.has(`pbr_variant_${currentItemKey}`) && (
           <div
             data-canvas-sublayer={`pbr_variant_${currentItemKey}`}
             className="mt-3.5 flex flex-wrap items-center justify-center gap-1.5 max-w-[280px]"
@@ -994,6 +1097,7 @@ export function ProductBoxReveal({
                   }}
                   className="px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer"
                   style={{
+                    ...peTypo.meta,
                     backgroundColor: isSel ? activeBoxColor : 'rgba(255,255,255,0.84)',
                     color: isSel ? '#FFFFFF' : '#4A3D36',
                     border: isSel
@@ -1051,7 +1155,8 @@ export function ProductBoxReveal({
         {dotsPosition === 'bottom' && renderDotsStrip('bottom')}
 
         {/* Unified Action Bar */}
-        {unifiedButtons.hasVisibleButtons &&
+        {peVis.cta &&
+          unifiedButtons.hasVisibleButtons &&
           !isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
             <div
               data-canvas-sublayer="pbr_cart_action"
@@ -1072,12 +1177,14 @@ export function ProductBoxReveal({
                 onDecQty={
                   onDecCart ? () => onDecCart(currentItem, activeVariant || undefined) : undefined
                 }
-                onSecondaryClick={triggerSecondaryAction}
+                onSecondaryClick={() => triggerSecondaryAction()}
+                onExtraButtonClick={(btn) => triggerSecondaryAction(btn)}
               />
             </div>
           )}
       </div>
-      {unifiedButtons.hasVisibleButtons &&
+      {peVis.cta &&
+        unifiedButtons.hasVisibleButtons &&
         isOverlayCardButtonPosition(unifiedButtons.buttonPosition) && (
           <div
             data-canvas-sublayer="pbr_cart_action"
@@ -1097,7 +1204,8 @@ export function ProductBoxReveal({
               onDecQty={
                 onDecCart ? () => onDecCart(currentItem, activeVariant || undefined) : undefined
               }
-              onSecondaryClick={triggerSecondaryAction}
+              onSecondaryClick={() => triggerSecondaryAction()}
+              onExtraButtonClick={(btn) => triggerSecondaryAction(btn)}
             />
           </div>
         )}

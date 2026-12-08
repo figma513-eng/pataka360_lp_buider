@@ -90,6 +90,7 @@ import type {
   WhatsappTemplate,
   WhatsappTemplateType,
 } from '../types/builder';
+import { MultiButtonConfigPanel } from './MultiButtonConfigPanel';
 import {
   CheckoutWhatsappOrderGroup,
   buildWhatsappOrderMessage,
@@ -1320,6 +1321,10 @@ export function WaAndCheckoutPage({
       if (merged.iconColor !== undefined && !merged.iconColor.trim()) delete merged.iconColor;
       if (merged.paddingX === undefined || !Number.isFinite(merged.paddingX)) delete merged.paddingX;
       if (merged.paddingY === undefined || !Number.isFinite(merged.paddingY)) delete merged.paddingY;
+      if (!Array.isArray(merged.extraButtons) || merged.extraButtons.length === 0) {
+        delete merged.extraButtons;
+      }
+      if (!merged.buttonsLayout) delete merged.buttonsLayout;
 
       if (Object.keys(merged).length === 0) {
         delete nextMap[itemKey];
@@ -1389,6 +1394,10 @@ export function WaAndCheckoutPage({
         if (merged.iconColor !== undefined && !merged.iconColor.trim()) delete merged.iconColor;
         if (merged.paddingX === undefined || !Number.isFinite(merged.paddingX)) delete merged.paddingX;
         if (merged.paddingY === undefined || !Number.isFinite(merged.paddingY)) delete merged.paddingY;
+        if (!Array.isArray(merged.extraButtons) || merged.extraButtons.length === 0) {
+          delete merged.extraButtons;
+        }
+        if (!merged.buttonsLayout) delete merged.buttonsLayout;
         if (Object.keys(merged).length === 0) {
           delete nextMap[k];
         } else {
@@ -5015,6 +5024,27 @@ export function WaAndCheckoutPage({
                                           </div>
                                         </div>
 
+                                        {/* Opsi 1, 2, 3, 4 Tombol Serentak Grup */}
+                                        <MultiButtonConfigPanel
+                                          title="Jumlah & Fungsi Tombol Grup (1–4)"
+                                          extraButtons={firstItemStyle?.extraButtons}
+                                          buttonsLayout={firstItemStyle?.buttonsLayout}
+                                          orderButtons={orderButtons}
+                                          primaryOrderButtonId={
+                                            group.items[0]
+                                              ? checkout.itemOrderButtonMap?.[group.items[0].key] ||
+                                                group.items[0].blockOrderButtonId
+                                              : undefined
+                                          }
+                                          onChange={(multiPatch) => {
+                                            setTombolPreviewFocus({
+                                              type: 'group',
+                                              groupId: group.groupId,
+                                            });
+                                            handleUpdateGroupButtonStyle(groupKeys, multiPatch);
+                                          }}
+                                        />
+
                                         {/* Posisi Tombol Grup (9 arah) */}
                                         <CardButtonPositionPicker
                                           compact
@@ -5527,37 +5557,66 @@ export function WaAndCheckoutPage({
                                           </div>
                                         </div>
 
-                                        {/* Live Mini Button Preview + Quick ON/OFF Switch */}
+                                        {/* Live Mini Button Preview + Extra Buttons Indicator + Quick ON/OFF Switch */}
                                         {isItemVisible ? (
-                                          <span
-                                            style={{
-                                              backgroundColor: activeBg,
-                                              color: activeText,
-                                            }}
-                                            title={activeLabel}
-                                            className={`inline-flex items-center justify-center shadow-2xs shrink-0 ${
-                                              isIconOnly
-                                                ? 'w-7 h-7 rounded-full'
-                                                : 'gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold max-w-[130px]'
-                                            }`}
-                                          >
-                                            {itemDisplayMode !== 'text_only' && (
-                                              <OrderButtonIcon
-                                                icon={
-                                                  activeIcon === 'none'
-                                                    ? isLoop
-                                                      ? 'shopping-bag'
-                                                      : 'message-circle'
-                                                    : activeIcon
-                                                }
-                                                className="w-3 h-3 shrink-0"
-                                                style={{ color: activeIconColor }}
-                                              />
-                                            )}
-                                            {!isIconOnly && (
-                                              <span className="truncate">{activeLabel}</span>
-                                            )}
-                                          </span>
+                                          <div className="inline-flex items-center gap-1 shrink-0">
+                                            <span
+                                              style={{
+                                                backgroundColor: activeBg,
+                                                color: activeText,
+                                              }}
+                                              title={activeLabel}
+                                              className={`inline-flex items-center justify-center shadow-2xs shrink-0 ${
+                                                isIconOnly
+                                                  ? 'w-7 h-7 rounded-full'
+                                                  : 'gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold max-w-[130px]'
+                                              }`}
+                                            >
+                                              {itemDisplayMode !== 'text_only' && (
+                                                <OrderButtonIcon
+                                                  icon={
+                                                    activeIcon === 'none'
+                                                      ? isLoop
+                                                        ? 'shopping-bag'
+                                                        : 'message-circle'
+                                                      : activeIcon
+                                                  }
+                                                  className="w-3 h-3 shrink-0"
+                                                  style={{ color: activeIconColor }}
+                                                />
+                                              )}
+                                              {!isIconOnly && (
+                                                <span className="truncate">{activeLabel}</span>
+                                              )}
+                                            </span>
+                                            {Array.isArray(customStyle?.extraButtons) &&
+                                              customStyle.extraButtons
+                                                .filter((eb) => eb.enabled !== false)
+                                                .map((eb, eIdx) => (
+                                                  <span
+                                                    key={eb.id || eIdx}
+                                                    title={`Tombol ${eIdx + 2}: ${eb.label || eb.kind}`}
+                                                    style={{
+                                                      backgroundColor: eb.bgColor || '#17243D',
+                                                      color: eb.textColor || '#FFFFFF',
+                                                    }}
+                                                    className="w-6 h-6 rounded-full inline-flex items-center justify-center shadow-2xs shrink-0"
+                                                  >
+                                                    <OrderButtonIcon
+                                                      icon={
+                                                        !eb.icon || eb.icon === 'none'
+                                                          ? 'message-circle'
+                                                          : eb.icon
+                                                      }
+                                                      className="w-2.5 h-2.5 shrink-0"
+                                                      style={{
+                                                        color:
+                                                          eb.iconColor || eb.textColor || '#FFFFFF',
+                                                      }}
+                                                    />
+                                                  </span>
+                                                ))}
+                                          </div>
                                         ) : (
                                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#DCE5EF] bg-[#F1F5F9] text-[#64748B] text-[10px] font-bold shrink-0">
                                             <EyeOff className="w-3 h-3 shrink-0" />
@@ -5779,6 +5838,30 @@ export function WaAndCheckoutPage({
                                               label={`Tampilkan Tombol ${item.title}`}
                                             />
                                           </div>
+
+                                          {/* Row 0.75: Opsi 1, 2, 3, 4 Tombol dengan Fungsi Berbeda */}
+                                          <MultiButtonConfigPanel
+                                            title="Jumlah & Fungsi Tombol Produk (1–4)"
+                                            extraButtons={customStyle?.extraButtons}
+                                            buttonsLayout={customStyle?.buttonsLayout}
+                                            orderButtons={orderButtons}
+                                            primaryOrderButtonId={
+                                              checkout.itemOrderButtonMap?.[item.key] ||
+                                              item.blockOrderButtonId
+                                            }
+                                            onChange={(multiPatch) => {
+                                              setTombolPreviewFocus({
+                                                type: 'item',
+                                                groupId: group.groupId,
+                                                itemKey: item.key,
+                                              });
+                                              handleUpdateItemButtonStyle(
+                                                item.key,
+                                                multiPatch,
+                                                item.blockId
+                                              );
+                                            }}
+                                          />
 
                                           {/* Row 1: Mode Tampilan + Reset */}
                                           <div className="flex flex-wrap items-center justify-between gap-2">

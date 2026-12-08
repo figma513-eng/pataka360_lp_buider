@@ -80,7 +80,6 @@ const NON_TEXT_PARENT_TYPES = new Set<BlockType>([
   'row',
   'bottom_sheet',
   'toggle_container',
-  'showcase_card',
   'hero_profile',
 ]);
 
@@ -195,7 +194,7 @@ export function getBlockDesignCapabilities(
       showFullSpacingControls: false,
       showLayoutPositionAccordion: false,
       showFlexGridControls: false,
-      showTypographyAccordion: false,
+      showTypographyAccordion: true,
       supportsResponsiveLayoutProps: false,
       showEffectsAccordion: false,
     };

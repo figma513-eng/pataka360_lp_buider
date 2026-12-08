@@ -184,13 +184,24 @@ import {
 } from '../../utils/universalLayerHelpers';
 import { resolveWhatsappCenter } from '../../utils/whatsappBuilder';
 import { OrderButtonIcon } from '../OrderButtonIcon';
-import { UnifiedCardActionBar } from '../UnifiedCardActionBar';
+import { StandaloneToolActionBar, UnifiedCardActionBar } from '../UnifiedCardActionBar';
+import {
+  isProductBlockType,
+  resolveProductElementData,
+  resolveProductElementsVisibility,
+  resolveProductTypography,
+} from '../../utils/productElements';
+import {
+  ProductMetaSupplement,
+  ProductWishlistIconOverlay,
+} from '../ProductMetaSupplement';
 import {
   buildDirectWaOrderMessage,
   resolveCenterDefaultButtonStyle,
   resolveStandaloneToolButtonStyle,
   resolveUnifiedCardButtons,
   type CardActionItemPayload,
+  type ResolvedExtraCardActionSpec,
   type ResolvedUnifiedCardButtons,
 } from '../../utils/cardActionResolver';
 import {
@@ -575,6 +586,9 @@ export function PageRuntimeRenderer({
   const [rotated, setRotated] = useState(false);
   const [customDevices, setCustomDevices] = useState<DevicePreset[]>([]);
   const [openToggles, setOpenToggles] = useState<Record<string, boolean>>({});
+  const [peLikedMap, setPeLikedMap] = useState<Record<string, boolean>>({});
+  const [peVariantMap, setPeVariantMap] = useState<Record<string, string>>({});
+  const [peQtyMap, setPeQtyMap] = useState<Record<string, number>>({});
   const [activeSheetBlockId, setActiveSheetBlockId] = useState<string | null>(null);
   const [activeNavSheetId, setActiveNavSheetId] = useState<string | null>(null);
   const [activeCurvedNavId, setActiveCurvedNavId] = useState<string | null>(null);
@@ -1193,7 +1207,22 @@ export function PageRuntimeRenderer({
     }
 
     const blockProductType = blk?.content.catalogProductType ?? 'physical';
-    const entry = createCartEntry(blockId, item, variant, qty, blockProductType);
+    const baseEntry = createCartEntry(blockId, item, variant, qty, blockProductType);
+    const defaultItemOrderBtn = resolveItemOrderButton(
+      resolvedGlobal,
+      resolvedGlobal.itemOrderButtonMap?.[itemLookupKey] ? itemLookupKey : blockId,
+      blk?.content?.cardActionButtons?.orderButtonId
+    );
+    const isAlternateOrderBtn =
+      Boolean(orderButtonIdOverride) &&
+      Boolean(boundOrderBtn?.id) &&
+      boundOrderBtn!.id !== defaultItemOrderBtn?.id;
+    const entry: CartEntry = {
+      ...baseEntry,
+      key: isAlternateOrderBtn ? `${baseEntry.key}@@${boundOrderBtn!.id}` : baseEntry.key,
+      orderButtonId: boundOrderBtn?.id,
+      orderButtonLabel: boundOrderBtn?.label,
+    };
     setCart((prev) => {
       const idx = prev.findIndex((c) => c.key === entry.key);
       if (idx === -1) return [...prev, entry];
@@ -1571,11 +1600,116 @@ export function PageRuntimeRenderer({
     addToCart(block.id, catItem, item.variant || '', 1, spec.orderButton?.id);
   };
 
+  const getExtraActionButtonQty = (
+    blockId: string,
+    itemId: string,
+    btn: ResolvedExtraCardActionSpec
+  ): number => {
+    if (btn.kind !== 'order_type' || btn.destination !== 'loop_pesanan') return 0;
+    const targetOrderId = btn.orderButton?.id;
+    return cart.reduce((sum, entry) => {
+      if (entry.blockId !== blockId || entry.itemId !== itemId) return sum;
+      if (targetOrderId) {
+        return entry.orderButtonId === targetOrderId ? sum + entry.qty : sum;
+      }
+      return sum + entry.qty;
+    }, 0);
+  };
+
+  const decExtraActionButtonQty = (
+    blockId: string,
+    itemId: string,
+    btn: ResolvedExtraCardActionSpec
+  ) => {
+    const targetOrderId = btn.orderButton?.id;
+    const match = cart.find(
+      (e) =>
+        e.blockId === blockId &&
+        e.itemId === itemId &&
+        (!targetOrderId || e.orderButtonId === targetOrderId)
+    );
+    if (match) updateCartQty(match.key, -1);
+  };
+
+  const executeExtraActionButton = (
+    block: BuilderBlock,
+    item: CardActionItemPayload,
+    btn: ResolvedExtraCardActionSpec
+  ) => {
+    if (btn.kind === 'url') {
+      openExternalLinkSafe(btn.url || item.url, 'Tautan tombol belum diisi', true);
+      return;
+    }
+    if (btn.kind === 'call') {
+      const rawTel = (btn.phone || btn.waPhone || resolveWhatsappCenter(project).mainPhone || '').replace(
+        /[^\d+]/g,
+        ''
+      );
+      if (!rawTel) {
+        showToast('Nomor telepon belum diisi');
+        return;
+      }
+      openExternalLinkSafe(`tel:${rawTel}`, 'Nomor telepon belum diisi', false);
+      return;
+    }
+    if (btn.kind === 'detail') {
+      setSubPage({ type: 'detail', blockId: block.id, itemId: item.id });
+      scrollToTop();
+      return;
+    }
+    if (btn.kind === 'order_type' && btn.destination === 'loop_pesanan') {
+      const catItem: CatalogItem = {
+        id: item.id,
+        title: item.title,
+        subtitle: item.variant || '',
+        description: item.description || '',
+        price: item.price || 'Rp 0',
+        ctaLabel: btn.label,
+        url: item.url || '',
+        image: item.image || '',
+        unitSold: 0,
+        variants: item.variant || '',
+      };
+      addToCart(block.id, catItem, item.variant || '', 1, btn.orderButton?.id);
+      return;
+    }
+    const rawPhone =
+      btn.waPhone?.trim() ||
+      btn.phone?.trim() ||
+      resolveWhatsappCenter(project).mainPhone ||
+      '6281234567890';
+    const digits = normalizeWhatsappNumber(rawPhone);
+    if (!digits) {
+      showToast('Nomor WhatsApp belum diisi');
+      return;
+    }
+    const msg = buildDirectWaOrderMessage({
+      template: btn.waMessage,
+      orderTypeLabel: btn.orderButton?.label || btn.label,
+      productTitle: item.title,
+      productPrice: item.price,
+      variant: item.variant,
+      storeName: globalCartCheckout.storeName?.trim() || project.title,
+    });
+    const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+    recordPreviewWaClick(`${btn.label} · ${item.title}`, waHref);
+    openExternalLinkSafe(waHref, 'Nomor WhatsApp belum diisi', true);
+    showToast(`Membuka WhatsApp (${btn.label})...`);
+  };
+
   const handleUnifiedCardSecondaryAction = (
     block: BuilderBlock,
-    payload: { item: CardActionItemPayload; buttons: ResolvedUnifiedCardButtons }
+    payload: {
+      item: CardActionItemPayload;
+      buttons: ResolvedUnifiedCardButtons;
+      extraButton?: ResolvedExtraCardActionSpec;
+    }
   ) => {
-    const { item, buttons } = payload;
+    const { item, buttons, extraButton } = payload;
+    if (extraButton) {
+      executeExtraActionButton(block, item, extraButton);
+      return;
+    }
     const spec = buttons.secondary;
     if (spec.kind === 'url') {
       openExternalLinkSafe(spec.url || item.url, 'Tautan tombol belum diisi', true);
@@ -1672,6 +1806,12 @@ export function PageRuntimeRenderer({
         : resolveBlockAction(block);
     const action = rawAction && rawAction.type !== 'none' ? rawAction : null;
     const uc = resolveUniversalCartMeta(block, project.theme);
+    const hasStandalonePe =
+      !isProductBlockType(block.type) &&
+      Boolean(
+        block.content.productElements?.show &&
+          Object.values(block.content.productElements.show).some((v) => v === true)
+      );
 
     const jumpSearchText = extractBlockSearchText(block) || undefined;
 
@@ -1687,7 +1827,7 @@ export function PageRuntimeRenderer({
       });
     }
 
-    if (!action && !uc && !hasSectionHeader && !hasStandardFooterTools) return node;
+    if (!action && !uc && !hasStandalonePe && !hasSectionHeader && !hasStandardFooterTools) return node;
 
     const ucQty = uc
       ? cart.reduce(
@@ -1873,146 +2013,274 @@ export function PageRuntimeRenderer({
           </div>
         )}
         {node}
-        {uc && ucCatalogItem && (
-          <div
-            data-universal-cart-box="1"
-            onClick={(e) => e.stopPropagation()}
-            style={
-              shouldFrameUnifiedCard
-                ? { borderTopColor: unifiedDividerColor }
-                : { width: `${effStyle.widthPercent}%` }
-            }
-            className={`${
-              shouldFrameUnifiedCard
-                ? 'px-3.5 py-2.5 border-t'
-                : 'mx-auto -mt-1 mb-2 px-2.5 py-2 rounded-b-xl border border-t-0 border-black/10 shadow-xs'
-            } bg-white/95 text-[#0F172A] flex flex-wrap items-center justify-between gap-2`}
-          >
-            <div className="min-w-0 text-left">
-              <div className="text-xs font-extrabold tabular-nums" style={{ color: uc.accentColor }}>
-                {uc.price}
-              </div>
-              {uc.showUnitSold && (
-                <div className="text-[10px] text-slate-500 tabular-nums">
-                  {uc.unitSold} terjual
-                </div>
-              )}
-            </div>
-            {(() => {
-              const ucSynced = resolveStandaloneToolButtonStyle({
-                blockId: block.id,
-                blockOrderButtonId: block.content.actionOrderButtonId,
-                cartCheckout: globalCartCheckout,
-                theme: project.theme,
-                fallbackLabel: uc.buttonLabel,
-                fallbackBg: uc.accentColor,
-                fallbackIcon: 'shopping-cart',
-                preferBlockBgOverCenter: Boolean(block.content.universalCartAccentColor?.trim()),
-              });
-              if (!ucSynced.enabled) return null;
-              const triggerUniversalCartAction = () => {
-                if (ucSynced.destination === 'direct_wa') {
-                  const waContact = resolveItemWaContact(
-                    globalCartCheckout,
-                    block.id,
-                    resolveWhatsappCenter(project).mainPhone,
-                    block.id,
-                    ucSynced.linkedOrderBtn?.id
-                  );
-                  const rawPhone =
-                    waContact.phone?.trim() ||
-                    resolveWhatsappCenter(project).mainPhone ||
-                    '6281234567890';
-                  const digits = normalizeWhatsappNumber(rawPhone);
-                  const msg = buildDirectWaOrderMessage({
-                    template:
-                      block.content.actionOrderMessage ||
-                      ucSynced.linkedOrderBtn?.waMessageTemplate,
-                    orderTypeLabel: ucSynced.linkedOrderBtn?.label || ucSynced.label,
-                    productTitle: uc.name,
-                    productPrice: uc.price,
-                    storeName: globalCartCheckout.storeName?.trim() || project.title,
-                  });
-                  const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
-                  const numericPrice = Number(String(uc.price || '').replace(/[^\d]/g, '')) || undefined;
-                  recordPreviewWaClick(`${ucSynced.label} · ${uc.name}`, waHref, numericPrice);
-                  const a = document.createElement('a');
-                  a.href = waHref;
-                  a.target = '_blank';
-                  a.rel = 'noopener noreferrer';
-                  a.click();
-                  return;
-                }
-                addToCart(block.id, ucCatalogItem, '', 1);
-              };
-              if (ucQty > 0 && ucSynced.destination !== 'direct_wa') {
-                return (
-                  <div
-                    style={{ borderColor: ucSynced.bgColor }}
-                    className="inline-flex items-center gap-1 rounded-full border bg-white px-1 py-0.5 shadow-xs"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => updateCartQty(`${block.id}::${uc.itemId}::`, -1)}
-                      className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"
-                    >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <span className="text-xs font-bold min-w-[18px] text-center tabular-nums">
-                      {ucQty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={triggerUniversalCartAction}
-                      style={{ backgroundColor: ucSynced.bgColor, color: ucSynced.textColor }}
-                      className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
+        {(uc && ucCatalogItem) || hasStandalonePe ? (() => {
+          const ucPeVis = resolveProductElementsVisibility(block.content, block.type);
+          const ucPeData = resolveProductElementData(
+            {
+              title: uc?.name || block.content.universalCartName || block.content.text,
+              price: uc?.price || block.content.universalCartPrice,
+              image: uc?.image || block.content.universalCartImage || block.content.src,
+              unitSold: uc?.unitSold,
+            },
+            block.content,
+            ucPeVis
+          );
+          const ucPeTypo = resolveProductTypography(effStyle, block.content, project.theme);
+          const ucPeKey = `uc_${block.id}`;
+          const ucSelectedVar = peVariantMap[ucPeKey] || ucPeData.variants[0] || '';
+          const ucPreQty = peQtyMap[ucPeKey] ?? 1;
+          const ucLiked = Boolean(peLikedMap[ucPeKey]);
+
+          if (!uc || !ucCatalogItem) {
+            return (
+              <div
+                data-universal-product-meta="1"
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  ...(shouldFrameUnifiedCard
+                    ? { borderTopColor: unifiedDividerColor }
+                    : { width: `${effStyle.widthPercent}%` }),
+                  ...ucPeTypo.container,
+                }}
+                className={`${
+                  shouldFrameUnifiedCard
+                    ? 'px-3.5 py-2.5 border-t'
+                    : 'mx-auto -mt-1 mb-2 px-2.5 py-2 rounded-b-xl border border-t-0 border-black/10 shadow-xs'
+                } bg-white/95 text-[#0F172A] space-y-1.5`}
+              >
+                {ucPeVis.title && ucPeData.title && block.type !== 'text' && (
+                  <div style={ucPeTypo.title} className="text-xs font-bold leading-snug">
+                    {ucPeData.title}
                   </div>
-                );
-              }
-              const ucHasPad = ucSynced.paddingX !== undefined || ucSynced.paddingY !== undefined;
-              const ucBtnStyle: React.CSSProperties = {
-                backgroundColor: ucSynced.bgColor,
-                color: ucSynced.textColor,
-                ...(ucSynced.iconOnly
-                  ? ucHasPad
-                    ? {
-                        paddingLeft: ucSynced.paddingX ?? 10,
-                        paddingRight: ucSynced.paddingX ?? 10,
-                        paddingTop: ucSynced.paddingY ?? 10,
-                        paddingBottom: ucSynced.paddingY ?? 10,
-                      }
-                    : { width: 34, height: 34, padding: 0 }
-                  : {
-                      paddingLeft: ucSynced.paddingX ?? 12,
-                      paddingRight: ucSynced.paddingX ?? 12,
-                      paddingTop: ucSynced.paddingY ?? 6,
-                      paddingBottom: ucSynced.paddingY ?? 6,
-                    }),
-              };
-              return (
-                <button
-                  type="button"
-                  aria-label={ucSynced.label}
-                  onClick={triggerUniversalCartAction}
-                  style={ucBtnStyle}
-                  className="inline-flex items-center justify-center gap-1 rounded-full text-xs font-bold shadow-xs cursor-pointer"
-                >
-                  {ucSynced.icon !== 'none' && (
-                    <OrderButtonIcon
-                      icon={ucSynced.icon}
-                      className="w-3.5 h-3.5 shrink-0"
-                      style={{ color: ucSynced.iconColor }}
-                    />
+                )}
+                {ucPeVis.price && ucPeData.price && (
+                  <div
+                    style={{ color: project.theme.accentColor, ...ucPeTypo.price }}
+                    className="text-xs font-extrabold tabular-nums"
+                  >
+                    {ucPeData.price}
+                  </div>
+                )}
+                <ProductMetaSupplement
+                  vis={ucPeVis}
+                  data={ucPeData}
+                  typo={ucPeTypo}
+                  accentColor={project.theme.accentColor}
+                  compact
+                  selectedVariant={ucSelectedVar}
+                  onSelectVariant={(v) => setPeVariantMap((p) => ({ ...p, [ucPeKey]: v }))}
+                  quantity={ucPreQty}
+                  onChangeQuantity={(q) => setPeQtyMap((p) => ({ ...p, [ucPeKey]: q }))}
+                  isWishlisted={ucLiked}
+                  onToggleWishlist={() =>
+                    setPeLikedMap((p) => ({ ...p, [ucPeKey]: !p[ucPeKey] }))
+                  }
+                />
+              </div>
+            );
+          }
+
+          return (
+            <div
+              data-universal-cart-box="1"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                ...(shouldFrameUnifiedCard
+                  ? { borderTopColor: unifiedDividerColor }
+                  : { width: `${effStyle.widthPercent}%` }),
+                ...ucPeTypo.container,
+              }}
+              className={`${
+                shouldFrameUnifiedCard
+                  ? 'px-3.5 py-2.5 border-t'
+                  : 'mx-auto -mt-1 mb-2 px-2.5 py-2 rounded-b-xl border border-t-0 border-black/10 shadow-xs'
+              } bg-white/95 text-[#0F172A] space-y-1.5`}
+            >
+              <ProductMetaSupplement
+                vis={ucPeVis}
+                data={ucPeData}
+                typo={ucPeTypo}
+                accentColor={uc.accentColor}
+                compact
+                skip={{ rating: Boolean(uc.showUnitSold && !ucPeData.ratingText) }}
+                selectedVariant={ucSelectedVar}
+                onSelectVariant={(v) => setPeVariantMap((p) => ({ ...p, [ucPeKey]: v }))}
+                quantity={ucPreQty}
+                onChangeQuantity={(q) => setPeQtyMap((p) => ({ ...p, [ucPeKey]: q }))}
+                isWishlisted={ucLiked}
+                onToggleWishlist={() =>
+                  setPeLikedMap((p) => ({ ...p, [ucPeKey]: !p[ucPeKey] }))
+                }
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 text-left">
+                  {ucPeVis.price && (
+                    <div
+                      className="text-xs font-extrabold tabular-nums"
+                      style={{ color: uc.accentColor, ...ucPeTypo.price }}
+                    >
+                      {uc.price}
+                    </div>
                   )}
-                  {!ucSynced.iconOnly && <span>{ucSynced.label}</span>}
-                </button>
-              );
-            })()}
-          </div>
-        )}
+                  {uc.showUnitSold && ucPeVis.rating && (
+                    <div style={ucPeTypo.meta} className="text-[10px] text-slate-500 tabular-nums">
+                      {uc.unitSold} terjual
+                    </div>
+                  )}
+                </div>
+                {ucPeVis.cta &&
+                  (() => {
+                    const ucSynced = resolveStandaloneToolButtonStyle({
+                      blockId: block.id,
+                      blockOrderButtonId: block.content.actionOrderButtonId,
+                      cartCheckout: globalCartCheckout,
+                      theme: project.theme,
+                      fallbackLabel: uc.buttonLabel,
+                      fallbackBg: uc.accentColor,
+                      fallbackIcon: 'shopping-cart',
+                      preferBlockBgOverCenter: Boolean(block.content.universalCartAccentColor?.trim()),
+                      blockExtraButtons: block.content.cardActionButtons?.extraButtons,
+                      blockButtonsLayout: block.content.cardActionButtons?.buttonsLayout,
+                      fallbackWaPhone: resolveWhatsappCenter(project).mainPhone,
+                    });
+                    if (!ucSynced.hasAnyVisibleButton) return null;
+                    const ucPayload: CardActionItemPayload = {
+                      id: uc.itemId,
+                      title: uc.name,
+                      price: uc.price || 'Rp 0',
+                      image: uc.image,
+                      description: block.content.text || '',
+                      variant: ucSelectedVar,
+                    };
+                    const addQty = ucPeVis.quantity ? ucPreQty : 1;
+                    const triggerUniversalCartAction = () => {
+                      if (ucSynced.destination === 'direct_wa') {
+                        const waContact = resolveItemWaContact(
+                          globalCartCheckout,
+                          block.id,
+                          resolveWhatsappCenter(project).mainPhone,
+                          block.id,
+                          ucSynced.linkedOrderBtn?.id
+                        );
+                        const rawPhone =
+                          waContact.phone?.trim() ||
+                          resolveWhatsappCenter(project).mainPhone ||
+                          '6281234567890';
+                        const digits = normalizeWhatsappNumber(rawPhone);
+                        const msg = buildDirectWaOrderMessage({
+                          template:
+                            block.content.actionOrderMessage ||
+                            ucSynced.linkedOrderBtn?.waMessageTemplate,
+                          orderTypeLabel: ucSynced.linkedOrderBtn?.label || ucSynced.label,
+                          productTitle: ucSelectedVar ? `${uc.name} (${ucSelectedVar})` : uc.name,
+                          productPrice: uc.price,
+                          storeName: globalCartCheckout.storeName?.trim() || project.title,
+                        });
+                        const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+                        const numericPrice =
+                          Number(String(uc.price || '').replace(/[^\d]/g, '')) || undefined;
+                        recordPreviewWaClick(`${ucSynced.label} · ${uc.name}`, waHref, numericPrice);
+                        const a = document.createElement('a');
+                        a.href = waHref;
+                        a.target = '_blank';
+                        a.rel = 'noopener noreferrer';
+                        a.click();
+                        return;
+                      }
+                      addToCart(block.id, ucCatalogItem, ucSelectedVar, addQty, ucSynced.linkedOrderBtn?.id);
+                    };
+                    if (ucSynced.extraButtons.some((b) => b.enabled)) {
+                      return (
+                        <StandaloneToolActionBar
+                          synced={ucSynced}
+                          activeQty={ucQty}
+                          dense
+                          inline
+                          onPrimaryClick={triggerUniversalCartAction}
+                          onIncQty={triggerUniversalCartAction}
+                          onDecQty={() =>
+                            updateCartQty(`${block.id}::${uc.itemId}::${ucSelectedVar}`, -1)
+                          }
+                          onExtraButtonClick={(btn) => executeExtraActionButton(block, ucPayload, btn)}
+                          getExtraButtonQty={(btn) => getExtraActionButtonQty(block.id, uc.itemId, btn)}
+                          onExtraButtonIncQty={(btn) => executeExtraActionButton(block, ucPayload, btn)}
+                          onExtraButtonDecQty={(btn) => decExtraActionButtonQty(block.id, uc.itemId, btn)}
+                        />
+                      );
+                    }
+                    if (ucQty > 0 && ucSynced.destination !== 'direct_wa') {
+                      return (
+                        <div
+                          style={{ borderColor: ucSynced.bgColor }}
+                          className="inline-flex items-center gap-1 rounded-full border bg-white px-1 py-0.5 shadow-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateCartQty(`${block.id}::${uc.itemId}::${ucSelectedVar}`, -1)
+                            }
+                            className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="text-xs font-bold min-w-[18px] text-center tabular-nums">
+                            {ucQty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={triggerUniversalCartAction}
+                            style={{ backgroundColor: ucSynced.bgColor, color: ucSynced.textColor }}
+                            className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    }
+                    const ucHasPad =
+                      ucSynced.paddingX !== undefined || ucSynced.paddingY !== undefined;
+                    const ucBtnStyle: React.CSSProperties = {
+                      backgroundColor: ucSynced.bgColor,
+                      color: ucSynced.textColor,
+                      ...(ucSynced.iconOnly
+                        ? ucHasPad
+                          ? {
+                              paddingLeft: ucSynced.paddingX ?? 10,
+                              paddingRight: ucSynced.paddingX ?? 10,
+                              paddingTop: ucSynced.paddingY ?? 10,
+                              paddingBottom: ucSynced.paddingY ?? 10,
+                            }
+                          : { width: 34, height: 34, padding: 0 }
+                        : {
+                            paddingLeft: ucSynced.paddingX ?? 12,
+                            paddingRight: ucSynced.paddingX ?? 12,
+                            paddingTop: ucSynced.paddingY ?? 6,
+                            paddingBottom: ucSynced.paddingY ?? 6,
+                          }),
+                    };
+                    return (
+                      <button
+                        type="button"
+                        aria-label={ucSynced.label}
+                        onClick={triggerUniversalCartAction}
+                        style={ucBtnStyle}
+                        className="inline-flex items-center justify-center gap-1 rounded-full text-xs font-bold shadow-xs cursor-pointer"
+                      >
+                        {ucSynced.icon !== 'none' && (
+                          <OrderButtonIcon
+                            icon={ucSynced.icon}
+                            className="w-3.5 h-3.5 shrink-0"
+                            style={{ color: ucSynced.iconColor }}
+                          />
+                        )}
+                        {!ucSynced.iconOnly && <span>{ucSynced.label}</span>}
+                      </button>
+                    );
+                  })()}
+              </div>
+            </div>
+          );
+        })() : null}
         {flowFooterTools.length > 0 && (
           <div
             data-block-footer-tools="1"
@@ -3152,21 +3420,77 @@ export function PageRuntimeRenderer({
       const isCartLinkedBtn =
         (action.type === 'order_type' || action.type === 'cart') &&
         block.content.buttonSyncCartStyle !== false;
-      const cartSync = isCartLinkedBtn
-        ? resolveStandaloneToolButtonStyle({
-            blockId: block.id,
-            blockOrderButtonId: action.orderButtonId,
-            cartCheckout: globalCartCheckout,
-            theme: project.theme,
-            fallbackLabel: block.content.label?.trim() || undefined,
-            fallbackBg: block.content.buttonBg || project.theme.accentColor,
-            fallbackTextColor: block.content.buttonText || '#FFFFFF',
-            fallbackIcon: 'shopping-bag',
-            preferBlockBgOverCenter: false,
-          })
-        : null;
-      if (cartSync && !cartSync.enabled) {
+      const rawExtraButtons = block.content.cardActionButtons?.extraButtons;
+      const hasExplicitExtraBtns = Boolean(
+        rawExtraButtons && rawExtraButtons.some((b) => b.enabled !== false)
+      );
+      const cartSync =
+        isCartLinkedBtn || hasExplicitExtraBtns
+          ? resolveStandaloneToolButtonStyle({
+              blockId: block.id,
+              blockOrderButtonId: action.orderButtonId,
+              cartCheckout: globalCartCheckout,
+              theme: project.theme,
+              fallbackLabel: block.content.label?.trim() || undefined,
+              fallbackBg: block.content.buttonBg || project.theme.accentColor,
+              fallbackTextColor: block.content.buttonText || '#FFFFFF',
+              fallbackIcon: 'shopping-bag',
+              preferBlockBgOverCenter: !isCartLinkedBtn,
+              blockExtraButtons: rawExtraButtons,
+              blockButtonsLayout: block.content.cardActionButtons?.buttonsLayout,
+              fallbackWaPhone: resolveWhatsappCenter(project).mainPhone,
+            })
+          : null;
+      if (cartSync && !cartSync.hasAnyVisibleButton) {
         return null;
+      }
+      if (cartSync && cartSync.extraButtons.some((b) => b.enabled)) {
+        const btnItemId = `btn_${block.id}`;
+        const btnPayload: CardActionItemPayload = {
+          id: btnItemId,
+          title:
+            block.content.universalCartName?.trim() ||
+            block.content.label?.trim() ||
+            'Produk Pilihan',
+          price: block.content.universalCartPrice?.trim() || 'Rp 0',
+          url: action.url || '',
+        };
+        const btnPrimaryQty = cart.reduce(
+          (sum, entry) =>
+            entry.blockId === block.id &&
+            entry.itemId === btnItemId &&
+            (!cartSync.linkedOrderBtn?.id || entry.orderButtonId === cartSync.linkedOrderBtn.id)
+              ? sum + entry.qty
+              : sum,
+          0
+        );
+        return (
+          <div key={block.id} style={style}>
+            <StandaloneToolActionBar
+              synced={cartSync}
+              activeQty={btnPrimaryQty}
+              onPrimaryClick={() => {
+                if (action.type !== 'none') triggerUniversalBlockAction(block);
+              }}
+              onIncQty={() => {
+                if (action.type !== 'none') triggerUniversalBlockAction(block);
+              }}
+              onDecQty={() => {
+                const match = cart.find(
+                  (e) =>
+                    e.blockId === block.id &&
+                    e.itemId === btnItemId &&
+                    (!cartSync.linkedOrderBtn?.id || e.orderButtonId === cartSync.linkedOrderBtn.id)
+                );
+                if (match) updateCartQty(match.key, -1);
+              }}
+              onExtraButtonClick={(btn) => executeExtraActionButton(block, btnPayload, btn)}
+              getExtraButtonQty={(btn) => getExtraActionButtonQty(block.id, btnItemId, btn)}
+              onExtraButtonIncQty={(btn) => executeExtraActionButton(block, btnPayload, btn)}
+              onExtraButtonDecQty={(btn) => decExtraActionButtonQty(block.id, btnItemId, btn)}
+            />
+          </div>
+        );
       }
       const btnLabel =
         cartSync && (cartSync.hasCustomItemStyle || !block.content.label?.trim())
@@ -3733,30 +4057,12 @@ export function PageRuntimeRenderer({
       const layout = project.advanceOptions.blockLayout;
       const showSold = project.advanceOptions.showUnitSold;
       const detailEnabled = block.content.catalogDetailEnabled ?? true;
-      const cartEnabled = block.content.catalogCartEnabled ?? true;
-      const cartBtn = resolveCartButtonMetrics(block.content.catalogCartButtonSize);
-
-      const handleQuickAdd = (e: React.MouseEvent, item: CatalogItem) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const defaultVar = parseVariants(item.variants)[0] ?? '';
-        addToCart(block.id, item, defaultVar, 1);
-      };
-
-      const renderBadge = (item: CatalogItem) =>
-        item.badge?.trim() ? (
-          <span
-            className="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold text-white"
-            style={{ backgroundColor: project.theme.accentColor }}
-          >
-            {item.badge.trim()}
-          </span>
-        ) : null;
+      const peTypo = resolveProductTypography(s, block.content, project.theme);
 
       return (
         <div
           key={block.id}
-          style={style}
+          style={{ ...style, ...peTypo.container }}
           className={
             layout === 'grid'
               ? 'grid grid-cols-2 gap-2.5 text-left'
@@ -3764,7 +4070,22 @@ export function PageRuntimeRenderer({
           }
         >
           {(block.content.catalogItems ?? []).map((item) => {
-            const soldText = showSold ? ` · ${item.unitSold} terjual` : '';
+            const peVis = resolveProductElementsVisibility(block.content, 'catalog', {
+              showUnitSold: showSold,
+              hasItemData: {
+                comparePrice: Boolean(item.comparePrice?.trim()),
+                promoBadge: Boolean(item.promoBadge?.trim() || item.badge?.trim()),
+                stock: Boolean(item.stockText?.trim()),
+                shipping: Boolean(item.shippingText?.trim()),
+                rating: Boolean(item.rating?.trim() || item.reviewCountText?.trim()),
+              },
+            });
+            const peData = resolveProductElementData(item, block.content, peVis);
+            const itemStateKey = `${block.id}::${item.id}`;
+            const selectedVar = peVariantMap[itemStateKey] || peData.variants[0] || parseVariants(item.variants)[0] || '';
+            const preQty = peQtyMap[itemStateKey] ?? 1;
+            const liked = Boolean(peLikedMap[itemStateKey]);
+            const soldText = showSold && peVis.rating ? ` · ${item.unitSold} terjual` : '';
             const fit = item.imageObjectFit ?? 'cover';
             const ratio = item.imageAspectRatio;
             const catalogZoom =
@@ -3797,33 +4118,56 @@ export function PageRuntimeRenderer({
               legacyPrimaryLabel: itemBtnStyle?.label?.trim() || item.ctaLabel || '+ Keranjang',
               itemStyleOverride: itemBtnStyle,
             });
-            const defaultVar = parseVariants(item.variants)[0] ?? '';
-            const itemQty = cart.reduce(
-              (sum, entry) =>
-                entry.blockId === block.id && entry.itemId === item.id ? sum + entry.qty : sum,
-              0
-            );
+            const primaryOrderId = itemButtons.primary.orderButton?.id;
+            const itemQty = cart.reduce((sum, entry) => {
+              if (entry.blockId !== block.id || entry.itemId !== item.id) return sum;
+              if (primaryOrderId && entry.orderButtonId) {
+                return entry.orderButtonId === primaryOrderId ? sum + entry.qty : sum;
+              }
+              return entry.key.includes('@@') ? sum : sum + entry.qty;
+            }, 0);
             const itemPayload: CardActionItemPayload = {
               id: item.id,
               title: item.title,
               price: item.price || 'Rp 0',
               image: item.image,
               description: item.description || item.subtitle,
-              variant: defaultVar,
+              variant: selectedVar,
               url: item.url,
             };
-            const triggerPrimary = () =>
+            const effectiveAddQty = peVis.quantity ? preQty : 1;
+            const triggerPrimary = () => {
+              if (itemButtons.primary.destination === 'loop_pesanan' && effectiveAddQty > 1) {
+                addToCart(block.id, item, selectedVar, effectiveAddQty, itemButtons.primary.orderButton?.id);
+                return;
+              }
               handleUnifiedCardPrimaryAction(block, { item: itemPayload, buttons: itemButtons });
+            };
             const triggerSecondary = () =>
               handleUnifiedCardSecondaryAction(block, { item: itemPayload, buttons: itemButtons });
-            const triggerInc = () => addToCart(block.id, item, defaultVar, 1, itemButtons.primary.orderButton?.id);
+            const triggerExtra = (btn: ResolvedExtraCardActionSpec) =>
+              executeExtraActionButton(block, itemPayload, btn);
+            const getExtraQty = (btn: ResolvedExtraCardActionSpec) =>
+              getExtraActionButtonQty(block.id, item.id, btn);
+            const incExtraQty = (btn: ResolvedExtraCardActionSpec) =>
+              executeExtraActionButton(block, itemPayload, btn);
+            const decExtraQty = (btn: ResolvedExtraCardActionSpec) =>
+              decExtraActionButtonQty(block.id, item.id, btn);
+            const triggerInc = () =>
+              addToCart(block.id, item, selectedVar, 1, itemButtons.primary.orderButton?.id);
             const triggerDec = () => {
-              const match = cart.find((e) => e.blockId === block.id && e.itemId === item.id);
+              const match = cart.find(
+                (e) =>
+                  e.blockId === block.id &&
+                  e.itemId === item.id &&
+                  (primaryOrderId && e.orderButtonId
+                    ? e.orderButtonId === primaryOrderId
+                    : !e.key.includes('@@'))
+              );
               if (match) updateCartQty(match.key, -1);
             };
             const showCatalogBar =
-              !itemButtons.isCardClickMode &&
-              (itemButtons.primary.enabled || itemButtons.secondary.enabled);
+              peVis.cta && !itemButtons.isCardClickMode && itemButtons.hasVisibleButtons;
             const handleCardSurfaceClick = () => {
               if (itemButtons.isCardClickMode) {
                 triggerPrimary();
@@ -3833,34 +4177,93 @@ export function PageRuntimeRenderer({
             };
             const isCardClickable = itemButtons.isCardClickMode || detailEnabled;
 
+            const badgeText = peData.promoBadge || item.badge?.trim() || '';
+            const badgeNode =
+              peVis.promoBadge && badgeText ? (
+                <span
+                  className="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold text-white"
+                  style={{ backgroundColor: project.theme.accentColor, ...peTypo.promoBadge }}
+                >
+                  {badgeText}
+                </span>
+              ) : null;
+
+            const renderCatalogMeta = (opts: {
+              skipPromo?: boolean;
+              skipWishlist?: boolean;
+              skipDescription?: boolean;
+            }) => (
+              <ProductMetaSupplement
+                vis={peVis}
+                data={peData}
+                typo={peTypo}
+                accentColor={project.theme.accentColor}
+                compact
+                skip={{
+                  promoBadge: opts.skipPromo,
+                  wishlist: opts.skipWishlist,
+                  description: opts.skipDescription,
+                  rating: Boolean(soldText && !peData.ratingText),
+                }}
+                selectedVariant={selectedVar}
+                onSelectVariant={(v) => setPeVariantMap((p) => ({ ...p, [itemStateKey]: v }))}
+                quantity={preQty}
+                onChangeQuantity={(q) => setPeQtyMap((p) => ({ ...p, [itemStateKey]: q }))}
+                isWishlisted={liked}
+                onToggleWishlist={() =>
+                  setPeLikedMap((p) => ({ ...p, [itemStateKey]: !p[itemStateKey] }))
+                }
+              />
+            );
+
             if (layout === 'grid') {
               const cardContent = (
                 <>
-                  {renderBadge(item) && (
-                    <div className="absolute top-2 left-2 z-10">{renderBadge(item)}</div>
+                  {badgeNode && (
+                    <div className="absolute top-2 left-2 z-10">{badgeNode}</div>
                   )}
-                  <div
-                    style={frameRatioStyle('1/1')}
-                    className="w-full bg-slate-100 overflow-hidden"
-                  >
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      referrerPolicy="no-referrer"
-                      style={thumbImgStyle}
-                      className="w-full h-full block"
+                  {peVis.media && (
+                    <ProductWishlistIconOverlay
+                      vis={peVis}
+                      isWishlisted={liked}
+                      onToggleWishlist={() =>
+                        setPeLikedMap((p) => ({ ...p, [itemStateKey]: !p[itemStateKey] }))
+                      }
+                      compact
+                      position="top-right"
                     />
-                  </div>
+                  )}
+                  {peVis.media && (
+                    <div
+                      style={frameRatioStyle('1/1')}
+                      className="w-full bg-slate-100 overflow-hidden"
+                    >
+                      <img
+                        src={item.image}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        style={thumbImgStyle}
+                        className="w-full h-full block"
+                      />
+                    </div>
+                  )}
                   <div className="p-2.5 space-y-1.5 flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="text-xs font-bold line-clamp-2">{item.title}</div>
-                      <div
-                        className="text-[11px] font-semibold tabular-nums mt-0.5"
-                        style={{ color: project.theme.accentColor }}
-                      >
-                        {item.price}
-                        <span className="opacity-70 font-normal">{soldText}</span>
-                      </div>
+                    <div className="space-y-1">
+                      {peVis.title && (
+                        <div style={peTypo.title} className="text-xs font-bold line-clamp-2">
+                          {item.title}
+                        </div>
+                      )}
+                      {peVis.price && (
+                        <div
+                          className="text-[11px] font-semibold tabular-nums mt-0.5"
+                          style={{ color: project.theme.accentColor, ...peTypo.price }}
+                        >
+                          {item.price}
+                          <span className="opacity-70 font-normal">{soldText}</span>
+                        </div>
+                      )}
+                      {renderCatalogMeta({ skipPromo: Boolean(badgeNode), skipWishlist: peVis.media })}
                     </div>
                     {showCatalogBar && (
                       <UnifiedCardActionBar
@@ -3872,6 +4275,10 @@ export function PageRuntimeRenderer({
                         onIncrement={triggerInc}
                         onDecrement={triggerDec}
                         onSecondaryClick={triggerSecondary}
+                        onExtraButtonClick={triggerExtra}
+                        getExtraButtonQty={getExtraQty}
+                        onExtraButtonIncQty={incExtraQty}
+                        onExtraButtonDecQty={decExtraQty}
                       />
                     )}
                   </div>
@@ -3922,28 +4329,48 @@ export function PageRuntimeRenderer({
             if (layout === 'large-image') {
               const largeContent = (
                 <>
-                  {renderBadge(item) && (
-                    <div className="absolute top-2.5 left-2.5 z-10">{renderBadge(item)}</div>
+                  {badgeNode && (
+                    <div className="absolute top-2.5 left-2.5 z-10">{badgeNode}</div>
                   )}
-                  <div
-                    style={frameRatioStyle('16/10')}
-                    className="w-full bg-slate-100 overflow-hidden"
-                  >
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      referrerPolicy="no-referrer"
-                      style={thumbImgStyle}
-                      className="w-full h-full block"
+                  {peVis.media && (
+                    <ProductWishlistIconOverlay
+                      vis={peVis}
+                      isWishlisted={liked}
+                      onToggleWishlist={() =>
+                        setPeLikedMap((p) => ({ ...p, [itemStateKey]: !p[itemStateKey] }))
+                      }
+                      compact
+                      position="top-right"
                     />
-                  </div>
+                  )}
+                  {peVis.media && (
+                    <div
+                      style={frameRatioStyle('16/10')}
+                      className="w-full bg-slate-100 overflow-hidden"
+                    >
+                      <img
+                        src={item.image}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        style={thumbImgStyle}
+                        className="w-full h-full block"
+                      />
+                    </div>
+                  )}
                   <div className="p-3 space-y-2">
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold truncate">{item.title}</div>
-                      <div className="text-[11px] opacity-75 tabular-nums">
-                        {item.price}
-                        {soldText}
-                      </div>
+                    <div className="min-w-0 space-y-1">
+                      {peVis.title && (
+                        <div style={peTypo.title} className="text-xs font-bold truncate">
+                          {item.title}
+                        </div>
+                      )}
+                      {peVis.price && (
+                        <div style={peTypo.price} className="text-[11px] opacity-75 tabular-nums">
+                          {item.price}
+                          {soldText}
+                        </div>
+                      )}
+                      {renderCatalogMeta({ skipPromo: Boolean(badgeNode), skipWishlist: peVis.media })}
                     </div>
                     {showCatalogBar && (
                       <UnifiedCardActionBar
@@ -3955,6 +4382,10 @@ export function PageRuntimeRenderer({
                         onIncrement={triggerInc}
                         onDecrement={triggerDec}
                         onSecondaryClick={triggerSecondary}
+                        onExtraButtonClick={triggerExtra}
+                        getExtraButtonQty={getExtraQty}
+                        onExtraButtonIncQty={incExtraQty}
+                        onExtraButtonDecQty={decExtraQty}
                       />
                     )}
                   </div>
@@ -4023,31 +4454,40 @@ export function PageRuntimeRenderer({
                         : undefined
                     }
                   >
-                    <div
-                      style={frameRatioStyle()}
-                      className={
-                        ratio && ratio !== 'auto'
-                          ? 'w-14 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
-                          : 'w-12 h-12 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
-                      }
-                    >
-                      <img
-                        src={item.image}
-                        alt={item.title}
-                        referrerPolicy="no-referrer"
-                        style={thumbImgStyle}
-                        className="w-full h-full block"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      {renderBadge(item) && <div className="mb-0.5">{renderBadge(item)}</div>}
-                      <div className="text-xs font-bold truncate">{item.title}</div>
-                      <div className="text-[11px] opacity-75 tabular-nums">
-                        {item.price}
-                        {soldText}
+                    {peVis.media && (
+                      <div
+                        style={frameRatioStyle()}
+                        className={
+                          ratio && ratio !== 'auto'
+                            ? 'w-14 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
+                            : 'w-12 h-12 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
+                        }
+                      >
+                        <img
+                          src={item.image}
+                          alt={item.title}
+                          referrerPolicy="no-referrer"
+                          style={thumbImgStyle}
+                          className="w-full h-full block"
+                        />
                       </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      {badgeNode && <div className="mb-0.5">{badgeNode}</div>}
+                      {peVis.title && (
+                        <div style={peTypo.title} className="text-xs font-bold truncate">
+                          {item.title}
+                        </div>
+                      )}
+                      {peVis.price && (
+                        <div style={peTypo.price} className="text-[11px] opacity-75 tabular-nums">
+                          {item.price}
+                          {soldText}
+                        </div>
+                      )}
                     </div>
                   </div>
+                  {renderCatalogMeta({ skipPromo: Boolean(badgeNode) })}
                   {showCatalogBar && (
                     <UnifiedCardActionBar
                       buttons={itemButtons}
@@ -4058,6 +4498,10 @@ export function PageRuntimeRenderer({
                       onIncrement={triggerInc}
                       onDecrement={triggerDec}
                       onSecondaryClick={triggerSecondary}
+                      onExtraButtonClick={triggerExtra}
+                      getExtraButtonQty={getExtraQty}
+                      onExtraButtonIncQty={incExtraQty}
+                      onExtraButtonDecQty={decExtraQty}
                     />
                   )}
                 </div>
@@ -4066,9 +4510,11 @@ export function PageRuntimeRenderer({
 
             // default layout
             const catPos = itemButtons.buttonPosition;
+            const catHasExtras = itemButtons.extraButtons.some((b) => b.enabled);
             const catSingleInline =
               showCatalogBar &&
               !itemButtons.secondary.enabled &&
+              !catHasExtras &&
               (itemButtons.layout === 'compact' ||
                 Boolean(itemButtons.primary.iconOnly) ||
                 catPos === 'middle-right' ||
@@ -4077,26 +4523,36 @@ export function PageRuntimeRenderer({
             const defaultBody = (
               <div className="w-full space-y-2">
                 <div className="flex items-center gap-3">
-                  <div
-                    style={frameRatioStyle()}
-                    className={
-                      ratio && ratio !== 'auto'
-                        ? 'w-16 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
-                        : 'w-14 h-14 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
-                    }
-                  >
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      referrerPolicy="no-referrer"
-                      style={thumbImgStyle}
-                      className="w-full h-full block"
-                    />
-                  </div>
+                  {peVis.media && (
+                    <div
+                      style={frameRatioStyle()}
+                      className={
+                        ratio && ratio !== 'auto'
+                          ? 'w-16 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
+                          : 'w-14 h-14 rounded-lg bg-slate-100 shrink-0 overflow-hidden'
+                      }
+                    >
+                      <img
+                        src={item.image}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        style={thumbImgStyle}
+                        className="w-full h-full block"
+                      />
+                    </div>
+                  )}
                   <div className="min-w-0 flex-1">
-                    {renderBadge(item) && <div className="mb-0.5">{renderBadge(item)}</div>}
-                    <div className="text-xs font-bold truncate">{item.title}</div>
-                    <div className="text-[11px] opacity-70 truncate">{item.subtitle}</div>
+                    {badgeNode && <div className="mb-0.5">{badgeNode}</div>}
+                    {peVis.title && (
+                      <div style={peTypo.title} className="text-xs font-bold truncate">
+                        {item.title}
+                      </div>
+                    )}
+                    {peVis.description && item.subtitle && (
+                      <div style={peTypo.description} className="text-[11px] opacity-70 truncate">
+                        {item.subtitle}
+                      </div>
+                    )}
                     <div
                       className={`mt-1 ${
                         catSingleInline ? 'flex items-center justify-between gap-2' : ''
@@ -4113,15 +4569,21 @@ export function PageRuntimeRenderer({
                           onIncrement={triggerInc}
                           onDecrement={triggerDec}
                           onSecondaryClick={triggerSecondary}
+                          onExtraButtonClick={triggerExtra}
+                          getExtraButtonQty={getExtraQty}
+                          onExtraButtonIncQty={incExtraQty}
+                          onExtraButtonDecQty={decExtraQty}
                         />
                       )}
-                      <div
-                        className="text-[11px] font-semibold tabular-nums truncate"
-                        style={{ color: project.theme.accentColor }}
-                      >
-                        {item.price}
-                        <span className="opacity-70 font-normal">{soldText}</span>
-                      </div>
+                      {peVis.price && (
+                        <div
+                          className="text-[11px] font-semibold tabular-nums truncate"
+                          style={{ color: project.theme.accentColor, ...peTypo.price }}
+                        >
+                          {item.price}
+                          <span className="opacity-70 font-normal">{soldText}</span>
+                        </div>
+                      )}
                       {catSingleInline && catPos !== 'middle-left' && (
                         <UnifiedCardActionBar
                           buttons={itemButtons}
@@ -4133,11 +4595,19 @@ export function PageRuntimeRenderer({
                           onIncrement={triggerInc}
                           onDecrement={triggerDec}
                           onSecondaryClick={triggerSecondary}
+                          onExtraButtonClick={triggerExtra}
+                          getExtraButtonQty={getExtraQty}
+                          onExtraButtonIncQty={incExtraQty}
+                          onExtraButtonDecQty={decExtraQty}
                         />
                       )}
                     </div>
                   </div>
                 </div>
+                {renderCatalogMeta({
+                  skipPromo: Boolean(badgeNode),
+                  skipDescription: Boolean(item.subtitle),
+                })}
                 {showCatalogBar && !catSingleInline && (
                   <UnifiedCardActionBar
                     buttons={itemButtons}
@@ -4148,6 +4618,10 @@ export function PageRuntimeRenderer({
                     onIncrement={triggerInc}
                     onDecrement={triggerDec}
                     onSecondaryClick={triggerSecondary}
+                    onExtraButtonClick={triggerExtra}
+                    getExtraButtonQty={getExtraQty}
+                    onExtraButtonIncQty={incExtraQty}
+                    onExtraButtonDecQty={decExtraQty}
                   />
                 )}
               </div>
@@ -4368,6 +4842,7 @@ export function PageRuntimeRenderer({
           <TrainingCatalogCard
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             borderRadius={s.borderRadius}
             cardBg={project.theme.cardBg}
             borderColor={project.theme.borderColor}
@@ -4514,6 +4989,7 @@ export function PageRuntimeRenderer({
           <FnbHeroSlider
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={project.theme}
             cartCheckout={globalCartCheckout}
             fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
@@ -4574,6 +5050,7 @@ export function PageRuntimeRenderer({
           <CulinarySpinSlider
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={project.theme}
             cartCheckout={globalCartCheckout}
             fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
@@ -4634,6 +5111,7 @@ export function PageRuntimeRenderer({
           <FloatingProductStudio
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={project.theme}
             cartCheckout={globalCartCheckout}
             fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
@@ -4700,6 +5178,7 @@ export function PageRuntimeRenderer({
           <InteractiveBoxShowcase
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={project.theme}
             cartCheckout={globalCartCheckout}
             fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
@@ -4757,6 +5236,7 @@ export function PageRuntimeRenderer({
           <OrbitMenuShowcase
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={project.theme}
             cartCheckout={globalCartCheckout}
             fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
@@ -4822,6 +5302,7 @@ export function PageRuntimeRenderer({
           <ProductBoxReveal
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={project.theme}
             cartCheckout={globalCartCheckout}
             fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
@@ -4874,6 +5355,7 @@ export function PageRuntimeRenderer({
           <MixRasaConfigurator
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={project.theme}
             cartCheckout={globalCartCheckout}
             fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
@@ -4923,6 +5405,7 @@ export function PageRuntimeRenderer({
           <SlideMixRasaBlock
             blockId={block.id}
             content={block.content}
+            blockStyle={s}
             theme={project.theme}
             cartCheckout={globalCartCheckout}
             fallbackWaNumber={resolveWhatsappCenter(project).mainPhone}
@@ -4985,8 +5468,18 @@ export function PageRuntimeRenderer({
         fallbackBg: block.content.cartAccentColor?.trim() || undefined,
         fallbackIcon: 'shopping-bag',
         preferBlockBgOverCenter: Boolean(block.content.cartAccentColor?.trim()),
+        blockExtraButtons: block.content.cardActionButtons?.extraButtons,
+        blockButtonsLayout: block.content.cardActionButtons?.buttonsLayout,
+        fallbackWaPhone: resolveWhatsappCenter(project).mainPhone,
       });
       const linkedOrderBtn = synced.linkedOrderBtn;
+      const primaryCartQty = cart.reduce((sum, entry) => {
+        if (entry.blockId !== block.id || entry.itemId !== itemId) return sum;
+        if (linkedOrderBtn?.id && entry.orderButtonId) {
+          return entry.orderButtonId === linkedOrderBtn.id ? sum + entry.qty : sum;
+        }
+        return entry.key.includes('@@') ? sum : sum + entry.qty;
+      }, 0);
       const accent = synced.bgColor;
       const showInfo = block.content.cartShowProductInfo !== false;
       const hasProductSpec = Boolean(block.content.cartProductName?.trim());
@@ -5068,9 +5561,18 @@ export function PageRuntimeRenderer({
           ? 'justify-end'
           : 'justify-center';
 
+      const hasExtraCartBtns = synced.extraButtons.some((b) => b.enabled);
+      const cartBtnPayload: CardActionItemPayload = {
+        id: itemId,
+        title: prodName,
+        price: prodPrice,
+        description: prodDesc,
+        image: block.content.cartProductImage || '',
+      };
+
       return (
         <div key={block.id} style={style}>
-          <div className="flex items-center justify-between gap-2.5 text-left">
+          <div className={hasExtraCartBtns && showInfo ? 'space-y-2.5 text-left' : 'flex items-center justify-between gap-2.5 text-left'}>
             {showInfo && (
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 {block.content.cartProductImage && (
@@ -5097,7 +5599,31 @@ export function PageRuntimeRenderer({
                 </div>
               </div>
             )}
-            {synced.enabled && (
+            {synced.hasAnyVisibleButton && hasExtraCartBtns ? (
+              <div className="w-full">
+                <StandaloneToolActionBar
+                  synced={synced}
+                  activeQty={primaryCartQty}
+                  onPrimaryClick={triggerCartButtonAction}
+                  onIncQty={triggerCartButtonAction}
+                  onDecQty={() => {
+                    const match = cart.find(
+                      (e) =>
+                        e.blockId === block.id &&
+                        e.itemId === itemId &&
+                        (linkedOrderBtn?.id && e.orderButtonId
+                          ? e.orderButtonId === linkedOrderBtn.id
+                          : !e.key.includes('@@'))
+                    );
+                    if (match) updateCartQty(match.key, -1);
+                  }}
+                  onExtraButtonClick={(btn) => executeExtraActionButton(block, cartBtnPayload, btn)}
+                  getExtraButtonQty={(btn) => getExtraActionButtonQty(block.id, itemId, btn)}
+                  onExtraButtonIncQty={(btn) => executeExtraActionButton(block, cartBtnPayload, btn)}
+                  onExtraButtonDecQty={(btn) => decExtraActionButtonQty(block.id, itemId, btn)}
+                />
+              </div>
+            ) : synced.enabled ? (
               <div
                 className={`shrink-0 flex items-center ${
                   !showInfo ? `w-full ${standaloneJustify}` : ''
@@ -5150,7 +5676,7 @@ export function PageRuntimeRenderer({
                   </button>
                 )}
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       );
@@ -5204,6 +5730,31 @@ export function PageRuntimeRenderer({
               setSubPage({ type: 'consult', block: blk });
               scrollToTop();
             }}
+            onExtraButtonClick={(btn) => {
+              const cItemId = `cs_${block.id}`;
+              executeExtraActionButton(
+                block,
+                {
+                  id: cItemId,
+                  title: block.content.consultButtonLabel?.trim() || block.label || 'Konsultasi',
+                  price: 'Rp 0',
+                },
+                btn
+              );
+            }}
+            getExtraButtonQty={(btn) => getExtraActionButtonQty(block.id, `cs_${block.id}`, btn)}
+            onExtraButtonIncQty={(btn) =>
+              executeExtraActionButton(
+                block,
+                {
+                  id: `cs_${block.id}`,
+                  title: block.content.consultButtonLabel?.trim() || block.label || 'Konsultasi',
+                  price: 'Rp 0',
+                },
+                btn
+              )
+            }
+            onExtraButtonDecQty={(btn) => decExtraActionButtonQty(block.id, `cs_${block.id}`, btn)}
           />
         </div>
       );
@@ -5478,11 +6029,13 @@ export function PageRuntimeRenderer({
         entry.itemId && entry.itemId !== entry.blockId
           ? `${entry.blockId}::${entry.itemId}`
           : entry.blockId;
-      const resolvedBtn = resolveItemOrderButton(
-        globalCartCheckout,
-        itemKey,
-        blk?.content.cardActionButtons?.orderButtonId
-      );
+      const resolvedBtn = entry.orderButtonId
+        ? resolveBlockOrderButton(globalCartCheckout, entry.orderButtonId)
+        : resolveItemOrderButton(
+            globalCartCheckout,
+            itemKey,
+            blk?.content.cardActionButtons?.orderButtonId
+          );
       const bucketBtn =
         (resolvedBtn ? globalLoopOrderButtons.find((b) => b.id === resolvedBtn.id) : undefined) ??
         (resolvedBtn && resolvedBtn.destination === 'loop_pesanan' ? resolvedBtn : undefined) ??
