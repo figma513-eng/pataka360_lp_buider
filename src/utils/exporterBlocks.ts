@@ -5047,6 +5047,10 @@ ${indent}</div>`;
           : '#334155');
       const iconBoxBg =
         c.categoryIconBoxBg || (variant === 'horizontal_icon_chip' ? '#F3F5F9' : '#FAFAFA');
+      const activeIconBoxBg =
+        c.categoryActiveIconBoxBg || (variant === 'horizontal_icon_chip' ? 'transparent' : '#FFFFFF');
+      const equalCardWidth = Boolean(c.categoryEqualCardWidth);
+      const labelLines: 1 | 2 = c.categoryLabelLines === 2 ? 2 : 1;
       const radius =
         c.categoryRadius ??
         (variant === 'vertical_icon_card'
@@ -5062,6 +5066,24 @@ ${indent}</div>`;
       const padY = Math.max(4, Math.min(18, c.categoryButtonPaddingY ?? 8));
       const gap = Math.max(4, Math.min(20, c.categoryGap ?? (variant === 'pill' ? 8 : 10)));
       const weight = block.style.fontWeightCss || '700';
+      const longestLabelChars = items.reduce(
+        (max, it) => Math.max(max, (it.label || '').trim().length),
+        0
+      );
+      const uniformVerticalCardWidth =
+        variant === 'vertical_icon_card' && equalCardWidth
+          ? labelLines === 2
+            ? Math.max(76, Math.min(126, Math.ceil((longestLabelChars / 2) * fontSize * 0.68) + 24))
+            : Math.max(74, Math.min(180, Math.ceil(longestLabelChars * fontSize * 0.62) + 22))
+          : undefined;
+      const uniformHorizontalChipWidth =
+        variant === 'horizontal_icon_chip' && equalCardWidth
+          ? labelLines === 2
+            ? Math.max(118, Math.min(185, Math.ceil((longestLabelChars / 2) * fontSize * 0.68) + 68))
+            : Math.max(112, Math.min(240, Math.ceil(longestLabelChars * fontSize * 0.62) + 68))
+          : undefined;
+      const alignItemsCss =
+        variant !== 'pill' && (labelLines === 2 || equalCardWidth) ? 'stretch' : 'center';
       const justify =
         mode === 'horizontal'
           ? 'flex-start'
@@ -5104,21 +5126,30 @@ ${indent}</div>`;
             const btnShadow = isOn
               ? '0 6px 14px rgba(15,23,42,0.08)'
               : '0 3px 10px rgba(15,23,42,0.05)';
+            const cardWidthCss = uniformVerticalCardWidth
+              ? `width:${uniformVerticalCardWidth}px; min-width:${uniformVerticalCardWidth}px;`
+              : labelLines === 2
+              ? 'min-width:76px; max-width:104px;'
+              : 'min-width:72px;';
+            const labelWrapCss =
+              labelLines === 2
+                ? 'display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:normal; word-break:break-word; width:100%;'
+                : 'white-space:nowrap;';
             return `${indent}    <button type="button" data-cat-jump-btn="${escapeHtml(
               btn.id
             )}" data-cat-label="${escapeHtml(btn.label)}" data-cat-target="${escapeHtml(
               targetHeading
             )}" data-cat-show-all="${showAllFlag}" data-cat-target-ids="${escapeHtml(
               targetIdsJson
-            )}" style="flex-shrink:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-width:72px; padding:6px 6px 10px; border:${btnBorder}; box-shadow:${btnShadow}; cursor:pointer; font-family:inherit; border-radius:${radius}px; background-color:${
+            )}" style="flex-shrink:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; ${cardWidthCss} padding:6px 6px 10px; border:${btnBorder}; box-shadow:${btnShadow}; cursor:pointer; font-family:inherit; border-radius:${radius}px; background-color:${
               isOn ? activeBg : inactiveBg
-            }; color:${isOn ? activeText : inactiveText}; transition:all 0.16s ease;"><span data-cat-icon-box style="width:54px; height:54px; border-radius:${innerRadius}px; background-color:${
-              isOn ? '#FFFFFF' : iconBoxBg
+            }; color:${isOn ? activeText : inactiveText}; transition:all 0.16s ease;"><span data-cat-icon-box style="flex-shrink:0; width:54px; height:54px; border-radius:${innerRadius}px; background-color:${
+              isOn ? activeIconBoxBg : iconBoxBg
             }; border:${
               isOn ? '1px solid rgba(15,23,42,0.04)' : '1px solid #F1F5F9'
             }; color:${
               isOn ? '#262626' : '#A3A3A3'
-            }; display:flex; align-items:center; justify-content:center; overflow:hidden; transition:all 0.16s ease;">${iconInnerHtml}</span><span style="margin-top:8px; font-size:${fontSize}px; font-weight:${weight}; line-height:1.2; white-space:nowrap; padding:0 2px; text-align:center;">${escapeHtml(
+            }; display:flex; align-items:center; justify-content:center; overflow:hidden; transition:all 0.16s ease;">${iconInnerHtml}</span><span style="margin-top:8px; font-size:${fontSize}px; font-weight:${weight}; line-height:1.2; ${labelWrapCss} padding:0 2px; text-align:center;">${escapeHtml(
               btn.label
             )}</span></button>`;
           }
@@ -5136,21 +5167,30 @@ ${indent}</div>`;
             const btnShadow = isOn
               ? '0 3px 10px rgba(234,88,12,0.10)'
               : '0 2px 8px rgba(15,23,42,0.04)';
+            const chipWidthCss = uniformHorizontalChipWidth
+              ? `width:${uniformHorizontalChipWidth}px; min-width:${uniformHorizontalChipWidth}px;`
+              : labelLines === 2
+              ? 'max-width:176px;'
+              : '';
+            const chipLabelWrapCss =
+              labelLines === 2
+                ? 'display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:normal; word-break:break-word; text-align:left;'
+                : 'white-space:nowrap;';
             return `${indent}    <button type="button" data-cat-jump-btn="${escapeHtml(
               btn.id
             )}" data-cat-label="${escapeHtml(btn.label)}" data-cat-target="${escapeHtml(
               targetHeading
             )}" data-cat-show-all="${showAllFlag}" data-cat-target-ids="${escapeHtml(
               targetIdsJson
-            )}" style="flex-shrink:0; display:inline-flex; align-items:center; gap:9px; min-height:48px; padding:6px 14px 6px 7px; border:${btnBorder}; box-shadow:${btnShadow}; cursor:pointer; font-family:inherit; border-radius:${radius}px; background-color:${
+            )}" style="flex-shrink:0; display:inline-flex; align-items:center; gap:9px; min-height:48px; ${chipWidthCss} padding:6px 14px 6px 7px; border:${btnBorder}; box-shadow:${btnShadow}; cursor:pointer; font-family:inherit; border-radius:${radius}px; background-color:${
               isOn ? activeBg : inactiveBg
             }; color:${isOn ? activeText : inactiveText}; transition:all 0.16s ease;"><span data-cat-icon-box style="width:36px; height:36px; border-radius:${innerRadius}px; background-color:${
-              isOn ? 'transparent' : iconBoxBg
+              isOn ? activeIconBoxBg : iconBoxBg
             }; color:${
               isOn ? activeText : '#64748B'
             }; flex-shrink:0; display:flex; align-items:center; justify-content:center; overflow:hidden; transition:all 0.16s ease;">${iconInnerHtml}</span><span style="font-size:${fontSize}px; font-weight:${
               block.style.fontWeightCss || (isOn ? '700' : '600')
-            }; line-height:1.2; white-space:nowrap;">${escapeHtml(btn.label)}</span></button>`;
+            }; line-height:1.2; ${chipLabelWrapCss}">${escapeHtml(btn.label)}</span></button>`;
           }
 
           return `${indent}    <button type="button" data-cat-jump-btn="${escapeHtml(
@@ -5177,7 +5217,9 @@ ${indent}  <div${catScrollbarClass} data-cat-jump data-cat-mode="${actionMode}" 
         inactiveBg
       )}" data-cat-inactive-text="${escapeHtml(inactiveText)}" data-cat-icon-bg="${escapeHtml(
         iconBoxBg
-      )}" style="${css}; ${shadowPadCss} display:flex; align-items:center; justify-content:${justify}; gap:${gap}px; ${modeCss}">
+      )}" data-cat-active-icon-bg="${escapeHtml(
+        activeIconBoxBg
+      )}" style="${css}; ${shadowPadCss} display:flex; align-items:${alignItemsCss}; justify-content:${justify}; gap:${gap}px; ${modeCss}">
 ${btnsHtml}
 ${indent}  </div>
 ${indent}  <div data-cat-empty style="display:none; margin:10px auto 12px auto; width:${block.style.widthPercent}%; padding:18px 16px; border-radius:16px; border:1px solid rgba(15,23,42,0.1); background:rgba(255,255,255,0.92); color:#475569; text-align:center; box-sizing:border-box;">

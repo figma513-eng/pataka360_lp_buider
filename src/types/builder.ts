@@ -845,7 +845,14 @@ export interface AdvanceOptions {
   mobileFitScale?: number;
 }
 
-export type BottomNavbarItemAction = 'sheet' | 'scroll_top' | 'link' | 'page' | 'cart' | 'card';
+export type BottomNavbarItemAction =
+  | 'sheet'
+  | 'scroll_top'
+  | 'link'
+  | 'page'
+  | 'cart'
+  | 'card'
+  | 'category';
 
 export interface BottomNavbarItem {
   id: string;
@@ -865,6 +872,14 @@ export interface BottomNavbarItem {
   linkUrl?: string;
   targetPageId?: string;
   targetBlockId?: string;
+  /** Mode aksi saat action === 'category': filter card/blok atau lompat ke bagian */
+  categoryMode?: 'filter' | 'jump';
+  /** Jika true, tombol kategori di navbar akan menampilkan semua blok (reset filter) */
+  categoryShowAll?: boolean;
+  /** Kata kunci judul/kategori opsional (default mengikuti label menu navbar) */
+  categoryTargetTitle?: string;
+  /** Daftar ID blok atau ID card spesifik (`blockId` atau `blockId::itemId`) yang ditautkan */
+  categoryTargetIds?: string[];
   sheetTitle: string;
   sheetPosition?: MenuIconSheetPosition;
   children: BuilderBlock[];
@@ -1399,6 +1414,9 @@ export interface BlockContent {
   categoryInactiveBg?: string;
   categoryInactiveText?: string;
   categoryIconBoxBg?: string;
+  categoryActiveIconBoxBg?: string;
+  categoryEqualCardWidth?: boolean;
+  categoryLabelLines?: 1 | 2;
   categoryRadius?: number;
   categoryFontSize?: number;
   categoryButtonPaddingX?: number;

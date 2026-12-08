@@ -864,6 +864,10 @@ export function HomePageSettings({
 
   const describeNavAction = (item: BottomNavbarItem): string => {
     if (item.action === 'scroll_top') return 'Ke Atas / Beranda';
+    if (item.action === 'category') {
+      if (item.categoryShowAll) return 'Kategori · Tampilkan Semua';
+      return item.categoryMode === 'jump' ? 'Kategori · Lompat Bagian' : 'Kategori · Filter Produk';
+    }
     if (item.action === 'page') return 'Buka Sub-Halaman';
     if (item.action === 'cart') return 'Buka Keranjang Pesanan';
     if (item.action === 'card') return 'Lompat ke Bagian / Card';

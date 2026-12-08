@@ -1112,6 +1112,15 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
       categoryIconBoxBg: c.categoryIconBoxBg
         ? sanitizeCssColor(c.categoryIconBoxBg, '#F3F5F9')
         : c.categoryIconBoxBg,
+      categoryActiveIconBoxBg: c.categoryActiveIconBoxBg
+        ? sanitizeCssColor(c.categoryActiveIconBoxBg, '#FFFFFF')
+        : c.categoryActiveIconBoxBg,
+      categoryEqualCardWidth:
+        typeof c.categoryEqualCardWidth === 'boolean' ? c.categoryEqualCardWidth : undefined,
+      categoryLabelLines:
+        c.categoryLabelLines === 1 || c.categoryLabelLines === 2
+          ? c.categoryLabelLines
+          : undefined,
       buttonIconUrl: c.buttonIconUrl ? sanitizeImageOrMediaUrl(c.buttonIconUrl) : c.buttonIconUrl,
       toggleButtonIconUrl: c.toggleButtonIconUrl
         ? sanitizeImageOrMediaUrl(c.toggleButtonIconUrl)
@@ -2393,6 +2402,22 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                   ? it.activeIconStyle
                   : undefined,
               linkUrl: it.linkUrl ? sanitizeExternalUrl(it.linkUrl, '#') : it.linkUrl,
+              categoryMode:
+                it.categoryMode === 'jump' || it.categoryMode === 'filter'
+                  ? it.categoryMode
+                  : undefined,
+              categoryShowAll:
+                typeof it.categoryShowAll === 'boolean' ? it.categoryShowAll : undefined,
+              categoryTargetTitle:
+                typeof it.categoryTargetTitle === 'string'
+                  ? it.categoryTargetTitle.replace(/<[^>]+>/g, '').trim().slice(0, 80)
+                  : undefined,
+              categoryTargetIds: Array.isArray(it.categoryTargetIds)
+                ? it.categoryTargetIds
+                    .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+                    .map((id) => id.trim().slice(0, 120))
+                    .slice(0, 100)
+                : undefined,
               sheetPosition:
                 it.sheetPosition === 'bottom' ||
                 it.sheetPosition === 'right' ||

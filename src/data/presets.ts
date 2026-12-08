@@ -3656,12 +3656,20 @@ export function resolveBottomNavbar(project: BuilderProject): BottomNavbarConfig
         it.action === 'link' ||
         it.action === 'page' ||
         it.action === 'cart' ||
-        it.action === 'card'
+        it.action === 'card' ||
+        it.action === 'category'
           ? it.action
           : 'sheet',
       linkUrl: typeof it.linkUrl === 'string' ? it.linkUrl : '',
       targetPageId: typeof it.targetPageId === 'string' ? it.targetPageId : undefined,
       targetBlockId: typeof it.targetBlockId === 'string' ? it.targetBlockId : undefined,
+      categoryMode: it.categoryMode === 'jump' ? 'jump' : it.categoryMode === 'filter' ? 'filter' : undefined,
+      categoryShowAll: typeof it.categoryShowAll === 'boolean' ? it.categoryShowAll : undefined,
+      categoryTargetTitle:
+        typeof it.categoryTargetTitle === 'string' ? it.categoryTargetTitle : undefined,
+      categoryTargetIds: Array.isArray(it.categoryTargetIds)
+        ? it.categoryTargetIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        : undefined,
       sheetTitle: typeof it.sheetTitle === 'string' ? it.sheetTitle : it.label || 'Info',
       sheetPosition:
         it.sheetPosition === 'top' ||

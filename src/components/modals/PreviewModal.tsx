@@ -9399,8 +9399,41 @@ export function PageRuntimeRenderer({
               setActiveCurvedNavId(item.id);
               if (item.action === 'scroll_top') {
                 closeBottomSheet();
+                if (activePreviewCategoryFilter?.tabBlockId === '__bottom_navbar__') {
+                  setActivePreviewCategoryFilter(null);
+                }
                 setSubPage({ type: 'home' });
                 setTimeout(scrollToTop, 10);
+              } else if (item.action === 'category') {
+                closeBottomSheet();
+                const navCatItem: CategoryJumpItem = {
+                  id: item.id,
+                  label: item.label || 'Kategori',
+                  targetTitle: item.categoryTargetTitle?.trim() || item.label || '',
+                  targetIds: item.categoryTargetIds,
+                  isShowAll: Boolean(item.categoryShowAll),
+                };
+                if (subPage.type !== 'home') {
+                  setSubPage({ type: 'home' });
+                }
+                const catMode = item.categoryMode === 'jump' ? 'jump' : 'filter';
+                if (catMode === 'filter') {
+                  const isSameActive =
+                    activePreviewCategoryFilter?.tabBlockId === '__bottom_navbar__' &&
+                    activePreviewCategoryFilter.button.id === item.id;
+                  if (isShowAllCategoryButton(navCatItem) || isSameActive) {
+                    setActivePreviewCategoryFilter(null);
+                  } else {
+                    setActivePreviewCategoryFilter({
+                      tabBlockId: '__bottom_navbar__',
+                      button: navCatItem,
+                    });
+                    setTimeout(scrollToTop, 20);
+                  }
+                } else {
+                  setActivePreviewCategoryFilter(null);
+                  setTimeout(() => jumpToCategoryTarget(navCatItem), 40);
+                }
               } else if (item.action === 'page') {
                 openCustomPage(item.targetPageId || 'home');
               } else if (item.action === 'cart') {

@@ -882,6 +882,7 @@ export function BlockDesignTab({
               categoryInactiveBg: '#FFFFFF',
               categoryInactiveText: '#374151',
               categoryIconBoxBg: '#FAFAFA',
+              categoryActiveIconBoxBg: '#FFFFFF',
               categoryRadius: 16,
               categoryFontSize: 12,
               categoryGap: 10,
@@ -896,6 +897,7 @@ export function BlockDesignTab({
               categoryInactiveBg: '#FFFFFF',
               categoryInactiveText: '#4B5563',
               categoryIconBoxBg: '#F3F5F9',
+              categoryActiveIconBoxBg: 'transparent',
               categoryRadius: 14,
               categoryFontSize: 12,
               categoryGap: 10,
@@ -948,6 +950,42 @@ export function BlockDesignTab({
                 ]}
               />
             </div>
+
+            {variant !== 'pill' && (
+              <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Baris Teks Label
+                  </label>
+                  <SegmentedControl<'1' | '2'>
+                    columns={2}
+                    value={c.categoryLabelLines === 2 ? '2' : '1'}
+                    onChange={(val) =>
+                      updateContent({ categoryLabelLines: val === '2' ? 2 : 1 })
+                    }
+                    options={[
+                      { id: '1', title: 'Satu Baris', label: '1 Baris' },
+                      { id: '2', title: 'Maksimal Dua Baris', label: '2 Baris' },
+                    ]}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold text-[#17243D]">
+                      Samakan Ukuran Kartu
+                    </div>
+                    <div className="text-[10px] text-[#51637D] leading-snug">
+                      Lebar semua kartu seragam mengikuti teks terpanjang
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={Boolean(c.categoryEqualCardWidth)}
+                    onChange={(checked) => updateContent({ categoryEqualCardWidth: checked })}
+                    label="Samakan Ukuran Kartu"
+                  />
+                </div>
+              </div>
+            )}
 
             {scrollMode === 'vertical' && (
               <SliderRow
@@ -1075,8 +1113,62 @@ export function BlockDesignTab({
                 <>
                   <div>
                     <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
-                      Bingkai Aktif
+                      Kotak Ikon Normal
                     </label>
+                    <input
+                      type="color"
+                      value={
+                        c.categoryIconBoxBg && c.categoryIconBoxBg !== 'transparent'
+                          ? c.categoryIconBoxBg
+                          : variant === 'horizontal_icon_chip'
+                          ? '#F3F5F9'
+                          : '#FAFAFA'
+                      }
+                      onChange={(e) => updateContent({ categoryIconBoxBg: e.target.value })}
+                      className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-[11px] font-medium text-[#8FA4BF]">
+                        Kotak Ikon Aktif
+                      </label>
+                      {c.categoryActiveIconBoxBg && c.categoryActiveIconBoxBg !== 'transparent' && (
+                        <button
+                          type="button"
+                          onClick={() => updateContent({ categoryActiveIconBoxBg: 'transparent' })}
+                          className="text-[9.5px] font-semibold text-[#51637D] hover:text-[#17243D] underline cursor-pointer"
+                        >
+                          Transparan
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="color"
+                      value={
+                        c.categoryActiveIconBoxBg && c.categoryActiveIconBoxBg !== 'transparent'
+                          ? c.categoryActiveIconBoxBg
+                          : '#FFFFFF'
+                      }
+                      onChange={(e) => updateContent({ categoryActiveIconBoxBg: e.target.value })}
+                      className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-[11px] font-medium text-[#8FA4BF]">
+                        Bingkai Aktif
+                      </label>
+                      {c.categoryActiveBorderColor && c.categoryActiveBorderColor !== 'transparent' && (
+                        <button
+                          type="button"
+                          onClick={() => updateContent({ categoryActiveBorderColor: 'transparent' })}
+                          className="text-[9.5px] font-semibold text-[#51637D] hover:text-[#17243D] underline cursor-pointer"
+                        >
+                          Tanpa Bingkai
+                        </button>
+                      )}
+                    </div>
                     <input
                       type="color"
                       value={
@@ -1085,20 +1177,6 @@ export function BlockDesignTab({
                           : '#FB923C'
                       }
                       onChange={(e) => updateContent({ categoryActiveBorderColor: e.target.value })}
-                      className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#8FA4BF] mb-1">
-                      Kotak Ikon
-                    </label>
-                    <input
-                      type="color"
-                      value={
-                        c.categoryIconBoxBg ??
-                        (variant === 'horizontal_icon_chip' ? '#F3F5F9' : '#FAFAFA')
-                      }
-                      onChange={(e) => updateContent({ categoryIconBoxBg: e.target.value })}
                       className="w-full h-8 rounded border border-[#DCE5EF] p-0.5 cursor-pointer bg-white"
                     />
                   </div>

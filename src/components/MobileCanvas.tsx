@@ -966,6 +966,30 @@ export function MobileCanvas({
     jumpToCategoryTargetInCanvas(catItem);
   };
 
+  const handleNavbarCategorySelectInCanvas = (item: (typeof bottomNavbar.items)[number]) => {
+    const navCatItem: CategoryJumpItem = {
+      id: item.id,
+      label: item.label || 'Kategori',
+      targetTitle: item.categoryTargetTitle?.trim() || item.label || '',
+      targetIds: item.categoryTargetIds,
+      isShowAll: Boolean(item.categoryShowAll),
+    };
+    const catMode = item.categoryMode === 'jump' ? 'jump' : 'filter';
+    if (catMode === 'filter') {
+      const isSameActive =
+        activeCanvasCategoryFilter?.tabBlockId === '__bottom_navbar__' &&
+        activeCanvasCategoryFilter.button.id === item.id;
+      if (isShowAllCategoryButton(navCatItem) || isSameActive) {
+        setActiveCanvasCategoryFilter(null);
+      } else {
+        setActiveCanvasCategoryFilter({ tabBlockId: '__bottom_navbar__', button: navCatItem });
+      }
+      return;
+    }
+    setActiveCanvasCategoryFilter(null);
+    jumpToCategoryTargetInCanvas(navCatItem);
+  };
+
   const hasDescendantId = (node: BuilderBlock, targetId: string): boolean => {
     if (node.children?.some((ch) => ch.id === targetId || hasDescendantId(ch, targetId))) {
       return true;
@@ -6518,7 +6542,13 @@ export function MobileCanvas({
                                 onOpenNavbarSettings(item.id);
                                 if (item.action === 'scroll_top') {
                                   setOpenNavSheetId(null);
+                                  if (activeCanvasCategoryFilter?.tabBlockId === '__bottom_navbar__') {
+                                    setActiveCanvasCategoryFilter(null);
+                                  }
                                   scrollAreaRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                                } else if (item.action === 'category') {
+                                  setOpenNavSheetId(null);
+                                  handleNavbarCategorySelectInCanvas(item);
                                 } else if (item.action === 'sheet') {
                                   setOpenNavSheetId((prev) =>
                                     prev === item.id ? null : item.id
@@ -6605,7 +6635,13 @@ export function MobileCanvas({
                           onOpenNavbarSettings(item.id);
                           if (item.action === 'scroll_top') {
                             setOpenNavSheetId(null);
+                            if (activeCanvasCategoryFilter?.tabBlockId === '__bottom_navbar__') {
+                              setActiveCanvasCategoryFilter(null);
+                            }
                             scrollAreaRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                          } else if (item.action === 'category') {
+                            setOpenNavSheetId(null);
+                            handleNavbarCategorySelectInCanvas(item);
                           } else if (item.action === 'sheet') {
                             setOpenNavSheetId((prev) => (prev === item.id ? null : item.id));
                           } else {
@@ -6678,7 +6714,13 @@ export function MobileCanvas({
                                   onOpenNavbarSettings(item.id);
                                   if (item.action === 'scroll_top') {
                                     setOpenNavSheetId(null);
+                                    if (activeCanvasCategoryFilter?.tabBlockId === '__bottom_navbar__') {
+                                      setActiveCanvasCategoryFilter(null);
+                                    }
                                     scrollAreaRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                                  } else if (item.action === 'category') {
+                                    setOpenNavSheetId(null);
+                                    handleNavbarCategorySelectInCanvas(item);
                                   } else if (item.action === 'sheet') {
                                     setOpenNavSheetId((prev) =>
                                       prev === item.id ? null : item.id

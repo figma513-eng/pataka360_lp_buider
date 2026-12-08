@@ -835,6 +835,11 @@ export function CategoryJumpTabs({
   const iconBoxBg =
     c.categoryIconBoxBg ||
     (variant === 'horizontal_icon_chip' ? '#F3F5F9' : '#FAFAFA');
+  const activeIconBoxBg =
+    c.categoryActiveIconBoxBg ||
+    (variant === 'horizontal_icon_chip' ? 'transparent' : '#FFFFFF');
+  const equalCardWidth = Boolean(c.categoryEqualCardWidth);
+  const labelLines: 1 | 2 = c.categoryLabelLines === 2 ? 2 : 1;
   const radius =
     c.categoryRadius ??
     (variant === 'vertical_icon_card'
@@ -851,6 +856,23 @@ export function CategoryJumpTabs({
   const gap = Math.max(4, Math.min(20, c.categoryGap ?? (variant === 'pill' ? 8 : 10)));
   const fontStack = resolveCssFontFamily(s.fontFamily) || resolveCssFontFamily(theme.fontFamily);
   const currentActiveId = activeId ?? c.categoryActiveId ?? items[0]?.id ?? null;
+
+  const longestLabelChars = items.reduce(
+    (max, it) => Math.max(max, (it.label || '').trim().length),
+    0
+  );
+  const uniformVerticalCardWidth =
+    variant === 'vertical_icon_card' && equalCardWidth
+      ? labelLines === 2
+        ? Math.max(76, Math.min(126, Math.ceil((longestLabelChars / 2) * fontSize * 0.68) + 24))
+        : Math.max(74, Math.min(180, Math.ceil(longestLabelChars * fontSize * 0.62) + 22))
+      : undefined;
+  const uniformHorizontalChipWidth =
+    variant === 'horizontal_icon_chip' && equalCardWidth
+      ? labelLines === 2
+        ? Math.max(118, Math.min(185, Math.ceil((longestLabelChars / 2) * fontSize * 0.68) + 68))
+        : Math.max(112, Math.min(240, Math.ceil(longestLabelChars * fontSize * 0.62) + 68))
+      : undefined;
 
   const justify =
     mode === 'horizontal'
@@ -892,12 +914,17 @@ export function CategoryJumpTabs({
       : {}),
   };
 
+  const alignItemsClass =
+    variant !== 'pill' && (labelLines === 2 || equalCardWidth)
+      ? 'items-stretch'
+      : 'items-center';
+
   return (
     <div
       style={containerStyle}
       className={`flex ${
         mode === 'horizontal' ? 'flex-nowrap touch-pan-x' : 'flex-wrap'
-      } items-center ${justify}${!c.categoryShowScrollbar ? ' no-scrollbar' : ''}`}
+      } ${alignItemsClass} ${justify}${!c.categoryShowScrollbar ? ' no-scrollbar' : ''}`}
     >
       {items.map((btn, idx) => {
         const isOn = btn.id === currentActiveId;
@@ -925,7 +952,16 @@ export function CategoryJumpTabs({
                   ? '0 6px 14px rgba(15, 23, 42, 0.08)'
                   : '0 3px 10px rgba(15, 23, 42, 0.05)',
                 padding: '6px 6px 10px',
-                minWidth: '72px',
+                minWidth: uniformVerticalCardWidth
+                  ? `${uniformVerticalCardWidth}px`
+                  : labelLines === 2
+                  ? '76px'
+                  : '72px',
+                ...(uniformVerticalCardWidth
+                  ? { width: `${uniformVerticalCardWidth}px` }
+                  : labelLines === 2
+                  ? { maxWidth: '104px' }
+                  : {}),
                 fontFamily: fontStack,
               }}
               className="shrink-0 flex flex-col items-center justify-start cursor-pointer transition-all duration-150 hover:opacity-95 active:scale-[0.97]"
@@ -935,13 +971,13 @@ export function CategoryJumpTabs({
                   width: '54px',
                   height: '54px',
                   borderRadius: `${innerRadius}px`,
-                  backgroundColor: isOn ? '#FFFFFF' : iconBoxBg,
+                  backgroundColor: isOn ? activeIconBoxBg : iconBoxBg,
                   border: isOn
                     ? '1px solid rgba(15, 23, 42, 0.04)'
                     : '1px solid #F1F5F9',
                   color: isOn ? '#262626' : '#A3A3A3',
                 }}
-                className="flex items-center justify-center transition-colors duration-150 overflow-hidden"
+                className="shrink-0 flex items-center justify-center transition-colors duration-150 overflow-hidden"
               >
                 {btn.image ? (
                   <img
@@ -974,8 +1010,21 @@ export function CategoryJumpTabs({
                   fontSize: `${fontSize}px`,
                   fontWeight: s.fontWeightCss ? Number(s.fontWeightCss) : 700,
                   lineHeight: 1.2,
+                  ...(labelLines === 2
+                    ? {
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                        whiteSpace: 'normal',
+                        wordBreak: 'break-word',
+                        width: '100%',
+                      }
+                    : {
+                        whiteSpace: 'nowrap',
+                      }),
                 }}
-                className="whitespace-nowrap px-0.5 text-center"
+                className="px-0.5 text-center"
               >
                 {btn.label}
               </span>
@@ -1005,6 +1054,11 @@ export function CategoryJumpTabs({
                 padding: '6px 14px 6px 7px',
                 minHeight: '48px',
                 gap: '9px',
+                ...(uniformHorizontalChipWidth
+                  ? { width: `${uniformHorizontalChipWidth}px`, minWidth: `${uniformHorizontalChipWidth}px` }
+                  : labelLines === 2
+                  ? { maxWidth: '176px' }
+                  : {}),
                 fontFamily: fontStack,
               }}
               className="shrink-0 inline-flex items-center cursor-pointer transition-all duration-150 hover:opacity-95 active:scale-[0.97]"
@@ -1014,7 +1068,7 @@ export function CategoryJumpTabs({
                   width: '36px',
                   height: '36px',
                   borderRadius: `${innerRadius}px`,
-                  backgroundColor: isOn ? 'transparent' : iconBoxBg,
+                  backgroundColor: isOn ? activeIconBoxBg : iconBoxBg,
                   color: isOn ? activeText : '#64748B',
                 }}
                 className="shrink-0 flex items-center justify-center transition-colors duration-150 overflow-hidden"
@@ -1053,8 +1107,20 @@ export function CategoryJumpTabs({
                     ? 700
                     : 600,
                   lineHeight: 1.2,
+                  ...(labelLines === 2
+                    ? {
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                        whiteSpace: 'normal',
+                        wordBreak: 'break-word',
+                        textAlign: 'left',
+                      }
+                    : {
+                        whiteSpace: 'nowrap',
+                      }),
                 }}
-                className="whitespace-nowrap"
               >
                 {btn.label}
               </span>
