@@ -22,10 +22,10 @@ export const LONG_PRESS_MOVE_TOLERANCE_PX = 8;
 
 export type DropPosition = 'before' | 'after' | 'inside' | 'inside_top' | 'inside_item';
 
-export type ToolBlockPreset = 'png' | 'section_header' | 'order_button';
+export type ToolBlockPreset = 'png' | 'png_plain' | 'section_header' | 'order_button';
 
 export function isToolBlockPreset(val: string | undefined | null): val is ToolBlockPreset {
-  return val === 'png' || val === 'section_header' || val === 'order_button';
+  return val === 'png' || val === 'png_plain' || val === 'section_header' || val === 'order_button';
 }
 
 export interface UnifiedDragPayload {

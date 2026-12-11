@@ -74,7 +74,9 @@ export function resolveImagePopoutMetrics(
     : 'none';
   const hoverDropShadowCss = dropShadowEnabled
     ? buildDropShadowFilterCss(dsX + 4, dsY + 10, Math.min(64, dsBlur + 8), dsColor)
-    : 'drop-shadow(0px 18px 22px rgba(15, 23, 42, 0.28))';
+    : hoverFloat3D
+    ? 'drop-shadow(0px 18px 22px rgba(15, 23, 42, 0.28))'
+    : 'none';
 
   return {
     enabled,

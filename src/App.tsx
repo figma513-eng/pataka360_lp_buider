@@ -55,6 +55,7 @@ import {
   createBlock,
   createId,
   createOrderButtonBlock,
+  createPlainPngImageBlock,
   createPngImageBlock,
   createSubPage,
   makeSectionHeaderRow,
@@ -1436,6 +1437,8 @@ export default function App() {
     const rawChild =
       type === 'image' && toolPreset === 'png'
         ? createPngImageBlock(project.theme)
+        : type === 'image' && toolPreset === 'png_plain'
+        ? createPlainPngImageBlock(project.theme)
         : toolPreset === 'section_header'
         ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', project.theme)
         : toolPreset === 'order_button'
@@ -1602,6 +1605,8 @@ export default function App() {
     const rawBlock =
       toolPreset === 'png'
         ? createPngImageBlock(project.theme)
+        : toolPreset === 'png_plain'
+        ? createPlainPngImageBlock(project.theme)
         : toolPreset === 'section_header'
         ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', project.theme)
         : toolPreset === 'order_button'
@@ -1742,6 +1747,8 @@ export default function App() {
     const newBlock =
       type === 'image' && toolPreset === 'png'
         ? createPngImageBlock(project.theme)
+        : type === 'image' && toolPreset === 'png_plain'
+        ? createPlainPngImageBlock(project.theme)
         : toolPreset === 'section_header'
         ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', project.theme)
         : toolPreset === 'order_button'

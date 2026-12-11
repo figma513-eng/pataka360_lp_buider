@@ -75,6 +75,7 @@ import {
   PrebuiltSection,
   createBlock,
   createOrderButtonBlock,
+  createPlainPngImageBlock,
   createPngImageBlock,
   makeSectionHeaderRow,
 } from '../data/presets';
@@ -262,6 +263,14 @@ export const TOOL_ITEMS: ToolPaletteItem[] = [
     label: 'Gambar Tanpa Latar',
     desc: 'Foto produk transparan dengan bayangan rapi',
     icon: <Sparkles className="w-4 h-4" strokeWidth={1.85} />,
+  },
+  {
+    key: 'image_png_plain',
+    type: 'image',
+    toolPreset: 'png_plain',
+    label: 'Gambar PNG Polos',
+    desc: 'PNG transparan diam, tidak bergerak & tanpa bayangan',
+    icon: <ImageIcon className="w-4 h-4" strokeWidth={1.85} />,
   },
   {
     key: 'button',
@@ -722,6 +731,8 @@ export function LeftSidebar({
     const previewBlock =
       item.toolPreset === 'png'
         ? createPngImageBlock(theme)
+        : item.toolPreset === 'png_plain'
+        ? createPlainPngImageBlock(theme)
         : item.toolPreset === 'section_header'
         ? makeSectionHeaderRow('Judul Bagian', 'Lihat Semua', theme)
         : item.toolPreset === 'order_button'
@@ -733,6 +744,8 @@ export function LeftSidebar({
       badge:
         item.toolPreset === 'png'
           ? 'Gambar Tanpa Latar'
+          : item.toolPreset === 'png_plain'
+          ? 'PNG Polos (Diam)'
           : item.toolPreset === 'section_header'
           ? 'Header Bagian'
           : item.toolPreset === 'order_button'

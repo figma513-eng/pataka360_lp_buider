@@ -3916,6 +3916,47 @@ export function createPngImageBlock(theme: PageTheme): BuilderBlock {
 }
 
 /**
+ * Alat "Gambar PNG Polos": gambar PNG transparan diam (tidak bergerak/melayang & tanpa bayangan).
+ */
+export function createPlainPngImageBlock(theme: PageTheme): BuilderBlock {
+  const base = createBlock('image', theme);
+  return {
+    ...base,
+    label: 'Gambar PNG Polos',
+    style: {
+      ...base.style,
+      backgroundColor: 'transparent',
+      borderRadius: 0,
+      borderWidth: 0,
+      shadow: 'none',
+      overflow: 'visible',
+      minHeight: 148,
+      padding: 8,
+    },
+    content: {
+      src: POPOUT_SHOE_RED_SVG,
+      alt: 'Gambar PNG Polos Tanpa Bayangan',
+      imageName: 'gambar-polos.png',
+      aspectRatio: 'auto',
+      objectFit: 'contain',
+      imageShape: 'rect',
+      imageZoom: 100,
+      imagePngMode: true,
+      imagePopoutEnabled: false,
+      imageDropShadowEnabled: false,
+      imageDropShadowX: 0,
+      imageDropShadowY: 0,
+      imageDropShadowBlur: 0,
+      imageDropShadowColor: 'rgba(15, 23, 42, 0)',
+      imageOffsetX: 0,
+      imageOffsetY: 0,
+      imageRotate: 0,
+      imageHoverFloat3D: false,
+    },
+  };
+}
+
+/**
  * Alat "Tombol Pesan (Keranjang)": tombol mandiri tanpa bingkai kartu yang langsung
  * terhubung 100% ke Pengaturan Keranjang / Pusat Atur Pesanan (label, tipe order, warna, ikon, ukuran).
  */
