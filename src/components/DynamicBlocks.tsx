@@ -1819,11 +1819,12 @@ export function resolveFloatingCartCombinedTotal(
   displayConfig?: FloatingCartDisplayConfig
 ): string | null {
   const mode = displayConfig?.combinedTotalMode ?? 'auto';
+  const customConfirm = (displayConfig?.combinedConfirmLabel ?? '').trim();
   if (mode === 'hidden') return null;
-  if (mode === 'confirm_only') return 'Konfirmasi Admin';
+  if (mode === 'confirm_only') return customConfirm || 'Konfirmasi Admin';
   if (mode === 'custom') {
     const custom = (displayConfig?.combinedTotalCustomText ?? '').trim();
-    return custom || 'Konfirmasi Admin';
+    return custom || customConfirm || 'Konfirmasi Admin';
   }
   if (mode === 'total_only') {
     return totalAmount > 0 ? formatRupiah(totalAmount) : 'Rp 0';
@@ -1831,12 +1832,12 @@ export function resolveFloatingCartCombinedTotal(
   // mode === 'auto'
   return totalAmount > 0
     ? hasConfirmOnly
-      ? `${formatRupiah(totalAmount)} + Konfirmasi`
+      ? `${formatRupiah(totalAmount)} + ${customConfirm || 'Konfirmasi'}`
       : formatRupiah(totalAmount)
     : count === 0
     ? 'Rp 0'
     : hasConfirmOnly
-    ? 'Konfirmasi Admin'
+    ? customConfirm || 'Konfirmasi Admin'
     : 'Siap pesan';
 }
 
@@ -1961,16 +1962,17 @@ export function FnbFloatingCartCapsule({
     : '';
   const showCombinedOrderTypes = displayConfig?.combinedShowOrderTypes !== false;
 
+  const customConfirmLabel = (displayConfig?.combinedConfirmLabel ?? '').trim();
   const headlineAmount = isCombinedTypes
     ? resolveFloatingCartCombinedTotal(totalAmount, count, hasConfirmOnly, displayConfig)
     : totalAmount > 0
     ? hasConfirmOnly
-      ? `${formatRupiah(totalAmount)} + Konfirmasi`
+      ? `${formatRupiah(totalAmount)} + ${customConfirmLabel || 'Konfirmasi'}`
       : formatRupiah(totalAmount)
     : count === 0
     ? 'Rp 0'
     : hasConfirmOnly
-    ? 'Konfirmasi Admin'
+    ? customConfirmLabel || 'Konfirmasi Admin'
     : 'Siap pesan';
 
   const resolvedActionLabel = isCombinedTypes

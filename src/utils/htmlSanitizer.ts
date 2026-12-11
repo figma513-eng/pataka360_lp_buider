@@ -3525,6 +3525,7 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
                     fd.combinedTotalMode !== undefined
                       ? validTotalMode(fd.combinedTotalMode)
                       : undefined,
+                  combinedConfirmLabel: cleanStr(fd.combinedConfirmLabel, 40),
                   combinedTotalCustomText: cleanStr(fd.combinedTotalCustomText, 60),
                   combinedActionLabel: cleanStr(fd.combinedActionLabel, 50),
                   combinedActionIcon: validIcon(fd.combinedActionIcon),

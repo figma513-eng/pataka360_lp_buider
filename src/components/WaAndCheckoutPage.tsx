@@ -8485,7 +8485,8 @@ export function WaAndCheckoutPage({
                                             <div className="text-[10px] font-bold tabular-nums truncate mt-0.5">
                                               {capsuleSingleSummary.totalAmount > 0
                                                 ? formatRupiah(capsuleSingleSummary.totalAmount)
-                                                : 'Konfirmasi Admin'}
+                                                : (fd?.combinedConfirmLabel ?? '').trim() ||
+                                                  'Konfirmasi Admin'}
                                             </div>
                                           </div>
                                         </div>
@@ -8631,6 +8632,14 @@ export function WaAndCheckoutPage({
                             const combinedShowTypesVal = fd.combinedShowOrderTypes !== false;
                             const combinedTotalModeVal: FloatingCartCombinedTotalMode =
                               fd.combinedTotalMode ?? 'auto';
+                            const combinedConfirmLabelVal = fd.combinedConfirmLabel ?? '';
+                            const confirmLabelPresets = [
+                              'Konfirmasi',
+                              'List Pertanyaan',
+                              'Tanya Admin',
+                              'Konsultasi',
+                              'Cek Jadwal',
+                            ];
                             const combinedActionLabelVal =
                               fd.combinedActionLabel !== undefined
                                 ? fd.combinedActionLabel
@@ -8638,13 +8647,19 @@ export function WaAndCheckoutPage({
                             const combinedActionIconVal: OrderButtonIconId =
                               fd.combinedActionIcon ?? 'check-circle';
 
+                            const resolvedConfirmSuffix =
+                              combinedConfirmLabelVal.trim() || 'Konfirmasi';
                             const totalModeOptions: Array<{
                               id: FloatingCartCombinedTotalMode;
                               label: string;
                             }> = [
-                              { id: 'auto', label: 'Rp + Konfirmasi' },
+                              { id: 'auto', label: `Rp + ${resolvedConfirmSuffix}` },
                               { id: 'total_only', label: 'Total Rp Saja' },
-                              { id: 'confirm_only', label: 'Konfirmasi Admin' },
+                              {
+                                id: 'confirm_only',
+                                label:
+                                  combinedConfirmLabelVal.trim() || 'Konfirmasi Admin',
+                              },
                               { id: 'custom', label: 'Teks Kustom' },
                               { id: 'hidden', label: 'Sembunyikan' },
                             ];
@@ -9096,6 +9111,61 @@ export function WaAndCheckoutPage({
                                           );
                                         })}
                                       </div>
+                                      {(combinedTotalModeVal === 'auto' ||
+                                        combinedTotalModeVal === 'confirm_only') && (
+                                        <div className="space-y-1.5 pt-1">
+                                          <div className="flex items-center justify-between gap-2">
+                                            <label className="text-[10px] font-semibold text-[#51637D]">
+                                              {combinedTotalModeVal === 'auto'
+                                                ? 'Teks Pengganti "Konfirmasi" (Rp + ...)'
+                                                : 'Teks Label Konfirmasi'}
+                                            </label>
+                                            <span className="text-[9.5px] text-[#64748B] truncate max-w-[180px]">
+                                              {combinedTotalModeVal === 'auto'
+                                                ? `Rp 50.000 + ${resolvedConfirmSuffix}`
+                                                : combinedConfirmLabelVal.trim() ||
+                                                  'Konfirmasi Admin'}
+                                            </span>
+                                          </div>
+                                          <input
+                                            type="text"
+                                            value={combinedConfirmLabelVal}
+                                            onChange={(e) =>
+                                              updateFloatingDisplay({
+                                                combinedConfirmLabel: e.target.value,
+                                              })
+                                            }
+                                            placeholder="Konfirmasi (mis. List Pertanyaan, Tanya Admin)"
+                                            className="w-full h-7 px-2 text-[11px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] outline-none focus:border-[#00C98A]"
+                                          />
+                                          <div className="flex flex-wrap gap-1">
+                                            {confirmLabelPresets.map((preset) => {
+                                              const isSelected =
+                                                (combinedConfirmLabelVal.trim() ||
+                                                  'Konfirmasi') === preset;
+                                              return (
+                                                <button
+                                                  key={`confirm-preset-${preset}`}
+                                                  type="button"
+                                                  onClick={() =>
+                                                    updateFloatingDisplay({
+                                                      combinedConfirmLabel:
+                                                        preset === 'Konfirmasi' ? '' : preset,
+                                                    })
+                                                  }
+                                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                                                    isSelected
+                                                      ? 'bg-[#ECFDF6] border-[#00C98A] text-[#059669]'
+                                                      : 'bg-white border-[#DCE5EF] text-[#64748B] hover:text-[#17243D]'
+                                                  }`}
+                                                >
+                                                  {preset}
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      )}
                                       {combinedTotalModeVal === 'custom' && (
                                         <input
                                           type="text"

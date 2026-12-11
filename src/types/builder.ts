@@ -2378,6 +2378,7 @@ export interface FloatingCartDisplayConfig {
   combinedItemUnit?: string;
   combinedShowOrderTypes?: boolean;
   combinedTotalMode?: FloatingCartCombinedTotalMode;
+  combinedConfirmLabel?: string;
   combinedTotalCustomText?: string;
   combinedActionLabel?: string;
   combinedActionIcon?: OrderButtonIconId;
