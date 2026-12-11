@@ -6227,6 +6227,8 @@ export function BlockDesignTab({
           <ContainerSliderControls
             selectedBlock={selectedBlock}
             onUpdateBlock={onUpdateBlock}
+            advanceOptions={advanceOptions}
+            onUpdateAdvanceOptions={onUpdateAdvanceOptions}
           />
         );
 

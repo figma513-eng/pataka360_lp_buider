@@ -6704,7 +6704,11 @@ export function PageRuntimeRenderer({
               }
         }
         className={
-          isLive
+          Boolean(project.advanceOptions.pageViewportLock) &&
+          subPage.type === 'home' &&
+          !currentCustomPage
+            ? 'flex-1 min-h-0 h-full overflow-hidden flex flex-col relative'
+            : isLive
             ? 'flex-1 relative'
             : `flex-1 overflow-y-auto overflow-x-clip relative${mobileTouchScroll ? ' no-scrollbar' : ''}`
         }
@@ -6719,25 +6723,40 @@ export function PageRuntimeRenderer({
             bottomNavbar.enabled && enabledNavItems.length > 0
               ? `${(() => {
                   const nm = resolveNavbarMetrics(bottomNavbar);
+                  const isLock =
+                    Boolean(project.advanceOptions.pageViewportLock) &&
+                    subPage.type === 'home' &&
+                    !currentCustomPage;
                   return (
                     nm.bottomOffset +
                     nm.barPaddingY * 2 +
                     nm.iconSize +
                     nm.labelSize +
-                    36
+                    (isLock ? 16 : 36)
                   );
                 })()}px`
+              : Boolean(project.advanceOptions.pageViewportLock) &&
+                subPage.type === 'home' &&
+                !currentCustomPage
+              ? '12px'
               : isWidePreview
               ? '32px'
               : '24px',
         }}
       >
         {isItemPreview && secondaryHeroBarNode}
-          {subPage.type === 'home' && (
+          {subPage.type === 'home' && (() => {
+            const isViewportLockHome =
+              Boolean(project.advanceOptions.pageViewportLock) && !currentCustomPage;
+            return (
             <div
+              data-viewport-lock={isViewportLockHome ? '1' : undefined}
               className={`app-container w-full mx-auto box-border ${
                 previewSize.width >= 768 ? 'max-w-full' : 'max-w-[576px]'
               } ${
+                isViewportLockHome ? 'flex-1 min-h-0 h-full flex flex-col' : ''
+              } ${
+                !isViewportLockHome &&
                 (totalCartCount > 0 || floatingCartConfig?.alwaysShowWhenEmpty) &&
                 (hasCartFeature || Boolean(floatingCartConfig))
                   ? 'pb-20'
@@ -6788,9 +6807,25 @@ export function PageRuntimeRenderer({
                   : 1;
                 const firstRenderedVisibleId =
                   visiblePageBlocks.find((b) => b.style?.visibility !== 'hidden')?.id ?? null;
+                const hasRootCardStack = visiblePageBlocks.some(
+                  (b) =>
+                    b.style?.visibility !== 'hidden' &&
+                    b.type === 'container' &&
+                    b.content.containerLayoutMode === 'card_stack_3d'
+                );
 
                 return (
-                  <>
+                  <div
+                    className={
+                      isViewportLockHome
+                        ? `flex-1 min-h-0 flex flex-col${
+                            !hasRootCardStack && visiblePageBlocks.length > 0
+                              ? ' justify-center'
+                              : ''
+                          }`
+                        : undefined
+                    }
+                  >
                     {visiblePageBlocks.map((block) => {
                       const isFirstAbsorbingBlock =
                         firstBlockAbsorbsTopInset && block.id === firstRenderedVisibleId;
@@ -6813,6 +6848,9 @@ export function PageRuntimeRenderer({
                         block.style.backgroundColor !== 'transparent'
                           ? block.style.backgroundColor
                           : project.theme.cardBg || '#FFFFFF');
+                      const isStackRoot =
+                        block.type === 'container' &&
+                        block.content.containerLayoutMode === 'card_stack_3d';
 
                       return (
                         <div
@@ -6834,13 +6872,19 @@ export function PageRuntimeRenderer({
                                 }
                               : undefined
                           }
-                          className={
+                          className={`${
                             block.style.fullBleed
                               ? isLive
                                 ? 'w-full px-0'
                                 : 'w-[calc(100%+2px)] -mx-px px-0'
                               : containerPaddingClass
-                          }
+                          }${
+                            isViewportLockHome
+                              ? hasRootCardStack && isStackRoot
+                                ? ' my-auto shrink-0'
+                                : ' shrink-0'
+                              : ''
+                          }`}
                         >
                           {renderPreviewBlock(
                             block,
@@ -6879,11 +6923,12 @@ export function PageRuntimeRenderer({
                         </div>
                       </div>
                     )}
-                  </>
+                  </div>
                 );
               })()}
             </div>
-          )}
+            );
+          })()}
 
           {subPage.type === 'detail' && detailContext && (() => {
             const { block, item } = detailContext;
@@ -10536,9 +10581,17 @@ export function PageRuntimeRenderer({
   }
 
   if (isLive) {
+    const isLiveViewportLock =
+      Boolean(project.advanceOptions.pageViewportLock) &&
+      subPage.type === 'home' &&
+      !currentCustomPage;
     return (
       <div
-        className="min-h-[100dvh] w-full flex flex-col relative live-mobile-surface"
+        className={
+          isLiveViewportLock
+            ? 'h-[100dvh] overflow-hidden w-full flex flex-col relative live-mobile-surface'
+            : 'min-h-[100dvh] w-full flex flex-col relative live-mobile-surface'
+        }
         style={{
           backgroundColor: project.theme.canvasBg,
           color: project.theme.textColor,

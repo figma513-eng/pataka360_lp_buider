@@ -825,6 +825,7 @@ export function HomePageSettings({
     typeof advanceOptions.mobileFitScale === 'number' ? advanceOptions.mobileFitScale : 90;
   const fullscreenButtonPosition: FullscreenButtonPosition =
     advanceOptions.fullscreenButtonPosition ?? 'top_auto_hide';
+  const pageViewportLock = Boolean(advanceOptions.pageViewportLock);
 
   // --- Header (Hero) & Navbar item helpers ---
   const navItems = bottomNavbar.items;
@@ -2750,6 +2751,39 @@ export function HomePageSettings({
                   </div>
                 );
               })}
+            </div>
+
+            {/* Mode Layar Penuh (Tengah Vertikal & Kunci Scroll) */}
+            <div className="pt-1.5 border-t border-[#DCE5EF]">
+              <div className="p-2 rounded-lg border border-[#DCE5EF] bg-white space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-[#17243D] leading-tight">
+                      Mode Layar Penuh (Kunci Scroll)
+                    </div>
+                    <p className="text-[9.5px] text-[#51637D] leading-snug mt-0.5">
+                      Halaman pas 1 layar tanpa scroll, menengahkan Tumpukan Card di antara header &amp; footer.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={pageViewportLock}
+                    onClick={() =>
+                      onUpdateAdvanceOptions({ pageViewportLock: !pageViewportLock })
+                    }
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                      pageViewportLock ? 'bg-[#00C98A]' : 'bg-[#CBD5E1]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        pageViewportLock ? 'translate-x-4.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* Pengaturan Tambahan Atas & Layar HP (ringkas) */}

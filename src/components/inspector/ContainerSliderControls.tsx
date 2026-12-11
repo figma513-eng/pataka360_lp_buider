@@ -1,5 +1,6 @@
 import { Layers, Sparkles, SquareStack } from 'lucide-react';
 import type {
+  AdvanceOptions,
   BuilderBlock,
   CardAnimAlignY,
   CardAnimHeightMode,
@@ -16,11 +17,15 @@ import { SlideIndicatorControls } from './SlideIndicatorControls';
 interface ContainerSliderControlsProps {
   selectedBlock: BuilderBlock;
   onUpdateBlock: (id: string, updater: (block: BuilderBlock) => BuilderBlock) => void;
+  advanceOptions?: AdvanceOptions;
+  onUpdateAdvanceOptions?: (patch: Partial<AdvanceOptions>) => void;
 }
 
 export function ContainerSliderControls({
   selectedBlock,
   onUpdateBlock,
+  advanceOptions,
+  onUpdateAdvanceOptions,
 }: ContainerSliderControlsProps) {
   const { label, isVisible } = useUiLabel();
   const mode: ContainerLayoutMode = selectedBlock.content.containerLayoutMode || 'normal';
@@ -102,6 +107,9 @@ export function ContainerSliderControls({
     c.cardStackSwipeMode === 'down_only' || c.cardStackSwipeMode === 'up_only'
       ? c.cardStackSwipeMode
       : 'both';
+  const stackExpandOverflow = c.cardStackExpandOverflow !== false;
+  const stackExpandLabel = c.cardStackExpandLabel ?? 'Lihat Selengkapnya';
+  const pageViewportLock = Boolean(advanceOptions?.pageViewportLock);
 
   return (
     <div className="p-2.5 rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] space-y-2.5">
@@ -266,15 +274,16 @@ export function ContainerSliderControls({
             />
           </div>
 
-          {/* Mode Tinggi Card: Otomatis vs Manual */}
+          {/* Mode Tinggi Card Seragam: Ikuti Card 1 / Pas Layar / Manual */}
           <div className="space-y-1.5">
             <label className="text-[10.5px] font-semibold text-[#51637D] block">
-              Tinggi Card
+              Tinggi Card Seragam
             </label>
-            <div className="grid grid-cols-2 gap-1">
+            <div className="grid grid-cols-3 gap-1">
               {(
                 [
-                  { id: 'auto', label: 'Otomatis (Ikuti Isi)' },
+                  { id: 'auto', label: 'Ikuti Card 1' },
+                  { id: 'fit_screen', label: 'Pas Layar' },
                   { id: 'manual', label: 'Manual (px)' },
                 ] as const
               ).map((opt) => (
@@ -282,7 +291,7 @@ export function ContainerSliderControls({
                   key={opt.id}
                   type="button"
                   onClick={() => patchContent({ cardAnimHeightMode: opt.id })}
-                  className={`py-1 px-2 rounded-md text-[10px] font-semibold border cursor-pointer transition-colors ${
+                  className={`py-1 px-1.5 rounded-md text-[9.5px] font-semibold border cursor-pointer transition-colors ${
                     heightMode === opt.id
                       ? 'bg-[#17243D] text-white border-[#17243D]'
                       : 'bg-white text-[#51637D] border-[#DCE5EF] hover:text-[#17243D]'
@@ -295,7 +304,7 @@ export function ContainerSliderControls({
             {heightMode === 'manual' ? (
               <div className="pt-0.5">
                 <div className="flex items-center justify-between text-[10.5px] mb-1">
-                  <span className="font-semibold text-[#51637D]">Tinggi Manual</span>
+                  <span className="font-semibold text-[#51637D]">Tinggi Seragam</span>
                   <span className="font-bold text-[#17243D] tabular-nums">{heightPx} px</span>
                 </div>
                 <input
@@ -310,10 +319,72 @@ export function ContainerSliderControls({
                   className="w-full"
                 />
               </div>
-            ) : (
-              <p className="text-[10px] text-[#51637D] leading-snug">
-                Tinggi otomatis mengikuti isi card tertinggi agar tidak terpotong (scroll dalam card dinonaktifkan supaya tidak bentrok dengan geser atas/bawah).
+            ) : heightMode === 'fit_screen' ? (
+              <p className="text-[9.5px] text-[#51637D] leading-snug">
+                Semua card dikunci seragam pas ruang layar (antara header &amp; footer).
               </p>
+            ) : (
+              <p className="text-[9.5px] text-[#51637D] leading-snug">
+                {stackExpandOverflow
+                  ? 'Card 2 dst disamakan tingginya dengan Card 1; isi yang lebih panjang otomatis memunculkan tombol pop-up.'
+                  : 'Tinggi otomatis mengikuti isi card tertinggi agar tidak ada konten terpotong.'}
+              </p>
+            )}
+
+            {/* Opsi 3: Tombol Lihat Selengkapnya (Pop-Up Scroll) untuk Card yang Isinya Panjang */}
+            <div className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1.5">
+              <label className="flex items-center justify-between gap-2 text-[10.5px] font-semibold text-[#17243D] cursor-pointer">
+                <span>Pop-Up &ldquo;Lihat Selengkapnya&rdquo;</span>
+                <input
+                  type="checkbox"
+                  checked={stackExpandOverflow}
+                  onChange={(e) => patchContent({ cardStackExpandOverflow: e.target.checked })}
+                  className="accent-[#00C98A]"
+                />
+              </label>
+              <p className="text-[9.5px] text-[#51637D] leading-snug">
+                Tinggi semua card tetap seragam; jika isi card 2 dst lebih panjang, muncul tombol pop-up yang bisa di-scroll.
+              </p>
+              {stackExpandOverflow && (
+                <input
+                  type="text"
+                  value={stackExpandLabel}
+                  onChange={(e) => patchContent({ cardStackExpandLabel: e.target.value })}
+                  placeholder="Lihat Selengkapnya"
+                  className="w-full px-2 py-1 text-[10.5px] bg-[#F8FBFE] border border-[#DCE5EF] rounded-md text-[#17243D]"
+                />
+              )}
+            </div>
+
+            {/* Shortcut Mode Layar Penuh (Tengah Vertikal & Kunci Scroll Halaman) */}
+            {onUpdateAdvanceOptions && (
+              <div className="p-2 rounded-lg bg-white border border-[#DCE5EF] space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-semibold text-[#17243D]">
+                    Mode Layar Penuh (Tengah &amp; Kunci Scroll)
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={pageViewportLock}
+                    onClick={() =>
+                      onUpdateAdvanceOptions({ pageViewportLock: !pageViewportLock })
+                    }
+                    className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                      pageViewportLock ? 'bg-[#00C98A]' : 'bg-[#CBD5E1]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform ${
+                        pageViewportLock ? 'translate-x-4' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+                <p className="text-[9.5px] text-[#51637D] leading-snug">
+                  Kunci web pas 1 layar tanpa scroll, menengahkan tumpukan card di antara header &amp; footer.
+                </p>
+              </div>
             )}
           </div>
 

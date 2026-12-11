@@ -1509,11 +1509,17 @@ function renderBlockHtmlInner(
           60,
           Math.min(100, Number(block.content.cardAnimCardWidthPct ?? 94) || 94)
         );
-        const heightMode = block.content.cardAnimHeightMode === 'manual' ? 'manual' : 'auto';
+        const heightMode =
+          block.content.cardAnimHeightMode === 'manual' ||
+          block.content.cardAnimHeightMode === 'fit_screen'
+            ? block.content.cardAnimHeightMode
+            : 'auto';
         const cardHeightPx = Math.max(
           200,
           Math.min(760, Number(block.content.cardAnimHeightPx ?? 380) || 380)
         );
+        const expandOverflow = block.content.cardStackExpandOverflow !== false;
+        const expandLabel = (block.content.cardStackExpandLabel || '').trim() || 'Lihat Selengkapnya';
         // Scroll isi dalam card selalu dinonaktifkan pada Tumpukan Card 3D (slide atas/bawah)
         const speedMs = Math.max(
           180,
@@ -1570,7 +1576,19 @@ function renderBlockHtmlInner(
               ? 'box-shadow:0 20px 38px -12px rgba(15,23,42,0.24),0 4px 14px -4px rgba(15,23,42,0.10);'
               : 'box-shadow:0 10px 24px -10px rgba(15,23,42,0.18),0 2px 6px -2px rgba(15,23,42,0.08);';
 
-            return `${indent}      <div class="lynk-stk3d-card" data-stk-idx="${idx}" style="position:absolute;inset:0;transform-origin:${
+            const shouldStretchToFill =
+              heightMode !== 'auto' || (expandOverflow && idx > 0);
+            const cardTitle = escapeHtml(child.label || `Card ${idx + 1}`);
+            const expandOverlayHtml = expandOverflow
+              ? `\n${indent}          <div class="lynk-stk3d-fade" aria-hidden="true" style="display:none;pointer-events:none;position:absolute;left:0;right:0;bottom:0;height:80px;z-index:32;background:linear-gradient(to bottom,rgba(15,23,42,0) 0%,rgba(15,23,42,0.12) 68%,rgba(15,23,42,0.24) 100%);"></div>` +
+                `\n${indent}          <button type="button" class="lynk-stk3d-expand-btn" data-no-card-swipe="true" style="display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:${
+                  isDotsOverlay && showDots && children.length > 1 ? '42px' : '12px'
+                };z-index:35;align-items:center;gap:6px;padding:6px 14px;border-radius:9999px;border:1px solid rgba(255,255,255,0.16);background:rgba(15,23,42,0.86);color:#FFFFFF;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(15,23,42,0.24);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);white-space:nowrap;">&#x2922; ${escapeHtml(
+                  expandLabel
+                )}</button>`
+              : '';
+
+            return `${indent}      <div class="lynk-stk3d-card" data-stk-idx="${idx}" data-stk-label="${cardTitle}" style="position:absolute;inset:0;transform-origin:${
               isTop ? 'center top' : 'center bottom'
             };transform:translate3d(0,${y.toFixed(1)}px,0) scale(${sc.toFixed(
               4
@@ -1582,11 +1600,11 @@ function renderBlockHtmlInner(
               speedMs * 0.85
             )}ms ease,filter ${speedMs}ms ease;will-change:transform,opacity;">
 ${indent}        <div class="lynk-stk3d-shell" style="position:relative;width:100%;height:100%;border-radius:24px;${sh}overflow:hidden;">
-${indent}          <div class="lynk-stk3d-body" style="width:100%;${
-              heightMode === 'manual' ? 'min-height:100%;' : ''
-            }pointer-events:${isFront ? 'auto' : 'none'};">
+${indent}          <div class="lynk-stk3d-body${
+              shouldStretchToFill ? ' lynk-stk3d-body-fill' : ''
+            }" style="width:100%;pointer-events:${isFront ? 'auto' : 'none'};">
 ${childHtml}
-${indent}          </div>
+${indent}          </div>${expandOverlayHtml}
 ${indent}        </div>
 ${indent}      </div>`;
           })
@@ -1637,7 +1655,9 @@ ${indent}      </div>`;
             ? `\n${indent}  <div class="lynk-stk3d-dots" ${stkSiAttrs} style="${stkContainerCss};display:flex;width:fit-content;margin:0 auto 6px;">${stkInnerHtml}</div>`
             : '';
 
-        return `${indent}<div${hoverCls}${jumpAttr} data-lb-stack3d="1" data-stk-gap="${peekGap}" data-stk-scale="${scaleStepPct}" data-stk-vis="${visibleCount}" data-stk-dir="${dir}" data-stk-swipe-mode="${swipeMode}" data-stk-height-mode="${heightMode}" data-stk-height="${cardHeightPx}" data-stk-speed="${speedMs}" data-stk-scroll="0" data-stk-shadow="${
+        return `${indent}<div${hoverCls}${jumpAttr} data-lb-stack3d="1" data-stk-gap="${peekGap}" data-stk-scale="${scaleStepPct}" data-stk-vis="${visibleCount}" data-stk-dir="${dir}" data-stk-swipe-mode="${swipeMode}" data-stk-height-mode="${heightMode}" data-stk-height="${cardHeightPx}" data-stk-expand="${
+          expandOverflow ? '1' : '0'
+        }" data-stk-speed="${speedMs}" data-stk-scroll="0" data-stk-shadow="${
           floatingShadow ? '1' : '0'
         }" data-stk-loop="${loop}" data-stk-autoplay="${autoplay}" data-stk-autoplay-interval="${autoplayMs}" data-stk-touch="${touchSwipe}" data-stk-mouse="${mouseDrag}" style="${css};position:relative;overflow:hidden;">
 ${indent}  <div class="lynk-stk3d-stage" data-stack-deck-stage="true" style="position:relative;width:100%;padding-top:${
@@ -1648,7 +1668,7 @@ ${indent}  <div class="lynk-stk3d-stage" data-stack-deck-stage="true" style="pos
           touchSwipe === '1' ? 'pan-x' : 'auto'
         };overflow:hidden;">
 ${indent}    <div class="lynk-stk3d-viewport" style="position:relative;margin:0 auto;width:${cardWidthPct}%;height:${cardHeightPx}px;perspective:1100px;${
-          heightMode === 'auto' ? 'transition:height 220ms ease;' : ''
+          heightMode !== 'manual' ? 'transition:height 220ms ease;' : ''
         }">
 ${cardsHtml}${overlayDotsHtml}
 ${indent}    </div>${arrowsHtml}

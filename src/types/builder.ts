@@ -184,7 +184,7 @@ export type CardStackSwipeMode = 'both' | 'down_only' | 'up_only';
 export type CardAnimTriggerMode = 'auto_interactive' | 'auto_only' | 'interactive_only';
 export type CardAnimIntensity = 'subtle' | 'medium' | 'strong';
 export type CardAnimSpeed = 'slow' | 'normal' | 'fast';
-export type CardAnimHeightMode = 'auto' | 'manual';
+export type CardAnimHeightMode = 'auto' | 'manual' | 'fit_screen';
 export type CardAnimAlignY = 'top' | 'center' | 'stretch';
 
 export type MenuIconShape = 'circle' | 'rounded' | 'square' | 'pill';
@@ -899,6 +899,8 @@ export interface AdvanceOptions {
   mobileFitMode?: MobileFitMode;
   /** Skala kustom layar HP (75 - 100%, aktif saat mobileFitMode = 'custom') */
   mobileFitScale?: number;
+  /** Mode Layar Penuh (Tengah Vertikal & Kunci Scroll 100dvh, ideal untuk halaman khusus Tumpukan Card 3D) */
+  pageViewportLock?: boolean;
 }
 
 export type BottomNavbarItemAction =
@@ -1235,6 +1237,10 @@ export interface BlockContent {
   cardStackDirection?: CardStackDirection;
   /** Mode arah geser Tumpukan Card 3D ('both' = aktif keduanya, 'down_only' = hanya atas ke bawah, 'up_only' = hanya bawah ke atas) */
   cardStackSwipeMode?: CardStackSwipeMode;
+  /** Tampilkan tombol "Lihat Selengkapnya" (pop-up scroll) otomatis saat isi card melebihi tinggi seragam */
+  cardStackExpandOverflow?: boolean;
+  /** Label tombol perluas isi card (default: "Lihat Selengkapnya") */
+  cardStackExpandLabel?: string;
   // Integrasi Pusat WhatsApp (Single Source of Truth)
   whatsappTemplateId?: string;
   whatsappLinkId?: string;

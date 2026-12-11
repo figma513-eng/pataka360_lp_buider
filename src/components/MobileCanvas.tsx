@@ -6160,7 +6160,13 @@ export function MobileCanvas({
                           ? resolvedTopPad
                           : resolvedTopPad + editorIosOverlayInset
                       }px`,
-                      paddingBottom: showNavbar ? '0px' : isWideViewport ? '48px' : '32px',
+                      paddingBottom: showNavbar
+                        ? '0px'
+                        : advanceOptions.pageViewportLock && !activeConsultView && !activeSubPage
+                        ? '12px'
+                        : isWideViewport
+                        ? '48px'
+                        : '32px',
                       ...(!isWideViewport
                         ? {}
                         : {
@@ -6169,7 +6175,11 @@ export function MobileCanvas({
                     }}
                     className={
                       !isWideViewport
-                        ? 'flex-1 min-h-0 overflow-y-auto overflow-x-clip no-scrollbar flex flex-col justify-between relative'
+                        ? `flex-1 min-h-0 ${
+                            advanceOptions.pageViewportLock && !activeConsultView && !activeSubPage
+                              ? 'overflow-y-auto'
+                              : 'overflow-y-auto'
+                          } overflow-x-clip no-scrollbar flex flex-col justify-between relative`
                         : 'flex flex-col justify-between relative'
                     }
                   >
@@ -6278,70 +6288,107 @@ export function MobileCanvas({
                         </div>
                       )}
 
-                      <div className="flex-1 pb-6">
-                        {activeConsultView ? (
+                      {(() => {
+                        const isViewportLock =
+                          Boolean(advanceOptions.pageViewportLock) &&
+                          !activeConsultView &&
+                          !activeSubPage;
+                        const hasRootCardStack = blocks.some(
+                          (b) =>
+                            b.style?.visibility !== 'hidden' &&
+                            b.type === 'container' &&
+                            b.content.containerLayoutMode === 'card_stack_3d'
+                        );
+                        return (
                           <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-full max-w-[576px] mx-auto px-3.5 pt-2 pb-8"
+                            data-viewport-lock={isViewportLock ? '1' : undefined}
+                            className={
+                              isViewportLock
+                                ? `flex-1 min-h-0 flex flex-col${
+                                    !hasRootCardStack && blocks.length > 0 ? ' justify-center' : ''
+                                  }`
+                                : 'flex-1 pb-6'
+                            }
                           >
-                            {activeConsultView.mode === 'combined' ? (
-                              <CombinedFullPageView
-                                cartItems={[]}
-                                combinedConfig={globalCombined}
-                                consultConfig={globalConsult}
-                                cartCheckout={cartCheckout}
-                                fallbackWaNumber={fallbackWaNumber}
-                                businessName={projectTitle}
-                                shopIntro={cartCheckout?.whatsappIntro}
-                                isItemPreview
-                                onBack={() => setActiveConsultView(null)}
-                              />
-                            ) : (
-                              <ConsultFullPageView
-                                block={activeConsultView.block}
-                                globalConsult={globalConsult}
-                                fallbackWaNumber={fallbackWaNumber}
-                                businessName={projectTitle}
-                                onBack={() => setActiveConsultView(null)}
-                              />
-                            )}
-                          </div>
-                        ) : blocks.length === 0 ? (
-                          <div className="w-full max-w-[576px] mx-auto px-4">
-                            <div className="my-16 py-12 px-6 rounded-2xl border-2 border-dashed border-slate-300 text-center space-y-3">
-                              <div className="w-10 h-10 rounded-full bg-[#EFF7F4] text-emerald-600 mx-auto flex items-center justify-center">
-                                <Plus className="w-5 h-5" />
+                            {activeConsultView ? (
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-full max-w-[576px] mx-auto px-3.5 pt-2 pb-8"
+                              >
+                                {activeConsultView.mode === 'combined' ? (
+                                  <CombinedFullPageView
+                                    cartItems={[]}
+                                    combinedConfig={globalCombined}
+                                    consultConfig={globalConsult}
+                                    cartCheckout={cartCheckout}
+                                    fallbackWaNumber={fallbackWaNumber}
+                                    businessName={projectTitle}
+                                    shopIntro={cartCheckout?.whatsappIntro}
+                                    isItemPreview
+                                    onBack={() => setActiveConsultView(null)}
+                                  />
+                                ) : (
+                                  <ConsultFullPageView
+                                    block={activeConsultView.block}
+                                    globalConsult={globalConsult}
+                                    fallbackWaNumber={fallbackWaNumber}
+                                    businessName={projectTitle}
+                                    onBack={() => setActiveConsultView(null)}
+                                  />
+                                )}
                               </div>
-                              {isVisible('canvas.empty.title') && (
-                                <div className="text-sm font-semibold">
-                                  {label('canvas.empty.title', 'Kanvas Masih Kosong')}
-                                </div>
-                              )}
-                              {isVisible('canvas.empty.desc') && (
-                                <p className="text-xs opacity-70 leading-relaxed">
-                                  {label(
-                                    'canvas.empty.desc',
-                                    'Pilih komponen dari panel Alat atau Blok di sebelah kiri untuk mulai menyusun halaman.'
+                            ) : blocks.length === 0 ? (
+                              <div className="w-full max-w-[576px] mx-auto px-4">
+                                <div className="my-16 py-12 px-6 rounded-2xl border-2 border-dashed border-slate-300 text-center space-y-3">
+                                  <div className="w-10 h-10 rounded-full bg-[#EFF7F4] text-emerald-600 mx-auto flex items-center justify-center">
+                                    <Plus className="w-5 h-5" />
+                                  </div>
+                                  {isVisible('canvas.empty.title') && (
+                                    <div className="text-sm font-semibold">
+                                      {label('canvas.empty.title', 'Kanvas Masih Kosong')}
+                                    </div>
                                   )}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        ) : (
-                          <>
-                            {blocks.map((block) =>
-                              renderBlockContent(
-                                block,
-                                0,
-                                undefined,
-                                false,
-                                false,
-                                editorFirstBlockAbsorbsTopInset &&
-                                  block.id === firstVisibleCanvasBlock?.id
-                                  ? editorIosOverlayInset
-                                  : 0
-                              )
-                            )}
+                                  {isVisible('canvas.empty.desc') && (
+                                    <p className="text-xs opacity-70 leading-relaxed">
+                                      {label(
+                                        'canvas.empty.desc',
+                                        'Pilih komponen dari panel Alat atau Blok di sebelah kiri untuk mulai menyusun halaman.'
+                                      )}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                {blocks.map((block) => {
+                                  const node = renderBlockContent(
+                                    block,
+                                    0,
+                                    undefined,
+                                    false,
+                                    false,
+                                    editorFirstBlockAbsorbsTopInset &&
+                                      block.id === firstVisibleCanvasBlock?.id
+                                      ? editorIosOverlayInset
+                                      : 0
+                                  );
+                                  if (!isViewportLock) return node;
+                                  const isStackRoot =
+                                    block.type === 'container' &&
+                                    block.content.containerLayoutMode === 'card_stack_3d';
+                                  return (
+                                    <div
+                                      key={block.id}
+                                      className={
+                                        hasRootCardStack && isStackRoot
+                                          ? 'my-auto w-full shrink-0'
+                                          : 'w-full shrink-0'
+                                      }
+                                    >
+                                      {node}
+                                    </div>
+                                  );
+                                })}
                             {(dragState.draggedId || dragOverRoot) && (
                               <div
                                 data-canvas-root-drop="1"
@@ -6387,6 +6434,8 @@ export function MobileCanvas({
                           </>
                         )}
                       </div>
+                        );
+                      })()}
 
                       {/* Bottom-anchored floating bar */}
                       {!activeConsultView &&

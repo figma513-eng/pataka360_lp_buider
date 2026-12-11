@@ -2263,7 +2263,9 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
       cardAnimSheen:
         typeof c.cardAnimSheen === 'boolean' ? c.cardAnimSheen : undefined,
       cardAnimHeightMode:
-        c.cardAnimHeightMode === 'auto' || c.cardAnimHeightMode === 'manual'
+        c.cardAnimHeightMode === 'auto' ||
+        c.cardAnimHeightMode === 'manual' ||
+        c.cardAnimHeightMode === 'fit_screen'
           ? c.cardAnimHeightMode
           : undefined,
       cardAnimHeightPx:
@@ -2293,6 +2295,18 @@ function sanitizeBlockTree(block: BuilderBlock): BuilderBlock {
       cardStackDirection:
         c.cardStackDirection === 'top' || c.cardStackDirection === 'bottom'
           ? c.cardStackDirection
+          : undefined,
+      cardStackSwipeMode:
+        c.cardStackSwipeMode === 'both' ||
+        c.cardStackSwipeMode === 'down_only' ||
+        c.cardStackSwipeMode === 'up_only'
+          ? c.cardStackSwipeMode
+          : undefined,
+      cardStackExpandOverflow:
+        typeof c.cardStackExpandOverflow === 'boolean' ? c.cardStackExpandOverflow : undefined,
+      cardStackExpandLabel:
+        typeof c.cardStackExpandLabel === 'string'
+          ? c.cardStackExpandLabel.replace(/<[^>]+>/g, '').slice(0, 60)
           : undefined,
       whatsappTemplateId:
         typeof c.whatsappTemplateId === 'string'
@@ -2559,6 +2573,8 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
       typeof rawAdv.mobileFitScale === 'number' && Number.isFinite(rawAdv.mobileFitScale)
         ? Math.max(75, Math.min(100, Math.round(rawAdv.mobileFitScale)))
         : rawAdv.mobileFitScale,
+    pageViewportLock:
+      typeof rawAdv.pageViewportLock === 'boolean' ? rawAdv.pageViewportLock : undefined,
   };
 
   const rawCheckout = raw.cartCheckout;

@@ -1002,12 +1002,21 @@ ${enabledNavItems
     catalogs: catalogMap,
   }).replace(/</g, '\\u003c');
 
+  const pageViewportLock = Boolean(project.advanceOptions.pageViewportLock);
+  const hasRootCardStack = project.blocks.some(
+    (b) =>
+      b.style?.visibility !== 'hidden' &&
+      b.type === 'container' &&
+      b.content.containerLayoutMode === 'card_stack_3d'
+  );
+
   const renderTopLevelBlockWrap = (
     block: BuilderBlock,
     rendered: string,
-    defaultTopOffset = 0
+    defaultTopOffset = 0,
+    extraClass = ''
   ): string => {
-    const baseClass = block.style.fullBleed ? 'page-full' : 'page-pad';
+    const baseClass = (block.style.fullBleed ? 'page-full' : 'page-pad') + (extraClass ? ' ' + extraClass : '');
     if (block.type === 'category_tabs' && block.content.categoryStickyHeader) {
       const topOffset =
         block.content.categoryStickyTopOffset !== undefined
@@ -1038,7 +1047,14 @@ ${enabledNavItems
         globalCartCheckout
       );
       if (!rendered) return '';
-      return renderTopLevelBlockWrap(block, rendered, 0);
+      const isStackRoot =
+        block.type === 'container' && block.content.containerLayoutMode === 'card_stack_3d';
+      const vlockClass = pageViewportLock
+        ? hasRootCardStack && isStackRoot
+          ? 'lynk-vlock-center'
+          : 'lynk-vlock-fixed'
+        : '';
+      return renderTopLevelBlockWrap(block, rendered, 0, vlockClass);
     })
     .filter(Boolean)
     .join('\n');
@@ -1144,7 +1160,7 @@ ${backBarHtml}${
     (project.blocks[0]?.style.fullBleed ? 0 : 12);
 
   return `<!doctype html>
-<html lang="id" data-mobile-fit-width="${targetMobileWidth ?? ''}">
+<html lang="id"${pageViewportLock ? ' class="lynk-vlock-active" data-vlock-enabled="1"' : ''} data-mobile-fit-width="${targetMobileWidth ?? ''}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="${viewportMetaContent}" />
@@ -1335,6 +1351,50 @@ ${backBarHtml}${
     }
     .app-container * {
       box-sizing: border-box;
+    }
+    .lynk-stk3d-body-fill {
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+    .lynk-stk3d-body-fill > * {
+      flex: 1 0 auto;
+      min-height: 100%;
+    }${
+      pageViewportLock
+        ? `
+    html.lynk-vlock-active,
+    html.lynk-vlock-active body {
+      height: 100vh;
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+    }
+    html.lynk-vlock-active .app-container {
+      height: 100vh;
+      height: 100dvh;
+      min-height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: calc(${showBottomNavbar ? `${navReservedHeight + 16}px` : '12px'} + env(safe-area-inset-bottom, 0px));
+    }
+    html.lynk-vlock-active #lynk-main-view {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;${!hasRootCardStack ? '\n      justify-content: center;' : ''}
+    }
+    html.lynk-vlock-active .lynk-vlock-center {
+      margin-top: auto;
+      margin-bottom: auto;
+      flex-shrink: 0;
+    }
+    html.lynk-vlock-active .lynk-vlock-fixed {
+      flex-shrink: 0;
+    }`
+        : ''
     }
     .app-container img,
     .app-container iframe {
@@ -1771,7 +1831,7 @@ ${backBarHtml}${
     <span>Lihat Penuh</span>
   </button>
   <div class="app-container">
-    <main id="lynk-main-view" class="page-shell">
+    <main id="lynk-main-view" class="page-shell"${pageViewportLock ? ' data-viewport-lock="1"' : ''}>
 ${bodyBlocks}
     </main>${subPagesHtml ? '\n' + subPagesHtml : ''}
     <section id="lynk-subpage-detail" class="page-pad" style="display: none; padding-top: env(safe-area-inset-top, 0px); padding-bottom: 108px;"></section>
@@ -6624,6 +6684,98 @@ ${bodyBlocks}
         syncScenes();
       });
 
+      // Sinkronkan Mode Layar Penuh (Kunci Scroll) saat pindah antara halaman utama & sub-halaman
+      if (document.documentElement.getAttribute('data-vlock-enabled') === '1') {
+        var vlockMain = document.getElementById('lynk-main-view');
+        function syncViewportLockClass() {
+          var isMainVisible = !!(vlockMain && vlockMain.style.display !== 'none');
+          document.documentElement.classList.toggle('lynk-vlock-active', isMainVisible);
+        }
+        syncViewportLockClass();
+        if (vlockMain && typeof MutationObserver !== 'undefined') {
+          var vlockObs = new MutationObserver(syncViewportLockClass);
+          vlockObs.observe(vlockMain, { attributes: true, attributeFilter: ['style'] });
+        }
+      }
+
+      // Pop-Up Scroll "Lihat Selengkapnya" bersama untuk Tumpukan Card 3D
+      var stkExpandState = { modal: null, body: null, originShell: null, originNext: null, hadFill: false, onClose: null };
+      function closeStackExpandModal() {
+        if (!stkExpandState.modal) return;
+        if (stkExpandState.body && stkExpandState.originShell) {
+          if (stkExpandState.hadFill) stkExpandState.body.classList.add('lynk-stk3d-body-fill');
+          if (stkExpandState.originNext && stkExpandState.originNext.parentNode === stkExpandState.originShell) {
+            stkExpandState.originShell.insertBefore(stkExpandState.body, stkExpandState.originNext);
+          } else {
+            stkExpandState.originShell.appendChild(stkExpandState.body);
+          }
+        }
+        stkExpandState.modal.style.display = 'none';
+        var cb = stkExpandState.onClose;
+        stkExpandState.body = null;
+        stkExpandState.originShell = null;
+        stkExpandState.originNext = null;
+        stkExpandState.hadFill = false;
+        stkExpandState.onClose = null;
+        if (typeof cb === 'function') cb();
+      }
+      function ensureStackExpandModal() {
+        if (stkExpandState.modal) return stkExpandState.modal;
+        var backdrop = document.createElement('div');
+        backdrop.id = 'lynk-stk3d-expand-modal';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.style.cssText = 'display:none;position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.6);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);align-items:flex-end;justify-content:center;padding:0;';
+        backdrop.innerHTML =
+          '<div class="lynk-stk3d-modal-panel" style="width:100%;max-width:440px;max-height:86dvh;background:#FFFFFF;color:#0F172A;border-radius:24px 24px 0 0;box-shadow:0 24px 48px rgba(15,23,42,0.28);display:flex;flex-direction:column;overflow:hidden;">' +
+            '<div style="padding:12px 16px;border-bottom:1px solid #F1F5F9;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;background:#FFFFFF;">' +
+              '<div style="min-width:0;">' +
+                '<div class="lynk-stk3d-modal-title" style="font-size:13px;font-weight:700;color:#0F172A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Detail Card</div>' +
+                '<div class="lynk-stk3d-modal-sub" style="font-size:10.5px;font-weight:600;color:#64748B;"></div>' +
+              '</div>' +
+              '<button type="button" class="lynk-stk3d-modal-close" aria-label="Tutup" style="width:32px;height:32px;border-radius:9999px;border:0;background:#F1F5F9;color:#334155;font-size:16px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">&#10005;</button>' +
+            '</div>' +
+            '<div class="lynk-stk3d-modal-body" style="flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px;-webkit-overflow-scrolling:touch;"></div>' +
+          '</div>';
+        backdrop.addEventListener('click', function (e) {
+          if (e.target === backdrop) closeStackExpandModal();
+        });
+        var closeBtn = backdrop.querySelector('.lynk-stk3d-modal-close');
+        if (closeBtn) closeBtn.addEventListener('click', closeStackExpandModal);
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && stkExpandState.modal && stkExpandState.modal.style.display !== 'none') {
+            closeStackExpandModal();
+          }
+        });
+        document.body.appendChild(backdrop);
+        stkExpandState.modal = backdrop;
+        return backdrop;
+      }
+      function openStackExpandModal(cardEl, idx, total, onClose) {
+        closeStackExpandModal();
+        var shell = cardEl.querySelector(':scope > .lynk-stk3d-shell');
+        var body = shell ? shell.querySelector(':scope > .lynk-stk3d-body') : null;
+        if (!shell || !body) return;
+        var modal = ensureStackExpandModal();
+        var titleEl = modal.querySelector('.lynk-stk3d-modal-title');
+        var subEl = modal.querySelector('.lynk-stk3d-modal-sub');
+        var bodyHost = modal.querySelector('.lynk-stk3d-modal-body');
+        if (!bodyHost) return;
+        if (titleEl) titleEl.textContent = cardEl.getAttribute('data-stk-label') || ('Card ' + (idx + 1));
+        if (subEl) subEl.textContent = 'Card ' + (idx + 1) + ' dari ' + total;
+        stkExpandState.body = body;
+        stkExpandState.originShell = shell;
+        stkExpandState.originNext = body.nextSibling;
+        stkExpandState.hadFill = body.classList.contains('lynk-stk3d-body-fill');
+        stkExpandState.onClose = onClose || null;
+        body.classList.remove('lynk-stk3d-body-fill');
+        body.style.pointerEvents = 'auto';
+        bodyHost.innerHTML = '';
+        bodyHost.appendChild(body);
+        bodyHost.scrollTop = 0;
+        modal.style.display = 'flex';
+      }
+
       // Tumpukan Card 3D Vertikal Runtime (Tak Terbatas Atas/Bawah + Jarak Antar Kotak)
       document.querySelectorAll('[data-lb-stack3d]').forEach(function (rootEl) {
         var stage = rootEl.querySelector(':scope > .lynk-stk3d-stage');
@@ -6642,8 +6794,10 @@ ${bodyBlocks}
         var allowUp = swipeMode !== 'down_only';
         var allowBackward = swipeMode === 'both';
         var forwardSign = swipeMode === 'down_only' ? 1 : swipeMode === 'up_only' ? -1 : (isTop ? 1 : -1);
-        var heightMode = rootEl.getAttribute('data-stk-height-mode') === 'manual' ? 'manual' : 'auto';
+        var rawHeightMode = rootEl.getAttribute('data-stk-height-mode') || 'auto';
+        var heightMode = (rawHeightMode === 'manual' || rawHeightMode === 'fit_screen') ? rawHeightMode : 'auto';
         var cardH = Math.max(200, Math.min(760, Number(rootEl.getAttribute('data-stk-height') || 380)));
+        var expandOverflow = rootEl.getAttribute('data-stk-expand') !== '0';
         var speedMs = Math.max(180, Math.min(900, Number(rootEl.getAttribute('data-stk-speed') || 420)));
         var floatingShadow = rootEl.getAttribute('data-stk-shadow') !== '0';
         var loop = rootEl.getAttribute('data-stk-loop') !== '0';
@@ -6667,37 +6821,121 @@ ${bodyBlocks}
         var exitingPhase = '';
         var enteringEdgeIdx = -1;
         var animTimers = [];
+        var isModalOpen = false;
+        var overflowFlags = {};
 
-        function syncAutoHeight() {
-          if (heightMode !== 'auto' || !viewport) return;
-          var maxH = 0;
-          cards.forEach(function (card) {
-            var body = card.querySelector(':scope > .lynk-stk3d-shell > .lynk-stk3d-body');
-            if (!body) return;
-            var h = Math.ceil(body.scrollHeight || body.getBoundingClientRect().height || 0);
-            if (h > maxH) maxH = h;
+        function syncOverflowUI() {
+          if (!expandOverflow) return;
+          cards.forEach(function (card, idx) {
+            var shell = card.querySelector(':scope > .lynk-stk3d-shell');
+            if (!shell) return;
+            var body = shell.querySelector(':scope > .lynk-stk3d-body');
+            if (body) {
+              overflowFlags[idx] = Math.ceil(body.scrollHeight || 0) > cardH + 12;
+            }
+            var fadeEl = shell.querySelector(':scope > .lynk-stk3d-fade');
+            var btnEl = shell.querySelector(':scope > .lynk-stk3d-expand-btn');
+            var show = Boolean(overflowFlags[idx]) && idx === activeIdx && !dragging && !isModalOpen;
+            if (fadeEl) fadeEl.style.display = show ? 'block' : 'none';
+            if (btnEl) btnEl.style.display = show ? 'inline-flex' : 'none';
           });
-          if (maxH > 0) {
-            var clamped = Math.max(180, Math.min(1200, maxH));
-            if (clamped !== cardH) {
-              cardH = clamped;
+        }
+
+        function syncDeckHeight() {
+          if (!viewport) return;
+          if (heightMode === 'fit_screen') {
+            var behindL = Math.min(Math.max(1, N - 1), visCount);
+            var compH = Math.max(0.74, 1 - Math.max(0, behindL - 1) * 0.06);
+            var headroomH = Math.ceil(peekGap * behindL * compH + 3);
+            var dotsReserve = (dotsWrap && !viewport.contains(dotsWrap)) ? 30 : 0;
+            var overhead = headroomH + 26 + dotsReserve;
+            var targetH = Math.round(window.innerHeight * 0.54);
+            var lockMain = rootEl.closest('[data-viewport-lock="1"]');
+            if (lockMain) {
+              var lockH = lockMain.getBoundingClientRect().height;
+              var sibH = 0;
+              Array.prototype.slice.call(lockMain.children).forEach(function (ch) {
+                if (ch.contains(rootEl)) return;
+                sibH += ch.getBoundingClientRect().height;
+              });
+              var availH = lockH - sibH - overhead;
+              if (availH > 160) targetH = Math.floor(availH);
+            }
+            var clampedFit = Math.max(240, Math.min(560, targetH));
+            if (clampedFit !== cardH) {
+              cardH = clampedFit;
               exitOffset = cardH + 56;
               viewport.style.height = cardH + 'px';
             }
+            syncOverflowUI();
+            return;
           }
+
+          if (heightMode === 'auto') {
+            if (expandOverflow) {
+              var firstBody = cards[0] ? cards[0].querySelector(':scope > .lynk-stk3d-shell > .lynk-stk3d-body') : null;
+              if (firstBody) {
+                var h0 = Math.ceil(firstBody.scrollHeight || firstBody.getBoundingClientRect().height || 0);
+                if (h0 > 0) {
+                  var clamped0 = Math.max(180, Math.min(760, h0));
+                  if (clamped0 !== cardH) {
+                    cardH = clamped0;
+                    exitOffset = cardH + 56;
+                    viewport.style.height = cardH + 'px';
+                  }
+                }
+              }
+            } else {
+              var maxH = 0;
+              cards.forEach(function (card) {
+                var body = card.querySelector(':scope > .lynk-stk3d-shell > .lynk-stk3d-body');
+                if (!body) return;
+                var h = Math.ceil(body.scrollHeight || body.getBoundingClientRect().height || 0);
+                if (h > maxH) maxH = h;
+              });
+              if (maxH > 0) {
+                var clamped = Math.max(180, Math.min(1200, maxH));
+                if (clamped !== cardH) {
+                  cardH = clamped;
+                  exitOffset = cardH + 56;
+                  viewport.style.height = cardH + 'px';
+                }
+              }
+            }
+          }
+          syncOverflowUI();
         }
-        if (heightMode === 'auto' && viewport) {
-          syncAutoHeight();
+
+        if (viewport) {
+          syncDeckHeight();
           if (typeof ResizeObserver !== 'undefined') {
-            var stkRo = new ResizeObserver(function () { syncAutoHeight(); });
+            var stkRo = new ResizeObserver(function () { syncDeckHeight(); });
             cards.forEach(function (card) {
               var body = card.querySelector(':scope > .lynk-stk3d-shell > .lynk-stk3d-body');
               if (body) stkRo.observe(body);
             });
+            var lockMainObs = rootEl.closest('[data-viewport-lock="1"]');
+            if (heightMode === 'fit_screen' && lockMainObs) stkRo.observe(lockMainObs);
           }
-          window.addEventListener('resize', syncAutoHeight);
+          window.addEventListener('resize', syncDeckHeight);
           rootEl.querySelectorAll('img').forEach(function (img) {
-            if (!img.complete) img.addEventListener('load', syncAutoHeight, { once: true });
+            if (!img.complete) img.addEventListener('load', syncDeckHeight, { once: true });
+          });
+        }
+
+        if (expandOverflow) {
+          cards.forEach(function (card, idx) {
+            var btn = card.querySelector(':scope > .lynk-stk3d-shell > .lynk-stk3d-expand-btn');
+            if (!btn) return;
+            btn.addEventListener('click', function (e) {
+              e.stopPropagation();
+              isModalOpen = true;
+              syncOverflowUI();
+              openStackExpandModal(card, idx, N, function () {
+                isModalOpen = false;
+                syncDeckHeight();
+              });
+            });
           });
         }
 
@@ -6841,6 +7079,7 @@ ${bodyBlocks}
               : ((!loop && activeIdx === 0) ? '0.3' : '1');
           }
           if (nextBtn) nextBtn.style.opacity = (!loop && activeIdx >= N - 1) ? '0.3' : '1';
+          syncOverflowUI();
         }
 
         function goTo(next, kind) {
@@ -7011,7 +7250,7 @@ ${bodyBlocks}
 
           if (autoplay) {
             var stkTimer = setInterval(function () {
-              if (!dragging) goTo(activeIdx + 1, 'forward');
+              if (!dragging && !isModalOpen) goTo(activeIdx + 1, 'forward');
             }, intervalMs);
             rootEl.addEventListener('mouseenter', function () { clearInterval(stkTimer); });
           }
