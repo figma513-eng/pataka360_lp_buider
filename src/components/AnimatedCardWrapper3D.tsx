@@ -8,6 +8,7 @@ import type {
   CardAnimSpeed,
   CardAnimTriggerMode,
 } from '../types/builder';
+import { SlideIndicator } from './SlideIndicator';
 
 export interface AnimatedCardWrapperItem {
   id: string;
@@ -154,6 +155,7 @@ function hasNestedHorizontalScroller(
 export function AnimatedCardWrapper3D({
   mode,
   content,
+  accentColor,
   items,
   isEditor = false,
   selectedChildId = null,
@@ -635,39 +637,25 @@ export function AnimatedCardWrapper3D({
         )}
       </div>
 
-      {/* Crisp iOS Widget Gallery Pagination Dots (• • • •) */}
+      {/* Pagination Indicator */}
       {isSlider && m.showDots && items.length > 1 && (
         <div
-          onClick={(e) => e.stopPropagation()}
           className={
             m.dotsPosition === 'overlay'
-              ? 'absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 inline-flex items-center justify-center gap-2 px-2.5 py-1 rounded-full bg-slate-950/45 backdrop-blur-xs shadow-sm'
-              : 'pb-2 flex items-center justify-center gap-2'
+              ? 'absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex justify-center'
+              : 'pb-2 flex justify-center'
           }
         >
-          {items.map((item, idx) => {
-            const active = idx === activeIdx;
-            return (
-              <button
-                key={`dot-${item.id}`}
-                type="button"
-                aria-label={`Card ${idx + 1}`}
-                onClick={() => goTo(idx)}
-                style={{
-                  backgroundColor: active
-                    ? m.dotsPosition === 'overlay'
-                      ? '#FFFFFF'
-                      : '#17243D'
-                    : m.dotsPosition === 'overlay'
-                    ? 'rgba(255, 255, 255, 0.45)'
-                    : '#CBD5E1',
-                  width: active ? '7px' : '6px',
-                  height: active ? '7px' : '6px',
-                }}
-                className="rounded-full transition-all duration-200 cursor-pointer"
-              />
-            );
-          })}
+          <SlideIndicator
+            count={items.length}
+            activeIndex={activeIdx}
+            onSelect={goTo}
+            position={m.dotsPosition}
+            config={content.slideIndicator}
+            accentColor={m.dotsPosition === 'overlay' ? '#FFFFFF' : accentColor || '#17243D'}
+            ariaLabel="Indikator slide 3D"
+            itemLabelPrefix="Card"
+          />
         </div>
       )}
     </div>

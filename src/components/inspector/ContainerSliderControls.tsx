@@ -7,9 +7,11 @@ import type {
   CardAnimSpeed,
   CardAnimTriggerMode,
   CardStackDirection,
+  CardStackSwipeMode,
   ContainerLayoutMode,
 } from '../../types/builder';
 import { useUiLabel } from '../../contexts/UiLabelsContext';
+import { SlideIndicatorControls } from './SlideIndicatorControls';
 
 interface ContainerSliderControlsProps {
   selectedBlock: BuilderBlock;
@@ -85,7 +87,8 @@ export function ContainerSliderControls({
     40,
     Math.min(100, Number(c.cardAnimCardWidthPct ?? defaultCardWidth) || defaultCardWidth)
   );
-  const heightMode: CardAnimHeightMode = c.cardAnimHeightMode ?? 'manual';
+  const heightMode: CardAnimHeightMode =
+    c.cardAnimHeightMode ?? (isCardStack3D ? 'auto' : 'manual');
   const heightPx = Math.max(
     200,
     Math.min(760, Number(c.cardAnimHeightPx ?? (isCardStack3D ? 380 : 340)) || 340)
@@ -95,6 +98,10 @@ export function ContainerSliderControls({
   const stackScaleStep = Math.max(3, Math.min(12, Number(c.cardStackScaleStep ?? 6) || 6));
   const stackVisibleCount = Math.max(2, Math.min(5, Number(c.cardStackVisibleCount ?? 4) || 4));
   const stackDirection: CardStackDirection = c.cardStackDirection === 'bottom' ? 'bottom' : 'top';
+  const stackSwipeMode: CardStackSwipeMode =
+    c.cardStackSwipeMode === 'down_only' || c.cardStackSwipeMode === 'up_only'
+      ? c.cardStackSwipeMode
+      : 'both';
 
   return (
     <div className="p-2.5 rounded-xl border border-[#DCE5EF] bg-[#F8FBFE] space-y-2.5">
@@ -185,13 +192,16 @@ export function ContainerSliderControls({
                       c.containerLayoutMode === 'card_stack_3d'
                         ? c.cardAnimCardWidthPct ?? 94
                         : 94,
-                    cardAnimHeightMode: 'manual',
+                    cardAnimHeightMode:
+                      c.containerLayoutMode === 'card_stack_3d'
+                        ? c.cardAnimHeightMode ?? 'auto'
+                        : 'auto',
                     cardAnimHeightPx: c.cardAnimHeightPx ?? 380,
                     cardAnimFloatingShadow: c.cardAnimFloatingShadow ?? true,
-                    cardAnimInnerScroll: c.cardAnimInnerScroll ?? true,
+                    cardAnimInnerScroll: false,
                     sliderSpeedMs: c.sliderSpeedMs ?? 420,
                     sliderLoop: c.sliderLoop ?? true,
-                    sliderShowArrows: c.sliderShowArrows ?? true,
+                    sliderShowArrows: c.sliderShowArrows ?? false,
                     sliderShowDots: c.sliderShowDots ?? true,
                   });
                 } else {
@@ -256,23 +266,55 @@ export function ContainerSliderControls({
             />
           </div>
 
-          {/* Tinggi Pembungkus / Card */}
-          <div>
-            <div className="flex items-center justify-between text-[10.5px] mb-1">
-              <span className="font-semibold text-[#51637D]">Tinggi Card</span>
-              <span className="font-bold text-[#17243D] tabular-nums">{heightPx} px</span>
+          {/* Mode Tinggi Card: Otomatis vs Manual */}
+          <div className="space-y-1.5">
+            <label className="text-[10.5px] font-semibold text-[#51637D] block">
+              Tinggi Card
+            </label>
+            <div className="grid grid-cols-2 gap-1">
+              {(
+                [
+                  { id: 'auto', label: 'Otomatis (Ikuti Isi)' },
+                  { id: 'manual', label: 'Manual (px)' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => patchContent({ cardAnimHeightMode: opt.id })}
+                  className={`py-1 px-2 rounded-md text-[10px] font-semibold border cursor-pointer transition-colors ${
+                    heightMode === opt.id
+                      ? 'bg-[#17243D] text-white border-[#17243D]'
+                      : 'bg-white text-[#51637D] border-[#DCE5EF] hover:text-[#17243D]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
-            <input
-              type="range"
-              min={200}
-              max={760}
-              step={10}
-              value={heightPx}
-              onChange={(e) =>
-                patchContent({ cardAnimHeightPx: Number(e.target.value) || 380 })
-              }
-              className="w-full"
-            />
+            {heightMode === 'manual' ? (
+              <div className="pt-0.5">
+                <div className="flex items-center justify-between text-[10.5px] mb-1">
+                  <span className="font-semibold text-[#51637D]">Tinggi Manual</span>
+                  <span className="font-bold text-[#17243D] tabular-nums">{heightPx} px</span>
+                </div>
+                <input
+                  type="range"
+                  min={200}
+                  max={760}
+                  step={10}
+                  value={heightPx}
+                  onChange={(e) =>
+                    patchContent({ cardAnimHeightPx: Number(e.target.value) || 380 })
+                  }
+                  className="w-full"
+                />
+              </div>
+            ) : (
+              <p className="text-[10px] text-[#51637D] leading-snug">
+                Tinggi otomatis mengikuti isi card tertinggi agar tidak terpotong (scroll dalam card dinonaktifkan supaya tidak bentrok dengan geser atas/bawah).
+              </p>
+            )}
           </div>
 
           {/* Lebar Card */}
@@ -320,6 +362,42 @@ export function ContainerSliderControls({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Arah Geser Card */}
+          <div>
+            <label className="text-[10.5px] font-semibold text-[#51637D] block mb-1">
+              Arah Geser Card
+            </label>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { id: 'both', label: 'Keduanya' },
+                  { id: 'down_only', label: 'Atas → Bawah' },
+                  { id: 'up_only', label: 'Bawah → Atas' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => patchContent({ cardStackSwipeMode: opt.id })}
+                  className={`py-1 px-1.5 rounded-md text-[9.5px] font-semibold border cursor-pointer transition-colors ${
+                    stackSwipeMode === opt.id
+                      ? 'bg-[#17243D] text-white border-[#17243D]'
+                      : 'bg-white text-[#51637D] border-[#DCE5EF] hover:text-[#17243D]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[9.5px] text-[#51637D] mt-1 leading-snug">
+              {stackSwipeMode === 'down_only'
+                ? 'Hanya geser dari atas ke bawah yang mengganti card (geser ke atas dibiarkan untuk scroll halaman).'
+                : stackSwipeMode === 'up_only'
+                  ? 'Hanya geser dari bawah ke atas yang mengganti card (geser ke bawah tidak memicu card).'
+                  : 'Geser atas ke bawah maupun bawah ke atas keduanya aktif.'}
+            </p>
           </div>
 
           {/* Jumlah Tumpukan & Skala Kedalaman */}
@@ -392,15 +470,6 @@ export function ContainerSliderControls({
             <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
               <input
                 type="checkbox"
-                checked={c.sliderShowDots !== false}
-                onChange={(e) => patchContent({ sliderShowDots: e.target.checked })}
-                className="accent-[#00C98A]"
-              />
-              <span>Titik Indikator</span>
-            </label>
-            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
-              <input
-                type="checkbox"
                 checked={c.sliderTouchSwipe !== false}
                 onChange={(e) => patchContent({ sliderTouchSwipe: e.target.checked })}
                 className="accent-[#00C98A]"
@@ -419,15 +488,6 @@ export function ContainerSliderControls({
             <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
               <input
                 type="checkbox"
-                checked={c.cardAnimInnerScroll !== false}
-                onChange={(e) => patchContent({ cardAnimInnerScroll: e.target.checked })}
-                className="accent-[#00C98A]"
-              />
-              <span>Scroll Isi Card</span>
-            </label>
-            <label className="flex items-center gap-1.5 text-[#17243D] cursor-pointer">
-              <input
-                type="checkbox"
                 checked={Boolean(c.sliderAutoplay)}
                 onChange={(e) => patchContent({ sliderAutoplay: e.target.checked })}
                 className="accent-[#00C98A]"
@@ -435,6 +495,17 @@ export function ContainerSliderControls({
               <span>Otomatis</span>
             </label>
           </div>
+
+          <SlideIndicatorControls
+            compact
+            title="Indikator Slide"
+            showDots={c.sliderShowDots !== false}
+            onToggleShowDots={(v) => patchContent({ sliderShowDots: v })}
+            dotsPosition={c.sliderDotsPosition ?? 'below'}
+            onChangeDotsPosition={(pos) => patchContent({ sliderDotsPosition: pos })}
+            config={c.slideIndicator}
+            onChangeConfig={(slideIndicator) => patchContent({ slideIndicator })}
+          />
 
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -741,6 +812,19 @@ export function ContainerSliderControls({
           </div>
 
           {isWidget3DSlider && (
+            <SlideIndicatorControls
+              compact
+              title="Indikator Slide"
+              showDots={c.sliderShowDots !== false}
+              onToggleShowDots={(v) => patchContent({ sliderShowDots: v })}
+              dotsPosition={c.sliderDotsPosition ?? 'below'}
+              onChangeDotsPosition={(pos) => patchContent({ sliderDotsPosition: pos })}
+              config={c.slideIndicator}
+              onChangeConfig={(slideIndicator) => patchContent({ slideIndicator })}
+            />
+          )}
+
+          {isWidget3DSlider && (
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="text-[10.5px] font-semibold text-[#51637D] block mb-0.5">
@@ -1010,32 +1094,16 @@ export function ContainerSliderControls({
             )}
           </div>
 
-          {selectedBlock.content.sliderShowDots !== false && (
-            <div className="space-y-1 pt-1.5 border-t border-[#DCE5EF]">
-              <label className="block text-[11px] font-semibold text-[#5B708B]">
-                Posisi Titik
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {([
-                  { id: 'below', label: 'Bawah' },
-                  { id: 'overlay', label: 'Atas' },
-                ] as const).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => patchContent({ sliderDotsPosition: opt.id })}
-                    className={`py-1 px-2 rounded-md text-[11px] font-semibold border cursor-pointer ${
-                      (selectedBlock.content.sliderDotsPosition ?? 'below') === opt.id
-                        ? 'bg-[#17243D] text-white border-[#17243D]'
-                        : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <SlideIndicatorControls
+            compact
+            title="Indikator Slide"
+            showDots={selectedBlock.content.sliderShowDots !== false}
+            onToggleShowDots={(v) => patchContent({ sliderShowDots: v })}
+            dotsPosition={selectedBlock.content.sliderDotsPosition ?? 'below'}
+            onChangeDotsPosition={(pos) => patchContent({ sliderDotsPosition: pos })}
+            config={selectedBlock.content.slideIndicator}
+            onChangeConfig={(slideIndicator) => patchContent({ slideIndicator })}
+          />
 
           {selectedBlock.content.sliderAutoplay && isVisible('konten.field.sliderInterval') && (
             <div>

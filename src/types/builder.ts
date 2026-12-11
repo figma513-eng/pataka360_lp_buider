@@ -180,6 +180,7 @@ export type ContainerLayoutMode =
   | 'widget_3d_single';
 
 export type CardStackDirection = 'top' | 'bottom';
+export type CardStackSwipeMode = 'both' | 'down_only' | 'up_only';
 export type CardAnimTriggerMode = 'auto_interactive' | 'auto_only' | 'interactive_only';
 export type CardAnimIntensity = 'subtle' | 'medium' | 'strong';
 export type CardAnimSpeed = 'slow' | 'normal' | 'fast';
@@ -348,6 +349,39 @@ export type CarouselAspectRatio =
   | 'custom';
 
 export type SlideDotsPosition = 'below' | 'overlay';
+
+export type SlideIndicatorModel =
+  | 'pill'
+  | 'dots'
+  | 'dash'
+  | 'ring'
+  | 'number'
+  | 'bar';
+
+export type SlideIndicatorSize = 'sm' | 'md' | 'lg';
+
+export interface SlideIndicatorConfig {
+  /** Model tampilan indikator slide */
+  model?: SlideIndicatorModel;
+  /** Opasitas keseluruhan indikator 10..100% (default 100) */
+  opacity?: number;
+  /** Tampilkan kapsul/latar belakang di balik indikator */
+  showBackdrop?: boolean;
+  /** Warna latar belakang kapsul (hex, default #0F172A) */
+  backdropColor?: string;
+  /** Opasitas latar belakang kapsul 0..100% (default 45 saat overlay) */
+  backdropOpacity?: number;
+  /** Blur kaca latar belakang 0..16px (default 4) */
+  backdropBlur?: number;
+  /** Warna indikator aktif (kosong = ikut aksen tema) */
+  activeColor?: string;
+  /** Warna indikator tidak aktif (kosong = otomatis kontras) */
+  inactiveColor?: string;
+  /** Ukuran indikator */
+  size?: SlideIndicatorSize;
+  /** Jarak antar titik (px, 3..14) */
+  gap?: number;
+}
 
 export interface CarouselItem {
   id: string;
@@ -1174,6 +1208,8 @@ export interface BlockContent {
   sliderShowArrows?: boolean;
   sliderShowDots?: boolean;
   sliderDotsPosition?: SlideDotsPosition;
+  /** Gaya kustom indikator slide (model, % transparansi, latar belakang, warna, ukuran) */
+  slideIndicator?: SlideIndicatorConfig;
   sliderShowScrollbar?: boolean;
   sliderTouchSwipe?: boolean;
   sliderMouseDrag?: boolean;
@@ -1197,6 +1233,8 @@ export interface BlockContent {
   cardStackVisibleCount?: number;
   /** Arah menyembul tumpukan ('top' = menyembul ke atas, 'bottom' = menyembul ke bawah) */
   cardStackDirection?: CardStackDirection;
+  /** Mode arah geser Tumpukan Card 3D ('both' = aktif keduanya, 'down_only' = hanya atas ke bawah, 'up_only' = hanya bawah ke atas) */
+  cardStackSwipeMode?: CardStackSwipeMode;
   // Integrasi Pusat WhatsApp (Single Source of Truth)
   whatsappTemplateId?: string;
   whatsappLinkId?: string;

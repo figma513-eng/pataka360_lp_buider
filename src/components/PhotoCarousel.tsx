@@ -1,7 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, ImageOff } from 'lucide-react';
-import { CarouselAspectRatio, CarouselItem, SlideDotsPosition, TextAlign } from '../types/builder';
+import {
+  CarouselAspectRatio,
+  CarouselItem,
+  SlideDotsPosition,
+  SlideIndicatorConfig,
+  TextAlign,
+} from '../types/builder';
 import { sanitizeExternalUrl } from '../utils/urlHelpers';
+import { SlideIndicator } from './SlideIndicator';
 
 interface PhotoCarouselProps {
   items: CarouselItem[];
@@ -17,6 +24,7 @@ interface PhotoCarouselProps {
   align: TextAlign;
   showDots?: boolean;
   dotsPosition?: SlideDotsPosition;
+  slideIndicator?: SlideIndicatorConfig;
   showArrows?: boolean;
   showScrollbar?: boolean;
   imageZoom?: number;
@@ -37,6 +45,7 @@ export function PhotoCarousel({
   align,
   showDots = true,
   dotsPosition = 'below',
+  slideIndicator,
   showArrows = true,
   showScrollbar = false,
   imageZoom = 100,
@@ -316,61 +325,34 @@ export function PhotoCarousel({
             style={mediaBoxStyle}
             className="pointer-events-none absolute top-0 left-0 right-0 z-20 flex items-end justify-center pb-2.5"
           >
-            <div
-              onPointerDown={(e) => e.stopPropagation()}
-              className="pointer-events-auto inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/50 backdrop-blur-xs shadow-sm"
-            >
-              {items.map((item, idx) => {
-                const isActive = idx === activeIndex;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-label={`Lihat foto ${idx + 1}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      scrollToSlide(idx);
-                    }}
-                    style={{
-                      backgroundColor: isActive ? accentColor : 'rgba(255, 255, 255, 0.58)',
-                    }}
-                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                      isActive ? 'w-5' : 'w-1.5 hover:opacity-90'
-                    }`}
-                  />
-                );
-              })}
-            </div>
+            <SlideIndicator
+              count={items.length}
+              activeIndex={activeIndex}
+              onSelect={scrollToSlide}
+              position="overlay"
+              config={slideIndicator}
+              accentColor={accentColor}
+              className="pointer-events-auto"
+              ariaLabel="Indikator slide foto"
+              itemLabelPrefix="Lihat foto"
+            />
           </div>
         )}
       </div>
 
       {/* Dot Indicators (Di Bawah Foto/Kartu) */}
       {showDots && dotsPosition !== 'overlay' && items.length > 1 && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="flex items-center justify-center gap-1.5 mt-2.5"
-        >
-          {items.map((item, idx) => {
-            const isActive = idx === activeIndex;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-label={`Lihat foto ${idx + 1}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  scrollToSlide(idx);
-                }}
-                style={{
-                  backgroundColor: isActive ? accentColor : '#CBD5E1',
-                }}
-                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  isActive ? 'w-5' : 'w-1.5 hover:opacity-80'
-                }`}
-              />
-            );
-          })}
+        <div className="flex justify-center mt-2.5">
+          <SlideIndicator
+            count={items.length}
+            activeIndex={activeIndex}
+            onSelect={scrollToSlide}
+            position="below"
+            config={slideIndicator}
+            accentColor={accentColor}
+            ariaLabel="Indikator slide foto"
+            itemLabelPrefix="Lihat foto"
+          />
         </div>
       )}
     </div>

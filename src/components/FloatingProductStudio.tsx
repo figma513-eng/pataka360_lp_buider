@@ -32,6 +32,7 @@ import {
   ProductWishlistIconOverlay,
 } from './ProductMetaSupplement';
 import { OrderButtonIcon } from './OrderButtonIcon';
+import { SlideIndicator } from './SlideIndicator';
 import {
   UnifiedCardActionBar,
   getCardButtonOverlayPositionClass,
@@ -1119,28 +1120,22 @@ export function FloatingProductStudio({
     if (subId === 'studio_dots') {
       if (!(showDots && dotsPos === 'below' && total > 1)) return null;
       return (
-        <div className="flex items-center justify-center gap-1.5 pt-1">
-          {[0, 1, 2].map((d) => {
-            const isAct = activeDotBucket === d;
-            return (
-              <button
-                key={d}
-                type="button"
-                aria-label={`Slide ${d + 1}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const target = d === 0 ? 0 : d === 2 ? total - 1 : Math.floor(total / 2);
-                  animateToItemIndex(target);
-                }}
-                style={{
-                  width: isAct ? '18px' : '6px',
-                  height: '6px',
-                  backgroundColor: isAct ? '#FFFFFF' : 'rgba(255,255,255,0.4)',
-                }}
-                className="rounded-full transition-all duration-200 cursor-pointer"
-              />
-            );
-          })}
+        <div className="flex justify-center pt-1">
+          <SlideIndicator
+            count={total <= 6 ? total : 3}
+            activeIndex={total <= 6 ? safeIdx : activeDotBucket}
+            displayTotal={total}
+            displayActiveIndex={safeIdx}
+            onSelect={(d) => {
+              const target =
+                total <= 6 ? d : d === 0 ? 0 : d === 2 ? total - 1 : Math.floor(total / 2);
+              animateToItemIndex(target);
+            }}
+            position="below"
+            config={content.slideIndicator}
+            accentColor="#FFFFFF"
+            ariaLabel="Indikator slide studio"
+          />
         </div>
       );
     }
@@ -1558,28 +1553,22 @@ export function FloatingProductStudio({
         )}
 
         {showDots && dotsPos === 'overlay' && total > 1 && (
-          <div className="absolute bottom-2 left-4 z-25 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/25 backdrop-blur-xs">
-            {[0, 1, 2].map((d) => {
-              const isAct = activeDotBucket === d;
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  aria-label={`Slide ${d + 1}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const target = d === 0 ? 0 : d === 2 ? total - 1 : Math.floor(total / 2);
-                    animateToItemIndex(target);
-                  }}
-                  style={{
-                    width: isAct ? '18px' : '6px',
-                    height: '6px',
-                    backgroundColor: isAct ? '#FFFFFF' : 'rgba(255,255,255,0.45)',
-                  }}
-                  className="rounded-full transition-all duration-200 cursor-pointer"
-                />
-              );
-            })}
+          <div className="absolute bottom-2 left-4 z-25 flex justify-center">
+            <SlideIndicator
+              count={total <= 6 ? total : 3}
+              activeIndex={total <= 6 ? safeIdx : activeDotBucket}
+              displayTotal={total}
+              displayActiveIndex={safeIdx}
+              onSelect={(d) => {
+                const target =
+                  total <= 6 ? d : d === 0 ? 0 : d === 2 ? total - 1 : Math.floor(total / 2);
+                animateToItemIndex(target);
+              }}
+              position="overlay"
+              config={content.slideIndicator}
+              accentColor="#FFFFFF"
+              ariaLabel="Indikator slide studio"
+            />
           </div>
         )}
       </div>

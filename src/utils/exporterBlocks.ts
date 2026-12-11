@@ -33,6 +33,12 @@ import {
   resolveOrderedFnbEntries,
 } from './fnbHelpers.ts';
 import {
+  buildIndicatorContainerInlineCss,
+  renderExportSlideIndicatorInnerHtml,
+  resolveSlideIndicator,
+  serializeSlideIndicatorAttrs,
+} from './slideIndicatorStyle.ts';
+import {
   GOSEND_DEFAULT_CHECKLISTS,
   buildTrainingWhatsappUrl,
   formatRupiah,
@@ -1492,21 +1498,31 @@ function renderBlockHtmlInner(
         );
         const dir = block.content.cardStackDirection === 'bottom' ? 'bottom' : 'top';
         const isTop = dir === 'top';
+        const swipeMode =
+          block.content.cardStackSwipeMode === 'down_only' ||
+          block.content.cardStackSwipeMode === 'up_only'
+            ? block.content.cardStackSwipeMode
+            : 'both';
+        const allowDown = swipeMode !== 'up_only';
+        const allowUp = swipeMode !== 'down_only';
         const cardWidthPct = Math.max(
           60,
           Math.min(100, Number(block.content.cardAnimCardWidthPct ?? 94) || 94)
         );
+        const heightMode = block.content.cardAnimHeightMode === 'manual' ? 'manual' : 'auto';
         const cardHeightPx = Math.max(
           200,
           Math.min(760, Number(block.content.cardAnimHeightPx ?? 380) || 380)
         );
-        const innerScroll = block.content.cardAnimInnerScroll !== false;
+        // Scroll isi dalam card selalu dinonaktifkan pada Tumpukan Card 3D (slide atas/bawah)
         const speedMs = Math.max(
           180,
           Math.min(900, Number(block.content.sliderSpeedMs ?? 420) || 420)
         );
         const floatingShadow = block.content.cardAnimFloatingShadow !== false;
         const showDots = block.content.sliderShowDots !== false;
+        const dotsPos = block.content.sliderDotsPosition ?? 'below';
+        const isDotsOverlay = dotsPos === 'overlay';
         const showArrows = block.content.sliderShowArrows !== false;
         const loop = block.content.sliderLoop !== false ? '1' : '0';
         const autoplay = block.content.sliderAutoplay ? '1' : '0';
@@ -1524,7 +1540,7 @@ function renderBlockHtmlInner(
           return isTop ? -dist : dist;
         };
         const behindLayers = Math.min(Math.max(1, children.length - 1), visibleCount);
-        const headroom = Math.ceil(Math.abs(computeOffset(behindLayers)) + 14);
+        const headroom = Math.ceil(Math.abs(computeOffset(behindLayers)) + 3);
         const scaleStep = scaleStepPct / 100;
 
         const cardsHtml = children
@@ -1565,14 +1581,10 @@ function renderBlockHtmlInner(
             }transition:transform ${speedMs}ms cubic-bezier(0.22,1,0.36,1),opacity ${Math.round(
               speedMs * 0.85
             )}ms ease,filter ${speedMs}ms ease;will-change:transform,opacity;">
-${indent}        <div class="lynk-stk3d-shell${
-              innerScroll ? ' lynk-hide-scrollbar' : ''
-            }" style="position:relative;width:100%;height:100%;border-radius:24px;${sh}overflow-y:${
-              innerScroll && isFront ? 'auto' : 'hidden'
-            };overflow-x:hidden;-webkit-overflow-scrolling:touch;">
-${indent}          <div class="lynk-stk3d-body" style="width:100%;min-height:100%;pointer-events:${
-              isFront ? 'auto' : 'none'
-            };">
+${indent}        <div class="lynk-stk3d-shell" style="position:relative;width:100%;height:100%;border-radius:24px;${sh}overflow:hidden;">
+${indent}          <div class="lynk-stk3d-body" style="width:100%;${
+              heightMode === 'manual' ? 'min-height:100%;' : ''
+            }pointer-events:${isFront ? 'auto' : 'none'};">
 ${childHtml}
 ${indent}          </div>
 ${indent}        </div>
@@ -1583,43 +1595,64 @@ ${indent}      </div>`;
         const arrowsHtml =
           showArrows && children.length > 1
             ? `\n${indent}    <div class="lynk-stk3d-arrows" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;gap:6px;">` +
-              `<button type="button" class="lynk-stk3d-prev" aria-label="Card sebelumnya (ke atas)" style="width:28px;height:28px;border-radius:9999px;border:1px solid rgba(15,23,42,0.14);background:rgba(255,255,255,0.92);color:#0F172A;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(15,23,42,0.14);">&#9650;</button>` +
-              `<button type="button" class="lynk-stk3d-next" aria-label="Card berikutnya (ke bawah)" style="width:28px;height:28px;border-radius:9999px;border:1px solid rgba(15,23,42,0.14);background:rgba(255,255,255,0.92);color:#0F172A;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(15,23,42,0.14);">&#9660;</button>` +
+              (allowUp
+                ? `<button type="button" class="lynk-stk3d-prev" aria-label="${
+                    swipeMode === 'up_only'
+                      ? 'Card berikutnya (geser ke atas)'
+                      : 'Card sebelumnya (ke atas)'
+                  }" style="width:28px;height:28px;border-radius:9999px;border:1px solid rgba(15,23,42,0.14);background:rgba(255,255,255,0.92);color:#0F172A;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(15,23,42,0.14);">&#9650;</button>`
+                : '') +
+              (allowDown
+                ? `<button type="button" class="lynk-stk3d-next" aria-label="Card berikutnya (ke bawah)" style="width:28px;height:28px;border-radius:9999px;border:1px solid rgba(15,23,42,0.14);background:rgba(255,255,255,0.92);color:#0F172A;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(15,23,42,0.14);">&#9660;</button>`
+                : '') +
               `</div>`
             : '';
 
-        const dotsHtml =
-          showDots && children.length > 1
-            ? `\n${indent}  <div class="lynk-stk3d-dots" style="display:flex;align-items:center;justify-content:center;gap:8px;padding-bottom:8px;">` +
-              children
-                .map(
-                  (_, idx) =>
-                    `<button type="button" class="lynk-stk3d-dot" data-stk-dot="${idx}" aria-label="Card ${
-                      idx + 1
-                    }" style="width:${idx === 0 ? '7px' : '6px'};height:${
-                      idx === 0 ? '7px' : '6px'
-                    };border-radius:9999px;border:0;padding:0;background:${
-                      idx === 0 ? '#17243D' : '#CBD5E1'
-                    };cursor:pointer;transition:all 0.2s;"></button>`
-                )
-                .join('') +
-              `</div>`
+        const stkSi = resolveSlideIndicator(
+          block.content.slideIndicator,
+          dotsPos,
+          isDotsOverlay ? '#FFFFFF' : theme.accentColor || '#17243D'
+        );
+        const stkSiAttrs = serializeSlideIndicatorAttrs(
+          stkSi,
+          'horizontal',
+          Boolean(block.content.slideIndicator?.activeColor?.trim())
+        );
+        const stkContainerCss = buildIndicatorContainerInlineCss(stkSi, 'horizontal');
+        const stkInnerHtml = renderExportSlideIndicatorInnerHtml(stkSi, {
+          count: children.length,
+          activeIndex: 0,
+          orientation: 'horizontal',
+          attrName: 'data-stk-dot',
+          className: 'lynk-stk3d-dot',
+          ariaPrefix: 'Card',
+          extraAttrPerItem: () => (isDotsOverlay ? ' data-dot-overlay="1"' : ''),
+        });
+        const overlayDotsHtml =
+          showDots && isDotsOverlay && children.length > 1
+            ? `\n${indent}      <div class="lynk-stk3d-dots" ${stkSiAttrs} style="position:absolute;bottom:10px;left:50%;transform:translateX(-50%);z-index:45;${stkContainerCss};">${stkInnerHtml}</div>`
+            : '';
+        const belowDotsHtml =
+          showDots && !isDotsOverlay && children.length > 1
+            ? `\n${indent}  <div class="lynk-stk3d-dots" ${stkSiAttrs} style="${stkContainerCss};display:flex;width:fit-content;margin:0 auto 6px;">${stkInnerHtml}</div>`
             : '';
 
-        return `${indent}<div${hoverCls}${jumpAttr} data-lb-stack3d="1" data-stk-gap="${peekGap}" data-stk-scale="${scaleStepPct}" data-stk-vis="${visibleCount}" data-stk-dir="${dir}" data-stk-height="${cardHeightPx}" data-stk-speed="${speedMs}" data-stk-scroll="${
-          innerScroll ? '1' : '0'
-        }" data-stk-shadow="${
+        return `${indent}<div${hoverCls}${jumpAttr} data-lb-stack3d="1" data-stk-gap="${peekGap}" data-stk-scale="${scaleStepPct}" data-stk-vis="${visibleCount}" data-stk-dir="${dir}" data-stk-swipe-mode="${swipeMode}" data-stk-height-mode="${heightMode}" data-stk-height="${cardHeightPx}" data-stk-speed="${speedMs}" data-stk-scroll="0" data-stk-shadow="${
           floatingShadow ? '1' : '0'
         }" data-stk-loop="${loop}" data-stk-autoplay="${autoplay}" data-stk-autoplay-interval="${autoplayMs}" data-stk-touch="${touchSwipe}" data-stk-mouse="${mouseDrag}" style="${css};position:relative;overflow:hidden;">
 ${indent}  <div class="lynk-stk3d-stage" data-stack-deck-stage="true" style="position:relative;width:100%;padding-top:${
-          isTop ? headroom : 14
-        }px;padding-bottom:${isTop ? 22 : headroom + 8}px;touch-action:${
+          isTop ? headroom : 4
+        }px;padding-bottom:${
+          isTop ? (showDots && !isDotsOverlay ? 10 : 12) : headroom + 4
+        }px;touch-action:${
           touchSwipe === '1' ? 'pan-x' : 'auto'
         };overflow:hidden;">
-${indent}    <div class="lynk-stk3d-viewport" style="position:relative;margin:0 auto;width:${cardWidthPct}%;height:${cardHeightPx}px;perspective:1100px;">
-${cardsHtml}
+${indent}    <div class="lynk-stk3d-viewport" style="position:relative;margin:0 auto;width:${cardWidthPct}%;height:${cardHeightPx}px;perspective:1100px;${
+          heightMode === 'auto' ? 'transition:height 220ms ease;' : ''
+        }">
+${cardsHtml}${overlayDotsHtml}
 ${indent}    </div>${arrowsHtml}
-${indent}  </div>${dotsHtml}
+${indent}  </div>${belowDotsHtml}
 ${indent}</div>`;
       }
 
@@ -1753,32 +1786,33 @@ ${indent}  </div>`;
             : '';
 
         const isDotsOverlay = dotsPos === 'overlay';
+        const w3dSi = resolveSlideIndicator(
+          block.content.slideIndicator,
+          dotsPos,
+          isDotsOverlay ? '#FFFFFF' : theme.accentColor || '#17243D'
+        );
+        const w3dSiAttrs = serializeSlideIndicatorAttrs(
+          w3dSi,
+          'horizontal',
+          Boolean(block.content.slideIndicator?.activeColor?.trim())
+        );
+        const w3dContainerCss = buildIndicatorContainerInlineCss(w3dSi, 'horizontal');
+        const w3dInnerHtml = renderExportSlideIndicatorInnerHtml(w3dSi, {
+          count: children.length,
+          activeIndex: 0,
+          orientation: 'horizontal',
+          attrName: 'data-w3d-dot',
+          className: 'lynk-w3d-dot',
+          ariaPrefix: 'Card',
+          extraAttrPerItem: () => (isDotsOverlay ? ' data-dot-overlay="1"' : ''),
+        });
         const dotsHtml =
           isSlider3D && showDots && children.length > 1
-            ? `\n${indent}  <div class="lynk-w3d-dots" style="${
+            ? `\n${indent}  <div class="lynk-w3d-dots" ${w3dSiAttrs} style="${
                 isDotsOverlay
-                  ? 'position:absolute;bottom:10px;left:50%;transform:translateX(-50%);z-index:20;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:4px 10px;border-radius:9999px;background:rgba(2,6,23,0.45);backdrop-filter:blur(4px);'
-                  : 'display:flex;align-items:center;justify-content:center;gap:8px;padding-bottom:8px;'
-              }">` +
-              children
-                .map(
-                  (_, idx) =>
-                    `<button type="button" class="lynk-w3d-dot" data-w3d-dot="${idx}"${
-                      isDotsOverlay ? ' data-dot-overlay="1"' : ''
-                    } aria-label="Card ${idx + 1}" style="width:${idx === 0 ? '7px' : '6px'};height:${
-                      idx === 0 ? '7px' : '6px'
-                    };border-radius:9999px;border:0;padding:0;background:${
-                      idx === 0
-                        ? isDotsOverlay
-                          ? '#FFFFFF'
-                          : '#17243D'
-                        : isDotsOverlay
-                        ? 'rgba(255,255,255,0.45)'
-                        : '#CBD5E1'
-                    };cursor:pointer;transition:all 0.2s;"></button>`
-                )
-                .join('') +
-              `</div>`
+                  ? `position:absolute;bottom:10px;left:50%;transform:translateX(-50%);z-index:20;${w3dContainerCss};`
+                  : `${w3dContainerCss};display:flex;width:fit-content;margin:0 auto 8px;`
+              }">${w3dInnerHtml}</div>`
             : '';
 
         return `${indent}<div${hoverCls}${jumpAttr} data-lb-widget3d="1" data-w3d-mode="${mode}" data-w3d-width="${cardWidthPct}" data-w3d-gap="${gap}" data-w3d-speed="${speedMs}" data-w3d-loop="${loop}" data-w3d-autoplay="${autoplay}" data-w3d-autoplay-interval="${autoplayMs}" data-w3d-touch="${touchSwipe}" data-w3d-mouse="${mouseDrag}" data-w3d-ambient="${ambientOn ? '1' : '0'}" data-w3d-interactive="${interactiveOn ? '1' : '0'}" data-w3d-rx="${rxDeg}" data-w3d-ry="${ryDeg}" data-w3d-sh="${shadowShiftPx}" data-w3d-shadow="${floatingShadow ? '1' : '0'}" style="${css};position:relative;overflow-x:clip;overflow-y:visible;">
@@ -1861,30 +1895,29 @@ ${indent}</div>`;
         const dotsPosition = block.content.sliderDotsPosition ?? 'below';
         const isDotsOverlay = dotsPosition === 'overlay';
         const dotsAccent = theme.accentColor || '#00C98A';
+        const csSi = resolveSlideIndicator(block.content.slideIndicator, dotsPosition, dotsAccent);
+        const csSiAttrs = serializeSlideIndicatorAttrs(
+          csSi,
+          'horizontal',
+          Boolean(block.content.slideIndicator?.activeColor?.trim())
+        );
+        const csContainerCss = buildIndicatorContainerInlineCss(csSi, 'horizontal');
+        const csInnerHtml = renderExportSlideIndicatorInnerHtml(csSi, {
+          count: children.length,
+          activeIndex: 0,
+          orientation: 'horizontal',
+          attrName: 'data-cslider-dot',
+          className: 'lynk-cslider-dot',
+          ariaPrefix: 'Slide',
+          extraAttrPerItem: () => (isDotsOverlay ? ' data-dot-overlay="1"' : ''),
+        });
         const dotsHtml =
           showDots && children.length > 1
-            ? `\n${indent}  <div class="lynk-cslider-dots" style="${
+            ? `\n${indent}  <div class="lynk-cslider-dots" ${csSiAttrs} style="${
                 isDotsOverlay
-                  ? 'position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 8; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; background: rgba(2, 6, 23, 0.52); backdrop-filter: blur(4px);'
-                  : 'display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px;'
-              }">` +
-              children
-                .map(
-                  (_, idx) =>
-                    `<button type="button" class="lynk-cslider-dot" data-cslider-dot="${idx}"${
-                      isDotsOverlay ? ' data-dot-overlay="1"' : ''
-                    } aria-label="Slide ${
-                      idx + 1
-                    }" style="width: ${idx === 0 ? '18px' : '7px'}; height: 7px; border-radius: 9999px; border: 0; padding: 0; background: ${
-                      idx === 0
-                        ? dotsAccent
-                        : isDotsOverlay
-                        ? 'rgba(255, 255, 255, 0.58)'
-                        : '#CBD5E1'
-                    }; cursor: pointer; transition: all 0.2s;"></button>`
-                )
-                .join('') +
-              `</div>`
+                  ? `position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 8; ${csContainerCss};`
+                  : `${csContainerCss}; display: flex; width: fit-content; margin: 8px auto 0;`
+              }">${csInnerHtml}</div>`
             : '';
 
         return `${indent}<div${hoverCls}${jumpAttr} data-lb-cslider="1" data-slider-accent="${escapeHtml(
@@ -2350,17 +2383,34 @@ ${indent}</div>`;
           )
           .join('\n');
         const rowDotsPosition = c.rowDotsPosition ?? 'below';
-        const dotsClass =
-          rowDotsPosition === 'overlay' ? 'lynk-row-dots is-overlay' : 'lynk-row-dots';
+        const rowSi = resolveSlideIndicator(
+          c.slideIndicator,
+          rowDotsPosition,
+          theme.accentColor || '#10B981'
+        );
+        const rowSiAttrs = serializeSlideIndicatorAttrs(
+          rowSi,
+          'horizontal',
+          Boolean(c.slideIndicator?.activeColor?.trim())
+        );
+        const rowContainerCss = buildIndicatorContainerInlineCss(rowSi, 'horizontal');
+        const rowInnerHtml = renderExportSlideIndicatorInnerHtml(rowSi, {
+          count: 3,
+          activeIndex: 0,
+          orientation: 'horizontal',
+          attrName: 'data-row-dot',
+          className: 'lynk-row-dot',
+          ariaPrefix: 'Slide',
+          displayTotal: 3,
+          displayActiveIndex: 0,
+        });
         const dotsHtml =
           showDots && rowChildren.length > 1
-            ? `\n${indent}  <div class="${dotsClass}" data-row-dots="3" aria-label="Indikator progress slide">\n${indent}    <button type="button" class="lynk-row-dot is-active" data-row-dot="0" aria-label="Slide awal" style="--dot-accent: ${escapeHtml(
-                theme.accentColor
-              )};"></button>\n${indent}    <button type="button" class="lynk-row-dot" data-row-dot="1" aria-label="Slide tengah" style="--dot-accent: ${escapeHtml(
-                theme.accentColor
-              )};"></button>\n${indent}    <button type="button" class="lynk-row-dot" data-row-dot="2" aria-label="Slide akhir" style="--dot-accent: ${escapeHtml(
-                theme.accentColor
-              )};"></button>\n${indent}  </div>`
+            ? `\n${indent}  <div data-row-dots="3" ${rowSiAttrs} aria-label="Indikator progress slide" style="${
+                rowDotsPosition === 'overlay'
+                  ? `position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 20; ${rowContainerCss};`
+                  : `${rowContainerCss}; display: flex; width: fit-content; margin: 8px auto 0;`
+              }">${rowInnerHtml}</div>`
             : '';
         const trackPadCss = hasPopoutChild
           ? `padding: 12px 18px ${showScrollbar ? '24px' : '20px'} 4px;`
@@ -3778,35 +3828,38 @@ ${indent}      </div>`;
       const showScrollbar = Boolean(block.content.carouselShowScrollbar);
       const carTrackClass = showScrollbar ? '' : ' class="lynk-hide-scrollbar"';
 
-      const dotButtonsHtml = items
-        .map(
-          (_, idx) =>
-            `${indent}    <button type="button" data-car-dot="${idx}"${
-              isDotsOverlay ? ' data-dot-overlay="1"' : ''
-            } aria-label="Lihat foto ${idx + 1}" style="height: 6px; width: ${
-              idx === 0 ? '20px' : '6px'
-            }; border-radius: 9999px; border: none; padding: 0; background: ${
-              idx === 0
-                ? theme.accentColor
-                : isDotsOverlay
-                ? 'rgba(255, 255, 255, 0.58)'
-                : '#CBD5E1'
-            }; cursor: pointer; transition: all 0.2s ease;"></button>`
-        )
-        .join('\n');
+      const carSi = resolveSlideIndicator(
+        block.content.slideIndicator,
+        dotsPosition,
+        theme.accentColor || '#00C98A'
+      );
+      const carSiAttrs = serializeSlideIndicatorAttrs(
+        carSi,
+        'horizontal',
+        Boolean(block.content.slideIndicator?.activeColor?.trim())
+      );
+      const carContainerCss = buildIndicatorContainerInlineCss(carSi, 'horizontal');
+      const dotButtonsHtml = renderExportSlideIndicatorInnerHtml(carSi, {
+        count: items.length,
+        activeIndex: 0,
+        orientation: 'horizontal',
+        attrName: 'data-car-dot',
+        ariaPrefix: 'Lihat foto',
+        extraAttrPerItem: () => (isDotsOverlay ? ' data-dot-overlay="1"' : ''),
+      });
 
       const overlayDotsHtml =
         showDots && isDotsOverlay && items.length > 1
           ? `\n${indent}    <div style="position: absolute; top: 0; left: 0; right: 0; ${mediaBoxCss} z-index: 4; pointer-events: none; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px;">
-${indent}      <div style="pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; background: rgba(2, 6, 23, 0.52); backdrop-filter: blur(4px);">
-${dotButtonsHtml}
-${indent}      </div>
+${indent}      <div ${carSiAttrs} style="pointer-events: auto; ${carContainerCss};">${dotButtonsHtml}</div>
 ${indent}    </div>`
           : '';
 
       const belowDotsHtml =
         showDots && !isDotsOverlay && items.length > 1
-          ? `\n${indent}  <div style="display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px;">\n${dotButtonsHtml}\n${indent}  </div>`
+          ? `\n${indent}  <div style="display: flex; align-items: center; justify-content: center; margin-top: 10px;">
+${indent}    <div ${carSiAttrs} style="${carContainerCss};">${dotButtonsHtml}</div>
+${indent}  </div>`
           : '';
 
       const navHtml =
@@ -3957,35 +4010,38 @@ ${indent}    <button type="button" data-car-next aria-label="Postingan berikutny
       const feedShowDots = block.content.socialFeedShowDots !== false;
       const feedDotsPosition = block.content.socialFeedDotsPosition ?? 'below';
       const isFeedDotsOverlay = feedDotsPosition === 'overlay';
-      const feedDotButtonsHtml = posts
-        .map(
-          (_, idx) =>
-            `${indent}    <button type="button" data-car-dot="${idx}"${
-              isFeedDotsOverlay ? ' data-dot-overlay="1"' : ''
-            } aria-label="Lihat postingan ${idx + 1}" style="height: 6px; width: ${
-              idx === 0 ? '20px' : '6px'
-            }; border-radius: 9999px; border: none; padding: 0; background: ${
-              idx === 0
-                ? meta.brandColor
-                : isFeedDotsOverlay
-                ? 'rgba(255, 255, 255, 0.58)'
-                : '#CBD5E1'
-            }; cursor: pointer; transition: all 0.2s ease;"></button>`
-        )
-        .join('\n');
+      const feedSi = resolveSlideIndicator(
+        block.content.slideIndicator,
+        feedDotsPosition,
+        meta.brandColor
+      );
+      const feedSiAttrs = serializeSlideIndicatorAttrs(
+        feedSi,
+        'horizontal',
+        Boolean(block.content.slideIndicator?.activeColor?.trim())
+      );
+      const feedContainerCss = buildIndicatorContainerInlineCss(feedSi, 'horizontal');
+      const feedDotButtonsHtml = renderExportSlideIndicatorInnerHtml(feedSi, {
+        count: posts.length,
+        activeIndex: 0,
+        orientation: 'horizontal',
+        attrName: 'data-car-dot',
+        ariaPrefix: 'Lihat postingan',
+        extraAttrPerItem: () => (isFeedDotsOverlay ? ' data-dot-overlay="1"' : ''),
+      });
 
       const feedOverlayDotsHtml =
         feedShowDots && isFeedDotsOverlay && posts.length > 1
           ? `\n${indent}      <div style="position: absolute; top: 0; left: 0; right: 0; aspect-ratio: ${ratio}; z-index: 4; pointer-events: none; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px;">
-${indent}        <div style="pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; background: rgba(2, 6, 23, 0.52); backdrop-filter: blur(4px);">
-${feedDotButtonsHtml}
-${indent}        </div>
+${indent}        <div ${feedSiAttrs} style="pointer-events: auto; ${feedContainerCss};">${feedDotButtonsHtml}</div>
 ${indent}      </div>`
           : '';
 
       const feedBelowDotsHtml =
         feedShowDots && !isFeedDotsOverlay && posts.length > 1
-          ? `\n${indent}  <div style="display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px;">\n${feedDotButtonsHtml}\n${indent}  </div>`
+          ? `\n${indent}  <div style="display: flex; align-items: center; justify-content: center; margin-top: 10px;">
+${indent}    <div ${feedSiAttrs} style="${feedContainerCss};">${feedDotButtonsHtml}</div>
+${indent}  </div>`
           : '';
 
       return `${indent}<div style="${css}; text-align: left; display: flex; flex-direction: column; gap: 12px;">
@@ -5777,13 +5833,25 @@ ${indent}  </div>`
         firstFhsBtn.bg
       )}" data-primary-fg="${escapeHtml(firstFhsBtn.fg)}"`;
 
+      const fhsSi = resolveSlideIndicator(
+        c.slideIndicator,
+        dotsPos,
+        dotsPos === 'overlay' ? '#FFFFFF' : sanitizeCssColor(first.gradientFrom, '#FF9A7B')
+      );
+      const fhsSiAttrs = serializeSlideIndicatorAttrs(
+        fhsSi,
+        'horizontal',
+        Boolean(c.slideIndicator?.activeColor?.trim())
+      );
+      const fhsContainerCss = buildIndicatorContainerInlineCss(fhsSi, 'horizontal');
+
       return `${indent}<div data-fnb-hero-slider="${escapeHtml(block.id)}" data-fhs-items="${safeItemsJson}" data-fhs-arch-h="${archHeight}" data-fhs-arch-curve="${archCurve}" data-fhs-size="${productSize}" data-fhs-zoom="${imageZoom}" data-fhs-peek="${peekScale}" data-fhs-shadow="${hasShadow ? '1' : '0'}" data-fhs-detail="${enableDetail ? '1' : '0'}" data-fhs-cart="${fhsPrimaryOn ? '1' : '0'}" data-fhs-autoplay="${autoplay ? '1' : '0'}" data-fhs-dots="${showDots ? dotsPos : 'none'}"${fhsPrimaryAttrs} style="${css}; position:relative; overflow:hidden; background:${lowerBg}; border-radius:${radius}px; min-height:${cardMinH}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
 ${indent}  <div data-fhs-arch-base aria-hidden="true" style="position:absolute; top:0; left:-22%; width:144%; height:${archHeight}px; border-bottom-left-radius:50% ${archCurve}%; border-bottom-right-radius:50% ${archCurve}%; background:${isMergedSelfCarded ? `linear-gradient(180deg, ${sanitizeCssColor(first.gradientFrom, '#FF9A7B')} 0%, ${sanitizeCssColor(first.gradientTo, '#FFB778')} 100%)` : `linear-gradient(155deg, ${sanitizeCssColor(first.gradientFrom, '#FF9A7B')}, ${sanitizeCssColor(first.gradientTo, '#FFB778')})`}; transition:left 440ms cubic-bezier(0.22, 1, 0.36, 1), width 440ms cubic-bezier(0.22, 1, 0.36, 1), height 440ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 440ms cubic-bezier(0.22, 1, 0.36, 1); will-change:height, border-radius; z-index:1;"></div>
 ${headerHtml}
 ${searchDrawerHtml}
 ${indent}  <div data-fhs-stage-wrap style="position:relative; z-index:10; width:100%; height:${productSize + 24}px; display:flex; align-items:center; justify-content:center; margin-top:4px;">
 ${indent}    <div data-fhs-stage style="position:absolute; inset:0;">${initialStageHtml}</div>
-${showDots && dotsPos === 'overlay' ? `${indent}    <div data-fhs-dots-overlay style="position:absolute; bottom:6px; left:50%; transform:translateX(-50%); z-index:25; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:9999px; background:rgba(15,23,42,0.45); backdrop-filter:blur(4px);"></div>\n` : ''}${indent}  </div>
+${showDots && dotsPos === 'overlay' ? `${indent}    <div data-fhs-dots-overlay ${fhsSiAttrs} style="position:absolute; bottom:6px; left:50%; transform:translateX(-50%); z-index:25; ${fhsContainerCss};"></div>\n` : ''}${indent}  </div>
 ${indent}  <div data-fhs-info style="position:relative; z-index:20; padding:4px 20px 24px; text-align:center;">
 ${indent}    <span data-fhs-badge style="display:none; margin-bottom:6px; padding:3px 10px; border-radius:9999px; background:rgba(255,255,255,0.22); font-size:10px; font-weight:700; color:#FFFFFF; text-transform:uppercase;"></span>
 ${indent}    <div style="position:relative; min-height:52px;">
@@ -5800,7 +5868,7 @@ ${indent}    <div data-fhs-detail-panel style="display:none; margin-top:12px;">
 ${indent}      <p data-fhs-desc style="margin:0 0 10px; font-size:12px; line-height:1.5; color:rgba(255,255,255,0.92);"></p>
 ${indent}      <div data-fhs-variants style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin-bottom:12px;"></div>
 ${fhsPrimaryOn ? `${indent}      <div data-fhs-cart-actions style="display:flex; align-items:center; justify-content:center;"></div>\n` : ''}${indent}    </div>
-${renderAdminCtaButtonHtml(block, first.title || 'Produk F&B', first.price || '', `${indent}    `, whatsappCenter, c.fnbSliderWhatsappNumber, 'Tanya Admin', cartCheckout, theme.accentColor)}${showDots && dotsPos === 'below' ? `${indent}    <div data-fhs-dots-below style="display:flex; align-items:center; justify-content:center; gap:6px; padding-top:12px;"></div>\n` : ''}${indent}  </div>
+${renderAdminCtaButtonHtml(block, first.title || 'Produk F&B', first.price || '', `${indent}    `, whatsappCenter, c.fnbSliderWhatsappNumber, 'Tanya Admin', cartCheckout, theme.accentColor)}${showDots && dotsPos === 'below' ? `${indent}    <div style="display:flex; align-items:center; justify-content:center; padding-top:12px;"><div data-fhs-dots-below ${fhsSiAttrs} style="${fhsContainerCss};"></div></div>\n` : ''}${indent}  </div>
 ${indent}</div>`;
     }
 
@@ -5946,6 +6014,18 @@ ${indent}    <button type="button" data-css-next aria-label="Menu berikutnya" st
         firstCssBtn.bg
       )}" data-primary-fg="${escapeHtml(firstCssBtn.fg)}"`;
 
+      const cssSi = resolveSlideIndicator(
+        c.slideIndicator,
+        dotsPos,
+        dotsPos === 'overlay' ? '#FFFFFF' : accentColor
+      );
+      const cssSiAttrs = serializeSlideIndicatorAttrs(
+        cssSi,
+        'horizontal',
+        Boolean(c.slideIndicator?.activeColor?.trim())
+      );
+      const cssContainerCss = buildIndicatorContainerInlineCss(cssSi, 'horizontal');
+
       return `${indent}<div data-culinary-spin-slider="${escapeHtml(block.id)}" data-css-items="${safeItemsJson}" data-css-size="${plateSize}" data-css-zoom="${imageZoom}" data-css-spin="${spinAngle}" data-css-blur-op="${blurOpacity}" data-css-shadow="${hasShadow ? '1' : '0'}" data-css-accent="${accentColor}" data-css-show-info="${showInfo ? '1' : '0'}" data-css-show-price="${showPrice ? '1' : '0'}" data-css-show-desc="${showDescription ? '1' : '0'}" data-css-show-cart="${cssPrimaryOn ? '1' : '0'}" data-css-detail="${enableDetail ? '1' : '0'}" data-css-autoplay="${autoplay ? '1' : '0'}" data-css-dots="${showDots ? dotsPos : 'none'}"${cssPrimaryAttrs} style="${css}; position:relative; ${
         isMergedSelfCarded ? 'overflow-x:clip; overflow-y:visible; background:transparent;' : `overflow:hidden; background:${cardBg};`
       } border-radius:${radius}px; min-height:${cardMinH}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
@@ -5953,7 +6033,7 @@ ${ambientHtml}
 ${headerHtml}
 ${indent}  <div style="position:relative; z-index:15; width:100%; height:${stageHeight}px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
 ${indent}    <div data-css-stage style="position:absolute; inset:0;">${initialStageHtml}</div>
-${navArrowsHtml}${showDots && dotsPos === 'overlay' ? `${indent}    <div data-css-dots-overlay style="position:absolute; bottom:6px; left:50%; transform:translateX(-50%); z-index:25; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:9999px; background:rgba(15,23,42,0.45); backdrop-filter:blur(4px);"></div>\n` : ''}${indent}  </div>
+${navArrowsHtml}${showDots && dotsPos === 'overlay' ? `${indent}    <div data-css-dots-overlay ${cssSiAttrs} style="position:absolute; bottom:6px; left:50%; transform:translateX(-50%); z-index:25; ${cssContainerCss};"></div>\n` : ''}${indent}  </div>
 ${hasBottomSection ? `${indent}  <div data-css-info style="position:relative; z-index:20; padding:4px 20px 22px; text-align:center;">
 ${indent}    <span data-css-badge style="display:${showInfo && first.badge ? 'inline-block' : 'none'}; margin-bottom:6px; padding:3px 10px; border-radius:9999px; background:${accentColor}1A; color:${accentColor}; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">${escapeHtml(first.badge || '')}</span>
 ${showInfo || showPrice ? `${indent}    <div style="position:relative; min-height:${showInfo && showPrice ? 50 : 28}px;">
@@ -5965,7 +6045,7 @@ ${indent}    </div>\n` : ''}${indent}    <div data-css-detail-panel style="displ
 ${indent}      <p data-css-desc style="margin:0 0 8px; font-size:12px; line-height:1.5; color:#475569;">${escapeHtml(first.description || first.subtitle || '')}</p>
 ${indent}      <div data-css-variants style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin-bottom:10px;"></div>
 ${indent}    </div>
-${cssPrimaryOn ? `${indent}    <div data-css-cart-actions style="display:flex; align-items:center; justify-content:center; margin-top:10px;"></div>\n` : ''}${cssSecondaryHtml}${showDots && dotsPos === 'below' ? `${indent}    <div data-css-dots-below style="display:flex; align-items:center; justify-content:center; gap:6px; padding-top:12px;"></div>\n` : ''}${indent}  </div>\n` : ''}${indent}</div>`;
+${cssPrimaryOn ? `${indent}    <div data-css-cart-actions style="display:flex; align-items:center; justify-content:center; margin-top:10px;"></div>\n` : ''}${cssSecondaryHtml}${showDots && dotsPos === 'below' ? `${indent}    <div style="display:flex; align-items:center; justify-content:center; padding-top:12px;"><div data-css-dots-below ${cssSiAttrs} style="${cssContainerCss};"></div></div>\n` : ''}${indent}  </div>\n` : ''}${indent}</div>`;
     }
 
     case 'floating_product_studio': {
@@ -6116,13 +6196,21 @@ ${groundShadow ? `${indent}      <span aria-hidden="true" style="width:${Math.ro
         firstFpsBtn.bg
       )}" data-primary-fg="${escapeHtml(firstFpsBtn.fg)}"`;
 
+      const fpsSi = resolveSlideIndicator(c.slideIndicator, dotsPos, '#FFFFFF');
+      const fpsSiAttrs = serializeSlideIndicatorAttrs(
+        fpsSi,
+        'horizontal',
+        Boolean(c.slideIndicator?.activeColor?.trim())
+      );
+      const fpsContainerCss = buildIndicatorContainerInlineCss(fpsSi, 'horizontal');
+
       return `${indent}<div data-floating-product-studio="${escapeHtml(block.id)}" data-fps-items="${safeItemsJson}" data-fps-size="${productSize}" data-fps-zoom="${imageZoom}" data-fps-corner-size="${cornerSize}" data-fps-text="${textColor}" data-fps-levitate="${levitate ? '1' : '0'}" data-fps-shadow="${groundShadow ? '1' : '0'}" data-fps-show-info="${showInfo ? '1' : '0'}" data-fps-show-price="${showPrice ? '1' : '0'}" data-fps-show-swatches="${showSwatches ? '1' : '0'}" data-fps-show-desc="${showDescription ? '1' : '0'}" data-fps-show-cart="${fpsPrimaryOn ? '1' : '0'}" data-fps-autoplay="${autoplay ? '1' : '0'}" data-fps-dots="${showDots ? dotsPos : 'none'}"${fpsPrimaryAttrs} style="${css}; position:relative; overflow:hidden; background:${isMergedSelfCarded ? 'transparent' : `radial-gradient(circle at 50% 42%, ${firstFrom} 0%, ${firstTo} 78%)`}; border-radius:${radius}px; min-height:${minHeight}px; display:flex; flex-direction:column; justify-content:space-between; touch-action:pan-y; user-select:none; padding:0; cursor:${items.length > 1 ? 'grab' : 'default'};">
 ${indent}  <div aria-hidden="true" style="position:absolute; inset:0; pointer-events:none; background:radial-gradient(circle at 50% 34%, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 58%); z-index:1;"></div>
 ${headerHtml}
 ${studioTopSlotHtml}${indent}  <div style="position:relative; z-index:15; width:100%; height:${stageHeight}px; flex:1 1 auto; min-height:${stageHeight}px; display:flex; align-items:center; justify-content:center;">
 ${indent}    <div data-fps-stage style="position:absolute; inset:0;">${ssrHeroHtml}</div>
 ${cornerHtml}
-${showDots && dotsPos === 'overlay' ? `${indent}    <div data-fps-dots-overlay style="position:absolute; bottom:10px; left:50%; transform:translateX(-50%); z-index:25; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:9999px; background:rgba(0,0,0,0.28); backdrop-filter:blur(4px);"></div>\n` : ''}${indent}  </div>
+${showDots && dotsPos === 'overlay' ? `${indent}    <div data-fps-dots-overlay ${fpsSiAttrs} style="position:absolute; bottom:10px; left:50%; transform:translateX(-50%); z-index:25; ${fpsContainerCss};"></div>\n` : ''}${indent}  </div>
 ${hasBottomSection ? `${indent}  <div data-fps-info style="position:relative; z-index:20; padding:0 20px 20px; text-align:center; color:${textColor};">
 ${studioItemExtrasHtml}${showSwatches ? `${indent}    <div data-fps-swatches style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:10px;"></div>\n` : ''}${indent}    <span data-fps-badge style="display:${showInfo && first.badge ? 'inline-block' : 'none'}; margin-bottom:5px; padding:2px 10px; border-radius:9999px; background:rgba(255,255,255,0.2); backdrop-filter:blur(4px); font-size:9.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em;">${escapeHtml(first.badge || '')}</span>
 ${showInfo || showPrice ? `${indent}    <div style="position:relative; min-height:${showInfo && showPrice ? 48 : 26}px;">
@@ -6131,7 +6219,7 @@ ${showInfo ? `${indent}        <div data-fps-title-a style="font-size:18px; font
 ${indent}      <div data-fps-label-b aria-hidden="true" style="position:absolute; inset:0; opacity:0; pointer-events:none; will-change:transform, opacity;">
 ${showInfo ? `${indent}        <div data-fps-title-b style="font-size:18px; font-weight:700; line-height:1.25;"></div>\n` : ''}${showPrice ? `${indent}        <div data-fps-price-b style="font-size:15px; font-weight:800; margin-top:2px; opacity:0.94; font-variant-numeric:tabular-nums;"></div>\n` : ''}${indent}      </div>
 ${indent}    </div>\n` : ''}${showDescription ? `${indent}    <p data-fps-desc style="margin:6px auto 8px; max-width:290px; font-size:12px; line-height:1.45; opacity:0.88;">${escapeHtml(first.description || first.subtitle || '')}</p>
-${indent}    <div data-fps-variants style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin-bottom:10px;"></div>\n` : ''}${fpsPrimaryOn ? `${indent}    <div data-fps-cart-actions style="display:flex; align-items:center; justify-content:center; margin-top:10px;"></div>\n` : ''}${adminCtaHtml}${showDots && dotsPos === 'below' ? `${indent}    <div data-fps-dots-below style="display:flex; align-items:center; justify-content:center; gap:6px; padding-top:12px;"></div>\n` : ''}${indent}  </div>\n` : ''}${indent}</div>`;
+${indent}    <div data-fps-variants style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin-bottom:10px;"></div>\n` : ''}${fpsPrimaryOn ? `${indent}    <div data-fps-cart-actions style="display:flex; align-items:center; justify-content:center; margin-top:10px;"></div>\n` : ''}${adminCtaHtml}${showDots && dotsPos === 'below' ? `${indent}    <div style="display:flex; align-items:center; justify-content:center; padding-top:12px;"><div data-fps-dots-below ${fpsSiAttrs} style="${fpsContainerCss};"></div></div>\n` : ''}${indent}  </div>\n` : ''}${indent}</div>`;
     }
 
     case 'interactive_box_showcase': {
@@ -6559,52 +6647,64 @@ ${omsPrimaryOn ? `${indent}    <div data-oms-cart-actions style="display:flex; a
       const buildDotsStripHtml = (placement: 'right' | 'left' | 'top' | 'bottom') => {
         if (!showDots || items.length <= 1) return '';
         const isV = placement === 'right' || placement === 'left';
+        const pbrSi = resolveSlideIndicator(
+          {
+            showBackdrop: true,
+            backdropColor: '#FFFFFF',
+            backdropOpacity: 76,
+            backdropBlur: 6,
+            inactiveColor: 'rgba(92,75,66,0.32)',
+            ...(c.slideIndicator ?? {}),
+          },
+          placement,
+          firstBoxColor
+        );
+        const pbrSiAttrs = serializeSlideIndicatorAttrs(
+          pbrSi,
+          isV ? 'vertical' : 'horizontal',
+          Boolean(c.slideIndicator?.activeColor?.trim())
+        );
+        const pbrInnerHtml = renderExportSlideIndicatorInnerHtml(pbrSi, {
+          count: items.length,
+          activeIndex: 0,
+          orientation: isV ? 'vertical' : 'horizontal',
+          attrName: 'data-pbr-vdot',
+          ariaPrefix: 'Kotak',
+          extraAttrPerItem: (idx) =>
+            ` role="tab" aria-selected="${idx === 0 ? 'true' : 'false'}" data-pbr-vdot-orient="${
+              isV ? 'v' : 'h'
+            }" title="${escapeHtml(items[idx]?.title || `Kotak ${idx + 1}`)}"`,
+        });
+        const backdropCss =
+          pbrSi.showBackdrop && pbrSi.backdropOpacityPct > 0
+            ? `background:${pbrSi.backdropRgba};${
+                pbrSi.backdropBlur > 0
+                  ? ` backdrop-filter:blur(${pbrSi.backdropBlur}px); -webkit-backdrop-filter:blur(${pbrSi.backdropBlur}px);`
+                  : ''
+              } box-shadow:0 4px 14px rgba(35,29,26,0.09); border:1px solid rgba(92,54,38,0.1);`
+            : 'background:transparent;';
         if (isV) {
           return `${indent}  <div data-pbr-vstrip style="position:absolute; top:50%; transform:translateY(-50%); ${
             placement === 'right' ? 'right:10px;' : 'left:10px;'
-          } z-index:20; display:flex; flex-direction:column; align-items:center; gap:8px; padding:8px 6px; border-radius:9999px; background:rgba(255,255,255,0.74); backdrop-filter:blur(6px); box-shadow:0 4px 14px rgba(35,29,26,0.09); border:1px solid rgba(92,54,38,0.1);" role="tablist" aria-label="Navigasi slide kotak vertikal">
-${indent}    <button type="button" data-pbr-prev aria-label="Kotak sebelumnya" style="width:20px; height:20px; border-radius:9999px; border:0; background:transparent; color:#5C4B42; display:flex; align-items:center; justify-content:center; cursor:pointer;">${upSvg}</button>
-${indent}    <div style="display:flex; flex-direction:column; align-items:center; gap:6px; padding:2px 0;">
-${items
-  .map((it, idx) => {
-    const col = sanitizeCssColor(it.boxColorOverride, defaultBoxColor);
-    const isSel = idx === 0;
-    return `${indent}      <button type="button" role="tab" aria-selected="${
-      isSel ? 'true' : 'false'
-    }" data-pbr-vdot="${idx}" data-pbr-vdot-orient="v" title="${escapeHtml(
-      it.title || `Kotak ${idx + 1}`
-    )}" style="width:${isSel ? 8 : 6}px; height:${
-      isSel ? 20 : 6
-    }px; border-radius:9999px; border:0; cursor:pointer; background:${
-      isSel ? col : 'rgba(92,75,66,0.32)'
-    }; transition:all 180ms ease;"></button>`;
-  })
-  .join('\n')}
-${indent}    </div>
-${indent}    <button type="button" data-pbr-next aria-label="Kotak berikutnya" style="width:20px; height:20px; border-radius:9999px; border:0; background:transparent; color:#5C4B42; display:flex; align-items:center; justify-content:center; cursor:pointer;">${downSvg}</button>
+          } z-index:20; display:flex; flex-direction:column; align-items:center; gap:8px; padding:8px 6px; border-radius:9999px; opacity:${pbrSi.opacity.toFixed(
+            2
+          )}; ${backdropCss}" role="tablist" aria-label="Navigasi slide kotak vertikal">
+${indent}    <button type="button" data-pbr-prev aria-label="Kotak sebelumnya" style="width:20px; height:20px; border-radius:9999px; border:0; background:transparent; color:${escapeHtml(
+            pbrSi.textColor
+          )}; display:flex; align-items:center; justify-content:center; cursor:pointer;">${upSvg}</button>
+${indent}    <div data-pbr-si-box ${pbrSiAttrs} style="display:flex; flex-direction:column; align-items:center; gap:${pbrSi.gap}px; padding:2px 0;">${pbrInnerHtml}</div>
+${indent}    <button type="button" data-pbr-next aria-label="Kotak berikutnya" style="width:20px; height:20px; border-radius:9999px; border:0; background:transparent; color:${escapeHtml(
+            pbrSi.textColor
+          )}; display:flex; align-items:center; justify-content:center; cursor:pointer;">${downSvg}</button>
 ${indent}  </div>\n`;
         }
-        return `${indent}    <div data-pbr-vstrip style="display:flex; align-items:center; justify-content:center; gap:8px; ${
+        return `${indent}    <div data-pbr-vstrip style="display:flex; align-items:center; justify-content:center; gap:8px; opacity:${pbrSi.opacity.toFixed(
+          2
+        )}; ${
           placement === 'top' ? 'margin-bottom:20px;' : 'margin-top:16px;'
         }" role="tablist" aria-label="Navigasi slide kotak">
 ${indent}      <button type="button" data-pbr-prev aria-label="Kotak sebelumnya" style="width:24px; height:24px; border-radius:9999px; border:0; background:rgba(255,255,255,0.82); color:#5C4B42; display:flex; align-items:center; justify-content:center; cursor:pointer;">${upSvg}</button>
-${indent}      <div style="display:flex; align-items:center; gap:6px; padding:6px 10px; border-radius:9999px; background:rgba(255,255,255,0.78); border:1px solid rgba(0,0,0,0.05);">
-${items
-  .map((it, idx) => {
-    const col = sanitizeCssColor(it.boxColorOverride, defaultBoxColor);
-    const isSel = idx === 0;
-    return `${indent}        <button type="button" role="tab" aria-selected="${
-      isSel ? 'true' : 'false'
-    }" data-pbr-vdot="${idx}" data-pbr-vdot-orient="h" title="${escapeHtml(
-      it.title || `Kotak ${idx + 1}`
-    )}" style="width:${
-      isSel ? 20 : 7
-    }px; height:7px; border-radius:9999px; border:0; cursor:pointer; background:${
-      isSel ? col : 'rgba(92,75,66,0.3)'
-    }; transition:all 180ms ease;"></button>`;
-  })
-  .join('\n')}
-${indent}      </div>
+${indent}      <div data-pbr-si-box ${pbrSiAttrs} style="display:inline-flex; align-items:center; gap:${pbrSi.gap}px; padding:${pbrSi.padY}px ${pbrSi.padX}px; border-radius:9999px; ${backdropCss}">${pbrInnerHtml}</div>
 ${indent}      <button type="button" data-pbr-next aria-label="Kotak berikutnya" style="width:24px; height:24px; border-radius:9999px; border:0; background:rgba(255,255,255,0.82); color:#5C4B42; display:flex; align-items:center; justify-content:center; cursor:pointer;">${downSvg}</button>
 ${indent}    </div>\n`;
       };

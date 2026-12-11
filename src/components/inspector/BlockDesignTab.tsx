@@ -20,6 +20,7 @@ import {
   Underline,
 } from 'lucide-react';
 import { DEFAULT_STYLE, createId } from '../../data/presets';
+import { SlideIndicatorControls } from './SlideIndicatorControls';
 import {
   AdvanceOptions,
   BlockLayoutMode,
@@ -1277,46 +1278,15 @@ export function BlockDesignTab({
               </div>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#17243D]">
-                  Titik Indikator Slide
-                </span>
-                <ToggleSwitch
-                  checked={showDots}
-                  onChange={(val) => updateContent({ fnbSliderShowDots: val })}
-                  label="Tampilkan titik indikator slide"
-                />
-              </div>
-              {showDots && (
-                <div>
-                  <label className="block text-[11px] font-medium text-[#64748B] mb-1">
-                    Posisi Titik Slide
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(
-                      [
-                        { id: 'below', label: 'Di Bawah Foto' },
-                        { id: 'overlay', label: 'Mengambang Atas' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updateContent({ fnbSliderDotsPosition: opt.id })}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
-                          dotsPos === opt.id
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            <SlideIndicatorControls
+              title="Indikator Slide"
+              showDots={showDots}
+              onToggleShowDots={(val) => updateContent({ fnbSliderShowDots: val })}
+              dotsPosition={dotsPos}
+              onChangeDotsPosition={(pos) => updateContent({ fnbSliderDotsPosition: pos })}
+              config={c.slideIndicator}
+              onChangeConfig={(slideIndicator) => updateContent({ slideIndicator })}
+            />
           </div>
         );
       }
@@ -1430,46 +1400,15 @@ export function BlockDesignTab({
               </div>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#17243D]">
-                  Titik Indikator Slide
-                </span>
-                <ToggleSwitch
-                  checked={showDots}
-                  onChange={(val) => updateContent({ culinaryShowDots: val })}
-                  label="Tampilkan titik indikator slide"
-                />
-              </div>
-              {showDots && (
-                <div>
-                  <label className="block text-[11px] font-medium text-[#64748B] mb-1">
-                    Posisi Titik Slide
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(
-                      [
-                        { id: 'below', label: 'Di Bawah Foto' },
-                        { id: 'overlay', label: 'Mengambang Atas' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updateContent({ culinaryDotsPosition: opt.id })}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
-                          dotsPos === opt.id
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            <SlideIndicatorControls
+              title="Indikator Slide"
+              showDots={showDots}
+              onToggleShowDots={(val) => updateContent({ culinaryShowDots: val })}
+              dotsPosition={dotsPos}
+              onChangeDotsPosition={(pos) => updateContent({ culinaryDotsPosition: pos })}
+              config={c.slideIndicator}
+              onChangeConfig={(slideIndicator) => updateContent({ slideIndicator })}
+            />
           </div>
         );
       }
@@ -1564,46 +1503,15 @@ export function BlockDesignTab({
               </div>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#17243D]">
-                  Titik Indikator Slide
-                </span>
-                <ToggleSwitch
-                  checked={showDots}
-                  onChange={(val) => updateContent({ studioShowDots: val })}
-                  label="Tampilkan titik indikator slide"
-                />
-              </div>
-              {showDots && (
-                <div>
-                  <label className="block text-[11px] font-medium text-[#64748B] mb-1">
-                    Posisi Titik Slide
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(
-                      [
-                        { id: 'below', label: 'Di Bawah Foto' },
-                        { id: 'overlay', label: 'Mengambang Atas' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updateContent({ studioDotsPosition: opt.id })}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
-                          dotsPos === opt.id
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#51637D] border-[#DCE5EF] hover:border-[#00C98A]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            <SlideIndicatorControls
+              title="Indikator Slide"
+              showDots={showDots}
+              onToggleShowDots={(val) => updateContent({ studioShowDots: val })}
+              dotsPosition={dotsPos}
+              onChangeDotsPosition={(pos) => updateContent({ studioDotsPosition: pos })}
+              config={c.slideIndicator}
+              onChangeConfig={(slideIndicator) => updateContent({ slideIndicator })}
+            />
           </div>
         );
       }
@@ -3978,44 +3886,15 @@ export function BlockDesignTab({
               onChange={(val) => updateContent({ imageZoom: val })}
             />
 
-            <div className="p-2.5 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#17243D]">
-                  Tampilkan Titik Slide (Dots)
-                </span>
-                <ToggleSwitch
-                  checked={dotsVisible}
-                  onChange={(v) => updateContent({ carouselShowDots: v })}
-                  label="Tampilkan Titik Slide"
-                />
-              </div>
-              {dotsVisible && (
-                <div className="space-y-1">
-                  <span className="block text-[11px] font-semibold text-[#5B708B]">
-                    Posisi Titik Slide
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {([
-                      { id: 'below', label: 'Di Bawah Foto' },
-                      { id: 'overlay', label: 'Mengambang di Atas Foto' },
-                    ] as const).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updateContent({ carouselDotsPosition: opt.id })}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer ${
-                          dotsPos === opt.id
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            <SlideIndicatorControls
+              title="Indikator Slide"
+              showDots={dotsVisible}
+              onToggleShowDots={(v) => updateContent({ carouselShowDots: v })}
+              dotsPosition={dotsPos}
+              onChangeDotsPosition={(pos) => updateContent({ carouselDotsPosition: pos })}
+              config={c.slideIndicator}
+              onChangeConfig={(slideIndicator) => updateContent({ slideIndicator })}
+            />
           </div>
         );
       }
@@ -4053,44 +3932,15 @@ export function BlockDesignTab({
               onChange={(val) => updateContent({ imageZoom: val })}
             />
 
-            <div className="p-2.5 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#17243D]">
-                  Tampilkan Titik Slide (Dots)
-                </span>
-                <ToggleSwitch
-                  checked={feedDotsVisible}
-                  onChange={(v) => updateContent({ socialFeedShowDots: v })}
-                  label="Tampilkan Titik Slide Postingan"
-                />
-              </div>
-              {feedDotsVisible && (
-                <div className="space-y-1">
-                  <span className="block text-[11px] font-semibold text-[#5B708B]">
-                    Posisi Titik Slide
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {([
-                      { id: 'below', label: 'Di Bawah Foto' },
-                      { id: 'overlay', label: 'Mengambang di Atas Foto' },
-                    ] as const).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updateContent({ socialFeedDotsPosition: opt.id })}
-                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer ${
-                          feedDotsPos === opt.id
-                            ? 'bg-[#17243D] text-white border-[#17243D]'
-                            : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            <SlideIndicatorControls
+              title="Indikator Slide"
+              showDots={feedDotsVisible}
+              onToggleShowDots={(v) => updateContent({ socialFeedShowDots: v })}
+              dotsPosition={feedDotsPos}
+              onChangeDotsPosition={(pos) => updateContent({ socialFeedDotsPosition: pos })}
+              config={c.slideIndicator}
+              onChangeConfig={(slideIndicator) => updateContent({ slideIndicator })}
+            />
           </div>
         );
       }
@@ -5886,42 +5736,16 @@ export function BlockDesignTab({
                       label="Scrollbar"
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium text-[#17243D]">
-                      Titik Slide
-                    </span>
-                    <ToggleSwitch
-                      checked={c.rowShowDots !== false}
-                      onChange={(checked) => updateContent({ rowShowDots: checked })}
-                      label="Titik Slide"
-                    />
-                  </div>
-                  {c.rowShowDots !== false && (
-                    <div className="space-y-1 pt-1">
-                      <span className="block text-[11px] font-semibold text-[#5B708B]">
-                        Posisi Indikator Titik
-                      </span>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {([
-                          { id: 'below', label: 'Di Bawah' },
-                          { id: 'overlay', label: 'Mengambang di Atas' },
-                        ] as const).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => updateContent({ rowDotsPosition: opt.id })}
-                            className={`py-1 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer ${
-                              (c.rowDotsPosition ?? 'below') === opt.id
-                                ? 'bg-[#17243D] text-white border-[#17243D]'
-                                : 'bg-white text-[#17243D] border-[#DCE5EF] hover:bg-[#F0F5FA]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                  <SlideIndicatorControls
+                    compact
+                    title="Indikator Slide"
+                    showDots={c.rowShowDots !== false}
+                    onToggleShowDots={(checked) => updateContent({ rowShowDots: checked })}
+                    dotsPosition={c.rowDotsPosition ?? 'below'}
+                    onChangeDotsPosition={(pos) => updateContent({ rowDotsPosition: pos })}
+                    config={c.slideIndicator}
+                    onChangeConfig={(slideIndicator) => updateContent({ slideIndicator })}
+                  />
                 </div>
                 {isVisible('konten.desc.rowSlideProgress') && (
                   <p className="text-[11px] text-[#8FA4BF]">

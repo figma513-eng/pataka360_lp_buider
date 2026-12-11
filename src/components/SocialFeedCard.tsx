@@ -11,7 +11,13 @@ import {
   Play,
   Square,
 } from 'lucide-react';
-import { CarouselAspectRatio, SlideDotsPosition, SocialPlatform, SocialPostItem } from '../types/builder';
+import {
+  CarouselAspectRatio,
+  SlideDotsPosition,
+  SlideIndicatorConfig,
+  SocialPlatform,
+  SocialPostItem,
+} from '../types/builder';
 import { SOCIAL_PLATFORMS } from '../utils/socialIcons';
 import {
   extractInstagramInfo,
@@ -25,6 +31,7 @@ import {
 } from '../utils/videoHelpers';
 import { SocialGlyph } from './SocialIcon';
 import { sanitizeExternalUrl } from '../utils/urlHelpers';
+import { SlideIndicator } from './SlideIndicator';
 
 interface SocialFeedCardProps {
   platform: SocialPlatform;
@@ -47,6 +54,7 @@ interface SocialFeedCardProps {
   accentColor: string;
   showDots?: boolean;
   dotsPosition?: SlideDotsPosition;
+  slideIndicator?: SlideIndicatorConfig;
   imageZoom?: number;
   isEditor?: boolean;
 }
@@ -302,6 +310,7 @@ export function SocialFeedCard({
   accentColor,
   showDots = true,
   dotsPosition = 'below',
+  slideIndicator,
   imageZoom = 100,
   isEditor = false,
 }: SocialFeedCardProps) {
@@ -665,60 +674,33 @@ export function SocialFeedCard({
                 style={{ aspectRatio: safeRatio }}
                 className="pointer-events-none absolute top-0 left-0 right-0 z-20 flex items-end justify-center pb-2.5"
               >
-                <div
-                  onPointerDown={(e) => e.stopPropagation()}
-                  className="pointer-events-auto inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/50 backdrop-blur-xs shadow-sm"
-                >
-                  {posts.map((post, idx) => {
-                    const isActive = idx === activeIndex;
-                    return (
-                      <button
-                        key={post.id}
-                        type="button"
-                        aria-label={`Lihat postingan ${idx + 1}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          scrollToSlide(idx);
-                        }}
-                        style={{
-                          backgroundColor: isActive ? meta.brandColor : 'rgba(255, 255, 255, 0.58)',
-                        }}
-                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                          isActive ? 'w-5' : 'w-1.5 hover:opacity-90'
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
+                <SlideIndicator
+                  count={posts.length}
+                  activeIndex={activeIndex}
+                  onSelect={scrollToSlide}
+                  position="overlay"
+                  config={slideIndicator}
+                  accentColor={meta.brandColor}
+                  className="pointer-events-auto"
+                  ariaLabel="Indikator slide postingan"
+                  itemLabelPrefix="Lihat postingan"
+                />
               </div>
             )}
           </div>
 
           {showDots && dotsPosition !== 'overlay' && posts.length > 1 && (
-            <div
-              onPointerDown={(e) => e.stopPropagation()}
-              className="flex items-center justify-center gap-1.5 mt-2.5"
-            >
-              {posts.map((post, idx) => {
-                const isActive = idx === activeIndex;
-                return (
-                  <button
-                    key={post.id}
-                    type="button"
-                    aria-label={`Lihat postingan ${idx + 1}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      scrollToSlide(idx);
-                    }}
-                    style={{
-                      backgroundColor: isActive ? meta.brandColor : '#CBD5E1',
-                    }}
-                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                      isActive ? 'w-5' : 'w-1.5 hover:opacity-80'
-                    }`}
-                  />
-                );
-              })}
+            <div className="flex justify-center mt-2.5">
+              <SlideIndicator
+                count={posts.length}
+                activeIndex={activeIndex}
+                onSelect={scrollToSlide}
+                position="below"
+                config={slideIndicator}
+                accentColor={meta.brandColor}
+                ariaLabel="Indikator slide postingan"
+                itemLabelPrefix="Lihat postingan"
+              />
             </div>
           )}
         </div>

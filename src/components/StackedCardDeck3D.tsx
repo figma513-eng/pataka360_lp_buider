@@ -1,6 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Layers } from 'lucide-react';
-import type { BlockContent, CardStackDirection } from '../types/builder';
+import type {
+  BlockContent,
+  CardAnimHeightMode,
+  CardStackDirection,
+  CardStackSwipeMode,
+  SlideDotsPosition,
+} from '../types/builder';
+import { SlideIndicator } from './SlideIndicator';
 
 export interface StackedCardDeckItem {
   id: string;
@@ -10,6 +17,7 @@ export interface StackedCardDeckItem {
 
 interface StackedCardDeck3DProps {
   content: BlockContent;
+  accentColor?: string;
   items: StackedCardDeckItem[];
   isEditor?: boolean;
   selectedChildId?: string | null;
@@ -22,12 +30,15 @@ export interface ResolvedCardStack3DMetrics {
   scaleStepPct: number;
   visibleCount: number;
   direction: CardStackDirection;
+  swipeMode: CardStackSwipeMode;
   cardWidthPct: number;
+  heightMode: CardAnimHeightMode;
   cardHeightPx: number;
   innerScroll: boolean;
   speedMs: number;
   floatingShadow: boolean;
   showDots: boolean;
+  dotsPosition: SlideDotsPosition;
   showArrows: boolean;
   loop: boolean;
   autoplay: boolean;
@@ -41,12 +52,19 @@ export function resolveCardStack3DMetrics(content: BlockContent): ResolvedCardSt
   const scaleStepPct = Math.max(3, Math.min(12, Number(content.cardStackScaleStep ?? 6) || 6));
   const visibleCount = Math.max(2, Math.min(5, Math.round(Number(content.cardStackVisibleCount ?? 4) || 4)));
   const direction: CardStackDirection = content.cardStackDirection === 'bottom' ? 'bottom' : 'top';
+  const swipeMode: CardStackSwipeMode =
+    content.cardStackSwipeMode === 'down_only' || content.cardStackSwipeMode === 'up_only'
+      ? content.cardStackSwipeMode
+      : 'both';
   const cardWidthPct = Math.max(60, Math.min(100, Number(content.cardAnimCardWidthPct ?? 94) || 94));
+  const heightMode: CardAnimHeightMode = content.cardAnimHeightMode === 'manual' ? 'manual' : 'auto';
   const cardHeightPx = Math.max(200, Math.min(760, Number(content.cardAnimHeightPx ?? 380) || 380));
-  const innerScroll = content.cardAnimInnerScroll !== false;
+  // Scroll di dalam card selalu nonaktif di Tumpukan Card 3D karena arah slide sudah atas/bawah
+  const innerScroll = false;
   const speedMs = Math.max(180, Math.min(900, Number(content.sliderSpeedMs ?? 420) || 420));
   const floatingShadow = content.cardAnimFloatingShadow !== false;
   const showDots = content.sliderShowDots !== false;
+  const dotsPosition: SlideDotsPosition = content.sliderDotsPosition ?? 'below';
   const showArrows = content.sliderShowArrows !== false;
   const loop = content.sliderLoop !== false;
   const autoplay = Boolean(content.sliderAutoplay);
@@ -63,12 +81,15 @@ export function resolveCardStack3DMetrics(content: BlockContent): ResolvedCardSt
     scaleStepPct,
     visibleCount,
     direction,
+    swipeMode,
     cardWidthPct,
+    heightMode,
     cardHeightPx,
     innerScroll,
     speedMs,
     floatingShadow,
     showDots,
+    dotsPosition,
     showArrows,
     loop,
     autoplay,
@@ -101,32 +122,9 @@ function isInteractiveNode(target: EventTarget | null): boolean {
   );
 }
 
-/**
- * Checks whether an inner vertical scroll container inside the active card can still
- * scroll in the user's swipe direction.
- */
-function canInnerVerticalScroll(
-  target: EventTarget | null,
-  boundaryEl: HTMLElement | null,
-  dy: number
-): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  let el: HTMLElement | null = target;
-  while (el && el !== boundaryEl) {
-    if (el.dataset.stackDeckStage === 'true') break;
-    const cs = window.getComputedStyle(el);
-    const oy = cs.overflowY;
-    if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 4) {
-      if (dy > 0 && el.scrollTop > 2) return true;
-      if (dy < 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 2) return true;
-    }
-    el = el.parentElement;
-  }
-  return false;
-}
-
 export function StackedCardDeck3D({
   content,
+  accentColor = '#17243D',
   items,
   isEditor = false,
   selectedChildId = null,
@@ -136,6 +134,7 @@ export function StackedCardDeck3D({
   const [activeIdx, setActiveIdx] = useState(0);
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [autoHeightPx, setAutoHeightPx] = useState<number | null>(null);
 
   // Transient circular loop states so departing/entering cards glide off/on the bottom edge
   // cleanly instead of flying across the middle of the deck.
@@ -146,6 +145,7 @@ export function StackedCardDeck3D({
   const [enteringFromEdgeIdx, setEnteringFromEdgeIdx] = useState<number | null>(null);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const bodyRefs = useRef<(HTMLDivElement | null)[]>([]);
   const timersRef = useRef<number[]>([]);
   const rafRef = useRef<number[]>([]);
   const gestureRef = useRef<{
@@ -201,6 +201,37 @@ export function StackedCardDeck3D({
 
   const N = items.length;
   const isCircular = m.loop && N > 1;
+  const itemIdsKey = items.map((it) => it.id).join('|');
+
+  useLayoutEffect(() => {
+    if (m.heightMode !== 'auto' || N === 0) {
+      setAutoHeightPx(null);
+      return;
+    }
+    const measure = () => {
+      let maxH = 0;
+      for (let i = 0; i < N; i += 1) {
+        const el = bodyRefs.current[i];
+        if (!el) continue;
+        const h = Math.ceil(el.scrollHeight || el.getBoundingClientRect().height || 0);
+        if (h > maxH) maxH = h;
+      }
+      if (maxH > 0) {
+        const clamped = Math.max(180, Math.min(1200, maxH));
+        setAutoHeightPx((prev) => (prev === clamped ? prev : clamped));
+      }
+    };
+
+    measure();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measure());
+    for (let i = 0; i < N; i += 1) {
+      const el = bodyRefs.current[i];
+      if (el) ro.observe(el);
+    }
+    return () => ro.disconnect();
+  }, [m.heightMode, m.cardWidthPct, N, itemIdsKey]);
 
   const transitionTo = (
     nextRaw: number,
@@ -278,8 +309,13 @@ export function StackedCardDeck3D({
   }, [isEditor, m.autoplay, m.autoplayIntervalMs, m.loop, N, isDragging, activeIdx, m.speedMs]);
 
   const isTopStack = m.direction === 'top';
+  const allowDown = m.swipeMode !== 'up_only';
+  const allowUp = m.swipeMode !== 'down_only';
+  const allowBackward = m.swipeMode === 'both';
+  const forwardSign =
+    m.swipeMode === 'down_only' ? 1 : m.swipeMode === 'up_only' ? -1 : isTopStack ? 1 : -1;
   const canGoNext = N > 1 && (m.loop || activeIdx < N - 1);
-  const canGoPrev = N > 1 && (m.loop || activeIdx > 0);
+  const canGoPrev = N > 1 && allowBackward && (m.loop || activeIdx > 0);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isEditor || N <= 1) return;
@@ -314,7 +350,7 @@ export function StackedCardDeck3D({
         setDragY(0);
         return;
       }
-      if (canInnerVerticalScroll(g.target, stageRef.current, dy)) {
+      if ((dy > 0 && !allowDown) || (dy < 0 && !allowUp)) {
         g.lockedAxis = 'x';
         g.active = false;
         setIsDragging(false);
@@ -335,7 +371,12 @@ export function StackedCardDeck3D({
     }
 
     if (g.lockedAxis === 'y') {
-      const forwardDir = isTopStack ? dy > 0 : dy < 0;
+      const signedDy = forwardSign * dy;
+      if (!allowBackward && signedDy < 0) {
+        setDragY(0);
+        return;
+      }
+      const forwardDir = signedDy > 0;
       const blocked = forwardDir ? !canGoNext : !canGoPrev;
       const clamped = blocked ? dy * 0.22 : Math.max(-240, Math.min(240, dy));
       setDragY(clamped);
@@ -349,15 +390,13 @@ export function StackedCardDeck3D({
 
     if (g.lockedAxis === 'y' && g.moved) {
       const dy = e.clientY - g.startY;
+      const signedDy = forwardSign * dy;
       const elapsed = Math.max(1, Date.now() - g.startTime);
       const velocity = Math.abs(dy) / elapsed;
       const threshold = 44;
-      const isForwardSwipe = isTopStack
-        ? dy >= threshold || (dy > 20 && velocity > 0.32)
-        : dy <= -threshold || (dy < -20 && velocity > 0.32);
-      const isBackwardSwipe = isTopStack
-        ? dy <= -threshold || (dy < -20 && velocity > 0.32)
-        : dy >= threshold || (dy > 20 && velocity > 0.32);
+      const isForwardSwipe = signedDy >= threshold || (signedDy > 20 && velocity > 0.32);
+      const isBackwardSwipe =
+        allowBackward && (signedDy <= -threshold || (signedDy < -20 && velocity > 0.32));
 
       setIsDragging(false);
       setDragY(0);
@@ -405,16 +444,18 @@ export function StackedCardDeck3D({
 
   const behindLayers = Math.min(Math.max(1, N - 1), m.visibleCount);
   const stackHeadroom = Math.ceil(
-    Math.abs(computeStackOffsetY(behindLayers, m.peekGapPx, m.direction)) + 14
+    Math.abs(computeStackOffsetY(behindLayers, m.peekGapPx, m.direction)) + 3
   );
 
   // positive dragProgress => dragging toward NEXT card; negative => dragging toward PREV card
-  const dragForwardRaw = isTopStack ? dragY : -dragY;
+  const dragForwardRaw = forwardSign * dragY;
   const dragProgress = isDragging
     ? Math.max(-1, Math.min(1, dragForwardRaw / 150))
     : 0;
-  const exitOffset = m.cardHeightPx + 56;
-  const exitSign = isTopStack ? 1 : -1;
+  const effectiveHeightPx =
+    m.heightMode === 'auto' ? (autoHeightPx ?? m.cardHeightPx) : m.cardHeightPx;
+  const exitOffset = effectiveHeightPx + 56;
+  const exitSign = forwardSign;
   const prevCircularIdx = (activeIdx - 1 + N) % N;
 
   return (
@@ -423,7 +464,7 @@ export function StackedCardDeck3D({
       {isEditor && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="mb-1.5 flex items-center justify-between gap-2 text-[10px] font-semibold text-[#51637D] bg-white/90 border border-[#DCE5EF] rounded-lg px-2 py-0.5 select-none"
+          className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-[#51637D] bg-white/90 border border-[#DCE5EF] rounded-lg px-2 py-0.5 select-none"
         >
           <span className="inline-flex items-center gap-1 truncate">
             <Layers className="w-3 h-3 text-[#00A873] shrink-0" />
@@ -466,8 +507,12 @@ export function StackedCardDeck3D({
         onPointerCancel={finishDrag}
         className="relative w-full"
         style={{
-          paddingTop: isTopStack ? `${stackHeadroom}px` : '14px',
-          paddingBottom: isTopStack ? '22px' : `${stackHeadroom + 8}px`,
+          paddingTop: isTopStack ? `${stackHeadroom}px` : '4px',
+          paddingBottom: isTopStack
+            ? m.showDots && m.dotsPosition === 'below'
+              ? '10px'
+              : '12px'
+            : `${stackHeadroom + 4}px`,
           touchAction: m.touchSwipe ? 'pan-x' : 'auto',
           overflow: 'hidden',
         }}
@@ -476,8 +521,9 @@ export function StackedCardDeck3D({
           className="relative mx-auto"
           style={{
             width: `${m.cardWidthPct}%`,
-            height: `${m.cardHeightPx}px`,
+            height: `${effectiveHeightPx}px`,
             perspective: '1100px',
+            transition: m.heightMode === 'auto' ? 'height 220ms ease' : undefined,
           }}
         >
           {items.map((item, idx) => {
@@ -525,7 +571,7 @@ export function StackedCardDeck3D({
             } else if (isPrevIncomingDrag) {
               // Live drag UP: pull previous card smoothly up from bottom edge
               const p = -dragProgress;
-              translateY = exitSign * (1 - p) * Math.min(exitOffset, m.cardHeightPx * 0.72);
+              translateY = exitSign * (1 - p) * Math.min(exitOffset, effectiveHeightPx * 0.72);
               scale = 1.02 - p * 0.02;
               opacity = Math.min(1, p * 1.45);
               zIndex = 36;
@@ -613,18 +659,17 @@ export function StackedCardDeck3D({
                 }}
               >
                 <div
-                  className={`relative w-full h-full rounded-[24px] ${
-                    m.innerScroll ? 'no-scrollbar' : ''
-                  }`}
+                  className="relative w-full h-full rounded-[24px]"
                   style={{
                     boxShadow: cardShadow,
-                    overflowY: m.innerScroll && isFront ? 'auto' : 'hidden',
-                    overflowX: 'hidden',
-                    WebkitOverflowScrolling: 'touch',
+                    overflow: 'hidden',
                   }}
                 >
                   <div
-                    className="w-full min-h-full"
+                    ref={(el) => {
+                      bodyRefs.current[idx] = el;
+                    }}
+                    className={m.heightMode === 'auto' ? 'w-full' : 'w-full min-h-full'}
                     style={{
                       pointerEvents: isFront ? 'auto' : 'none',
                     }}
@@ -635,6 +680,30 @@ export function StackedCardDeck3D({
               </div>
             );
           })}
+
+          {/* Floating Overlay Slide Indicator directly on top of the front card */}
+          {m.showDots && m.dotsPosition === 'overlay' && N > 1 && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-[45] flex justify-center"
+            >
+              <SlideIndicator
+                count={N}
+                activeIndex={activeIdx}
+                onSelect={(idx) => {
+                  const diff = isCircular ? (idx - activeIdx + N) % N : idx - activeIdx;
+                  if (diff === 1) transitionTo(idx, 'forward');
+                  else if (isCircular && diff === N - 1) transitionTo(idx, 'backward');
+                  else transitionTo(idx, 'jump');
+                }}
+                position="overlay"
+                config={content.slideIndicator}
+                accentColor="#FFFFFF"
+                ariaLabel="Indikator tumpukan card 3D"
+                itemLabelPrefix="Card"
+              />
+            </div>
+          )}
         </div>
 
         {/* Optional Floating Up / Down Controls */}
@@ -643,56 +712,61 @@ export function StackedCardDeck3D({
             onClick={(e) => e.stopPropagation()}
             className="absolute right-2 top-1/2 -translate-y-1/2 z-40 flex flex-col gap-1.5"
           >
-            <button
-              type="button"
-              aria-label="Card sebelumnya (ke atas)"
-              onClick={() => transitionTo(activeIdx - 1, 'backward')}
-              disabled={!canGoPrev}
-              className="w-7 h-7 rounded-full bg-white/92 hover:bg-white border border-slate-200/90 shadow-md text-slate-800 inline-flex items-center justify-center disabled:opacity-30 transition-opacity cursor-pointer"
-            >
-              <ChevronUp className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Card berikutnya (ke bawah)"
-              onClick={() => transitionTo(activeIdx + 1, 'forward')}
-              disabled={!canGoNext}
-              className="w-7 h-7 rounded-full bg-white/92 hover:bg-white border border-slate-200/90 shadow-md text-slate-800 inline-flex items-center justify-center disabled:opacity-30 transition-opacity cursor-pointer"
-            >
-              <ChevronDown className="w-4 h-4" />
-            </button>
+            {allowUp && (
+              <button
+                type="button"
+                aria-label={
+                  m.swipeMode === 'up_only'
+                    ? 'Card berikutnya (geser ke atas)'
+                    : 'Card sebelumnya (ke atas)'
+                }
+                onClick={() =>
+                  m.swipeMode === 'up_only'
+                    ? transitionTo(activeIdx + 1, 'forward')
+                    : transitionTo(activeIdx - 1, 'backward')
+                }
+                disabled={m.swipeMode === 'up_only' ? !canGoNext : !canGoPrev}
+                className="w-7 h-7 rounded-full bg-white/92 hover:bg-white border border-slate-200/90 shadow-md text-slate-800 inline-flex items-center justify-center disabled:opacity-30 transition-opacity cursor-pointer"
+              >
+                <ChevronUp className="w-4 h-4" />
+              </button>
+            )}
+            {allowDown && (
+              <button
+                type="button"
+                aria-label="Card berikutnya (ke bawah)"
+                onClick={() => transitionTo(activeIdx + 1, 'forward')}
+                disabled={!canGoNext}
+                className="w-7 h-7 rounded-full bg-white/92 hover:bg-white border border-slate-200/90 shadow-md text-slate-800 inline-flex items-center justify-center disabled:opacity-30 transition-opacity cursor-pointer"
+              >
+                <ChevronDown className="w-4 h-4" />
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      {/* Crisp Indicator Dots */}
-      {m.showDots && N > 1 && (
+      {/* Below-Card Slide Indicator */}
+      {m.showDots && m.dotsPosition !== 'overlay' && N > 1 && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="pb-2 flex items-center justify-center gap-2"
+          className="pb-1.5 flex items-center justify-center"
         >
-          {items.map((item, idx) => {
-            const active = idx === activeIdx;
-            return (
-              <button
-                key={`stack-dot-${item.id}`}
-                type="button"
-                aria-label={`Card ${idx + 1}`}
-                onClick={() => {
-                  const diff = isCircular ? (idx - activeIdx + N) % N : idx - activeIdx;
-                  if (diff === 1) transitionTo(idx, 'forward');
-                  else if (isCircular && diff === N - 1) transitionTo(idx, 'backward');
-                  else transitionTo(idx, 'jump');
-                }}
-                style={{
-                  width: active ? '7px' : '6px',
-                  height: active ? '7px' : '6px',
-                  backgroundColor: active ? '#17243D' : '#CBD5E1',
-                }}
-                className="rounded-full transition-all duration-200 cursor-pointer"
-              />
-            );
-          })}
+          <SlideIndicator
+            count={N}
+            activeIndex={activeIdx}
+            onSelect={(idx) => {
+              const diff = isCircular ? (idx - activeIdx + N) % N : idx - activeIdx;
+              if (diff === 1) transitionTo(idx, 'forward');
+              else if (isCircular && diff === N - 1) transitionTo(idx, 'backward');
+              else transitionTo(idx, 'jump');
+            }}
+            position="below"
+            config={content.slideIndicator}
+            accentColor={accentColor || '#17243D'}
+            ariaLabel="Indikator tumpukan card 3D"
+            itemLabelPrefix="Card"
+          />
         </div>
       )}
     </div>

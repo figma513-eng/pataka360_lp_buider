@@ -26,6 +26,8 @@ import {
   ProductPromoBadgeOverlay,
   ProductWishlistIconOverlay,
 } from './ProductMetaSupplement';
+import { SlideIndicator } from './SlideIndicator';
+import { resolveSlideIndicator } from '../utils/slideIndicatorStyle';
 import {
   type CardActionItemPayload,
   type ResolvedExtraCardActionSpec,
@@ -574,6 +576,31 @@ export function ProductBoxReveal({
   const renderDotsStrip = (placement: 'right' | 'left' | 'top' | 'bottom') => {
     if (!showDots || items.length <= 1) return null;
     const isVert = placement === 'right' || placement === 'left';
+    const currentDotColor = currentItem.boxColorOverride || defaultBoxColor;
+    const resolvedInd = resolveSlideIndicator(
+      content.slideIndicator
+        ? {
+            backdropColor: '#FFFFFF',
+            backdropOpacity: 72,
+            backdropBlur: 6,
+            showBackdrop: true,
+            ...content.slideIndicator,
+          }
+        : {
+            backdropColor: '#FFFFFF',
+            backdropOpacity: 72,
+            backdropBlur: 6,
+            showBackdrop: true,
+          },
+      placement,
+      currentDotColor
+    );
+    const hasBackdrop = resolvedInd.showBackdrop && resolvedInd.backdropOpacityPct > 0;
+    const innerConfig = {
+      ...content.slideIndicator,
+      showBackdrop: false,
+      opacity: 100,
+    };
 
     if (isVert) {
       return (
@@ -583,10 +610,14 @@ export function ProductBoxReveal({
             placement === 'right' ? 'right-2.5' : 'left-2.5'
           }`}
           style={{
-            backgroundColor: 'rgba(255, 255, 255, 0.72)',
-            backdropFilter: 'blur(6px)',
-            boxShadow: '0 4px 14px rgba(35, 29, 26, 0.09)',
-            border: '1px solid rgba(92, 54, 38, 0.1)',
+            opacity: resolvedInd.opacity,
+            backgroundColor: hasBackdrop ? resolvedInd.backdropRgba : 'transparent',
+            backdropFilter:
+              hasBackdrop && resolvedInd.backdropBlur > 0
+                ? `blur(${resolvedInd.backdropBlur}px)`
+                : undefined,
+            boxShadow: hasBackdrop ? '0 4px 14px rgba(35, 29, 26, 0.09)' : undefined,
+            border: hasBackdrop ? '1px solid rgba(92, 54, 38, 0.1)' : undefined,
           }}
           role="tablist"
           aria-label="Navigasi slide kotak vertikal"
@@ -599,36 +630,23 @@ export function ProductBoxReveal({
             }}
             title="Kotak sebelumnya"
             aria-label="Kotak sebelumnya"
-            className="w-5 h-5 rounded-full flex items-center justify-center text-[#5C4B42] hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
+            className="w-5 h-5 rounded-full flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
+            style={{ color: resolvedInd.textColor }}
           >
             <ChevronUp className="w-3.5 h-3.5" />
           </button>
 
-          <div className="flex flex-col items-center gap-1.5 py-0.5">
-            {items.map((item, idx) => {
-              const isSelected = idx === safeIndex;
-              const dotCol = item.boxColorOverride || defaultBoxColor;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  title={item.title || `Kotak ${idx + 1}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    navigateToIndex(idx);
-                  }}
-                  className="rounded-full transition-all cursor-pointer border-0"
-                  style={{
-                    width: isSelected ? '8px' : '6px',
-                    height: isSelected ? '20px' : '6px',
-                    backgroundColor: isSelected ? dotCol : 'rgba(92, 75, 66, 0.32)',
-                  }}
-                />
-              );
-            })}
-          </div>
+          <SlideIndicator
+            count={items.length}
+            activeIndex={safeIndex}
+            onSelect={navigateToIndex}
+            orientation="vertical"
+            position={placement}
+            config={innerConfig}
+            accentColor={currentDotColor}
+            ariaLabel="Navigasi slide kotak vertikal"
+            itemLabelPrefix="Kotak"
+          />
 
           <button
             type="button"
@@ -638,7 +656,8 @@ export function ProductBoxReveal({
             }}
             title="Kotak berikutnya"
             aria-label="Kotak berikutnya"
-            className="w-5 h-5 rounded-full flex items-center justify-center text-[#5C4B42] hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
+            className="w-5 h-5 rounded-full flex items-center justify-center hover:bg-black/5 active:scale-90 transition-all cursor-pointer"
+            style={{ color: resolvedInd.textColor }}
           >
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
@@ -653,6 +672,7 @@ export function ProductBoxReveal({
         className={`flex items-center justify-center gap-2 ${
           placement === 'top' ? 'mb-5' : 'mt-4'
         }`}
+        style={{ opacity: resolvedInd.opacity }}
         role="tablist"
         aria-label="Navigasi slide kotak"
       >
@@ -669,30 +689,30 @@ export function ProductBoxReveal({
           <ChevronUp className="w-3.5 h-3.5" />
         </button>
 
-        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/75 shadow-xs border border-black/5">
-          {items.map((item, idx) => {
-            const isSelected = idx === safeIndex;
-            const dotCol = item.boxColorOverride || defaultBoxColor;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                title={item.title || `Kotak ${idx + 1}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigateToIndex(idx);
-                }}
-                className="rounded-full transition-all cursor-pointer border-0"
-                style={{
-                  width: isSelected ? '20px' : '7px',
-                  height: '7px',
-                  backgroundColor: isSelected ? dotCol : 'rgba(92, 75, 66, 0.3)',
-                }}
-              />
-            );
-          })}
+        <div
+          className="flex items-center rounded-full"
+          style={{
+            backgroundColor: hasBackdrop ? resolvedInd.backdropRgba : 'transparent',
+            padding: hasBackdrop ? `${resolvedInd.padY + 1}px ${resolvedInd.padX}px` : undefined,
+            backdropFilter:
+              hasBackdrop && resolvedInd.backdropBlur > 0
+                ? `blur(${resolvedInd.backdropBlur}px)`
+                : undefined,
+            boxShadow: hasBackdrop ? '0 2px 8px rgba(35, 29, 26, 0.08)' : undefined,
+            border: hasBackdrop ? '1px solid rgba(0, 0, 0, 0.05)' : undefined,
+          }}
+        >
+          <SlideIndicator
+            count={items.length}
+            activeIndex={safeIndex}
+            onSelect={navigateToIndex}
+            orientation="horizontal"
+            position={placement}
+            config={innerConfig}
+            accentColor={currentDotColor}
+            ariaLabel="Navigasi slide kotak"
+            itemLabelPrefix="Kotak"
+          />
         </div>
 
         <button

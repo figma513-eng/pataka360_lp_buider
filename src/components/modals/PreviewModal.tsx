@@ -39,6 +39,7 @@ import {
 import { resolveBottomNavbar, resolveNavbarMetrics } from '../../data/presets';
 import { AnimatedCardWrapper3D } from '../AnimatedCardWrapper3D';
 import { CurvedNotchNavbar } from '../CurvedNotchNavbar';
+import { SlideIndicator } from '../SlideIndicator';
 import { StackedCardDeck3D } from '../StackedCardDeck3D';
 import { generateProjectHtml, resolveBlockTextColor, shadowToCss } from '../../utils/htmlExporter';
 import { SOCIAL_PLATFORMS, resolveSocialMetrics } from '../../utils/socialIcons';
@@ -2587,6 +2588,7 @@ export function PageRuntimeRenderer({
             {isCardStack3D ? (
               <StackedCardDeck3D
                 content={block.content}
+                accentColor={project.theme.accentColor}
                 items={deckItems}
                 emptyNode={emptyFallback}
               />
@@ -2823,24 +2825,18 @@ export function PageRuntimeRenderer({
             <div
               className={
                 sliderDotsPosition === 'overlay'
-                  ? 'absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/50 backdrop-blur-xs shadow-sm'
-                  : 'mt-2 flex items-center justify-center gap-1.5'
+                  ? 'absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex justify-center'
+                  : 'mt-2 flex justify-center'
               }
             >
-              {Array.from({ length: dotCount }).map((_, idx) => (
-                <span
-                  key={idx}
-                  style={{
-                    backgroundColor:
-                      idx === 0
-                        ? project.theme.accentColor
-                        : sliderDotsPosition === 'overlay'
-                        ? 'rgba(255, 255, 255, 0.58)'
-                        : '#CBD5E1',
-                  }}
-                  className={`rounded-full ${idx === 0 ? 'w-4 h-1.5' : 'w-1.5 h-1.5'}`}
-                />
-              ))}
+              <SlideIndicator
+                count={dotCount}
+                activeIndex={0}
+                position={sliderDotsPosition}
+                config={block.content.slideIndicator}
+                accentColor={project.theme.accentColor}
+                ariaLabel="Indikator slide wadah"
+              />
             </div>
           )}
         </div>
@@ -3204,43 +3200,36 @@ export function PageRuntimeRenderer({
               const rowDotsPosition = block.content.rowDotsPosition ?? 'below';
               return (
                 <div
-                  data-row-dots="3"
                   className={
                     rowDotsPosition === 'overlay'
-                      ? 'absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/50 backdrop-blur-xs shadow-sm'
-                      : 'flex items-center justify-center gap-1.5 pt-2'
+                      ? 'absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex justify-center'
+                      : 'flex justify-center pt-2'
                   }
-                  aria-label="Indikator progress slide"
                 >
-                  {[0, 1, 2].map((dotIdx) => {
-                    const isActive = activeDot === dotIdx;
-                    return (
-                      <button
-                        key={dotIdx}
-                        type="button"
-                        aria-label={`Slide posisi ${dotIdx + 1}`}
-                        onClick={() => {
-                          const track = rowTrackRefs.current[block.id];
-                          if (!track) return;
-                          const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
-                          const targetLeft =
-                            dotIdx === 0 ? 0 : dotIdx === 1 ? maxScroll / 2 : maxScroll;
-                          track.scrollTo({ left: targetLeft, behavior: 'smooth' });
-                          setRowActiveDots((prev) => ({ ...prev, [block.id]: dotIdx }));
-                        }}
-                        style={{
-                          width: isActive ? '18px' : '6px',
-                          height: '6px',
-                          backgroundColor: isActive
-                            ? project.theme.accentColor
-                            : rowDotsPosition === 'overlay'
-                            ? 'rgba(255, 255, 255, 0.58)'
-                            : '#CBD5E1',
-                        }}
-                        className="rounded-full transition-all duration-200 cursor-pointer"
-                      />
-                    );
-                  })}
+                  <SlideIndicator
+                    count={3}
+                    activeIndex={activeDot}
+                    displayTotal={rowChildren.length}
+                    displayActiveIndex={Math.min(
+                      rowChildren.length - 1,
+                      activeDot === 0 ? 0 : activeDot === 2 ? rowChildren.length - 1 : Math.floor(rowChildren.length / 2)
+                    )}
+                    onSelect={(dotIdx) => {
+                      const track = rowTrackRefs.current[block.id];
+                      if (!track) return;
+                      const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+                      const targetLeft =
+                        dotIdx === 0 ? 0 : dotIdx === 1 ? maxScroll / 2 : maxScroll;
+                      track.scrollTo({ left: targetLeft, behavior: 'smooth' });
+                      setRowActiveDots((prev) => ({ ...prev, [block.id]: dotIdx }));
+                    }}
+                    position={rowDotsPosition}
+                    config={block.content.slideIndicator}
+                    accentColor={project.theme.accentColor}
+                    ariaLabel="Indikator progress slide"
+                    itemLabelPrefix="Slide posisi"
+                    dataAttributes={{ 'data-row-dots': '3' }}
+                  />
                 </div>
               );
             })()}
@@ -4867,6 +4856,7 @@ export function PageRuntimeRenderer({
             align={s.align}
             showDots={block.content.carouselShowDots !== false}
             dotsPosition={block.content.carouselDotsPosition ?? 'below'}
+            slideIndicator={block.content.slideIndicator}
             showArrows={block.content.carouselShowArrows !== false}
             showScrollbar={Boolean(block.content.carouselShowScrollbar)}
             imageZoom={block.content.imageZoom}
@@ -4897,6 +4887,7 @@ export function PageRuntimeRenderer({
             accentColor={project.theme.accentColor}
             showDots={block.content.socialFeedShowDots !== false}
             dotsPosition={block.content.socialFeedDotsPosition ?? 'below'}
+            slideIndicator={block.content.slideIndicator}
             imageZoom={block.content.imageZoom}
           />
         </div>

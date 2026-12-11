@@ -27,6 +27,7 @@ import {
   ProductPromoBadgeOverlay,
   ProductWishlistIconOverlay,
 } from './ProductMetaSupplement';
+import { SlideIndicator } from './SlideIndicator';
 import {
   type CardActionItemPayload,
   type ResolvedExtraCardActionSpec,
@@ -922,28 +923,22 @@ export function FnbHeroSlider({
 
         {/* Overlay Dots inside stage if requested */}
         {showDots && dotsPos === 'overlay' && total > 1 && !detailOpen && (
-          <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-25 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/45 backdrop-blur-xs">
-            {[0, 1, 2].map((d) => {
-              const isAct = activeDotBucket === d;
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  aria-label={`Slide ${d + 1}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const target = d === 0 ? 0 : d === 2 ? total - 1 : Math.floor(total / 2);
-                    animateToItemIndex(target);
-                  }}
-                  style={{
-                    width: isAct ? '18px' : '6px',
-                    height: '6px',
-                    backgroundColor: isAct ? '#FFFFFF' : 'rgba(255,255,255,0.5)',
-                  }}
-                  className="rounded-full transition-all duration-200 cursor-pointer"
-                />
-              );
-            })}
+          <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-25 flex justify-center">
+            <SlideIndicator
+              count={total <= 6 ? total : 3}
+              activeIndex={total <= 6 ? safeIdx : activeDotBucket}
+              displayTotal={total}
+              displayActiveIndex={safeIdx}
+              onSelect={(d) => {
+                const target =
+                  total <= 6 ? d : d === 0 ? 0 : d === 2 ? total - 1 : Math.floor(total / 2);
+                animateToItemIndex(target);
+              }}
+              position="overlay"
+              config={content.slideIndicator}
+              accentColor="#FFFFFF"
+              ariaLabel="Indikator slide produk"
+            />
           </div>
         )}
       </div>
@@ -1211,28 +1206,22 @@ export function FnbHeroSlider({
 
         {/* Optional Below Dots */}
         {showDots && dotsPos === 'below' && total > 1 && !detailOpen && (
-          <div className="flex items-center justify-center gap-1.5 pt-3">
-            {[0, 1, 2].map((d) => {
-              const isAct = activeDotBucket === d;
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  aria-label={`Slide ${d + 1}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const target = d === 0 ? 0 : d === 2 ? total - 1 : Math.floor(total / 2);
-                    animateToItemIndex(target);
-                  }}
-                  style={{
-                    width: isAct ? '18px' : '6px',
-                    height: '6px',
-                    backgroundColor: isAct ? morphedAccentRgb || theme.accentColor : '#CBD5E1',
-                  }}
-                  className="rounded-full transition-all duration-200 cursor-pointer"
-                />
-              );
-            })}
+          <div className="flex justify-center pt-3">
+            <SlideIndicator
+              count={total <= 6 ? total : 3}
+              activeIndex={total <= 6 ? safeIdx : activeDotBucket}
+              displayTotal={total}
+              displayActiveIndex={safeIdx}
+              onSelect={(d) => {
+                const target =
+                  total <= 6 ? d : d === 0 ? 0 : d === 2 ? total - 1 : Math.floor(total / 2);
+                animateToItemIndex(target);
+              }}
+              position="below"
+              config={content.slideIndicator}
+              accentColor={morphedAccentRgb || theme.accentColor}
+              ariaLabel="Indikator slide produk"
+            />
           </div>
         )}
 
