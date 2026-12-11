@@ -38,6 +38,8 @@ import {
 import { buildResponsiveBlockCssRules } from './responsiveStyle.ts';
 import { MULTI_ITEM_CONTENT_KEYS } from './treeHelpers.ts';
 import { upgradeProjectToLatest } from './projectUpgrade.ts';
+import { resolveProjectFlowConfig } from './flowConfig.ts';
+import { buildExportImageFallbackScript } from './imageFallback.ts';
 
 export { extractYouTubeId, resolveBlockTextColor, resolveShadowSizePx, shadowToCss };
 
@@ -1721,7 +1723,47 @@ ${backBarHtml}${
       : ''
   }
 </head>
-<body>
+<body>${(() => {
+    const flowCfg = resolveProjectFlowConfig(project);
+    const sp = flowCfg.splash;
+    if (!flowCfg.screens.splash || !sp.enabled) return '';
+    const spShowLogo = sp.showLogo !== false;
+    const spShowTitle = sp.showTitle !== false;
+    const spShowSubtitle = sp.showSubtitle !== false;
+    const spBgMode = sp.bgMode || (sp.bgImageUrl ? 'image' : 'gradient');
+    const spTransMode = sp.transitionMode || 'auto';
+    const spBgCss =
+      spBgMode === 'image' && sp.bgImageUrl
+        ? `background-color:${escapeHtml(sp.bgColor || '#1F9D97')};background-image:url('${escapeHtml(sp.bgImageUrl)}');background-size:cover;background-position:center;`
+        : spBgMode === 'gradient' && sp.bgGradientTo
+        ? `background-color:${escapeHtml(sp.bgColor || '#1F9D97')};background-image:linear-gradient(160deg,${escapeHtml(sp.bgColor || '#1F9D97')} 0%,${escapeHtml(sp.bgGradientTo)} 100%);`
+        : `background-color:${escapeHtml(sp.bgColor || '#1F9D97')};`;
+    const spOverlayAlpha = (
+      Math.max(0, Math.min(85, typeof sp.bgOverlayOpacity === 'number' ? sp.bgOverlayOpacity : 38)) / 100
+    ).toFixed(2);
+    const spInitials = escapeHtml((sp.title || 'ID').trim().slice(0, 2).toUpperCase());
+    const spLogoHtml = spShowLogo
+      ? sp.logoUrl
+        ? `<img src="${escapeHtml(sp.logoUrl)}" alt="${escapeHtml(sp.title)}" style="width:76px;height:76px;border-radius:18px;object-fit:cover;box-shadow:0 10px 24px rgba(15,23,42,0.22);margin-bottom:12px;border:2px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.14);" />`
+        : `<div style="width:64px;height:64px;border-radius:18px;background:rgba(255,255,255,0.18);border:1px solid rgba(255,255,255,0.28);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;margin-bottom:12px;box-shadow:0 10px 24px rgba(15,23,42,0.18);">${spInitials}</div>`
+      : '';
+    const spTitleHtml = spShowTitle
+      ? `<h1 style="margin:0;font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-0.02em;">${escapeHtml(sp.title || 'Toko Kami')}</h1>`
+      : '';
+    const spSubHtml =
+      spShowSubtitle && sp.subtitle
+        ? `<p style="margin:6px 0 0;font-size:12px;opacity:0.9;line-height:1.4;max-width:250px;">${escapeHtml(sp.subtitle)}</p>`
+        : '';
+    const spActionHtml =
+      spTransMode === 'button'
+        ? `<button type="button" id="lynk-flow-splash-next" style="margin-top:22px;padding:10px 26px;border:0;border-radius:9999px;background:${escapeHtml(sp.nextButtonBg || '#FFFFFF')};color:${escapeHtml(sp.nextButtonTextColor || '#17243D')};font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 10px 24px rgba(15,23,42,0.22);font-family:inherit;">${escapeHtml(sp.nextButtonLabel || 'Masuk')} &#8594;</button>`
+        : `<div style="margin-top:16px;font-size:11px;opacity:0.8;">&#8226; &#8226; &#8226;</div>`;
+    return `\n  <div id="lynk-flow-splash" data-flow-splash="1" data-splash-mode="${spTransMode}" data-splash-ms="${Math.max(500, Math.min(4000, sp.durationMs || 1200))}" data-splash-once="${sp.oncePerSession ? '1' : '0'}" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;transition:opacity 0.28s ease;color:${escapeHtml(sp.textColor || '#FFFFFF')};${spBgCss}">` +
+      (spBgMode === 'image' && sp.bgImageUrl
+        ? `<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(15,23,42,${spOverlayAlpha});pointer-events:none;"></div>`
+        : '') +
+      `<div style="position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;max-width:320px;">${spLogoHtml}${spTitleHtml}${spSubHtml}${spActionHtml}</div></div>`;
+  })()}
   <div id="lynk-safe-top-fill" class="lynk-safe-top-fill" aria-hidden="true"></div>
   <div id="lynk-safe-bottom-fill" class="lynk-safe-bottom-fill" aria-hidden="true"></div>
   <button type="button" id="lynk-fullscreen-btn" data-fs-pos="${fsBtnPos}" hidden style="display: none;" aria-label="Lihat Penuh">
@@ -7991,7 +8033,11 @@ ${bodyBlocks}
               var baseScale = detailOpen
                 ? (isNearest ? 1.09 : peekPct * 0.72)
                 : (peekPct + (1 - peekPct) * sFocus);
-              var effScale = baseScale * (zoomPct / 100);
+              var itemZoomPct =
+                typeof it.imageZoom === 'number' && isFinite(it.imageZoom)
+                  ? Math.max(50, Math.min(250, it.imageZoom))
+                  : zoomPct;
+              var effScale = baseScale * (itemZoomPct / 100);
               var tx = detailOpen
                 ? (isNearest ? 0 : (rel < 0 ? -sw * 0.95 : sw * 0.95))
                 : rel * slotSpacingPx;
@@ -8648,7 +8694,11 @@ ${bodyBlocks}
               var absDist = Math.abs(dist);
               var isCenter = absDist < 0.32;
               var focus = cssSmoothstep(Math.max(0, 1 - absDist));
-              var scale = (0.68 + 0.32 * focus) * imageZoom;
+              var itemZoomScale =
+                typeof item.imageZoom === 'number' && isFinite(item.imageZoom)
+                  ? Math.max(50, Math.min(250, item.imageZoom)) / 100
+                  : imageZoom;
+              var scale = (0.68 + 0.32 * focus) * itemZoomScale;
               var tx = dist * span;
               var ty = Math.pow(Math.min(1.4, absDist), 1.35) * 46;
               var rot = dist * spinAngle;
@@ -9268,7 +9318,11 @@ ${bodyBlocks}
               var absDist = Math.abs(dist);
               var tx = dist * span;
               var ty = dist > 0 ? Math.min(1, dist) * 58 : -Math.min(1, -dist) * 20;
-              var scale = Math.max(0.32, (1 - absDist * 0.56)) * imageZoom;
+              var itemZoomScale =
+                typeof item.imageZoom === 'number' && isFinite(item.imageZoom)
+                  ? Math.max(50, Math.min(250, item.imageZoom)) / 100
+                  : imageZoom;
+              var scale = Math.max(0.32, (1 - absDist * 0.56)) * itemZoomScale;
               var opacity = Math.max(0, 1 - absDist * 1.12);
 
               if (slotObj.src !== (item.image || '')) {
@@ -11975,6 +12029,49 @@ ${bodyBlocks}
           }
         });
       })();
+      (function initFlowSplashOverlay() {
+        var spEl = document.getElementById('lynk-flow-splash');
+        if (!spEl) return;
+        var mode = spEl.getAttribute('data-splash-mode') || 'auto';
+        var ms = parseInt(spEl.getAttribute('data-splash-ms') || '1200', 10) || 1200;
+        var once = spEl.getAttribute('data-splash-once') === '1';
+        var seenKey = 'idea_export_splash_seen_' + (location.pathname || 'root');
+        if (once) {
+          try {
+            if (window.sessionStorage && window.sessionStorage.getItem(seenKey) === '1') {
+              spEl.style.display = 'none';
+              return;
+            }
+          } catch (e) {}
+        }
+        var dismissed = false;
+        function closeSplash() {
+          if (dismissed) return;
+          dismissed = true;
+          spEl.style.opacity = '0';
+          spEl.style.pointerEvents = 'none';
+          if (once) {
+            try {
+              if (window.sessionStorage) window.sessionStorage.setItem(seenKey, '1');
+            } catch (e) {}
+          }
+          window.setTimeout(function () {
+            spEl.style.display = 'none';
+          }, 300);
+        }
+        var nextBtn = document.getElementById('lynk-flow-splash-next');
+        if (nextBtn) {
+          nextBtn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            closeSplash();
+          });
+        }
+        if (mode !== 'button') {
+          spEl.addEventListener('click', closeSplash);
+          window.setTimeout(closeSplash, Math.max(500, Math.min(4000, ms)));
+        }
+      })();
+      ${buildExportImageFallbackScript()}
     })();
   </script>
 </body>

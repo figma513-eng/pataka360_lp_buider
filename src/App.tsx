@@ -2943,14 +2943,18 @@ export default function App() {
     [authUser, effectivePermissions.editor, effectivePermissions.publishing]
   );
 
-  const handleSaveProject = useCallback(async () => {
-    if (!activeRecord) return;
-    const res = await persistActiveRecord(activeRecord, false);
+  const handleSaveProject = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    const latest =
+      workspaceRef.current.projects.find((p) => p.id === workspaceRef.current.activeProjectId) ??
+      activeRecord;
+    if (!latest) return { ok: false, error: 'Proyek tidak ditemukan.' };
+    const res = await persistActiveRecord(latest, false);
     if (res.ok) {
-      showSaveToast('ok', `Perubahan "${activeRecord.project.title}" berhasil disimpan ke server.`);
+      showSaveToast('ok', `Perubahan "${latest.project.title}" berhasil disimpan ke database.`);
     } else if (!res.conflict) {
-      showSaveToast('warn', res.error || 'Tersimpan lokal, sinkronisasi server tertunda.');
+      showSaveToast('warn', res.error || 'Tersimpan lokal, sinkronisasi database tertunda.');
     }
+    return { ok: Boolean(res.ok), error: res.error };
   }, [activeRecord, persistActiveRecord, showSaveToast]);
 
   const syncFromServerQuietly = useCallback(
@@ -3876,6 +3880,8 @@ export default function App() {
           onSelectProject={handleSelectProject}
           initialTab={waCheckoutTab}
           onUpdateProject={commitProject}
+          onSaveProject={handleSaveProject}
+          isSavingProject={isSaving}
           onBackToEditor={() => setActivePage('editor')}
           webTemplates={webTemplates}
           webTemplatesLoading={webTemplatesLoading}
@@ -4047,6 +4053,10 @@ export default function App() {
               flowConfig: updater(resolveProjectFlowConfig(prev)),
             }))
           }
+          onOpenOrderHubTab={(tab) => {
+            setWaCheckoutTab(tab);
+            setActivePage('wa_checkout');
+          }}
           blocks={currentCanvasBlocks}
           homeBlocks={project.blocks}
           pages={subPages}

@@ -183,8 +183,10 @@ input[type="range"]::-moz-range-thumb {
 /* Mode Panduan Sembunyi (default): sembunyikan seluruh deskripsi, tips, & lencana berulang di seluruh aplikasi */
 [data-app-guide="hidden"] [data-guide-desc]:not([data-guide-keep="true"]),
 [data-app-guide="hidden"] [data-guide-title]:not([data-guide-keep="true"]),
+[data-app-guide="hidden"] [data-guide-box]:not([data-guide-keep="true"]),
 .inspector-compact[data-inspector-guide="hidden"] [data-guide-desc],
 .inspector-compact[data-inspector-guide="hidden"] [data-guide-title],
+.inspector-compact[data-inspector-guide="hidden"] [data-guide-box],
 .inspector-compact[data-inspector-guide="hidden"] [data-accordion-body] p:not([data-guide-keep="true"]) {
   display: none !important;
 }

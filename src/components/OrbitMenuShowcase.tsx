@@ -797,6 +797,14 @@ export function OrbitMenuShowcase({
                 className="w-full h-full object-contain rounded-full pointer-events-none"
                 style={{
                   filter: 'drop-shadow(0 14px 20px rgba(30, 22, 18, 0.2))',
+                  transform:
+                    typeof activeItem.imageZoom === 'number' &&
+                    Number.isFinite(activeItem.imageZoom) &&
+                    activeItem.imageZoom !== 100
+                      ? `scale(${Math.max(50, Math.min(250, activeItem.imageZoom)) / 100})`
+                      : undefined,
+                  transformOrigin: 'center center',
+                  transition: 'transform 160ms ease',
                 }}
               />
             ) : (

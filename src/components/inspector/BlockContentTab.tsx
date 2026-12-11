@@ -148,7 +148,10 @@ import {
 import { ColorLibraryPicker } from './ColorLibraryPicker';
 import { CardActionButtonsEditor } from './CardActionButtonsEditor';
 import { ProductElementsEditor } from './ProductElementsEditor';
-import { canConfigureProductElements } from '../../utils/productElements';
+import {
+  canConfigureProductElements,
+  resolveProductElementsVisibility,
+} from '../../utils/productElements';
 import {
   resolveItemOrderButton,
   resolveOrderCanvasButtons,
@@ -186,7 +189,9 @@ interface BlockContentTabProps {
   onAddSubPage?: () => string | null;
   onSelectBlock?: (id: string) => void;
   onSetUploadError: (msg: string | null) => void;
-  onOpenWaCheckoutCenter?: (tab?: 'wa' | 'checkout' | 'jalur' | 'kapsul' | 'terhubung') => void;
+  onOpenWaCheckoutCenter?: (
+    tab?: 'produk' | 'wa' | 'checkout' | 'jalur' | 'kapsul' | 'terhubung' | 'catatan_stok'
+  ) => void;
 }
 
 type ContentSectionId = ContentSectionKey;
@@ -1399,7 +1404,7 @@ export function BlockContentTab({
               className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#17243D]">Pengaturan Cover</span>
+                <span className="text-xs font-bold text-[#17243D]">Atur Cover</span>
                 <span className="px-2 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#8FA4BF]">
                   {getImgSourceLabel(c.heroCoverImage)} · {coverHeightPx}px
                 </span>
@@ -1415,15 +1420,15 @@ export function BlockContentTab({
                   />
                 ) : (
                   <span className="text-[11px] font-medium text-[#8FA4BF]">
-                    Belum ada gambar cover
+                    Belum ada cover
                   </span>
                 )}
               </div>
 
               <MediaSourceInput
-                label="Upload / URL Cover"
+                label="Atur Cover"
                 value={c.heroCoverImage ?? ''}
-                placeholder="https://contoh.com/foto-cover.jpg"
+                placeholder="https://..."
                 uploading={uploadingHeroCover}
                 onChangeUrl={(url) => updateContent({ heroCoverImage: url })}
                 onUploadFile={uploadHeroCover}
@@ -1433,7 +1438,7 @@ export function BlockContentTab({
               />
 
               <SliderRow
-                label="Ukuran Tinggi Cover (px)"
+                label="Tinggi Cover"
                 value={`${coverHeightPx}px`}
                 min={100}
                 max={340}
@@ -1479,7 +1484,7 @@ export function BlockContentTab({
               className="p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] space-y-2.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#17243D]">Pengaturan Foto</span>
+                <span className="text-xs font-bold text-[#17243D]">Atur Foto</span>
                 <span className="px-2 py-0.5 rounded bg-white border border-[#DCE5EF] text-[11px] font-semibold text-[#8FA4BF]">
                   {c.heroLogoImage ? getImgSourceLabel(c.heroLogoImage) : 'Inisial'} · {photoSizePx}px
                 </span>
@@ -1507,17 +1512,17 @@ export function BlockContentTab({
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-[#17243D]">Preview Foto Profil</div>
+                  <div className="text-[11px] font-semibold text-[#17243D]">Foto Profil</div>
                   <div className="text-[11px] text-[#8FA4BF] tabular-nums">
-                    Diameter tampil: {photoSizePx}px × {photoSizePx}px
+                    {photoSizePx}px × {photoSizePx}px
                   </div>
                 </div>
               </div>
 
               <MediaSourceInput
-                label="Upload / URL Foto"
+                label="Atur Foto"
                 value={c.heroLogoImage ?? ''}
-                placeholder="https://... (kosongkan pakai inisial)"
+                placeholder="https://... (kosong = inisial)"
                 uploading={uploadingHeroPhoto}
                 onChangeUrl={(url) => updateContent({ heroLogoImage: url })}
                 onUploadFile={uploadHeroPhoto}
@@ -1527,7 +1532,7 @@ export function BlockContentTab({
               />
 
               <SliderRow
-                label="Ukuran Foto (px)"
+                label="Ukuran Foto"
                 value={`${photoSizePx}px`}
                 min={40}
                 max={140}
@@ -3826,12 +3831,12 @@ export function BlockContentTab({
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF]">
                 <span className="text-[11px] font-semibold text-[#17243D]">
-                  Tampilkan Ikon pada Tombol
+                  Ikon Tombol
                 </span>
                 <ToggleSwitch
                   checked={!iconHidden}
                   onChange={(show) => updateContent({ buttonHideIcon: !show })}
-                  label="Tampilkan Ikon Tombol"
+                  label="Ikon Tombol"
                 />
               </div>
               <IconPicker
@@ -3848,7 +3853,7 @@ export function BlockContentTab({
               />
               <div>
                 <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                  Tooltip Ikon (Opsional)
+                  Tooltip Ikon
                 </label>
                 <input
                   type="text"
@@ -3868,12 +3873,12 @@ export function BlockContentTab({
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF]">
                 <span className="text-[11px] font-semibold text-[#17243D]">
-                  Tampilkan Teks pada Tombol
+                  Teks Tombol
                 </span>
                 <ToggleSwitch
                   checked={!textHidden}
                   onChange={(show) => updateContent({ buttonHideText: !show })}
-                  label="Tampilkan Teks Tombol"
+                  label="Teks Tombol"
                 />
               </div>
               <div>
@@ -5284,6 +5289,31 @@ export function BlockContentTab({
               />
             </div>
 
+            {resolveProductElementsVisibility(c, 'showcase_card').category && (
+              <div>
+                <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                  Kategori
+                </label>
+                <input
+                  type="text"
+                  value={c.productElements?.defaults?.category ?? ''}
+                  placeholder="Kategori"
+                  onChange={(e) =>
+                    updateContent({
+                      productElements: {
+                        ...(c.productElements ?? {}),
+                        defaults: {
+                          ...(c.productElements?.defaults ?? {}),
+                          category: e.target.value,
+                        },
+                      },
+                    })
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                />
+              </div>
+            )}
+
             <div>
               <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                 {variant === 'activity_post' ? 'Jabatan / Subjudul' : 'Subjudul / Keterangan (Opsional)'}
@@ -6116,6 +6146,20 @@ export function BlockContentTab({
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
                 />
               </div>
+              {resolveProductElementsVisibility(c, 'catalog').category && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Kategori
+                  </label>
+                  <input
+                    type="text"
+                    value={item.category ?? ''}
+                    placeholder="Kategori"
+                    onChange={(e) => updateCatalogItem(item.id, { category: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                  />
+                </div>
+              )}
               <div>
                 <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   {label('konten.items.label.ringkasanItem', 'Ringkasan')}
@@ -6586,6 +6630,21 @@ export function BlockContentTab({
                 </div>
               </div>
 
+              {resolveProductElementsVisibility(c, 'fnb_hero_slider').category && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Kategori
+                  </label>
+                  <input
+                    type="text"
+                    value={item.category ?? ''}
+                    placeholder="Kategori"
+                    onChange={(e) => updateSlideItem(item.id, { category: e.target.value })}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                  />
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
@@ -6911,6 +6970,21 @@ export function BlockContentTab({
                 </div>
               </div>
 
+              {resolveProductElementsVisibility(c, 'culinary_spin_slider').category && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Kategori
+                  </label>
+                  <input
+                    type="text"
+                    value={item.category ?? ''}
+                    placeholder="Kategori"
+                    onChange={(e) => updateSpinItem(item.id, { category: e.target.value })}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                  />
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
@@ -7183,6 +7257,21 @@ export function BlockContentTab({
                   />
                 </div>
               </div>
+
+              {resolveProductElementsVisibility(c, 'floating_product_studio').category && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Kategori
+                  </label>
+                  <input
+                    type="text"
+                    value={item.category ?? ''}
+                    placeholder="Kategori"
+                    onChange={(e) => updateStudioItem(item.id, { category: e.target.value })}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white outline-none focus:border-[#00C98A]"
+                  />
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -7467,18 +7556,20 @@ export function BlockContentTab({
                     className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Kategori
-                  </label>
-                  <input
-                    type="text"
-                    value={item.category ?? ''}
-                    placeholder="MEN'S SHOE"
-                    onChange={(e) => updateBoxItem(item.id, { category: e.target.value })}
-                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-                  />
-                </div>
+                {resolveProductElementsVisibility(c, 'interactive_box_showcase').category && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                      Kategori
+                    </label>
+                    <input
+                      type="text"
+                      value={item.category ?? ''}
+                      placeholder="Kategori"
+                      onChange={(e) => updateBoxItem(item.id, { category: e.target.value })}
+                      className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Rating
@@ -7869,18 +7960,20 @@ export function BlockContentTab({
                     className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Kategori
-                  </label>
-                  <input
-                    type="text"
-                    value={item.category ?? ''}
-                    placeholder="SIGNATURE SALAD"
-                    onChange={(e) => updateOrbitItem(item.id, { category: e.target.value })}
-                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-                  />
-                </div>
+                {resolveProductElementsVisibility(c, 'orbit_menu_showcase').category && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                      Kategori
+                    </label>
+                    <input
+                      type="text"
+                      value={item.category ?? ''}
+                      placeholder="Kategori"
+                      onChange={(e) => updateOrbitItem(item.id, { category: e.target.value })}
+                      className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Badge / Label
@@ -8137,6 +8230,20 @@ export function BlockContentTab({
                   />
                 </div>
               </div>
+              {resolveProductElementsVisibility(c, 'product_box_reveal').category && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                    Kategori
+                  </label>
+                  <input
+                    type="text"
+                    value={item.category ?? ''}
+                    placeholder="Kategori"
+                    onChange={(e) => updateRevealItem(item.id, { category: e.target.value })}
+                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                  />
+                </div>
+              )}
               <div>
                 <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                   Deskripsi Produk
@@ -9339,17 +9446,20 @@ export function BlockContentTab({
                     className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white tabular-nums"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
-                    Kategori
-                  </label>
-                  <input
-                    type="text"
-                    value={item.category}
-                    onChange={(e) => updateFnbItem(item.id, { category: e.target.value })}
-                    className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
-                  />
-                </div>
+                {resolveProductElementsVisibility(c, 'fnb_catalog').category && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
+                      Kategori
+                    </label>
+                    <input
+                      type="text"
+                      value={item.category}
+                      placeholder="Kategori"
+                      onChange={(e) => updateFnbItem(item.id, { category: e.target.value })}
+                      className="w-full px-2 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="block text-[11px] font-semibold text-[#17243D] mb-1">
                     Badge
@@ -10345,23 +10455,23 @@ export function BlockContentTab({
           <div className="space-y-2">
             <div className="p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-1.5">
               <div className="text-[11px] font-bold text-[#5B708B]">
-                Opsi Tampilan Slide
+                Atur Slide
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-[#17243D]">
-                  Tampilkan Titik Slide (Dots)
+                  Titik Slide
                 </span>
                 <ToggleSwitch
                   checked={c.carouselShowDots !== false}
                   onChange={(v) => updateContent({ carouselShowDots: v })}
-                  label="Tampilkan atau sembunyikan titik indikator slide carousel"
+                  label="Titik Slide"
                 />
               </div>
               {c.carouselShowDots !== false && (
                 <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                   {([
-                    { id: 'below', label: 'Di Bawah Foto' },
-                    { id: 'overlay', label: 'Mengambang di Atas Foto' },
+                    { id: 'below', label: 'Di Bawah' },
+                    { id: 'overlay', label: 'Di Atas Foto' },
                   ] as const).map((opt) => (
                     <button
                       key={opt.id}
@@ -10380,22 +10490,22 @@ export function BlockContentTab({
               )}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-[#17243D]">
-                  Tampilkan Tombol Panah
+                  Tombol Panah
                 </span>
                 <ToggleSwitch
                   checked={c.carouselShowArrows !== false}
                   onChange={(v) => updateContent({ carouselShowArrows: v })}
-                  label="Tampilkan atau sembunyikan tombol navigasi panah dan nomor slide"
+                  label="Tombol Panah"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-[#17243D]">
-                  Tampilkan Scrollbar
+                  Scrollbar
                 </span>
                 <ToggleSwitch
                   checked={Boolean(c.carouselShowScrollbar)}
                   onChange={(v) => updateContent({ carouselShowScrollbar: v })}
-                  label="Tampilkan atau sembunyikan garis scrollbar horizontal carousel"
+                  label="Scrollbar"
                 />
               </div>
             </div>
@@ -12295,12 +12405,12 @@ export function BlockContentTab({
             <div className="p-2 rounded-lg bg-[#F8FBFE] border border-[#DCE5EF] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-[#17243D]">
-                  Tampilkan Info Profil Bawaan
+                  Info Profil
                 </span>
                 <ToggleSwitch
                   checked={!c.heroHideDefaultContent}
                   onChange={(show) => updateContent({ heroHideDefaultContent: !show })}
-                  label="Tampilkan logo dan teks profil bawaan Hero"
+                  label="Info Profil"
                 />
               </div>
 
@@ -13286,12 +13396,12 @@ export function BlockContentTab({
         return (
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[#17243D]">
-              Tampilkan Jumlah Terjual (Unit Sold)
+              Jumlah Terjual
             </span>
             <ToggleSwitch
               checked={advanceOptions.showUnitSold}
               onChange={(checked) => onUpdateAdvanceOptions({ showUnitSold: checked })}
-              label="Show Unit Sold"
+              label="Jumlah Terjual"
             />
           </div>
         );
@@ -13305,12 +13415,12 @@ export function BlockContentTab({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-[#17243D]">
-                Tampilkan Badge Status Buka/Tutup
+                Atur Badge
               </span>
               <ToggleSwitch
                 checked={statusActive}
                 onChange={(val) => updateContent({ heroStatusEnabled: val })}
-                label="Tampilkan Badge Status"
+                label="Atur Badge"
               />
             </div>
             {statusActive && (
@@ -13697,6 +13807,7 @@ export function BlockContentTab({
         <ProductElementsEditor
           block={selectedBlock}
           onChange={updateContent}
+          onOpenWaCheckoutCenter={onOpenWaCheckoutCenter}
         />
       )}
 

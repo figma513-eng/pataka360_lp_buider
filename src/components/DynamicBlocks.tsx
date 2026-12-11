@@ -1657,16 +1657,18 @@ export function FnbCatalogCard({
                                       </div>
                                     )}
                                   {peVis.category && ((item.badge || '').trim() || peData.category) && (
-                                    <span
-                                      style={{
-                                        backgroundColor: itemBadgeBg,
-                                        color: itemBadgeText,
-                                        ...peTypo.category,
-                                      }}
-                                      className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold"
-                                    >
-                                      {(item.badge || '').trim() || peData.category}
-                                    </span>
+                                    <div style={{ textAlign: peTypo.category.textAlign }}>
+                                      <span
+                                        style={{
+                                          backgroundColor: itemBadgeBg,
+                                          color: itemBadgeText,
+                                          ...peTypo.category,
+                                        }}
+                                        className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold"
+                                      >
+                                        {(item.badge || '').trim() || peData.category}
+                                      </span>
+                                    </div>
                                   )}
                                   {peVis.title && (
                                     <div

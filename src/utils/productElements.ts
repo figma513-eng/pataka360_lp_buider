@@ -49,9 +49,7 @@ export const PRODUCT_ELEMENT_GROUPS: ProductElementGroupDef[] = [
       {
         key: 'category',
         label: 'Kategori / Tag',
-        description: 'Label kategori kecil di atas atau bawah judul (misal: Makanan, Elektronik).',
-        defaultField: 'category',
-        defaultPlaceholder: 'Misal: Makanan, Paket Spesial',
+        description: 'Aktifkan untuk menampilkan kolom input Kategori di Detail Produk dan label default "Kategori" di preview.',
         typoKey: 'category',
       },
       {
@@ -338,10 +336,26 @@ export function resolveProductElementsVisibility(
   const legacyWishlist =
     blockType === 'interactive_box_showcase' ? c.boxShowcaseShowFavorite !== false : false;
 
+  const hasOwnCategory = Boolean(
+    defs.category?.trim() ||
+      hasData.category ||
+      c.fnbItems?.some((it) => Boolean(it.category?.trim())) ||
+      c.catalogItems?.some((it) => Boolean(it.category?.trim())) ||
+      c.orbitMenuItems?.some((it) => Boolean(it.category?.trim())) ||
+      c.boxShowcaseItems?.some((it) => Boolean(it.category?.trim())) ||
+      c.boxRevealItems?.some((it) => Boolean(it.category?.trim())) ||
+      c.floatingStudioItems?.some((it) => Boolean(it.category?.trim())) ||
+      c.fnbSliderItems?.some((it) => Boolean(it.category?.trim())) ||
+      c.culinarySpinItems?.some((it) => Boolean(it.category?.trim())) ||
+      c.mixRasaFlavors?.some((it) => Boolean(it.category?.trim())) ||
+      c.slideMixFlavors?.some((it) => Boolean(it.category?.trim())) ||
+      c.trainingPrograms?.some((it) => Boolean(it.category?.trim()))
+  );
+
   return {
     media: pick('media', legacyMedia),
     title: pick('title', legacyBodyVisible),
-    category: pick('category', legacyBodyVisible),
+    category: pick('category', hasOwnCategory),
     description: pick('description', legacyBodyVisible),
     extraText: pick('extraText', Boolean(defs.extraText?.trim()) || Boolean(hasData.extraText)),
     price: pick('price', legacyBodyVisible),
@@ -385,7 +399,12 @@ export function resolveProductElementData(
   const title =
     (item?.title ?? item?.name ?? content?.universalCartName ?? content?.cardTitle ?? '').trim() ||
     (explicit.title === true ? 'Nama Produk' : '');
-  const category = pickText(item?.category, defs.category, 'category', 'Produk Unggulan');
+  const category =
+    (item?.category ?? '').trim() ||
+    (defs.category ?? '').trim() ||
+    ((explicit.category === true || vis?.category === true) && (!vis || vis.category)
+      ? 'Kategori'
+      : '');
   const description = pickText(
     item?.description || item?.subtitle || content?.cardSubtitle,
     defs.description,

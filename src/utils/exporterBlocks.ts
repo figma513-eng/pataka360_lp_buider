@@ -1313,6 +1313,7 @@ function renderExportProductMetaHtml(
   const vis = resolveProductElementsVisibility(block.content, block.type, {
     showUnitSold: opts?.showUnitSold,
     hasItemData: {
+      category: Boolean(item?.category?.trim()),
       extraText: Boolean(item?.extraText?.trim()),
       comparePrice: Boolean(item?.comparePrice?.trim() || item?.originalPrice?.trim()),
       promoBadge: Boolean(item?.promoBadge?.trim() || item?.badge?.trim() || item?.discountLabel?.trim()),
@@ -1334,21 +1335,34 @@ function renderExportProductMetaHtml(
   const extraTextCss = cssPropsToInlineStyle(typo.extraText);
   const metaCss = cssPropsToInlineStyle(typo.meta);
 
+  const alignToJustifyCss = (a?: string): string => {
+    const eff = a === 'left' || a === 'center' || a === 'right' ? a : typo.align;
+    if (eff === 'center') return ' justify-content:center;';
+    if (eff === 'right') return ' justify-content:flex-end;';
+    return '';
+  };
+
+  const catJustify = alignToJustifyCss(typo.category.textAlign);
+  const promoJustify = alignToJustifyCss(typo.promoBadge.textAlign);
+  const metaJustify = alignToJustifyCss(typo.meta.textAlign);
+
   const showCat = !skip.category && vis.category && Boolean(data.category);
   const showPromo = !skip.promoBadge && vis.promoBadge && Boolean(data.promoBadge);
-  if (showCat || showPromo) {
-    const row: string[] = [];
+  if (showCat && showPromo && catJustify === promoJustify) {
+    parts.push(
+      `<div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px;${catJustify}"><span style="display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; background:#F1F5F9; color:#475569; font-size:10px; font-weight:700; letter-spacing:0.02em;${catCss ? ` ${catCss};` : ''}">${escapeHtml(data.category)}</span><span style="display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; background:#EF4444; color:#FFFFFF; font-size:10px; font-weight:800;${badgeCss ? ` ${badgeCss};` : ''}">${escapeHtml(data.promoBadge)}</span></div>`
+    );
+  } else {
     if (showCat) {
-      row.push(
-        `<span style="display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; background:#F1F5F9; color:#475569; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em;${catCss ? ` ${catCss};` : ''}">${escapeHtml(data.category)}</span>`
+      parts.push(
+        `<div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px;${catJustify}"><span style="display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; background:#F1F5F9; color:#475569; font-size:10px; font-weight:700; letter-spacing:0.02em;${catCss ? ` ${catCss};` : ''}">${escapeHtml(data.category)}</span></div>`
       );
     }
     if (showPromo) {
-      row.push(
-        `<span style="display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; background:#EF4444; color:#FFFFFF; font-size:10px; font-weight:800;${badgeCss ? ` ${badgeCss};` : ''}">${escapeHtml(data.promoBadge)}</span>`
+      parts.push(
+        `<div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px;${promoJustify}"><span style="display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; background:#EF4444; color:#FFFFFF; font-size:10px; font-weight:800;${badgeCss ? ` ${badgeCss};` : ''}">${escapeHtml(data.promoBadge)}</span></div>`
       );
     }
-    parts.push(`<div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px;">${row.join('')}</div>`);
   }
 
   if (!skip.comparePrice && vis.comparePrice && data.comparePrice) {
@@ -1394,7 +1408,7 @@ function renderExportProductMetaHtml(
     );
   }
   if (chips.length > 0) {
-    parts.push(`<div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px;">${chips.join('')}</div>`);
+    parts.push(`<div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px;${metaJustify}">${chips.join('')}</div>`);
   }
 
   if (!skip.variants && vis.variants && data.variants.length > 0) {
@@ -1411,7 +1425,7 @@ function renderExportProductMetaHtml(
       })
       .join('');
     parts.push(
-      `<div data-pe-variants-group="1" style="display:flex; flex-wrap:wrap; align-items:center; gap:4px;">${varBtns}</div>`
+      `<div data-pe-variants-group="1" style="display:flex; flex-wrap:wrap; align-items:center; gap:4px;${metaJustify}">${varBtns}</div>`
     );
   }
 
@@ -3151,6 +3165,15 @@ ${indent}</div>`;
           const meta = `${escapeHtml(item.price)}${soldHtml}`;
           const cardBase = `background: ${theme.cardBg}; border: 1px solid ${theme.borderColor}; border-radius: 14px; overflow: hidden; text-decoration: none; color: ${theme.textColor};`;
           const fit = item.imageObjectFit ?? 'cover';
+          const itemRawZoom = item.imageZoom ?? catalogZoom;
+          const itemZoom =
+            typeof itemRawZoom === 'number' && Number.isFinite(itemRawZoom)
+              ? Math.max(50, Math.min(250, itemRawZoom))
+              : 100;
+          const itemZoomCss =
+            itemZoom !== 100
+              ? ` transform: scale(${(itemZoom / 100).toFixed(2)}); transform-origin: center center;`
+              : '';
           const ratio = item.imageAspectRatio;
           const ratioCss = (fallback?: string) => {
             const eff = ratio === 'auto' ? undefined : ratio ?? fallback;
@@ -3239,7 +3262,7 @@ ${indent}</div>`;
 ${indent}    ${badgeHtml ? `<div style="position:absolute; top:8px; left:8px; z-index:2;">${badgeHtml}</div>` : ''}${
               peVis.media
                 ? `\n${indent}    <div style="width: 100%; ${ratioCss('1/1')} overflow: hidden; background: #F1F5F9;">
-${indent}      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${catalogZoomCss}" />
+${indent}      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${itemZoomCss}" />
 ${indent}    </div>`
                 : ''
             }
@@ -3278,7 +3301,7 @@ ${indent}    </div>`;
 ${indent}    ${badgeHtml ? `<div style="position:absolute; top:10px; left:10px; z-index:2;">${badgeHtml}</div>` : ''}${
                 peVis.media
                   ? `\n${indent}    <div style="width: 100%; ${ratioCss('16/10')} overflow: hidden; background: #F1F5F9;">
-${indent}      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${catalogZoomCss}" />
+${indent}      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${itemZoomCss}" />
 ${indent}    </div>`
                   : ''
               }
@@ -3310,7 +3333,7 @@ ${indent}    <a href="${safeItemUrl}" target="_blank" rel="noopener noreferrer" 
 ${indent}      ${badgeHtml ? `<div style="position:absolute; top:10px; left:10px; z-index:2;">${badgeHtml}</div>` : ''}${
               peVis.media
                 ? `\n${indent}      <div style="width: 100%; ${ratioCss('16/10')} overflow: hidden; background: #F1F5F9;">
-${indent}        <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${catalogZoomCss}" />
+${indent}        <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${itemZoomCss}" />
 ${indent}      </div>`
                 : ''
             }
@@ -3353,7 +3376,7 @@ ${indent}    <div ${detailAttr} style="display: flex; gap: 10px; align-items: ce
 ${
               peVis.media
                 ? `${indent}      <div style="${thumbSize} border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #F1F5F9;">
-${indent}        <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${catalogZoomCss}" />
+${indent}        <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${itemZoomCss}" />
 ${indent}      </div>\n`
                 : ''
             }${indent}      <div style="min-width: 0; flex: 1;">
@@ -3387,7 +3410,7 @@ ${indent}  </div>`;
           const defaultBody = `${
             peVis.media
               ? `\n${indent}    <div style="${defaultThumbSize} border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #F1F5F9;">
-${indent}      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${catalogZoomCss}" />
+${indent}      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 100%; object-fit: ${fit}; display: block;${itemZoomCss}" />
 ${indent}    </div>`
               : ''
           }
@@ -5670,6 +5693,10 @@ ${indent}</div>`;
           it.image && /^(data:image\/|https?:\/\/|\/)/i.test(it.image.trim())
             ? it.image.trim()
             : '',
+        imageZoom:
+          typeof it.imageZoom === 'number' && Number.isFinite(it.imageZoom)
+            ? Math.max(50, Math.min(250, Math.round(it.imageZoom)))
+            : undefined,
         gradientFrom: sanitizeCssColor(it.gradientFrom, '#FF9A7B'),
         gradientTo: sanitizeCssColor(it.gradientTo, '#FFB778'),
         titleColor: sanitizeCssColor(it.titleColor, '#B5836D'),
@@ -5725,7 +5752,11 @@ ${indent}  </div>`
         return ssrSlots
           .map(({ off, item }) => {
             const isC = off === 0;
-            const sc = ((isC ? 1 : peekScale / 100) * (imageZoom / 100)).toFixed(4);
+            const slotZoom =
+              typeof item.imageZoom === 'number' && Number.isFinite(item.imageZoom)
+                ? Math.max(50, Math.min(250, item.imageZoom))
+                : imageZoom;
+            const sc = ((isC ? 1 : peekScale / 100) * (slotZoom / 100)).toFixed(4);
             const tx = off * 165;
             const ty = isC ? 0 : 18;
             const op = isC ? 1 : 0.89;
@@ -5809,6 +5840,10 @@ ${indent}</div>`;
           it.image && /^(data:image\/|https?:\/\/|\/)/i.test(it.image.trim())
             ? it.image.trim()
             : '',
+        imageZoom:
+          typeof it.imageZoom === 'number' && Number.isFinite(it.imageZoom)
+            ? Math.max(50, Math.min(250, Math.round(it.imageZoom)))
+            : undefined,
         titleColor: sanitizeCssColor(it.titleColor, '#1E293B'),
         variants: it.variants || '',
         btn: buildExportItemPrimaryBtn({
@@ -5866,7 +5901,11 @@ ${indent}  </div>`
         return ssrSlots
           .map(({ off, item }) => {
             const isC = off === 0;
-            const sc = ((isC ? 1 : 0.68) * (imageZoom / 100)).toFixed(4);
+            const slotZoom =
+              typeof item.imageZoom === 'number' && Number.isFinite(item.imageZoom)
+                ? Math.max(50, Math.min(250, item.imageZoom))
+                : imageZoom;
+            const sc = ((isC ? 1 : 0.68) * (slotZoom / 100)).toFixed(4);
             const tx = off * 188;
             const ty = isC ? 0 : 46;
             const rot = off * spinAngle;
@@ -5967,6 +6006,10 @@ ${cssPrimaryOn ? `${indent}    <div data-css-cart-actions style="display:flex; a
           it.image && /^(data:image\/|https?:\/\/|\/)/i.test(it.image.trim())
             ? it.image.trim()
             : '',
+        imageZoom:
+          typeof it.imageZoom === 'number' && Number.isFinite(it.imageZoom)
+            ? Math.max(50, Math.min(250, Math.round(it.imageZoom)))
+            : undefined,
         gradientFrom: sanitizeCssColor(it.gradientFrom, '#A3A8B2'),
         gradientTo: sanitizeCssColor(it.gradientTo, '#828894'),
         variants: it.variants || '',
@@ -6002,7 +6045,11 @@ ${indent}      <img data-fps-corner-img src="${nextImg}" alt="Produk berikutnya"
 ${groundShadow ? `${indent}      <span aria-hidden="true" style="width:${Math.round(cornerSize * 0.56)}px; height:${Math.max(5, Math.round(cornerSize * 0.11))}px; border-radius:9999px; margin-top:4px; background:radial-gradient(ellipse at center, rgba(0,0,0,0.44) 0%, rgba(0,0,0,0.16) 54%, rgba(0,0,0,0) 76%); filter:blur(2px);${levitate ? ' animation:fpsShadowPulse 3.4s ease-in-out 0.6s infinite;' : ''}"></span>\n` : ''}${indent}    </button>`
         : '';
 
-      const ssrHeroHtml = `<div style="position:absolute; left:50%; top:46%; width:${productSize}px; height:${productSize + 24}px; transform:translate3d(-50%,-50%,0) scale(${(imageZoom / 100).toFixed(4)}); z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center;"><img src="${firstImg}" alt="${escapeHtml(first.title)}" draggable="false" referrerpolicy="no-referrer" style="width:${productSize}px; height:${productSize}px; object-fit:contain; filter:drop-shadow(0 18px 22px rgba(0,0,0,0.22)); pointer-events:none;${levitate ? ' animation:fpsLevitate 3.4s ease-in-out infinite;' : ''}" />${groundShadow ? `<span aria-hidden="true" style="width:${Math.round(productSize * 0.58)}px; height:${Math.max(10, Math.round(productSize * 0.08))}px; border-radius:9999px; margin-top:12px; background:radial-gradient(ellipse at center, rgba(0,0,0,0.48) 0%, rgba(0,0,0,0.18) 54%, rgba(0,0,0,0) 76%); filter:blur(3px);${levitate ? ' animation:fpsShadowPulse 3.4s ease-in-out infinite;' : ''}"></span>` : ''}</div>`;
+      const firstHeroZoom =
+        typeof first.imageZoom === 'number' && Number.isFinite(first.imageZoom)
+          ? Math.max(50, Math.min(250, first.imageZoom))
+          : imageZoom;
+      const ssrHeroHtml = `<div style="position:absolute; left:50%; top:46%; width:${productSize}px; height:${productSize + 24}px; transform:translate3d(-50%,-50%,0) scale(${(firstHeroZoom / 100).toFixed(4)}); z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center;"><img src="${firstImg}" alt="${escapeHtml(first.title)}" draggable="false" referrerpolicy="no-referrer" style="width:${productSize}px; height:${productSize}px; object-fit:contain; filter:drop-shadow(0 18px 22px rgba(0,0,0,0.22)); pointer-events:none;${levitate ? ' animation:fpsLevitate 3.4s ease-in-out infinite;' : ''}" />${groundShadow ? `<span aria-hidden="true" style="width:${Math.round(productSize * 0.58)}px; height:${Math.max(10, Math.round(productSize * 0.08))}px; border-radius:9999px; margin-top:12px; background:radial-gradient(ellipse at center, rgba(0,0,0,0.48) 0%, rgba(0,0,0,0.18) 54%, rgba(0,0,0,0) 76%); filter:blur(3px);${levitate ? ' animation:fpsShadowPulse 3.4s ease-in-out infinite;' : ''}"></span>` : ''}</div>`;
 
       const hiddenSubLayers = new Set(c.hiddenSubLayers ?? []);
       const adminCtaHtml = !hiddenSubLayers.has('fps_admin_cta')

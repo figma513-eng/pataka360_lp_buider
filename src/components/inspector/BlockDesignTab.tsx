@@ -3327,11 +3327,11 @@ export function BlockDesignTab({
           return (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
-                <span className="text-xs font-bold text-[#17243D]">Tampilkan Tab Kategori</span>
+                <span className="text-xs font-bold text-[#17243D]">Tab Kategori</span>
                 <ToggleSwitch
                   checked={Boolean(c.fnbShowCategories)}
                   onChange={(val) => updateContent({ fnbShowCategories: val })}
-                  label="Tampilkan tab kategori"
+                  label="Tab Kategori"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -3406,11 +3406,11 @@ export function BlockDesignTab({
           return (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF]">
-                <span className="text-xs font-bold text-[#17243D]">Tampilkan Kolom Pencarian</span>
+                <span className="text-xs font-bold text-[#17243D]">Kolom Cari</span>
                 <ToggleSwitch
                   checked={c.fnbShowSearch !== false}
                   onChange={(val) => updateContent({ fnbShowSearch: val })}
-                  label="Tampilkan kolom pencarian"
+                  label="Kolom Cari"
                 />
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -5878,22 +5878,22 @@ export function BlockDesignTab({
                 <div className="space-y-1.5 pt-1 border-t border-[#DCE5EF]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-[#17243D]">
-                      Tampilkan Scrollbar
+                      Scrollbar
                     </span>
                     <ToggleSwitch
                       checked={Boolean(c.rowShowScrollbar)}
                       onChange={(checked) => updateContent({ rowShowScrollbar: checked })}
-                      label="Tampilkan Scrollbar"
+                      label="Scrollbar"
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-[#17243D]">
-                      Tampilkan Indikator Titik
+                      Titik Slide
                     </span>
                     <ToggleSwitch
                       checked={c.rowShowDots !== false}
                       onChange={(checked) => updateContent({ rowShowDots: checked })}
-                      label="Tampilkan Indikator Titik"
+                      label="Titik Slide"
                     />
                   </div>
                   {c.rowShowDots !== false && (
@@ -5973,7 +5973,7 @@ export function BlockDesignTab({
                 <div className="p-2.5 rounded-xl bg-[#F0F5FA] border border-[#DCE5EF] space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[#17243D]">
-                      Pengaturan Teks Semua Kartu ({popoutCards.length})
+                      Atur Teks Kartu ({popoutCards.length})
                     </span>
                     <button
                       type="button"
@@ -6557,16 +6557,19 @@ export function BlockDesignTab({
         <div className="px-3 py-2 rounded-xl border border-[#DCE5EF] bg-white shadow-2xs flex items-center justify-between gap-2.5">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold text-[#17243D] leading-tight">
-              Satukan Warna Card
+              Satukan Card
             </div>
-            <div className="text-[10px] text-[#64748B] leading-snug mt-0.5">
+            <div
+              data-guide-desc="true"
+              className="text-[10px] text-[#64748B] leading-snug mt-0.5"
+            >
               Warna latar isi dalam langsung menyatu menjadi warna card tanpa bingkai ganda.
             </div>
           </div>
           <ToggleSwitch
             checked={isMergeCardBgEnabled}
             onChange={handleToggleMergeCardBg}
-            label="Satukan Warna Card"
+            label="Satukan Card"
           />
         </div>
       )}

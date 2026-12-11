@@ -529,7 +529,7 @@ export const BottomNavbarInspector: React.FC<BottomNavbarInspectorProps> = ({
                     <div className="p-2.5 rounded-xl bg-[#F0F9F6]/80 border border-[#CBEFE2] space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-[#17243D]">
-                          Pengaturan Kategori Navbar
+                          Atur Kategori
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#059669] text-[10px] font-bold">
                           {isShowAll ? 'Semua' : catMode === 'jump' ? 'Lompat' : 'Filter'}
@@ -538,13 +538,13 @@ export const BottomNavbarInspector: React.FC<BottomNavbarInspectorProps> = ({
 
                       <div>
                         <div className="text-[11px] font-medium text-[#51637D] mb-1">
-                          Mode Kategori
+                          Mode
                         </div>
                         <div className="grid grid-cols-2 gap-1.5">
                           {(
                             [
-                              { id: 'filter', label: 'Filter Card / Blok' },
-                              { id: 'jump', label: 'Lompat ke Bagian' },
+                              { id: 'filter', label: 'Filter Card' },
+                              { id: 'jump', label: 'Lompat Bagian' },
                             ] as const
                           ).map((m) => (
                             <button
@@ -568,9 +568,9 @@ export const BottomNavbarInspector: React.FC<BottomNavbarInspectorProps> = ({
                       <div className="flex items-center justify-between gap-2 pt-0.5">
                         <div className="min-w-0">
                           <div className="text-[11px] font-semibold text-[#17243D]">
-                            Tampilkan Semua (Reset)
+                            Reset Semua
                           </div>
-                          <div className="text-[10px] text-[#51637D]">
+                          <div data-guide-desc="true" className="text-[10px] text-[#51637D]">
                             Aktifkan untuk tombol &quot;Semua&quot; agar membuka kembali semua produk
                           </div>
                         </div>
@@ -579,7 +579,7 @@ export const BottomNavbarInspector: React.FC<BottomNavbarInspectorProps> = ({
                           onChange={(checked) =>
                             updateNavItem(activeNavItem.id, { categoryShowAll: checked })
                           }
-                          label="Tampilkan Semua Kategori"
+                          label="Reset Semua"
                         />
                       </div>
 
@@ -587,7 +587,7 @@ export const BottomNavbarInspector: React.FC<BottomNavbarInspectorProps> = ({
                         <>
                           <div>
                             <label className="block text-[11px] font-medium text-[#51637D] mb-1">
-                              Kata Kunci Kategori (Opsional)
+                              Kata Kunci
                             </label>
                             <input
                               type="text"
@@ -597,7 +597,7 @@ export const BottomNavbarInspector: React.FC<BottomNavbarInspectorProps> = ({
                                   categoryTargetTitle: e.target.value,
                                 })
                               }
-                              placeholder={`Kosong = ikuti label "${activeNavItem.label || 'Menu'}"`}
+                              placeholder={`Ikuti "${activeNavItem.label || 'Menu'}"`}
                               className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#DCE5EF] bg-white focus:border-[#00C98A] outline-none"
                             />
                           </div>
@@ -1052,8 +1052,8 @@ export const BottomNavbarInspector: React.FC<BottomNavbarInspectorProps> = ({
 
             <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#F0F5FA]/60 border border-[#DCE5EF]">
               <div>
-                <div className="text-xs font-semibold text-[#17243D]">Tampilkan Teks Label</div>
-                <div className="text-[11px] text-[#8FA4BF]">
+                <div className="text-xs font-semibold text-[#17243D]">Label Teks</div>
+                <div data-guide-desc="true" className="text-[11px] text-[#8FA4BF]">
                   Default nonaktif pada mode Ikon Melayang &amp; Cekung Cair
                 </div>
               </div>

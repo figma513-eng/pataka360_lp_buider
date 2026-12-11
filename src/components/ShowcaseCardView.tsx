@@ -102,7 +102,7 @@ export function ShowcaseCardView({
       title: content.cardTitle,
       price: content.cardPrice || content.cardTotalValue,
       description: content.cardSubtitle || content.cardQuote,
-      category: content.cardHeaderTitle,
+      category: content.productElements?.defaults?.category || content.cardHeaderTitle,
       image: content.cardImage,
     },
     content,

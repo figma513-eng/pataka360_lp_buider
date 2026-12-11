@@ -1392,7 +1392,11 @@ export function FloatingProductStudio({
           const tx = rel > 0 ? rel * stageWidth * 0.44 : rel * stageWidth * 0.62;
           const ty = rel > 0 ? rel * 76 : absRel * 18;
           const baseScale = rel > 0 ? 0.34 + 0.66 * sFocus : 0.72 + 0.28 * sFocus;
-          const effScale = baseScale * (imageZoom / 100);
+          const itemZoom =
+            typeof item?.imageZoom === 'number' && Number.isFinite(item.imageZoom)
+              ? Math.max(50, Math.min(250, item.imageZoom))
+              : imageZoom;
+          const effScale = baseScale * (itemZoom / 100);
           const op = Math.max(0, Math.pow(Math.max(0, 1 - absRel * 0.96), 1.15));
           const z = Math.round(20 - Math.min(16, absRel * 10));
 

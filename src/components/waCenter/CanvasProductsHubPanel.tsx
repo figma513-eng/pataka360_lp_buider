@@ -3,10 +3,11 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  ChevronRight,
   ExternalLink,
   Eye,
   EyeOff,
-  Image as ImageIcon,
+  Layers,
   LayoutGrid,
   MessageCircle,
   Package,
@@ -17,19 +18,20 @@ import {
   Smartphone,
   Tag,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
-import type { BuilderProject } from '../../types/builder';
+import type { BlockContent, BuilderProject } from '../../types/builder';
 import {
   type CanvasProductPatch,
   type EditableCanvasProduct,
   addCanvasProductToBlock,
   deleteCanvasProductFromBlock,
   extractEditableCanvasProducts,
+  findBlockInProject,
   insertDefaultCategoryTabsBlock,
   inspectCategoryBlocksInProject,
   toggleProductCategoriesInProject,
+  updateBlockContentInProject,
   updateCanvasProductInProject,
 } from '../../utils/canvasProductEditor';
 import {
@@ -43,8 +45,14 @@ import {
   resolvePrimaryOrderWaContact,
 } from '../../utils/cartCheckoutCenter';
 import { normalizeWhatsappNumber } from '../../utils/cartHelpers';
+import {
+  ALL_PRODUCT_ELEMENT_KEYS,
+  resolveProductElementsVisibility,
+} from '../../utils/productElements';
 import { resolveWhatsappCenter } from '../../utils/whatsappBuilder';
 import { PageRuntimeRenderer } from '../PageRuntimeRenderer';
+import { ProductElementsEditor } from '../inspector/ProductElementsEditor';
+import { UnifiedProductDetailElementsEditor } from './UnifiedProductDetailElementsEditor';
 
 export type ProductPreviewScope = 'focused' | 'full_page';
 type ProductEditorSubTab = 'detail' | 'order_wa';
@@ -67,6 +75,11 @@ interface CanvasProductsHubLeftProps {
   onJumpToBlock: (blockId: string) => void;
   onOpenOrderTypesTab?: () => void;
   onOpenWaContactsTab?: () => void;
+  onOpenOrderHubTab?: (
+    tab: 'produk' | 'wa' | 'checkout' | 'jalur' | 'kapsul' | 'terhubung' | 'catatan_stok'
+  ) => void;
+  onSaveProject?: () => Promise<{ ok: boolean; error?: string } | void>;
+  isSavingProject?: boolean;
   onNotify?: (msg: string) => void;
 }
 
@@ -78,6 +91,9 @@ export function CanvasProductsHubLeft({
   onJumpToBlock,
   onOpenOrderTypesTab,
   onOpenWaContactsTab,
+  onOpenOrderHubTab,
+  onSaveProject,
+  isSavingProject = false,
   onNotify,
 }: CanvasProductsHubLeftProps) {
   const [search, setSearch] = useState('');
@@ -86,6 +102,8 @@ export function CanvasProductsHubLeft({
   const [isAddingCategory, setIsAddingCategory] = useState(false);
   const [newCategoryInput, setNewCategoryInput] = useState('');
   const [editorSubTab, setEditorSubTab] = useState<ProductEditorSubTab>('detail');
+  const [expandedProductCollapsed, setExpandedProductCollapsed] = useState(false);
+  const [openElementsGroupId, setOpenElementsGroupId] = useState<string | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -217,6 +235,10 @@ export function CanvasProductsHubLeft({
     );
   };
 
+  const handlePatchBlockContent = (blockId: string, patch: Partial<BlockContent>) => {
+    onUpdateProject((prev) => updateBlockContentInProject(prev, blockId, patch));
+  };
+
   const handleAddCategory = () => {
     const cleaned = newCategoryInput.trim();
     if (!cleaned) return;
@@ -314,6 +336,7 @@ export function CanvasProductsHubLeft({
       return res.project;
     });
     if (createdKey) {
+      setExpandedProductCollapsed(false);
       onSelectProductKey(createdKey);
       setEditorSubTab('detail');
     }
@@ -592,6 +615,15 @@ export function CanvasProductsHubLeft({
               Boolean(collapsedGroups[grp.blockId]) &&
               search.trim().length === 0 &&
               categoryFilter === 'all';
+            const grpBlock = findBlockInProject(project, grp.blockId);
+            const grpVis = grpBlock
+              ? resolveProductElementsVisibility(grpBlock.content, grpBlock.type)
+              : null;
+            const grpActiveElemCount = grpVis
+              ? ALL_PRODUCT_ELEMENT_KEYS.filter((k) => grpVis[k]).length
+              : 0;
+            const isGroupElementsOpen = openElementsGroupId === grp.blockId;
+
             return (
               <div
                 key={grp.blockId}
@@ -626,6 +658,27 @@ export function CanvasProductsHubLeft({
                   </button>
 
                   <div className="flex items-center gap-1.5 shrink-0">
+                    {grpBlock && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenElementsGroupId((prev) =>
+                            prev === grp.blockId ? null : grp.blockId
+                          )
+                        }
+                        title="Atur 15 Elemen Produk untuk blok ini"
+                        className={`inline-flex items-center gap-1 h-6 px-2 rounded-md border text-[10px] font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                          isGroupElementsOpen
+                            ? 'border-[#00C98A] bg-[#ECFDF6] text-[#059669]'
+                            : 'border-[#DCE5EF] bg-white text-[#17243D] hover:border-[#00C98A] hover:text-[#059669]'
+                        }`}
+                      >
+                        <Layers className="w-3 h-3 text-[#00A873]" />
+                        <span>
+                          Elemen ({grpActiveElemCount}/{ALL_PRODUCT_ELEMENT_KEYS.length})
+                        </span>
+                      </button>
+                    )}
                     {grp.canAddSibling && (
                       <button
                         type="button"
@@ -647,11 +700,27 @@ export function CanvasProductsHubLeft({
                   </div>
                 </div>
 
+                {/* Inline Atur Elemen Produk Drawer for This Block */}
+                {isGroupElementsOpen && grpBlock && (
+                  <div className="p-2.5 bg-[#F4FAFA] border-b border-[#DCE5EF]">
+                    <ProductElementsEditor
+                      block={grpBlock}
+                      onChange={(patch) => handlePatchBlockContent(grp.blockId, patch)}
+                      defaultExpanded
+                      hideProductsShortcut
+                      onOpenWaCheckoutCenter={(tab) => {
+                        if (tab) onOpenOrderHubTab?.(tab);
+                      }}
+                    />
+                  </div>
+                )}
+
                 {/* Product Items */}
                 {!isCollapsed && (
                   <div className="divide-y divide-[#EEF3F8]">
                     {grp.items.map((prod) => {
                       const isSelected = activeProduct?.key === prod.key;
+                      const isExpanded = isSelected && !expandedProductCollapsed;
                       const isConfirmDel = confirmDeleteKey === prod.key;
                       const explicitOrderBtnId = checkout.itemOrderButtonMap?.[prod.key] ?? '';
                       const resolvedBtn =
@@ -664,33 +733,62 @@ export function CanvasProductsHubLeft({
                         prod.blockId,
                         resolvedBtn?.id
                       );
+                      const prodZoom =
+                        typeof prod.imageZoom === 'number' && Number.isFinite(prod.imageZoom)
+                          ? Math.max(50, Math.min(200, Math.round(prod.imageZoom)))
+                          : 100;
+
+                      const handleHeaderClick = () => {
+                        if (isSelected) {
+                          setExpandedProductCollapsed((prev) => !prev);
+                        } else {
+                          setExpandedProductCollapsed(false);
+                          onSelectProductKey(prod.key);
+                        }
+                      };
 
                       return (
                         <div
                           key={prod.key}
                           className={`transition-colors ${
-                            isSelected ? 'bg-[#ECFDF6]/35' : 'bg-white hover:bg-[#FAFBFD]'
+                            isExpanded ? 'bg-[#F5FBFA]' : 'bg-white hover:bg-[#FAFBFD]'
                           }`}
                         >
-                          {/* Compact Row Header with clean unboxed metadata */}
+                          {/* Mockup-Matched Product Row Header */}
                           <div
-                            onClick={() => onSelectProductKey(prod.key)}
+                            onClick={handleHeaderClick}
                             role="button"
                             tabIndex={0}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
-                                onSelectProductKey(prod.key);
+                                handleHeaderClick();
                               }
                             }}
                             className="px-3 py-2.5 flex items-center gap-2.5 cursor-pointer outline-none"
                           >
+                            {isExpanded ? (
+                              <ChevronDown className="w-4 h-4 text-[#64748B] shrink-0" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                            )}
+
                             {prod.image ? (
-                              <img
-                                src={prod.image}
-                                alt={prod.title || 'Produk'}
-                                className="w-10 h-10 rounded-lg object-cover border border-[#DCE5EF] shrink-0 bg-[#F8FBFE]"
-                              />
+                              <div className="w-10 h-10 rounded-lg border border-[#DCE5EF] shrink-0 bg-[#F8FBFE] overflow-hidden">
+                                <img
+                                  src={prod.image}
+                                  alt={prod.title || 'Produk'}
+                                  style={{
+                                    transform:
+                                      prodZoom !== 100
+                                        ? `scale(${prodZoom / 100})`
+                                        : undefined,
+                                    transformOrigin: 'center center',
+                                    transition: 'transform 140ms ease',
+                                  }}
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
                             ) : (
                               <div className="w-10 h-10 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] flex items-center justify-center shrink-0">
                                 <ShoppingBag className="w-4 h-4 text-[#8FA4BF]" />
@@ -700,13 +798,13 @@ export function CanvasProductsHubLeft({
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 min-w-0">
                                 <span
-                                  className={`text-[12px] font-bold truncate ${
+                                  className={`text-[12.5px] font-bold truncate ${
                                     prod.hidden ? 'text-[#94A3B8] line-through' : 'text-[#17243D]'
                                   }`}
                                 >
                                   {prod.title || 'Tanpa Nama'}
                                 </span>
-                                <span className="text-[11.5px] font-bold text-[#059669] tabular-nums shrink-0">
+                                <span className="text-[12px] font-bold text-[#1F8A7F] tabular-nums shrink-0">
                                   {prod.price || 'Harga kosong'}
                                 </span>
                                 {prod.originalPrice && (
@@ -715,11 +813,11 @@ export function CanvasProductsHubLeft({
                                   </span>
                                 )}
                               </div>
-                              <div className="flex items-center gap-1.5 mt-0.5 text-[10.5px] text-[#5B708B] truncate">
-                                {prod.category && (
+                              <div className="flex items-center gap-1.5 mt-0.5 text-[10.5px] text-[#64748B] truncate">
+                                {Boolean(grpVis ? grpVis.category : prod.category) && (
                                   <>
                                     <span className="font-medium text-[#334155]">
-                                      {prod.category}
+                                      {prod.category?.trim() || 'Kategori'}
                                     </span>
                                     <span aria-hidden="true">·</span>
                                   </>
@@ -741,284 +839,62 @@ export function CanvasProductsHubLeft({
                             </div>
 
                             <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0 whitespace-nowrap ${
-                                isSelected
-                                  ? 'bg-[#00C98A] text-white'
-                                  : 'bg-[#F0F5FA] text-[#51637D]'
+                              className={`px-2.5 py-1 rounded-md text-[10.5px] font-bold shrink-0 whitespace-nowrap transition-colors ${
+                                isExpanded
+                                  ? 'bg-[#1F8A7F] text-white'
+                                  : 'bg-[#E6ECEF] text-[#51637D]'
                               }`}
                             >
-                              {isSelected ? 'Diedit' : 'Edit'}
+                              {isExpanded ? 'Diedit' : 'Edit'}
                             </span>
                           </div>
 
-                          {/* Expanded Inline Update Produk Form — 2 Clean Sub-Tabs */}
-                          {isSelected && (
+                          {/* Expanded Inline Update Produk Form — Full-Width 2-Column Equal Tabs */}
+                          {isExpanded && (
                             <div className="px-3.5 pb-3.5 pt-2.5 border-t border-[#DCE5EF] bg-white space-y-3">
-                              {/* Mini Segmented Sub-Tab inside Product Editor */}
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="inline-flex items-center p-0.5 rounded-lg bg-[#F0F5FA] border border-[#DCE5EF] gap-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditorSubTab('detail')}
-                                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                                      editorSubTab === 'detail'
-                                        ? 'bg-white text-[#17243D] shadow-2xs'
-                                        : 'text-[#51637D] hover:text-[#17243D]'
-                                    }`}
-                                  >
-                                    Detail Produk
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditorSubTab('order_wa')}
-                                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                                      editorSubTab === 'order_wa'
-                                        ? 'bg-white text-[#17243D] shadow-2xs'
-                                        : 'text-[#51637D] hover:text-[#17243D]'
-                                    }`}
-                                  >
-                                    Order &amp; Tujuan WA
-                                  </button>
-                                </div>
+                              <div className="grid grid-cols-2 gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => onJumpToBlock(prod.blockId)}
-                                  className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#5B708B] hover:text-[#00A873] cursor-pointer whitespace-nowrap"
+                                  onClick={() => setEditorSubTab('detail')}
+                                  className={`h-9 px-3 rounded-lg text-[12px] font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center ${
+                                    editorSubTab === 'detail'
+                                      ? 'bg-[#1F8A7F] hover:bg-[#177A70] text-white shadow-2xs'
+                                      : 'bg-[#D7DEE2]/80 hover:bg-[#CBD5DB] text-[#475569]'
+                                  }`}
                                 >
-                                  <ExternalLink className="w-3 h-3" />
-                                  <span>Desain Kanvas</span>
+                                  Desain &amp; elemen
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditorSubTab('order_wa')}
+                                  className={`h-9 px-3 rounded-lg text-[12px] font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center ${
+                                    editorSubTab === 'order_wa'
+                                      ? 'bg-[#1F8A7F] hover:bg-[#177A70] text-white shadow-2xs'
+                                      : 'bg-[#D7DEE2]/80 hover:bg-[#CBD5DB] text-[#475569]'
+                                  }`}
+                                >
+                                  Order &amp; WA
                                 </button>
                               </div>
 
                               {editorSubTab === 'detail' ? (
-                                <div className="space-y-2.5">
-                                  {/* Foto Produk */}
-                                  {prod.supportsImage && (
-                                    <div className="flex items-center gap-2.5">
-                                      <div className="w-12 h-12 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] overflow-hidden flex items-center justify-center shrink-0">
-                                        {prod.image ? (
-                                          <img
-                                            src={prod.image}
-                                            alt={prod.title}
-                                            className="w-full h-full object-cover"
-                                          />
-                                        ) : (
-                                          <ImageIcon className="w-4 h-4 text-[#94A3B8]" />
-                                        )}
-                                      </div>
-                                      <div className="flex-1 min-w-0 space-y-1">
-                                        <label className="block text-[10.5px] font-semibold text-[#5B708B]">
-                                          Foto Produk (Unggah atau URL)
-                                        </label>
-                                        <div className="flex items-center gap-1.5">
-                                          <input
-                                            type="text"
-                                            value={prod.image ?? ''}
-                                            onChange={(e) =>
-                                              handlePatch(prod, { image: e.target.value })
-                                            }
-                                            placeholder="https://... atau unggah foto"
-                                            className="flex-1 min-w-0 h-7 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] text-[#17243D] outline-none focus:border-[#00C98A]"
-                                          />
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              uploadTargetRef.current = prod;
-                                              fileInputRef.current?.click();
-                                            }}
-                                            className="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:bg-white hover:border-[#00C98A] text-[10.5px] font-semibold text-[#17243D] cursor-pointer shrink-0"
-                                          >
-                                            <Upload className="w-3 h-3 text-[#00A873]" />
-                                            <span>Unggah</span>
-                                          </button>
-                                          {prod.image && (
-                                            <button
-                                              type="button"
-                                              title="Hapus foto"
-                                              onClick={() => handlePatch(prod, { image: '' })}
-                                              className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-[#DCE5EF] bg-white text-[#8FA4BF] hover:text-red-500 cursor-pointer shrink-0"
-                                            >
-                                              <X className="w-3 h-3" />
-                                            </button>
-                                          )}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  {/* Nama & Harga */}
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    <div>
-                                      <label className="block text-[10.5px] font-semibold text-[#5B708B] mb-1">
-                                        Nama Produk
-                                      </label>
-                                      <input
-                                        type="text"
-                                        value={prod.title}
-                                        onChange={(e) =>
-                                          handlePatch(prod, { title: e.target.value })
-                                        }
-                                        placeholder="Nama produk..."
-                                        className="w-full h-8 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11.5px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A]"
-                                      />
-                                    </div>
-                                    <div>
-                                      <label className="block text-[10.5px] font-semibold text-[#5B708B] mb-1">
-                                        Harga
-                                      </label>
-                                      <input
-                                        type="text"
-                                        value={prod.price}
-                                        onChange={(e) =>
-                                          handlePatch(prod, { price: e.target.value })
-                                        }
-                                        placeholder="Contoh: Rp 35.000"
-                                        className="w-full h-8 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11.5px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A]"
-                                      />
-                                    </div>
-                                  </div>
-
-                                  {/* Kategori Produk (Select from managed list or custom) + Badge / Harga Coret */}
-                                  {(prod.supportsCategory ||
-                                    prod.supportsBadge ||
-                                    prod.supportsOriginalPrice) && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                      {prod.supportsCategory && (
-                                        <div>
-                                          <label className="block text-[10.5px] font-semibold text-[#5B708B] mb-1">
-                                            Kategori Produk
-                                          </label>
-                                          <div className="flex items-center gap-1">
-                                            {managedCategories.length > 0 ? (
-                                              <select
-                                                value={prod.category ?? ''}
-                                                onChange={(e) =>
-                                                  handlePatch(prod, { category: e.target.value })
-                                                }
-                                                className="flex-1 min-w-0 h-7 px-2 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
-                                              >
-                                                <option value="">Tanpa Kategori</option>
-                                                {managedCategories.map((c) => (
-                                                  <option key={c.name} value={c.name}>
-                                                    {c.name}
-                                                  </option>
-                                                ))}
-                                              </select>
-                                            ) : (
-                                              <input
-                                                type="text"
-                                                value={prod.category ?? ''}
-                                                onChange={(e) =>
-                                                  handlePatch(prod, { category: e.target.value })
-                                                }
-                                                placeholder="Contoh: Makanan, Minuman..."
-                                                className="flex-1 min-w-0 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] text-[#17243D] outline-none focus:border-[#00C98A]"
-                                              />
-                                            )}
-                                            <button
-                                              type="button"
-                                              onClick={() => setIsAddingCategory(true)}
-                                              title="Tambah kategori baru"
-                                              className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-[#DCE5EF] bg-white hover:border-[#00C98A] text-[#059669] cursor-pointer shrink-0"
-                                            >
-                                              <Plus className="w-3 h-3" />
-                                            </button>
-                                          </div>
-                                        </div>
-                                      )}
-                                      {prod.supportsBadge && (
-                                        <div>
-                                          <label className="block text-[10.5px] font-semibold text-[#5B708B] mb-1">
-                                            Label / Badge (Opsional)
-                                          </label>
-                                          <input
-                                            type="text"
-                                            value={prod.badge ?? ''}
-                                            onChange={(e) =>
-                                              handlePatch(prod, { badge: e.target.value })
-                                            }
-                                            placeholder="Contoh: Terlaris, Baru, Promo"
-                                            className="w-full h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] text-[#17243D] outline-none focus:border-[#00C98A]"
-                                          />
-                                        </div>
-                                      )}
-                                      {prod.supportsOriginalPrice && (
-                                        <div>
-                                          <label className="block text-[10.5px] font-semibold text-[#5B708B] mb-1">
-                                            Harga Coret (Opsional)
-                                          </label>
-                                          <input
-                                            type="text"
-                                            value={prod.originalPrice ?? ''}
-                                            onChange={(e) =>
-                                              handlePatch(prod, {
-                                                originalPrice: e.target.value,
-                                              })
-                                            }
-                                            placeholder="Contoh: Rp 45.000"
-                                            className="w-full h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] text-[#17243D] outline-none focus:border-[#00C98A]"
-                                          />
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-
-                                  {/* Subjudul & Varian */}
-                                  {(prod.supportsSubtitle || prod.supportsVariants) && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                      {prod.supportsSubtitle && (
-                                        <div>
-                                          <label className="block text-[10.5px] font-semibold text-[#5B708B] mb-1">
-                                            Subjudul / Keterangan Singkat
-                                          </label>
-                                          <input
-                                            type="text"
-                                            value={prod.subtitle ?? ''}
-                                            onChange={(e) =>
-                                              handlePatch(prod, { subtitle: e.target.value })
-                                            }
-                                            placeholder="Subjudul singkat..."
-                                            className="w-full h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] text-[#17243D] outline-none focus:border-[#00C98A]"
-                                          />
-                                        </div>
-                                      )}
-                                      {prod.supportsVariants && (
-                                        <div>
-                                          <label className="block text-[10.5px] font-semibold text-[#5B708B] mb-1">
-                                            Varian (pisahkan koma)
-                                          </label>
-                                          <input
-                                            type="text"
-                                            value={prod.variants ?? ''}
-                                            onChange={(e) =>
-                                              handlePatch(prod, { variants: e.target.value })
-                                            }
-                                            placeholder="Contoh: Regular, Large, Pedas"
-                                            className="w-full h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] text-[#17243D] outline-none focus:border-[#00C98A]"
-                                          />
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-
-                                  {/* Deskripsi */}
-                                  {prod.supportsDescription && (
-                                    <div>
-                                      <label className="block text-[10.5px] font-semibold text-[#5B708B] mb-1">
-                                        Deskripsi Produk
-                                      </label>
-                                      <textarea
-                                        rows={2}
-                                        value={prod.description ?? ''}
-                                        onChange={(e) =>
-                                          handlePatch(prod, { description: e.target.value })
-                                        }
-                                        placeholder="Deskripsi lengkap produk..."
-                                        className="w-full px-2.5 py-1.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] focus:bg-white text-[11px] text-[#17243D] outline-none focus:border-[#00C98A] resize-none"
-                                      />
-                                    </div>
-                                  )}
-                                </div>
+                                <UnifiedProductDetailElementsEditor
+                                  product={prod}
+                                  block={grpBlock}
+                                  managedCategories={managedCategories}
+                                  onPatchProduct={(patch) => handlePatch(prod, patch)}
+                                  onPatchBlockContent={(patch) =>
+                                    handlePatchBlockContent(prod.blockId, patch)
+                                  }
+                                  onTriggerUploadPhoto={() => {
+                                    uploadTargetRef.current = prod;
+                                    fileInputRef.current?.click();
+                                  }}
+                                  onRequestAddCategory={() => setIsAddingCategory(true)}
+                                  onOpenOrderHubTab={onOpenOrderHubTab}
+                                  onSaveToDatabase={onSaveProject}
+                                  isSavingProject={isSavingProject}
+                                />
                               ) : (
                                 /* Sub-Tab 2: Order & Tujuan WA */
                                 <div className="space-y-2.5">
@@ -1027,7 +903,7 @@ export function CanvasProductsHubLeft({
                                     <div className="p-2.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] space-y-1.5">
                                       <div className="flex items-center justify-between gap-1">
                                         <label className="text-[10.5px] font-bold text-[#17243D] flex items-center gap-1">
-                                          <Tag className="w-3 h-3 text-[#00A873]" />
+                                          <Tag className="w-3 h-3 text-[#1F8A7F]" />
                                           <span>Tipe Order Produk</span>
                                         </label>
                                         {resolvedBtn && (
@@ -1043,7 +919,7 @@ export function CanvasProductsHubLeft({
                                         onChange={(e) =>
                                           handleAssignItemOrderButton(prod, e.target.value)
                                         }
-                                        className="w-full h-8 px-2 rounded-md border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
+                                        className="w-full h-8 px-2 rounded-md border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] outline-none focus:border-[#1F8A7F] cursor-pointer"
                                       >
                                         <option value="">
                                           Ikut Utama ({primaryOrderButton?.label || 'Bawaan'})
@@ -1062,7 +938,7 @@ export function CanvasProductsHubLeft({
                                         <button
                                           type="button"
                                           onClick={onOpenOrderTypesTab}
-                                          className="text-[10px] font-semibold text-[#059669] hover:underline cursor-pointer"
+                                          className="text-[10px] font-semibold text-[#1F8A7F] hover:underline cursor-pointer"
                                         >
                                           Ubah warna, ikon &amp; daftar tipe →
                                         </button>
@@ -1073,10 +949,10 @@ export function CanvasProductsHubLeft({
                                     <div className="p-2.5 rounded-lg border border-[#DCE5EF] bg-[#F8FBFE] space-y-1.5">
                                       <div className="flex items-center justify-between gap-1">
                                         <label className="text-[10.5px] font-bold text-[#17243D] flex items-center gap-1">
-                                          <MessageCircle className="w-3 h-3 text-[#00A873]" />
+                                          <MessageCircle className="w-3 h-3 text-[#1F8A7F]" />
                                           <span>WA Tujuan</span>
                                         </label>
-                                        <span className="text-[10px] font-mono text-[#059669] tabular-nums">
+                                        <span className="text-[10px] font-mono text-[#1F8A7F] tabular-nums">
                                           {resolvedWa.phone
                                             ? `+${normalizeWhatsappNumber(resolvedWa.phone)}`
                                             : 'Belum diisi'}
@@ -1088,7 +964,7 @@ export function CanvasProductsHubLeft({
                                           onChange={(e) =>
                                             handleAssignItemWaContact(prod, e.target.value)
                                           }
-                                          className="w-full h-8 px-2 rounded-md border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] outline-none focus:border-[#00C98A] cursor-pointer"
+                                          className="w-full h-8 px-2 rounded-md border border-[#DCE5EF] bg-white text-[11px] font-semibold text-[#17243D] outline-none focus:border-[#1F8A7F] cursor-pointer"
                                         >
                                           <option value="">
                                             Ikut Bawaan (
@@ -1110,7 +986,7 @@ export function CanvasProductsHubLeft({
                                             <button
                                               type="button"
                                               onClick={onOpenWaContactsTab}
-                                              className="text-[10px] font-semibold text-[#059669] hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+                                              className="text-[10px] font-semibold text-[#1F8A7F] hover:underline cursor-pointer shrink-0 whitespace-nowrap"
                                             >
                                               + Admin WA
                                             </button>
@@ -1130,6 +1006,14 @@ export function CanvasProductsHubLeft({
                               {/* Footer Controls */}
                               <div className="pt-2 border-t border-[#EEF3F8] flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => onJumpToBlock(prod.blockId)}
+                                    className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#1F8A7F] hover:text-[#1F8A7F] text-[10.5px] font-semibold text-[#51637D] cursor-pointer whitespace-nowrap"
+                                  >
+                                    <ExternalLink className="w-3 h-3" />
+                                    <span>Desain Kanvas</span>
+                                  </button>
                                   {prod.supportsHidden && (
                                     <button
                                       type="button"

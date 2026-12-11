@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
+  ExternalLink,
   Layers,
   RotateCcw,
   Sparkles,
@@ -26,12 +27,18 @@ interface ProductElementsEditorProps {
   block: BuilderBlock;
   onChange: (patch: Partial<BlockContent>) => void;
   defaultExpanded?: boolean;
+  hideProductsShortcut?: boolean;
+  onOpenWaCheckoutCenter?: (
+    tab?: 'produk' | 'wa' | 'checkout' | 'jalur' | 'kapsul' | 'terhubung' | 'catatan_stok'
+  ) => void;
 }
 
 export function ProductElementsEditor({
   block,
   onChange,
   defaultExpanded = false,
+  hideProductsShortcut = false,
+  onOpenWaCheckoutCenter,
 }: ProductElementsEditorProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [openGroupId, setOpenGroupId] = useState<string>('identity');
@@ -90,6 +97,15 @@ export function ProductElementsEditor({
     });
   };
 
+  const getOrderHubShortcut = (
+    key: ProductElementKey
+  ): { label: string; tab: 'catatan_stok' | 'checkout' | 'jalur' } | null => {
+    if (key === 'stock') return { label: 'Atur Stok', tab: 'catatan_stok' };
+    if (key === 'shipping') return { label: 'Atur Kirim', tab: 'checkout' };
+    if (key === 'cta') return { label: 'Atur Tombol', tab: 'jalur' };
+    return null;
+  };
+
   return (
     <div className="rounded-xl border border-[#DCE5EF] bg-white shadow-2xs overflow-hidden">
       <button
@@ -101,9 +117,9 @@ export function ProductElementsEditor({
           <Layers className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
           <div className="min-w-0">
             <div className="text-[11px] font-bold text-[#17243D] truncate">
-              Aturan Elemen Produk ({totalCount})
+              Atur Elemen Produk
             </div>
-            <div className="text-[10px] text-[#5B708B] truncate">
+            <div data-guide-desc="true" className="text-[10px] text-[#5B708B] truncate">
               {activeCount}/{totalCount} aktif · {connectTypo ? 'Tipografi Terhubung' : 'Tipografi Mandiri'}
             </div>
           </div>
@@ -126,8 +142,8 @@ export function ProductElementsEditor({
       </button>
 
       {expanded && (
-        <div className="px-2.5 pb-2.5 pt-1 border-t border-[#EEF3F8] space-y-2.5">
-          {/* Quick Presets & Connected Typography Switch */}
+        <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[#EEF3F8] space-y-2">
+          {/* Quick Presets */}
           <div className="flex items-center justify-between gap-1.5 flex-wrap">
             <div className="flex items-center gap-1">
               <button
@@ -135,7 +151,7 @@ export function ProductElementsEditor({
                 onClick={() => applyAllPreset('all')}
                 className="px-2 py-1 rounded-md border border-[#DCE5EF] bg-[#F8FBFE] hover:border-[#00C98A] hover:bg-[#ECFDF6] text-[10px] font-semibold text-[#17243D] cursor-pointer"
               >
-                Aktifkan Semua ({totalCount})
+                Semua ({totalCount})
               </button>
               <button
                 type="button"
@@ -145,28 +161,44 @@ export function ProductElementsEditor({
                 Ringkas (4)
               </button>
             </div>
-            {c.productElements && (
-              <button
-                type="button"
-                onClick={() => applyAllPreset('reset')}
-                title="Kembalikan ke bawaan blok"
-                className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md border border-[#DCE5EF] bg-white hover:bg-[#F8FAFC] text-[10px] font-semibold text-[#51637D] cursor-pointer"
-              >
-                <RotateCcw className="w-2.5 h-2.5" />
-                <span>Reset</span>
-              </button>
-            )}
+            <div className="flex items-center gap-1">
+              {c.productElements && (
+                <button
+                  type="button"
+                  onClick={() => applyAllPreset('reset')}
+                  title="Reset"
+                  className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md border border-[#DCE5EF] bg-white hover:bg-[#F8FAFC] text-[10px] font-semibold text-[#51637D] cursor-pointer"
+                >
+                  <RotateCcw className="w-2.5 h-2.5" />
+                  <span>Reset</span>
+                </button>
+              )}
+              {onOpenWaCheckoutCenter && !hideProductsShortcut && (
+                <button
+                  type="button"
+                  onClick={() => onOpenWaCheckoutCenter('produk')}
+                  title="Buka tab Produk di Pusat Pesanan"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#CBEFE2] bg-[#ECFDF6] hover:bg-[#D7F7EB] text-[10px] font-bold text-[#008F63] cursor-pointer"
+                >
+                  <span>Produk</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Koneksi Setting Tipografi */}
-          <label className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#F0F9F6] border border-[#CBEFE2] cursor-pointer">
+          {/* Konek Tipografi (IDEA Style: 1 baris saat Panduan OFF) */}
+          <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[#F0F9F6] border border-[#CBEFE2] cursor-pointer">
             <div className="flex items-center gap-1.5 min-w-0">
               <Type className="w-3.5 h-3.5 text-[#00A873] shrink-0" />
               <div className="min-w-0">
                 <div className="text-[10.5px] font-bold text-[#17243D]">
-                  Konek Setting Tipografi
+                  Konek Tipografi
                 </div>
-                <div className="text-[9.5px] text-[#4B635B] leading-tight">
+                <div
+                  data-guide-desc="true"
+                  className="text-[9.5px] text-[#4B635B] leading-tight mt-0.5"
+                >
                   Font, ukuran, tebal, miring, rata &amp; warna di tab Desain → Tipografi otomatis berlaku
                 </div>
               </div>
@@ -210,16 +242,17 @@ export function ProductElementsEditor({
                   </button>
 
                   {isOpen && (
-                    <div className="px-2 pb-2 pt-1 space-y-1.5 border-t border-[#E6EEF6] bg-white">
+                    <div className="px-2 pb-2 pt-1 space-y-1 border-t border-[#E6EEF6] bg-white">
                       {group.items.map((item) => {
                         const isOn = vis[item.key];
                         const defVal = item.defaultField
                           ? pe.defaults?.[item.defaultField] ?? ''
                           : '';
+                        const hubShortcut = getOrderHubShortcut(item.key);
                         return (
                           <div
                             key={item.key}
-                            className={`rounded-lg border p-1.5 transition-colors ${
+                            className={`rounded-lg border px-2 py-1.5 transition-colors ${
                               isOn
                                 ? 'border-[#CBEFE2] bg-[#F7FCFA]'
                                 : 'border-[#E6EEF6] bg-[#FAFBFD]'
@@ -230,7 +263,10 @@ export function ProductElementsEditor({
                                 <div className="text-[10.5px] font-semibold text-[#17243D] leading-tight">
                                   {item.label}
                                 </div>
-                                <div className="text-[9.5px] text-[#64748B] leading-tight mt-0.5">
+                                <div
+                                  data-guide-desc="true"
+                                  className="text-[9.5px] text-[#64748B] leading-tight mt-0.5"
+                                >
                                   {item.description}
                                 </div>
                               </div>
@@ -254,34 +290,35 @@ export function ProductElementsEditor({
                               </button>
                             </div>
 
-                            {isOn && item.defaultField && (
-                              <div className="mt-1.5 pt-1.5 border-t border-[#E2F3EC]">
-                                {item.key === 'extraText' ? (
-                                  <>
-                                    <label className="block text-[9.5px] font-semibold text-[#4B635B] mb-1">
-                                      Input Teks
-                                    </label>
-                                    <textarea
-                                      rows={2}
+                            {isOn && (item.defaultField || (hubShortcut && onOpenWaCheckoutCenter)) && (
+                              <div className="mt-1.5 pt-1.5 border-t border-[#E2F3EC] space-y-1">
+                                {item.defaultField &&
+                                  (item.key === 'extraText' ? (
+                                    <>
+                                      <label className="block text-[9.5px] font-semibold text-[#4B635B]">
+                                        Input Teks
+                                      </label>
+                                      <textarea
+                                        rows={2}
+                                        value={defVal}
+                                        onChange={(e) =>
+                                          patchDefault(item.defaultField!, e.target.value)
+                                        }
+                                        placeholder={item.defaultPlaceholder || 'Tulis teks...'}
+                                        className="w-full px-2 py-1 text-[10.5px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] placeholder:text-[#94A3B8] outline-none focus:border-[#00A873] resize-y"
+                                      />
+                                    </>
+                                  ) : (
+                                    <input
+                                      type="text"
                                       value={defVal}
                                       onChange={(e) =>
                                         patchDefault(item.defaultField!, e.target.value)
                                       }
-                                      placeholder={item.defaultPlaceholder || 'Tulis teks tambahan...'}
-                                      className="w-full px-2 py-1 text-[10.5px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] placeholder:text-[#94A3B8] outline-none focus:border-[#00A873] resize-y"
+                                      placeholder={item.defaultPlaceholder || 'Isi teks...'}
+                                      className="w-full px-2 py-1 text-[10.5px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] placeholder:text-[#94A3B8] outline-none focus:border-[#00A873]"
                                     />
-                                  </>
-                                ) : (
-                                  <input
-                                    type="text"
-                                    value={defVal}
-                                    onChange={(e) =>
-                                      patchDefault(item.defaultField!, e.target.value)
-                                    }
-                                    placeholder={item.defaultPlaceholder || 'Isi teks default...'}
-                                    className="w-full px-2 py-1 text-[10.5px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] placeholder:text-[#94A3B8] outline-none focus:border-[#00A873]"
-                                  />
-                                )}
+                                  ))}
                                 {item.key === 'rating' && (
                                   <input
                                     type="text"
@@ -289,9 +326,19 @@ export function ProductElementsEditor({
                                     onChange={(e) =>
                                       patchDefault('reviewCountText', e.target.value)
                                     }
-                                    placeholder="Jumlah ulasan / terjual (misal: 120 ulasan)"
-                                    className="w-full mt-1 px-2 py-1 text-[10.5px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] placeholder:text-[#94A3B8] outline-none focus:border-[#00A873]"
+                                    placeholder="Ulasan / terjual (mis. 120 ulasan)"
+                                    className="w-full px-2 py-1 text-[10.5px] rounded-md border border-[#DCE5EF] bg-white text-[#17243D] placeholder:text-[#94A3B8] outline-none focus:border-[#00A873]"
                                   />
+                                )}
+                                {hubShortcut && onOpenWaCheckoutCenter && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenWaCheckoutCenter(hubShortcut.tab)}
+                                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#008F63] hover:text-[#006D4B] cursor-pointer"
+                                  >
+                                    <span>{hubShortcut.label} (Pusat Pesanan)</span>
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                  </button>
                                 )}
                               </div>
                             )}
@@ -305,7 +352,10 @@ export function ProductElementsEditor({
             })}
           </div>
 
-          <div className="flex items-start gap-1.5 px-2 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[9.5px] text-[#51637D] leading-snug">
+          <div
+            data-guide-box="true"
+            className="flex items-start gap-1.5 px-2 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[9.5px] text-[#51637D] leading-snug"
+          >
             <Sparkles className="w-3 h-3 text-[#00A873] shrink-0 mt-0.5" />
             <span>
               Aturan {totalCount} elemen ini berlaku universal di semua Blok Produk &amp; Alat. Ubah gaya huruf tiap elemen di panel <strong>Desain → Tipografi</strong>.

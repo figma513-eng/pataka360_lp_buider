@@ -9,6 +9,7 @@ import {
   Download,
   ExternalLink,
   Globe,
+  Heart,
   MessageCircle,
   Minus,
   PanelBottomOpen,
@@ -16,8 +17,10 @@ import {
   Shapes,
   ShoppingBag,
   ShoppingCart,
+  Star,
   StickyNote,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
 import {
@@ -80,6 +83,7 @@ import {
   generateOrderCode,
   getSplashSeenSessionKey,
   loadTransactionSession,
+  resolveProductDetailConfig,
   resolveProjectFlowConfig,
   saveTransactionSession,
   shouldSkipSplashForLiveVisit,
@@ -594,6 +598,9 @@ export function PageRuntimeRenderer({
   const [activeCurvedNavId, setActiveCurvedNavId] = useState<string | null>(null);
   const [sheetEntered, setSheetEntered] = useState(false);
   const [subPage, setSubPage] = useState<PreviewSubPage>(() => {
+    if (previewFlowScreen === 'product_detail') {
+      return { type: 'detail', blockId: '__flow_preview__', itemId: '__flow_preview__' };
+    }
     if (previewFlowScreen === 'checkout') return { type: 'cart' };
     if (previewFlowScreen === 'payment_method') return { type: 'payment_method' };
     if (previewFlowScreen === 'payment_confirm') return { type: 'payment_confirm' };
@@ -611,7 +618,71 @@ export function PageRuntimeRenderer({
   );
   const cartStorageKey = `idea_cart_v1_${projectId || 'default'}`;
   const [activeItemIdByBlockId, setActiveItemIdByBlockId] = useState<Record<string, string>>({});
+  const buildFlowSampleCart = (): CartEntry[] => {
+    const orderables = extractOrderableCanvasItems(project);
+    const resolvedGlobal = resolveGlobalCartCheckout(project);
+    const firstOrderBtn =
+      (resolvedGlobal.orderButtons ?? []).find((b) => b.enabled !== false) ??
+      resolvedGlobal.orderButtons?.[0];
+    if (orderables.length > 0) {
+      return orderables.slice(0, 2).map((entry, idx) => {
+        const parsedDigits = parseInt((entry.price || '').replace(/[^\d]/g, ''), 10);
+        const unitPrice = Number.isFinite(parsedDigits) && parsedDigits > 0 ? parsedDigits : 35000;
+        const resolvedBtn =
+          resolveItemOrderButton(resolvedGlobal, entry.key, entry.blockOrderButtonId) ??
+          firstOrderBtn;
+        return {
+          key: `flow_sample_${entry.key}_${idx}`,
+          blockId: entry.blockId,
+          itemId: entry.itemId || entry.blockId,
+          title: entry.title || 'Produk Unggulan',
+          variant: '',
+          priceText: entry.price || formatRupiah(unitPrice),
+          unitPrice,
+          image: entry.image || '',
+          qty: 1,
+          productType: 'physical',
+          orderButtonId: resolvedBtn?.id,
+          orderButtonLabel: resolvedBtn?.label || 'Order Sekarang',
+        };
+      });
+    }
+    return [
+      {
+        key: 'flow_sample_default_1',
+        blockId: project.blocks[0]?.id || 'sample_blk',
+        itemId: 'sample_item_1',
+        title: 'Paket Favorit',
+        variant: 'Reguler',
+        priceText: 'Rp 45.000',
+        unitPrice: 45000,
+        image: '',
+        qty: 1,
+        productType: 'physical',
+        orderButtonId: firstOrderBtn?.id,
+        orderButtonLabel: firstOrderBtn?.label || 'Order Sekarang',
+      },
+      {
+        key: 'flow_sample_default_2',
+        blockId: project.blocks[0]?.id || 'sample_blk',
+        itemId: 'sample_item_2',
+        title: 'Menu Spesial',
+        variant: '',
+        priceText: 'Rp 20.000',
+        unitPrice: 20000,
+        image: '',
+        qty: 1,
+        productType: 'physical',
+        orderButtonId: firstOrderBtn?.id,
+        orderButtonLabel: firstOrderBtn?.label || 'Order Sekarang',
+      },
+    ];
+  };
+
   const [cart, setCart] = useState<CartEntry[]>(() => {
+    if (previewFlowScreen === 'checkout') {
+      return buildFlowSampleCart();
+    }
     if (!isLive || typeof window === 'undefined') return [];
     try {
       const raw = window.localStorage.getItem(cartStorageKey);
@@ -692,7 +763,7 @@ export function PageRuntimeRenderer({
     [bottomNavbar.items]
   );
 
-  // Sync Splash Screen lifecycle (Live Web auto fade-out + Editor replay support)
+  // Sync Splash Screen lifecycle (Auto Next timer vs Tombol Next manual advance)
   useEffect(() => {
     if (previewFlowScreen === 'splash') {
       setSplashVisible(true);
@@ -700,7 +771,10 @@ export function PageRuntimeRenderer({
       return;
     }
     if (!splashVisible) return;
-    const duration = Math.max(500, Math.min(3500, flowConfig.splash.durationMs || 1100));
+    if (flowConfig.splash.transitionMode === 'button') {
+      return;
+    }
+    const duration = Math.max(500, Math.min(4000, flowConfig.splash.durationMs || 1200));
     const fadeTimer = window.setTimeout(() => setSplashFading(true), duration);
     const hideTimer = window.setTimeout(() => {
       setSplashVisible(false);
@@ -717,7 +791,15 @@ export function PageRuntimeRenderer({
       window.clearTimeout(fadeTimer);
       window.clearTimeout(hideTimer);
     };
-  }, [splashVisible, previewFlowScreen, flowConfig.splash.durationMs, flowConfig.splash.oncePerSession, isLive, projectId]);
+  }, [
+    splashVisible,
+    previewFlowScreen,
+    flowConfig.splash.transitionMode,
+    flowConfig.splash.durationMs,
+    flowConfig.splash.oncePerSession,
+    isLive,
+    projectId,
+  ]);
 
   const lastReplaySplashRef = useRef(replaySplashNonce);
   useEffect(() => {
@@ -738,7 +820,10 @@ export function PageRuntimeRenderer({
     }
     setSplashVisible(false);
     setSplashFading(false);
-    if (previewFlowScreen === 'checkout') {
+    if (previewFlowScreen === 'product_detail') {
+      setSubPage({ type: 'detail', blockId: '__flow_preview__', itemId: '__flow_preview__' });
+    } else if (previewFlowScreen === 'checkout') {
+      setCart((prev) => (prev.length > 0 ? prev : buildFlowSampleCart()));
       setSubPage({ type: 'cart' });
     } else if (previewFlowScreen === 'payment_method') {
       setSubPage({ type: 'payment_method' });
@@ -4088,10 +4173,11 @@ export function PageRuntimeRenderer({
             const soldText = showSold && peVis.rating ? ` · ${item.unitSold} terjual` : '';
             const fit = item.imageObjectFit ?? 'cover';
             const ratio = item.imageAspectRatio;
+            const rawCatalogZoom = item.imageZoom ?? block.content.imageZoom;
             const catalogZoom =
-              typeof block.content.imageZoom === 'number' &&
-              Number.isFinite(block.content.imageZoom)
-                ? Math.max(50, Math.min(250, block.content.imageZoom))
+              typeof rawCatalogZoom === 'number' &&
+              Number.isFinite(rawCatalogZoom)
+                ? Math.max(50, Math.min(250, rawCatalogZoom))
                 : 100;
             const frameRatioStyle = (fallback?: string): React.CSSProperties => ({
               aspectRatio: ratio === 'auto' ? undefined : ratio ?? fallback,
@@ -4473,7 +4559,11 @@ export function PageRuntimeRenderer({
                       </div>
                     )}
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      {badgeNode && <div className="mb-0.5">{badgeNode}</div>}
+                      {badgeNode && (
+                        <div className="mb-0.5" style={{ textAlign: peTypo.promoBadge.textAlign }}>
+                          {badgeNode}
+                        </div>
+                      )}
                       {peVis.title && (
                         <div style={peTypo.title} className="text-xs font-bold truncate">
                           {item.title}
@@ -4542,7 +4632,11 @@ export function PageRuntimeRenderer({
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    {badgeNode && <div className="mb-0.5">{badgeNode}</div>}
+                    {badgeNode && (
+                      <div className="mb-0.5" style={{ textAlign: peTypo.promoBadge.textAlign }}>
+                        {badgeNode}
+                      </div>
+                    )}
                     {peVis.title && (
                       <div style={peTypo.title} className="text-xs font-bold truncate">
                         {item.title}
@@ -5901,11 +5995,82 @@ export function PageRuntimeRenderer({
 
   const detailContext = useMemo(() => {
     if (subPage.type !== 'detail') return null;
-    const blk = findBlockById(project.blocks, subPage.blockId, bottomNavbar.items, projectPages);
-    const item = blk?.content.catalogItems?.find((it) => it.id === subPage.itemId);
-    if (!blk || !item) return null;
-    return { block: blk, item };
-  }, [project.blocks, bottomNavbar.items, projectPages, subPage]);
+    if (subPage.blockId !== '__flow_preview__') {
+      const blk = findBlockById(project.blocks, subPage.blockId, bottomNavbar.items, projectPages);
+      const item = blk?.content.catalogItems?.find((it) => it.id === subPage.itemId);
+      if (blk && item) return { block: blk, item };
+    }
+    // Universal Detail Produk fallback (Flow preview or non-catalog product blocks)
+    const firstOrderable = extractOrderableCanvasItems(project)[0];
+    if (firstOrderable) {
+      const matchedBlk =
+        findBlockById(project.blocks, firstOrderable.blockId, bottomNavbar.items, projectPages) ??
+        project.blocks[0];
+      const existingCatalogItem = matchedBlk?.content.catalogItems?.find(
+        (it) => it.id === firstOrderable.itemId
+      );
+      if (matchedBlk && existingCatalogItem) {
+        return { block: matchedBlk, item: existingCatalogItem };
+      }
+      if (matchedBlk) {
+        const syntheticItem: CatalogItem = {
+          id: firstOrderable.itemId || matchedBlk.id,
+          title:
+            firstOrderable.title ||
+            matchedBlk.content.cardTitle ||
+            matchedBlk.label ||
+            'Produk Unggulan',
+          subtitle: firstOrderable.category || firstOrderable.blockTypeLabel || '',
+          price: firstOrderable.price || matchedBlk.content.cardPrice || 'Rp 45.000',
+          comparePrice: matchedBlk.content.productElements?.defaults?.comparePrice || 'Rp 55.000',
+          badge: matchedBlk.content.cardBadge || 'Terlaris',
+          description:
+            firstOrderable.description ||
+            matchedBlk.content.cardSubtitle ||
+            matchedBlk.content.text ||
+            'Produk pilihan dengan kualitas terbaik dan siap kirim langsung ke lokasi Anda.',
+          variants: matchedBlk.content.cardVariant || 'Reguler, Besar',
+          image: firstOrderable.image || matchedBlk.content.cardImage || '',
+          stockText: matchedBlk.content.productElements?.defaults?.stockText || 'Tersedia',
+          shippingText: matchedBlk.content.productElements?.defaults?.shippingText || 'Siap Kirim',
+          rating: matchedBlk.content.productElements?.defaults?.ratingText || '4.9',
+          unitSold: 120,
+          url: '',
+          ctaLabel: 'Pesan',
+        };
+        return { block: matchedBlk, item: syntheticItem };
+      }
+    }
+    const fallbackBlk: BuilderBlock = project.blocks[0] ?? {
+      id: '__sample_detail_blk',
+      type: 'product_catalog',
+      label: 'Produk',
+      content: {},
+      style: {},
+    };
+    const fallbackItem: CatalogItem = {
+      id: '__sample_detail_item',
+      title: 'Paket Favorit Spesial',
+      subtitle: 'Menu Pilihan',
+      price: 'Rp 45.000',
+      comparePrice: 'Rp 55.000',
+      badge: 'Terlaris',
+      description:
+        'Disiapkan segar setiap hari dengan bahan berkualitas tinggi. Cocok untuk pesanan harian maupun acara.',
+      variants: 'Reguler, Jumbo',
+      image: '',
+      stockText: 'Tersedia',
+      shippingText: 'Siap Kirim',
+      rating: '4.9',
+      unitSold: 128,
+      url: '',
+      ctaLabel: 'Pesan',
+    };
+    return {
+      block: fallbackBlk,
+      item: fallbackItem,
+    };
+  }, [project, bottomNavbar.items, projectPages, subPage]);
 
   const activeCartBlock = useMemo(() => {
     const refBlockId =
@@ -6731,6 +6896,7 @@ export function PageRuntimeRenderer({
 
           {subPage.type === 'detail' && detailContext && (() => {
             const { block, item } = detailContext;
+            const detailCfg = resolveProductDetailConfig(flowConfig.productDetail);
             const cartEnabled = block.content.catalogCartEnabled ?? true;
             const variants = parseVariants(item.variants);
             const activeVariant =
@@ -6765,6 +6931,27 @@ export function PageRuntimeRenderer({
                 : detailMeta.intro,
               items: [singleEntry],
             });
+            const detailWishKey = `${block.id}::${item.id}`;
+            const isDetailLiked = Boolean(peLikedMap[detailWishKey]);
+            const aspectClass =
+              detailCfg.photoAspect === '1/1'
+                ? 'aspect-square'
+                : detailCfg.photoAspect === '16/10'
+                ? 'aspect-[16/10]'
+                : 'aspect-4/3';
+            const stockStatusLabel =
+              item.stockText?.trim() ||
+              block.content.productElements?.defaults?.stockText?.trim() ||
+              'Tersedia';
+            const shippingLabel =
+              item.shippingText?.trim() ||
+              block.content.productElements?.defaults?.shippingText?.trim() ||
+              globalCartCheckout.shippingOptions?.find((o) => o.enabled)?.label ||
+              'Siap Kirim';
+            const ratingValue =
+              item.rating?.trim() ||
+              block.content.productElements?.defaults?.ratingText?.trim() ||
+              '4.9';
 
             return (
               <div className={`app-container w-full max-w-[576px] mx-auto box-border ${containerPaddingClass} ${totalCartCount > 0 && cartEnabled ? 'pb-20' : 'pb-6'} space-y-4`}>
@@ -6812,7 +6999,7 @@ export function PageRuntimeRenderer({
                   className="rounded-2xl border overflow-hidden"
                 >
                   <div className="relative bg-slate-100">
-                    {item.badge?.trim() && (
+                    {detailCfg.showBadge && item.badge?.trim() && (
                       <span
                         className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg text-[11px] font-bold text-white shadow-xs"
                         style={{ backgroundColor: project.theme.accentColor }}
@@ -6820,14 +7007,42 @@ export function PageRuntimeRenderer({
                         {item.badge.trim()}
                       </span>
                     )}
-                    <img
-                      src={photos[safePhotoIdx] || item.image}
-                      alt={item.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full aspect-4/3 object-cover block"
-                    />
+                    {detailCfg.showWishlist && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPeLikedMap((prev) => ({
+                            ...prev,
+                            [detailWishKey]: !prev[detailWishKey],
+                          }))
+                        }
+                        aria-label="Simpan produk"
+                        className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-white/90 backdrop-blur-xs shadow-sm flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
+                      >
+                        <Heart
+                          className={`w-4 h-4 ${
+                            isDetailLiked ? 'fill-rose-500 text-rose-500' : 'text-slate-600'
+                          }`}
+                        />
+                      </button>
+                    )}
+                    {photos[safePhotoIdx] || item.image ? (
+                      <img
+                        src={photos[safePhotoIdx] || item.image}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        className={`w-full ${aspectClass} object-cover block`}
+                      />
+                    ) : (
+                      <div
+                        className={`w-full ${aspectClass} flex flex-col items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 text-slate-400 gap-1.5`}
+                      >
+                        <ShoppingBag className="w-10 h-10 opacity-50" />
+                        <span className="text-[11px] font-semibold">Foto Produk</span>
+                      </div>
+                    )}
                   </div>
-                  {photos.length > 1 && (
+                  {detailCfg.showGallery && photos.length > 1 && (
                     <div className="p-2.5 flex items-center gap-2 overflow-x-auto border-t" style={{ borderColor: project.theme.borderColor }}>
                       {photos.map((pSrc, pIdx) => (
                         <button
@@ -6860,28 +7075,62 @@ export function PageRuntimeRenderer({
                   className="rounded-2xl border p-4 space-y-3.5"
                 >
                   <div>
-                    <h2 className="text-lg font-bold leading-snug">{item.title}</h2>
-                    {item.subtitle && (
-                      <p className="text-xs opacity-75 mt-1">{item.subtitle}</p>
+                    {detailCfg.showCategory && item.subtitle && (
+                      <div
+                        className="inline-block text-[10.5px] font-bold uppercase tracking-wide mb-1 opacity-75"
+                        style={{ color: project.theme.accentColor }}
+                      >
+                        {item.subtitle}
+                      </div>
                     )}
-                    <div className="flex items-baseline gap-2 mt-2">
+                    <h2 className="text-lg font-bold leading-snug">{item.title}</h2>
+
+                    <div className="flex items-baseline flex-wrap gap-2 mt-2">
                       <span
-                        className="text-lg font-bold tabular-nums"
+                        className="text-lg font-extrabold tabular-nums"
                         style={{ color: project.theme.accentColor }}
                       >
                         {item.price}
                       </span>
-                      {project.advanceOptions.showUnitSold && (
-                        <span className="text-xs opacity-65 tabular-nums">
-                          · {item.unitSold} terjual
+                      {detailCfg.showPriceStrike && item.comparePrice?.trim() && (
+                        <span className="text-xs line-through opacity-55 tabular-nums">
+                          {item.comparePrice.trim()}
+                        </span>
+                      )}
+                      {detailCfg.showRating && (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold opacity-80 ml-auto">
+                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                          <span>{ratingValue}</span>
+                          {item.unitSold && (
+                            <span className="opacity-70 font-normal">
+                              · {item.unitSold} terjual
+                            </span>
+                          )}
                         </span>
                       )}
                     </div>
+
+                    {(detailCfg.showStock || detailCfg.showShipping) && (
+                      <div className="flex items-center flex-wrap gap-1.5 mt-2.5">
+                        {detailCfg.showStock && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 text-[10.5px] font-semibold">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            <span>{stockStatusLabel}</span>
+                          </span>
+                        )}
+                        {detailCfg.showShipping && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-500/10 text-[10.5px] font-semibold opacity-85">
+                            <Truck className="w-3 h-3" />
+                            <span>{shippingLabel}</span>
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  {variants.length > 0 && (
+                  {detailCfg.showVariants && variants.length > 0 && (
                     <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: project.theme.borderColor }}>
-                      <div className="text-xs font-semibold opacity-80">Pilih Varian:</div>
+                      <div className="text-xs font-semibold opacity-80">Varian</div>
                       <div className="flex flex-wrap gap-1.5">
                         {variants.map((v) => {
                           const selected = v === activeVariant;
@@ -6913,7 +7162,7 @@ export function PageRuntimeRenderer({
                     </div>
                   )}
 
-                  {cartEnabled && (
+                  {cartEnabled && detailCfg.showQty && (
                     <div className="flex items-center justify-between pt-2 border-t" style={{ borderColor: project.theme.borderColor }}>
                       <span className="text-xs font-semibold opacity-80">Jumlah</span>
                       <div className="inline-flex items-center gap-2">
@@ -6940,9 +7189,9 @@ export function PageRuntimeRenderer({
                     </div>
                   )}
 
-                  {item.description?.trim() && (
+                  {detailCfg.showDescription && item.description?.trim() && (
                     <div className="pt-2 border-t space-y-1" style={{ borderColor: project.theme.borderColor }}>
-                      <div className="text-xs font-semibold opacity-80">Deskripsi Produk</div>
+                      <div className="text-xs font-semibold opacity-80">Deskripsi</div>
                       <div className="text-xs leading-relaxed opacity-90 whitespace-pre-line">
                         {item.description}
                       </div>
@@ -6959,7 +7208,7 @@ export function PageRuntimeRenderer({
                           className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 cursor-pointer hover:opacity-95"
                         >
                           <ShoppingCart className="w-4 h-4" />
-                          <span>Tambah ke Keranjang</span>
+                          <span>{detailCfg.ctaLabel || 'Tambah ke Keranjang'}</span>
                         </button>
                         <a
                           href={directWaUrl}
@@ -9925,7 +10174,17 @@ export function PageRuntimeRenderer({
               ? undefined
               : () => {
                   setSplashFading(true);
-                  window.setTimeout(() => setSplashVisible(false), 200);
+                  window.setTimeout(() => {
+                    setSplashVisible(false);
+                    setSplashFading(false);
+                    if (isLive && flowConfig.splash.oncePerSession) {
+                      try {
+                        window.sessionStorage.setItem(getSplashSeenSessionKey(projectId), '1');
+                      } catch {
+                        // ignore
+                      }
+                    }
+                  }, 220);
                 }
           }
         />

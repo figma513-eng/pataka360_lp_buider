@@ -15,6 +15,12 @@ import {
   resolveProductElementsVisibility,
   resolveProductTypography,
 } from '../src/utils/productElements.ts';
+import {
+  extractEditableCanvasProducts,
+  findBlockInProject,
+  updateBlockContentInProject,
+  updateCanvasProductInProject,
+} from '../src/utils/canvasProductEditor.ts';
 import { sanitizeBuilderProject } from '../src/utils/htmlSanitizer.ts';
 import { generateProjectHtml } from '../src/utils/htmlExporter.ts';
 
@@ -431,4 +437,263 @@ describe('Universal 14-Element Product Standard & Typography Sync', () => {
     // All emitted inline scripts parse cleanly
     assertAllExportedScriptsValid(html);
   });
+
+  it('connects Atur Elemen Produk (15 elements) bidirectionally with Produk in Pusat Pesanan', () => {
+    const fnb = createBlock('fnb_catalog');
+    fnb.id = 'blk_fnb_hub_sync';
+    fnb.content.fnbItems = [
+      {
+        id: 'menu_hub_1',
+        title: 'Tongseng Kambing',
+        description: 'Kuah santan rempah khas',
+        category: 'Olahan Kambing',
+        price: 'Rp 45.000',
+      },
+    ];
+
+    let project = makeProject([fnb]);
+
+    // 1. Toggle 15-element rules directly from Produk in Pusat Pesanan via updateBlockContentInProject
+    const foundBefore = findBlockInProject(project, fnb.id);
+    assert.ok(foundBefore);
+    project = updateBlockContentInProject(project, fnb.id, {
+      productElements: {
+        connectBlockTypography: true,
+        show: {
+          extraText: true,
+          comparePrice: true,
+          promoBadge: true,
+          variants: true,
+          stock: true,
+          shipping: true,
+          rating: true,
+        },
+      },
+    });
+
+    const foundAfter = findBlockInProject(project, fnb.id);
+    assert.ok(foundAfter);
+    const vis = resolveProductElementsVisibility(foundAfter.content, foundAfter.type);
+    assert.equal(vis.extraText, true);
+    assert.equal(vis.comparePrice, true);
+    assert.equal(vis.stock, true);
+    assert.equal(vis.shipping, true);
+    assert.equal(vis.rating, true);
+
+    // 2. Patch per-product 15-element fields from Pusat Pesanan -> Produk
+    const extractedBefore = extractEditableCanvasProducts(project);
+    assert.equal(extractedBefore.length, 1);
+    project = updateCanvasProductInProject(project, extractedBefore[0], {
+      extraText: 'Free acar & sambal kecap',
+      comparePrice: 'Rp 55.000',
+      badge: 'Terlaris',
+      promoBadge: 'Terlaris',
+      variants: 'Original, Pedas',
+      stockText: 'Sisa 6 porsi',
+      shippingText: 'Kirim Instan',
+      rating: '4.9',
+      reviewCountText: '185 terjual',
+    });
+
+    const extractedAfter = extractEditableCanvasProducts(project);
+    assert.equal(extractedAfter[0].extraText, 'Free acar & sambal kecap');
+    assert.equal(extractedAfter[0].comparePrice, 'Rp 55.000');
+    assert.equal(extractedAfter[0].promoBadge, 'Terlaris');
+    assert.equal(extractedAfter[0].variants, 'Original, Pedas');
+    assert.equal(extractedAfter[0].stockText, 'Sisa 6 porsi');
+    assert.equal(extractedAfter[0].shippingText, 'Kirim Instan');
+    assert.equal(extractedAfter[0].rating, '4.9');
+    assert.equal(extractedAfter[0].reviewCountText, '185 terjual');
+
+    // 3. Exported HTML renders the updated product element values with valid inline scripts
+    const html = generateProjectHtml(sanitizeBuilderProject(project));
+    assert.ok(html.includes('Free acar &amp; sambal kecap'));
+    assert.ok(html.includes('Rp 55.000'));
+    assert.ok(html.includes('Sisa 6 porsi'));
+    assert.ok(html.includes('Kirim Instan'));
+    assertAllExportedScriptsValid(html);
+  });
+
+  it('activates default "Kategori" preview text when Kategori toggle is ON without inline input inside Elemen card, and hides when OFF', () => {
+    const catDef = PRODUCT_ELEMENT_GROUPS[0].items.find((it) => it.key === 'category');
+    assert.ok(catDef);
+    assert.equal(catDef.defaultField, undefined);
+
+    const catalog = createBlock('catalog');
+    catalog.id = 'cat_toggle_logic';
+    const testItem: NonNullable<typeof catalog.content.catalogItems>[number] = {
+      id: 'cat_item_1',
+      title: 'Kopi Susu Aren',
+      subtitle: 'Segar dingin',
+      price: 'Rp 22.000',
+      image: 'https://example.com/kopi.png',
+      ctaLabel: 'Pesan',
+      url: '',
+      unitSold: 0,
+    };
+    catalog.content.catalogItems = [testItem];
+
+    const stripScripts = (html: string) => html.replace(/<script[\s\S]*?<\/script>/gi, '');
+
+    // Default OFF when no item has category data
+    const initialVis = resolveProductElementsVisibility(catalog.content, catalog.type);
+    assert.equal(initialVis.category, false);
+    const initialData = resolveProductElementData(testItem, catalog.content, initialVis);
+    assert.equal(initialData.category, '');
+
+    // Toggle ON -> preview immediately shows default "Kategori"
+    catalog.content = {
+      ...catalog.content,
+      ...buildProductElementTogglePatch(catalog, 'category', true),
+    };
+    const onVis = resolveProductElementsVisibility(catalog.content, catalog.type);
+    assert.equal(onVis.category, true);
+    const onDefaultData = resolveProductElementData(testItem, catalog.content, onVis);
+    assert.equal(onDefaultData.category, 'Kategori');
+
+    const htmlDefault = generateProjectHtml(makeProject([catalog]));
+    assert.ok(stripScripts(htmlDefault).includes('>Kategori<'));
+
+    // Fill custom category from Detail Produk -> overrides default "Kategori"
+    testItem.category = 'Minuman Dingin';
+    const onCustomData = resolveProductElementData(testItem, catalog.content, onVis);
+    assert.equal(onCustomData.category, 'Minuman Dingin');
+    const htmlCustom = generateProjectHtml(makeProject([catalog]));
+    assert.ok(stripScripts(htmlCustom).includes('Minuman Dingin'));
+
+    // Toggle OFF -> hides category even if custom text exists
+    catalog.content = {
+      ...catalog.content,
+      ...buildProductElementTogglePatch(catalog, 'category', false),
+    };
+    const offVis = resolveProductElementsVisibility(catalog.content, catalog.type);
+    assert.equal(offVis.category, false);
+    const htmlOff = generateProjectHtml(makeProject([catalog]));
+    assert.equal(stripScripts(htmlOff).includes('Minuman Dingin'), false);
+    assertAllExportedScriptsValid(htmlOff);
+  });
+
+  it('scales individual product item images via per-item imageZoom without altering sibling items and exports CSS scale', () => {
+    const fnb = createBlock('fnb_catalog');
+    fnb.id = 'blk_fnb_zoom';
+    fnb.content.fnbItems = [
+      {
+        id: 'fnb_z1',
+        title: 'Kepala Kambing Porsi Kecil',
+        description: 'Dimasak tongseng',
+        category: 'Olahan Kambing',
+        price: 'Rp 150.000',
+        image: 'https://example.com/kambing1.png',
+      },
+      {
+        id: 'fnb_z2',
+        title: 'Sate Kambing',
+        description: 'Bumbu kecap rempah',
+        category: 'Olahan Kambing',
+        price: 'Rp 65.000',
+        image: 'https://example.com/kambing2.png',
+      },
+    ];
+
+    const catalog = createBlock('catalog');
+    catalog.id = 'blk_cat_zoom';
+    catalog.content.catalogItems = [
+      {
+        id: 'cat_z1',
+        title: 'Kopi Tubruk',
+        subtitle: 'Kopi hitam khas',
+        price: 'Rp 18.000',
+        image: 'https://example.com/kopi1.png',
+        ctaLabel: 'Pesan',
+        url: '',
+        unitSold: 0,
+      },
+      {
+        id: 'cat_z2',
+        title: 'Teh Tarik',
+        subtitle: 'Manis lembut',
+        price: 'Rp 15.000',
+        image: 'https://example.com/teh2.png',
+        ctaLabel: 'Pesan',
+        url: '',
+        unitSold: 0,
+      },
+    ];
+
+    let project = makeProject([fnb, catalog]);
+    const extracted = extractEditableCanvasProducts(project);
+    assert.equal(extracted.length, 4);
+
+    // Scale only the first F&B item to 135% and first catalog item to 125%
+    project = updateCanvasProductInProject(project, extracted[0], { imageZoom: 135 });
+    project = updateCanvasProductInProject(project, extracted[2], { imageZoom: 125 });
+
+    const after = extractEditableCanvasProducts(project);
+    assert.equal(after[0].imageZoom, 135);
+    assert.equal(after[1].imageZoom, undefined);
+    assert.equal(after[2].imageZoom, 125);
+    assert.equal(after[3].imageZoom, undefined);
+
+    const sanitized = sanitizeBuilderProject(project);
+    const html = generateProjectHtml(sanitized);
+    assert.ok(html.includes('scale(1.35)'));
+    assert.ok(html.includes('scale(1.25)'));
+    assertAllExportedScriptsValid(html);
+  });
+
+  it('applies per-element left/center/right alignment independently in typography and exported HTML', () => {
+    const catalog = createBlock('catalog');
+    catalog.id = 'blk_align_test';
+    catalog.content.catalogItems = [
+      {
+        id: 'al_1',
+        title: 'Buku Catatan Keuangan',
+        subtitle: 'Catat pemasukan harian',
+        category: 'Keuangan',
+        extraText: 'Bonus template excel',
+        price: 'Rp 49.000',
+        image: 'https://example.com/buku.png',
+        ctaLabel: 'Order Sekarang',
+        url: '',
+        unitSold: 0,
+      },
+    ];
+    catalog.content.productElements = {
+      connectBlockTypography: true,
+      show: {
+        title: true,
+        category: true,
+        description: true,
+        extraText: true,
+        price: true,
+      },
+      typography: {
+        title: { align: 'left' },
+        category: { align: 'right' },
+        description: { align: 'center' },
+        extraText: { align: 'right' },
+      },
+    };
+
+    const sanitized = sanitizeBuilderProject(makeProject([catalog]));
+    const pe = sanitized.blocks[0].content.productElements;
+    assert.equal(pe?.typography?.title?.align, 'left');
+    assert.equal(pe?.typography?.category?.align, 'right');
+    assert.equal(pe?.typography?.description?.align, 'center');
+    assert.equal(pe?.typography?.extraText?.align, 'right');
+
+    const resolved = resolveProductTypography(sanitized.blocks[0].style, sanitized.blocks[0].content, THEMES[0]);
+    assert.equal(resolved.title.textAlign, 'left');
+    assert.equal(resolved.category.textAlign, 'right');
+    assert.equal(resolved.description.textAlign, 'center');
+    assert.equal(resolved.extraText.textAlign, 'right');
+
+    const html = generateProjectHtml(sanitized);
+    assert.ok(html.includes('text-align:left'));
+    assert.ok(html.includes('text-align:right'));
+    assert.ok(html.includes('justify-content:flex-end;'));
+    assertAllExportedScriptsValid(html);
+  });
 });
+
+

@@ -744,6 +744,14 @@ export function InteractiveBoxShowcase({
                           objectFit: 'contain',
                           filter: 'drop-shadow(0 6px 8px rgba(32, 19, 8, 0.28))',
                           pointerEvents: 'none',
+                          transform:
+                            typeof item.imageZoom === 'number' &&
+                            Number.isFinite(item.imageZoom) &&
+                            item.imageZoom !== 100
+                              ? `scale(${Math.max(50, Math.min(250, item.imageZoom)) / 100})`
+                              : undefined,
+                          transformOrigin: 'center center',
+                          transition: 'transform 160ms ease',
                         }}
                       />
                     ) : (

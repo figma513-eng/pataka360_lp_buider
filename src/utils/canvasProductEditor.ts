@@ -1,5 +1,6 @@
-import { createBlock, createId } from '../data/presets';
+import { createBlock, createId } from '../data/presets.ts';
 import type {
+  BlockContent,
   BlockType,
   BuilderBlock,
   BuilderProject,
@@ -10,8 +11,8 @@ import type {
   MixRasaFlavorItem,
   OrbitMenuItem,
   ProductBoxRevealItem,
-} from '../types/builder';
-import { resolveGlobalCartCheckout } from './cartCheckoutCenter';
+} from '../types/builder.ts';
+import { resolveGlobalCartCheckout } from './cartCheckoutCenter.ts';
 
 export interface EditableCanvasProduct {
   key: string;
@@ -26,12 +27,20 @@ export interface EditableCanvasProduct {
   title: string;
   price: string;
   originalPrice?: string;
+  comparePrice?: string;
   subtitle?: string;
   description?: string;
+  extraText?: string;
   category?: string;
   badge?: string;
+  promoBadge?: string;
   image?: string;
+  imageZoom?: number;
   variants?: string;
+  stockText?: string;
+  shippingText?: string;
+  rating?: string;
+  reviewCountText?: string;
   hidden?: boolean;
   supportsOriginalPrice: boolean;
   supportsSubtitle: boolean;
@@ -49,12 +58,20 @@ export interface CanvasProductPatch {
   title?: string;
   price?: string;
   originalPrice?: string;
+  comparePrice?: string;
   subtitle?: string;
   description?: string;
+  extraText?: string;
   category?: string;
   badge?: string;
+  promoBadge?: string;
   image?: string;
+  imageZoom?: number;
   variants?: string;
+  stockText?: string;
+  shippingText?: string;
+  rating?: string;
+  reviewCountText?: string;
   hidden?: boolean;
 }
 
@@ -171,6 +188,71 @@ function mapAllProjectBlocks(
   };
 }
 
+function findBlockDeep(blocks: BuilderBlock[] | undefined, blockId: string): BuilderBlock | null {
+  if (!Array.isArray(blocks)) return null;
+  for (const blk of blocks) {
+    if (blk.id === blockId) return blk;
+    if (blk.children?.length) {
+      const hit = findBlockDeep(blk.children, blockId);
+      if (hit) return hit;
+    }
+    const c = blk.content;
+    if (c?.topSlotBlocks?.length) {
+      const hit = findBlockDeep(c.topSlotBlocks, blockId);
+      if (hit) return hit;
+    }
+    if (c?.cardFooterBlocks?.length) {
+      const hit = findBlockDeep(c.cardFooterBlocks, blockId);
+      if (hit) return hit;
+    }
+    if (c?.actionSheetBlocks?.length) {
+      const hit = findBlockDeep(c.actionSheetBlocks, blockId);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+/**
+ * Finds any block by ID across main canvas, sub-pages, and bottom navbar sheets.
+ */
+export function findBlockInProject(
+  project: BuilderProject,
+  blockId: string
+): BuilderBlock | null {
+  const fromMain = findBlockDeep(project.blocks, blockId);
+  if (fromMain) return fromMain;
+  for (const pg of project.pages ?? []) {
+    const hit = findBlockDeep(pg.blocks, blockId);
+    if (hit) return hit;
+  }
+  for (const nav of project.bottomNavbar?.items ?? []) {
+    const hit = findBlockDeep(nav.children, blockId);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * Immutably patches a block's content (e.g. productElements) across main canvas, sub-pages, or navbar sheets.
+ */
+export function updateBlockContentInProject(
+  project: BuilderProject,
+  blockId: string,
+  patch: Partial<BlockContent>
+): BuilderProject {
+  return mapAllProjectBlocks(project, (blk) => {
+    if (blk.id !== blockId) return blk;
+    return {
+      ...blk,
+      content: {
+        ...(blk.content ?? {}),
+        ...patch,
+      },
+    };
+  });
+}
+
 /**
  * Extracts all editable products across main canvas, sub-pages, and bottom navbar sheets.
  */
@@ -212,6 +294,8 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
         locationLabel,
       };
 
+      const peDefs = c.productElements?.defaults;
+
       if (blk.type === 'fnb_catalog' && Array.isArray(c.fnbItems)) {
         for (const it of c.fnbItems) {
           push({
@@ -220,18 +304,28 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             itemId: it.id,
             title: it.title ?? '',
             price: it.price ?? '',
+            originalPrice: it.comparePrice ?? '',
+            comparePrice: it.comparePrice ?? '',
             description: it.description ?? '',
+            extraText: it.extraText ?? '',
             category: it.category ?? '',
-            badge: it.badge ?? '',
+            badge: it.badge ?? it.promoBadge ?? '',
+            promoBadge: it.promoBadge ?? it.badge ?? '',
             image: it.image ?? '',
+            imageZoom: it.imageZoom ?? c.imageZoom,
+            variants: it.variants ?? '',
+            stockText: it.stockText ?? '',
+            shippingText: it.shippingText ?? '',
+            rating: it.rating ?? '',
+            reviewCountText: it.reviewCountText ?? '',
             hidden: Boolean(it.hidden),
-            supportsOriginalPrice: false,
+            supportsOriginalPrice: true,
             supportsSubtitle: false,
             supportsDescription: true,
             supportsCategory: true,
             supportsBadge: true,
             supportsImage: true,
-            supportsVariants: false,
+            supportsVariants: true,
             supportsHidden: true,
             canAddSibling: true,
             canDelete: c.fnbItems.length > 1,
@@ -245,15 +339,25 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             itemId: it.id,
             title: it.title ?? '',
             price: it.price ?? '',
+            originalPrice: it.comparePrice ?? '',
+            comparePrice: it.comparePrice ?? '',
             subtitle: it.subtitle ?? '',
             description: it.description ?? '',
-            badge: it.badge ?? '',
+            extraText: it.extraText ?? '',
+            category: it.category ?? '',
+            badge: it.badge ?? it.promoBadge ?? '',
+            promoBadge: it.promoBadge ?? it.badge ?? '',
             image: it.image ?? '',
+            imageZoom: it.imageZoom ?? c.imageZoom,
             variants: it.variants ?? '',
-            supportsOriginalPrice: false,
+            stockText: it.stockText ?? '',
+            shippingText: it.shippingText ?? '',
+            rating: it.rating ?? '',
+            reviewCountText: it.reviewCountText ?? '',
+            supportsOriginalPrice: true,
             supportsSubtitle: true,
             supportsDescription: true,
-            supportsCategory: false,
+            supportsCategory: true,
             supportsBadge: true,
             supportsImage: true,
             supportsVariants: true,
@@ -270,15 +374,25 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             itemId: it.id,
             title: it.title ?? '',
             price: it.price ?? '',
+            originalPrice: it.comparePrice ?? '',
+            comparePrice: it.comparePrice ?? '',
             subtitle: it.subtitle ?? '',
             description: it.description ?? '',
-            badge: it.badge ?? '',
+            extraText: it.extraText ?? '',
+            category: it.category ?? '',
+            badge: it.badge ?? it.promoBadge ?? '',
+            promoBadge: it.promoBadge ?? it.badge ?? '',
             image: it.image ?? '',
+            imageZoom: it.imageZoom ?? c.studioImageZoom,
             variants: it.variants ?? '',
-            supportsOriginalPrice: false,
+            stockText: it.stockText ?? '',
+            shippingText: it.shippingText ?? '',
+            rating: it.rating ?? '',
+            reviewCountText: it.reviewCountText ?? '',
+            supportsOriginalPrice: true,
             supportsSubtitle: true,
             supportsDescription: true,
-            supportsCategory: false,
+            supportsCategory: true,
             supportsBadge: true,
             supportsImage: true,
             supportsVariants: true,
@@ -295,15 +409,25 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             itemId: it.id,
             title: it.title ?? '',
             price: it.price ?? '',
+            originalPrice: it.comparePrice ?? '',
+            comparePrice: it.comparePrice ?? '',
             subtitle: it.subtitle ?? '',
             description: it.description ?? '',
-            badge: it.badge ?? '',
+            extraText: it.extraText ?? '',
+            category: it.category ?? '',
+            badge: it.badge ?? it.promoBadge ?? '',
+            promoBadge: it.promoBadge ?? it.badge ?? '',
             image: it.image ?? '',
+            imageZoom: it.imageZoom ?? c.fnbSliderImageZoom,
             variants: it.variants ?? '',
-            supportsOriginalPrice: false,
+            stockText: it.stockText ?? '',
+            shippingText: it.shippingText ?? '',
+            rating: it.rating ?? '',
+            reviewCountText: it.reviewCountText ?? '',
+            supportsOriginalPrice: true,
             supportsSubtitle: true,
             supportsDescription: true,
-            supportsCategory: false,
+            supportsCategory: true,
             supportsBadge: true,
             supportsImage: true,
             supportsVariants: true,
@@ -320,15 +444,25 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             itemId: it.id,
             title: it.title ?? '',
             price: it.price ?? '',
+            originalPrice: it.comparePrice ?? '',
+            comparePrice: it.comparePrice ?? '',
             subtitle: it.subtitle ?? '',
             description: it.description ?? '',
-            badge: it.badge ?? '',
+            extraText: it.extraText ?? '',
+            category: it.category ?? '',
+            badge: it.badge ?? it.promoBadge ?? '',
+            promoBadge: it.promoBadge ?? it.badge ?? '',
             image: it.image ?? '',
+            imageZoom: it.imageZoom ?? c.culinaryImageZoom,
             variants: it.variants ?? '',
-            supportsOriginalPrice: false,
+            stockText: it.stockText ?? '',
+            shippingText: it.shippingText ?? '',
+            rating: it.rating ?? '',
+            reviewCountText: it.reviewCountText ?? '',
+            supportsOriginalPrice: true,
             supportsSubtitle: true,
             supportsDescription: true,
-            supportsCategory: false,
+            supportsCategory: true,
             supportsBadge: true,
             supportsImage: true,
             supportsVariants: true,
@@ -345,15 +479,25 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             itemId: it.id,
             title: it.title ?? '',
             price: it.price ?? '',
+            originalPrice: it.comparePrice ?? '',
+            comparePrice: it.comparePrice ?? '',
             category: it.category ?? '',
             description: it.description ?? '',
+            extraText: it.extraText ?? '',
+            badge: it.promoBadge ?? '',
+            promoBadge: it.promoBadge ?? '',
             image: it.image ?? '',
+            imageZoom: it.imageZoom ?? c.imageZoom,
             variants: it.variants ?? '',
-            supportsOriginalPrice: false,
+            stockText: it.stockText ?? '',
+            shippingText: it.shippingText ?? '',
+            rating: it.rating ?? '',
+            reviewCountText: it.reviewCountText ?? '',
+            supportsOriginalPrice: true,
             supportsSubtitle: false,
             supportsDescription: true,
             supportsCategory: true,
-            supportsBadge: false,
+            supportsBadge: true,
             supportsImage: true,
             supportsVariants: true,
             supportsHidden: false,
@@ -369,14 +513,25 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             itemId: it.id,
             title: it.title ?? '',
             price: it.price ?? '',
+            originalPrice: it.comparePrice ?? '',
+            comparePrice: it.comparePrice ?? '',
+            category: it.category ?? '',
+            badge: it.promoBadge ?? '',
+            promoBadge: it.promoBadge ?? '',
             description: it.description ?? '',
+            extraText: it.extraText ?? '',
             image: it.image ?? '',
+            imageZoom: it.imageZoom ?? c.imageZoom,
             variants: it.variants ?? '',
-            supportsOriginalPrice: false,
+            stockText: it.stockText ?? '',
+            shippingText: it.shippingText ?? '',
+            rating: it.rating ?? '',
+            reviewCountText: it.reviewCountText ?? '',
+            supportsOriginalPrice: true,
             supportsSubtitle: false,
             supportsDescription: true,
-            supportsCategory: false,
-            supportsBadge: false,
+            supportsCategory: true,
+            supportsBadge: true,
             supportsImage: true,
             supportsVariants: true,
             supportsHidden: false,
@@ -392,12 +547,21 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             itemId: it.id,
             title: it.title ?? '',
             price: it.price ?? '',
+            originalPrice: it.comparePrice ?? '',
+            comparePrice: it.comparePrice ?? '',
             category: it.category ?? '',
-            badge: it.badge ?? '',
+            badge: it.badge ?? it.promoBadge ?? '',
+            promoBadge: it.promoBadge ?? it.badge ?? '',
             description: it.description ?? '',
+            extraText: it.extraText ?? '',
             image: it.image ?? '',
+            imageZoom: it.imageZoom ?? c.imageZoom,
             variants: it.variants ?? '',
-            supportsOriginalPrice: false,
+            stockText: it.stockText ?? '',
+            shippingText: it.shippingText ?? '',
+            rating: it.rating ?? '',
+            reviewCountText: it.reviewCountText ?? '',
+            supportsOriginalPrice: true,
             supportsSubtitle: false,
             supportsDescription: true,
             supportsCategory: true,
@@ -417,16 +581,27 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             itemId: it.id,
             title: it.title ?? '',
             price: it.price ?? '',
+            originalPrice: it.comparePrice ?? it.originalPrice ?? '',
+            comparePrice: it.comparePrice ?? it.originalPrice ?? '',
+            category: it.category ?? '',
             description: it.description ?? '',
-            badge: it.badge ?? '',
+            extraText: it.extraText ?? '',
+            badge: it.badge ?? it.promoBadge ?? '',
+            promoBadge: it.promoBadge ?? it.badge ?? '',
+            variants: it.variants ?? '',
+            stockText: it.stockText ?? '',
+            shippingText: it.shippingText ?? '',
+            rating: it.rating ?? '',
+            reviewCountText: it.reviewCountText ?? '',
             image: c.trainingMedia?.[0]?.imageUrl ?? '',
-            supportsOriginalPrice: false,
+            imageZoom: it.imageZoom ?? c.imageZoom,
+            supportsOriginalPrice: true,
             supportsSubtitle: false,
             supportsDescription: true,
-            supportsCategory: false,
+            supportsCategory: true,
             supportsBadge: true,
             supportsImage: false,
-            supportsVariants: false,
+            supportsVariants: true,
             supportsHidden: false,
             canAddSibling: false,
             canDelete: false,
@@ -440,14 +615,27 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             itemId: it.id,
             title: it.name ?? '',
             price: it.price ?? '',
+            originalPrice: it.comparePrice ?? '',
+            comparePrice: it.comparePrice ?? '',
+            category: it.category ?? '',
+            description: it.description ?? '',
+            extraText: it.extraText ?? '',
+            badge: it.promoBadge ?? '',
+            promoBadge: it.promoBadge ?? '',
+            variants: it.variants ?? '',
+            stockText: it.stockText ?? '',
+            shippingText: it.shippingText ?? '',
+            rating: it.rating ?? '',
+            reviewCountText: it.reviewCountText ?? '',
             image: it.image ?? '',
-            supportsOriginalPrice: false,
+            imageZoom: it.imageScale,
+            supportsOriginalPrice: true,
             supportsSubtitle: false,
-            supportsDescription: false,
-            supportsCategory: false,
-            supportsBadge: false,
+            supportsDescription: true,
+            supportsCategory: true,
+            supportsBadge: true,
             supportsImage: true,
-            supportsVariants: false,
+            supportsVariants: true,
             supportsHidden: false,
             canAddSibling: true,
             canDelete: c.mixRasaFlavors.length > 1,
@@ -461,14 +649,27 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
             itemId: it.id,
             title: it.name ?? '',
             price: it.price ?? '',
+            originalPrice: it.comparePrice ?? '',
+            comparePrice: it.comparePrice ?? '',
+            category: it.category ?? '',
+            description: it.description ?? '',
+            extraText: it.extraText ?? '',
+            badge: it.promoBadge ?? '',
+            promoBadge: it.promoBadge ?? '',
+            variants: it.variants ?? '',
+            stockText: it.stockText ?? '',
+            shippingText: it.shippingText ?? '',
+            rating: it.rating ?? '',
+            reviewCountText: it.reviewCountText ?? '',
             image: it.image ?? '',
-            supportsOriginalPrice: false,
+            imageZoom: it.imageScale,
+            supportsOriginalPrice: true,
             supportsSubtitle: false,
-            supportsDescription: false,
-            supportsCategory: false,
-            supportsBadge: false,
+            supportsDescription: true,
+            supportsCategory: true,
+            supportsBadge: true,
             supportsImage: true,
-            supportsVariants: false,
+            supportsVariants: true,
             supportsHidden: false,
             canAddSibling: true,
             canDelete: c.slideMixFlavors.length > 1,
@@ -483,16 +684,28 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
           key: blk.id,
           title: c.cardTitle ?? '',
           price: c.cardPrice ?? '',
+          originalPrice: peDefs?.comparePrice ?? '',
+          comparePrice: peDefs?.comparePrice ?? '',
           subtitle: c.cardSubtitle ?? '',
-          badge: c.cardBadge ?? '',
+          description: peDefs?.description ?? '',
+          extraText: peDefs?.extraText ?? '',
+          category: peDefs?.category ?? '',
+          badge: c.cardBadge ?? peDefs?.promoBadge ?? '',
+          promoBadge: peDefs?.promoBadge ?? c.cardBadge ?? '',
+          variants: peDefs?.variants ?? '',
+          stockText: peDefs?.stockText ?? '',
+          shippingText: peDefs?.shippingText ?? '',
+          rating: peDefs?.ratingText ?? '',
+          reviewCountText: peDefs?.reviewCountText ?? '',
           image: c.cardImage ?? '',
-          supportsOriginalPrice: false,
+          imageZoom: c.cardImageZoom ?? c.imageZoom,
+          supportsOriginalPrice: true,
           supportsSubtitle: true,
-          supportsDescription: false,
-          supportsCategory: false,
+          supportsDescription: true,
+          supportsCategory: true,
           supportsBadge: true,
           supportsImage: true,
-          supportsVariants: false,
+          supportsVariants: true,
           supportsHidden: false,
           canAddSibling: false,
           canDelete: false,
@@ -503,14 +716,27 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
           key: blk.id,
           title: c.cartProductName ?? c.cartButtonLabel ?? '',
           price: c.cartProductPrice ?? '',
+          originalPrice: peDefs?.comparePrice ?? '',
+          comparePrice: peDefs?.comparePrice ?? '',
+          description: peDefs?.description ?? '',
+          extraText: peDefs?.extraText ?? '',
+          category: peDefs?.category ?? '',
+          badge: peDefs?.promoBadge ?? '',
+          promoBadge: peDefs?.promoBadge ?? '',
+          variants: peDefs?.variants ?? '',
+          stockText: peDefs?.stockText ?? '',
+          shippingText: peDefs?.shippingText ?? '',
+          rating: peDefs?.ratingText ?? '',
+          reviewCountText: peDefs?.reviewCountText ?? '',
           image: c.cartProductImage ?? '',
-          supportsOriginalPrice: false,
+          imageZoom: c.imageZoom,
+          supportsOriginalPrice: true,
           supportsSubtitle: false,
-          supportsDescription: false,
-          supportsCategory: false,
-          supportsBadge: false,
+          supportsDescription: true,
+          supportsCategory: true,
+          supportsBadge: true,
           supportsImage: true,
-          supportsVariants: false,
+          supportsVariants: true,
           supportsHidden: false,
           canAddSibling: false,
           canDelete: false,
@@ -521,14 +747,27 @@ export function extractEditableCanvasProducts(project: BuilderProject): Editable
           key: blk.id,
           title: c.universalCartName ?? c.cardTitle ?? c.label ?? '',
           price: String(c.universalCartPrice ?? c.cardPrice ?? ''),
+          originalPrice: peDefs?.comparePrice ?? '',
+          comparePrice: peDefs?.comparePrice ?? '',
+          description: peDefs?.description ?? '',
+          extraText: peDefs?.extraText ?? '',
+          category: peDefs?.category ?? '',
+          badge: peDefs?.promoBadge ?? '',
+          promoBadge: peDefs?.promoBadge ?? '',
+          variants: peDefs?.variants ?? '',
+          stockText: peDefs?.stockText ?? '',
+          shippingText: peDefs?.shippingText ?? '',
+          rating: peDefs?.ratingText ?? '',
+          reviewCountText: peDefs?.reviewCountText ?? '',
           image: c.universalCartImage ?? c.cardImage ?? c.src ?? '',
-          supportsOriginalPrice: false,
+          imageZoom: c.imageZoom,
+          supportsOriginalPrice: true,
           supportsSubtitle: false,
-          supportsDescription: false,
-          supportsCategory: false,
-          supportsBadge: false,
+          supportsDescription: true,
+          supportsCategory: true,
+          supportsBadge: true,
           supportsImage: true,
-          supportsVariants: false,
+          supportsVariants: true,
           supportsHidden: false,
           canAddSibling: false,
           canDelete: false,
@@ -569,6 +808,60 @@ export function updateCanvasProductInProject(
     if (blk.id !== target.blockId) return blk;
     const c = blk.content ?? {};
 
+    const nextCompare =
+      patch.comparePrice !== undefined ? patch.comparePrice : patch.originalPrice;
+    const nextPromo =
+      patch.promoBadge !== undefined ? patch.promoBadge : patch.badge;
+    const clampedImageZoom =
+      typeof patch.imageZoom === 'number' && Number.isFinite(patch.imageZoom)
+        ? Math.max(50, Math.min(250, Math.round(patch.imageZoom)))
+        : undefined;
+    const sharedItemPePatch = {
+      ...(patch.extraText !== undefined ? { extraText: patch.extraText } : {}),
+      ...(nextCompare !== undefined ? { comparePrice: nextCompare } : {}),
+      ...(nextPromo !== undefined ? { promoBadge: nextPromo } : {}),
+      ...(patch.stockText !== undefined ? { stockText: patch.stockText } : {}),
+      ...(patch.shippingText !== undefined ? { shippingText: patch.shippingText } : {}),
+      ...(patch.rating !== undefined ? { rating: patch.rating } : {}),
+      ...(patch.reviewCountText !== undefined ? { reviewCountText: patch.reviewCountText } : {}),
+      ...(clampedImageZoom !== undefined ? { imageZoom: clampedImageZoom } : {}),
+    };
+
+    const mergeSingleBlockPeDefaults = (
+      base: BlockContent
+    ): BlockContent['productElements'] => {
+      const hasPeChange =
+        patch.category !== undefined ||
+        patch.description !== undefined ||
+        patch.extraText !== undefined ||
+        nextCompare !== undefined ||
+        nextPromo !== undefined ||
+        patch.variants !== undefined ||
+        patch.stockText !== undefined ||
+        patch.shippingText !== undefined ||
+        patch.rating !== undefined ||
+        patch.reviewCountText !== undefined;
+      if (!hasPeChange) return base.productElements;
+      return {
+        ...(base.productElements ?? {}),
+        defaults: {
+          ...(base.productElements?.defaults ?? {}),
+          ...(patch.category !== undefined ? { category: patch.category } : {}),
+          ...(patch.description !== undefined ? { description: patch.description } : {}),
+          ...(patch.extraText !== undefined ? { extraText: patch.extraText } : {}),
+          ...(nextCompare !== undefined ? { comparePrice: nextCompare } : {}),
+          ...(nextPromo !== undefined ? { promoBadge: nextPromo } : {}),
+          ...(patch.variants !== undefined ? { variants: patch.variants } : {}),
+          ...(patch.stockText !== undefined ? { stockText: patch.stockText } : {}),
+          ...(patch.shippingText !== undefined ? { shippingText: patch.shippingText } : {}),
+          ...(patch.rating !== undefined ? { ratingText: patch.rating } : {}),
+          ...(patch.reviewCountText !== undefined
+            ? { reviewCountText: patch.reviewCountText }
+            : {}),
+        },
+      };
+    };
+
     if (blk.type === 'fnb_catalog' && target.itemId && Array.isArray(c.fnbItems)) {
       return {
         ...blk,
@@ -579,12 +872,14 @@ export function updateCanvasProductInProject(
               ? it
               : {
                   ...it,
+                  ...sharedItemPePatch,
                   ...(patch.title !== undefined ? { title: patch.title } : {}),
                   ...(patch.price !== undefined ? { price: patch.price } : {}),
                   ...(patch.description !== undefined ? { description: patch.description } : {}),
                   ...(patch.category !== undefined ? { category: patch.category } : {}),
                   ...(patch.badge !== undefined ? { badge: patch.badge } : {}),
                   ...(patch.image !== undefined ? { image: patch.image } : {}),
+                  ...(patch.variants !== undefined ? { variants: patch.variants } : {}),
                   ...(patch.hidden !== undefined ? { hidden: patch.hidden } : {}),
                 }
           ),
@@ -602,8 +897,10 @@ export function updateCanvasProductInProject(
               ? it
               : {
                   ...it,
+                  ...sharedItemPePatch,
                   ...(patch.title !== undefined ? { title: patch.title } : {}),
                   ...(patch.price !== undefined ? { price: patch.price } : {}),
+                  ...(patch.category !== undefined ? { category: patch.category } : {}),
                   ...(patch.subtitle !== undefined ? { subtitle: patch.subtitle } : {}),
                   ...(patch.description !== undefined ? { description: patch.description } : {}),
                   ...(patch.badge !== undefined ? { badge: patch.badge } : {}),
@@ -625,8 +922,10 @@ export function updateCanvasProductInProject(
               ? it
               : {
                   ...it,
+                  ...sharedItemPePatch,
                   ...(patch.title !== undefined ? { title: patch.title } : {}),
                   ...(patch.price !== undefined ? { price: patch.price } : {}),
+                  ...(patch.category !== undefined ? { category: patch.category } : {}),
                   ...(patch.subtitle !== undefined ? { subtitle: patch.subtitle } : {}),
                   ...(patch.description !== undefined ? { description: patch.description } : {}),
                   ...(patch.badge !== undefined ? { badge: patch.badge } : {}),
@@ -648,8 +947,10 @@ export function updateCanvasProductInProject(
               ? it
               : {
                   ...it,
+                  ...sharedItemPePatch,
                   ...(patch.title !== undefined ? { title: patch.title } : {}),
                   ...(patch.price !== undefined ? { price: patch.price } : {}),
+                  ...(patch.category !== undefined ? { category: patch.category } : {}),
                   ...(patch.subtitle !== undefined ? { subtitle: patch.subtitle } : {}),
                   ...(patch.description !== undefined ? { description: patch.description } : {}),
                   ...(patch.badge !== undefined ? { badge: patch.badge } : {}),
@@ -671,8 +972,10 @@ export function updateCanvasProductInProject(
               ? it
               : {
                   ...it,
+                  ...sharedItemPePatch,
                   ...(patch.title !== undefined ? { title: patch.title } : {}),
                   ...(patch.price !== undefined ? { price: patch.price } : {}),
+                  ...(patch.category !== undefined ? { category: patch.category } : {}),
                   ...(patch.subtitle !== undefined ? { subtitle: patch.subtitle } : {}),
                   ...(patch.description !== undefined ? { description: patch.description } : {}),
                   ...(patch.badge !== undefined ? { badge: patch.badge } : {}),
@@ -694,6 +997,7 @@ export function updateCanvasProductInProject(
               ? it
               : {
                   ...it,
+                  ...sharedItemPePatch,
                   ...(patch.title !== undefined ? { title: patch.title } : {}),
                   ...(patch.price !== undefined ? { price: patch.price } : {}),
                   ...(patch.category !== undefined ? { category: patch.category } : {}),
@@ -716,8 +1020,10 @@ export function updateCanvasProductInProject(
               ? it
               : {
                   ...it,
+                  ...sharedItemPePatch,
                   ...(patch.title !== undefined ? { title: patch.title } : {}),
                   ...(patch.price !== undefined ? { price: patch.price } : {}),
+                  ...(patch.category !== undefined ? { category: patch.category } : {}),
                   ...(patch.description !== undefined ? { description: patch.description } : {}),
                   ...(patch.image !== undefined ? { image: patch.image } : {}),
                   ...(patch.variants !== undefined ? { variants: patch.variants } : {}),
@@ -737,6 +1043,7 @@ export function updateCanvasProductInProject(
               ? it
               : {
                   ...it,
+                  ...sharedItemPePatch,
                   ...(patch.title !== undefined ? { title: patch.title } : {}),
                   ...(patch.price !== undefined ? { price: patch.price } : {}),
                   ...(patch.category !== undefined ? { category: patch.category } : {}),
@@ -760,10 +1067,14 @@ export function updateCanvasProductInProject(
               ? it
               : {
                   ...it,
+                  ...sharedItemPePatch,
+                  ...(nextCompare !== undefined ? { originalPrice: nextCompare } : {}),
                   ...(patch.title !== undefined ? { title: patch.title } : {}),
                   ...(patch.price !== undefined ? { price: patch.price } : {}),
+                  ...(patch.category !== undefined ? { category: patch.category } : {}),
                   ...(patch.description !== undefined ? { description: patch.description } : {}),
                   ...(patch.badge !== undefined ? { badge: patch.badge } : {}),
+                  ...(patch.variants !== undefined ? { variants: patch.variants } : {}),
                 }
           ),
         },
@@ -780,9 +1091,16 @@ export function updateCanvasProductInProject(
               ? it
               : {
                   ...it,
+                  ...sharedItemPePatch,
                   ...(patch.title !== undefined ? { name: patch.title } : {}),
                   ...(patch.price !== undefined ? { price: patch.price } : {}),
+                  ...(patch.category !== undefined ? { category: patch.category } : {}),
+                  ...(patch.description !== undefined ? { description: patch.description } : {}),
+                  ...(patch.variants !== undefined ? { variants: patch.variants } : {}),
                   ...(patch.image !== undefined ? { image: patch.image } : {}),
+                  ...(clampedImageZoom !== undefined
+                    ? { imageScale: Math.min(200, clampedImageZoom) }
+                    : {}),
                 }
           ),
         },
@@ -799,9 +1117,16 @@ export function updateCanvasProductInProject(
               ? it
               : {
                   ...it,
+                  ...sharedItemPePatch,
                   ...(patch.title !== undefined ? { name: patch.title } : {}),
                   ...(patch.price !== undefined ? { price: patch.price } : {}),
+                  ...(patch.category !== undefined ? { category: patch.category } : {}),
+                  ...(patch.description !== undefined ? { description: patch.description } : {}),
+                  ...(patch.variants !== undefined ? { variants: patch.variants } : {}),
                   ...(patch.image !== undefined ? { image: patch.image } : {}),
+                  ...(clampedImageZoom !== undefined
+                    ? { imageScale: Math.min(200, clampedImageZoom) }
+                    : {}),
                 }
           ),
         },
@@ -809,39 +1134,50 @@ export function updateCanvasProductInProject(
     }
 
     if (blk.type === 'showcase_card') {
+      const nextPe = mergeSingleBlockPeDefaults(c);
       return {
         ...blk,
         content: {
           ...c,
+          ...(nextPe !== c.productElements ? { productElements: nextPe } : {}),
           ...(patch.title !== undefined ? { cardTitle: patch.title } : {}),
           ...(patch.price !== undefined ? { cardPrice: patch.price } : {}),
           ...(patch.subtitle !== undefined ? { cardSubtitle: patch.subtitle } : {}),
           ...(patch.badge !== undefined ? { cardBadge: patch.badge } : {}),
           ...(patch.image !== undefined ? { cardImage: patch.image } : {}),
+          ...(clampedImageZoom !== undefined
+            ? { cardImageZoom: clampedImageZoom, imageZoom: clampedImageZoom }
+            : {}),
         },
       };
     }
 
     if (blk.type === 'cart_button') {
+      const nextPe = mergeSingleBlockPeDefaults(c);
       return {
         ...blk,
         content: {
           ...c,
+          ...(nextPe !== c.productElements ? { productElements: nextPe } : {}),
           ...(patch.title !== undefined ? { cartProductName: patch.title } : {}),
           ...(patch.price !== undefined ? { cartProductPrice: patch.price } : {}),
           ...(patch.image !== undefined ? { cartProductImage: patch.image } : {}),
+          ...(clampedImageZoom !== undefined ? { imageZoom: clampedImageZoom } : {}),
         },
       };
     }
 
     if (c.universalCartEnabled || c.actionType === 'cart') {
+      const nextPe = mergeSingleBlockPeDefaults(c);
       return {
         ...blk,
         content: {
           ...c,
+          ...(nextPe !== c.productElements ? { productElements: nextPe } : {}),
           ...(patch.title !== undefined ? { universalCartName: patch.title } : {}),
           ...(patch.price !== undefined ? { universalCartPrice: patch.price } : {}),
           ...(patch.image !== undefined ? { universalCartImage: patch.image } : {}),
+          ...(clampedImageZoom !== undefined ? { imageZoom: clampedImageZoom } : {}),
         },
       };
     }

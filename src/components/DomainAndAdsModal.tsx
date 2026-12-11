@@ -1010,7 +1010,7 @@ export function DomainAndAdsModal({
                     }
                     className="rounded border-[#DCE5EF] accent-[#00C98A] cursor-pointer"
                   />
-                  <span>Tampilkan Tombol WA Melayang</span>
+                  <span>Tombol WA Melayang</span>
                 </label>
               </div>
 

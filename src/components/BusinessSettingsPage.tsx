@@ -281,7 +281,7 @@ export function BusinessSettingsPage({
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-base font-bold text-[#17243D] truncate">
-                  Pengaturan Usaha Aktif
+                  Atur Usaha
                 </h1>
                 <span
                   className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${

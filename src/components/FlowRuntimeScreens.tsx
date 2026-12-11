@@ -38,11 +38,26 @@ export function FlowSplashOverlay({
   compactPreview?: boolean;
   onSkip?: () => void;
 }) {
+  const showLogo = splash.showLogo !== false;
+  const showTitle = splash.showTitle !== false;
+  const showSubtitle = splash.showSubtitle !== false;
+  const bgMode = splash.bgMode || (splash.bgImageUrl ? 'image' : 'gradient');
+  const transitionMode = splash.transitionMode || 'auto';
+  const overlayOpacity =
+    typeof splash.bgOverlayOpacity === 'number'
+      ? Math.max(0, Math.min(85, splash.bgOverlayOpacity)) / 100
+      : 0.38;
+
   const bgStyle: React.CSSProperties = {
     backgroundColor: splash.bgColor || '#1F9D97',
-    backgroundImage: splash.bgGradientTo
-      ? `linear-gradient(160deg, ${splash.bgColor || '#1F9D97'} 0%, ${splash.bgGradientTo} 100%)`
-      : undefined,
+    backgroundImage:
+      bgMode === 'image' && splash.bgImageUrl
+        ? `url("${splash.bgImageUrl}")`
+        : bgMode === 'gradient' && splash.bgGradientTo
+        ? `linear-gradient(160deg, ${splash.bgColor || '#1F9D97'} 0%, ${splash.bgGradientTo} 100%)`
+        : undefined,
+    backgroundSize: bgMode === 'image' && splash.bgImageUrl ? 'cover' : undefined,
+    backgroundPosition: bgMode === 'image' && splash.bgImageUrl ? 'center' : undefined,
     color: splash.textColor || '#FFFFFF',
   };
 
@@ -50,52 +65,68 @@ export function FlowSplashOverlay({
     <div
       data-flow-splash="1"
       style={bgStyle}
-      onClick={onSkip}
+      onClick={transitionMode === 'auto' ? onSkip : undefined}
       className={`${
         positionMode === 'fixed' ? 'fixed inset-0 z-[120]' : 'absolute inset-0 z-[70]'
       } flex flex-col items-center justify-between overflow-hidden select-none transition-opacity duration-300 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Subtle decorative radial highlights */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-20 -right-20 w-64 h-64 rounded-full bg-white/12 blur-2xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-24 -left-20 w-72 h-72 rounded-full bg-black/10 blur-2xl"
-      />
+      {/* Image background scrim for readable logo/text */}
+      {bgMode === 'image' && splash.bgImageUrl && (
+        <div
+          aria-hidden="true"
+          style={{ backgroundColor: `rgba(15, 23, 42, ${overlayOpacity})` }}
+          className="pointer-events-none absolute inset-0"
+        />
+      )}
+
+      {/* Subtle decorative radial highlights (non-image modes) */}
+      {!(bgMode === 'image' && splash.bgImageUrl) && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-20 -right-20 w-64 h-64 rounded-full bg-white/12 blur-2xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -left-20 w-72 h-72 rounded-full bg-black/10 blur-2xl"
+          />
+        </>
+      )}
 
       <div className="h-8 shrink-0" />
 
       {/* Center Brand Identity */}
       <div className="relative z-10 flex flex-col items-center text-center px-6 max-w-[320px]">
-        {splash.logoUrl ? (
-          <img
-            src={splash.logoUrl}
-            alt={splash.title}
+        {showLogo &&
+          (splash.logoUrl ? (
+            <img
+              src={splash.logoUrl}
+              alt={splash.title}
+              className={`${
+                compactPreview ? 'w-14 h-14' : 'w-20 h-20'
+              } rounded-2xl object-cover shadow-lg ring-2 ring-white/25 mb-3 bg-white/15`}
+            />
+          ) : (
+            <div
+              className={`${
+                compactPreview ? 'w-12 h-12 text-lg' : 'w-16 h-16 text-2xl'
+              } rounded-2xl bg-white/18 backdrop-blur-xs border border-white/25 flex items-center justify-center font-extrabold tracking-tight shadow-lg mb-3`}
+            >
+              {(splash.title || 'ID').trim().slice(0, 2).toUpperCase()}
+            </div>
+          ))}
+        {showTitle && (
+          <h1
             className={`${
-              compactPreview ? 'w-14 h-14' : 'w-20 h-20'
-            } rounded-2xl object-cover shadow-lg ring-2 ring-white/25 mb-3 bg-white/15`}
-          />
-        ) : (
-          <div
-            className={`${
-              compactPreview ? 'w-12 h-12 text-lg' : 'w-16 h-16 text-2xl'
-            } rounded-2xl bg-white/18 backdrop-blur-xs border border-white/25 flex items-center justify-center font-extrabold tracking-tight shadow-lg mb-3`}
+              compactPreview ? 'text-lg' : 'text-2xl'
+            } font-extrabold tracking-tight leading-tight drop-shadow-xs`}
           >
-            {(splash.title || 'ID').trim().slice(0, 2).toUpperCase()}
-          </div>
+            {splash.title || 'Toko Kami'}
+          </h1>
         )}
-        <h1
-          className={`${
-            compactPreview ? 'text-lg' : 'text-2xl'
-          } font-extrabold tracking-tight leading-tight drop-shadow-xs`}
-        >
-          {splash.title || 'Toko Kami'}
-        </h1>
-        {splash.subtitle && (
+        {showSubtitle && splash.subtitle && (
           <p
             className={`${
               compactPreview ? 'text-[10.5px] mt-1' : 'text-xs mt-1.5'
@@ -105,12 +136,32 @@ export function FlowSplashOverlay({
           </p>
         )}
 
-        {/* Crisp subtle loading indicator */}
-        <div className="mt-4 flex items-center gap-1.5 opacity-85" aria-hidden="true">
-          <span className="w-1.5 h-1.5 rounded-full bg-current animate-bounce [animation-delay:-0.2s]" />
-          <span className="w-1.5 h-1.5 rounded-full bg-current animate-bounce [animation-delay:-0.1s]" />
-          <span className="w-1.5 h-1.5 rounded-full bg-current animate-bounce" />
-        </div>
+        {/* Transition control: Auto Next dots OR explicit Tombol Next */}
+        {transitionMode === 'button' ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSkip?.();
+            }}
+            style={{
+              backgroundColor: splash.nextButtonBg || '#FFFFFF',
+              color: splash.nextButtonTextColor || '#17243D',
+            }}
+            className={`${
+              compactPreview ? 'mt-4 px-5 py-2 text-xs' : 'mt-6 px-7 py-2.5 text-sm'
+            } rounded-full font-bold shadow-lg hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer inline-flex items-center gap-1.5`}
+          >
+            <span>{splash.nextButtonLabel || 'Masuk'}</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        ) : (
+          <div className="mt-4 flex items-center gap-1.5 opacity-85" aria-hidden="true">
+            <span className="w-1.5 h-1.5 rounded-full bg-current animate-bounce [animation-delay:-0.2s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-current animate-bounce [animation-delay:-0.1s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-current animate-bounce" />
+          </div>
+        )}
       </div>
 
       {/* Optional Hero Accent Image at Bottom (Foodgo style) */}
@@ -125,8 +176,8 @@ export function FlowSplashOverlay({
           />
         </div>
       ) : (
-        <div className="pb-6 text-[10px] font-medium opacity-70 tracking-wide">
-          Memuat tampilan terbaik…
+        <div className="pb-6 text-[10px] font-medium opacity-70 tracking-wide relative z-10">
+          {transitionMode === 'button' ? '' : 'Memuat tampilan terbaik…'}
         </div>
       )}
     </div>

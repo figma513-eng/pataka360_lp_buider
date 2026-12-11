@@ -839,7 +839,11 @@ export function FnbHeroSlider({
               ? 1.09
               : peekScale * 0.72
             : peekScale + (1 - peekScale) * smoothFocus;
-          const effectiveScale = baseScale * (imageZoom / 100);
+          const itemZoom =
+            typeof item?.imageZoom === 'number' && Number.isFinite(item.imageZoom)
+              ? Math.max(50, Math.min(250, item.imageZoom))
+              : imageZoom;
+          const effectiveScale = baseScale * (itemZoom / 100);
 
           const tx = detailOpen
             ? isNearestCenter

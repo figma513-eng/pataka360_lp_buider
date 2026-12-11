@@ -83,6 +83,7 @@ import {
   resolveUniversalCartMeta,
 } from '../utils/universalLayerHelpers';
 import { blockHasPopoutVisual, resolveImagePopoutMetrics } from '../utils/popoutHelpers';
+import { getDefaultImageFallbackUri } from '../utils/imageFallback';
 import { ButtonGlyph } from './ButtonIcon';
 import { CleanVideoEmbed } from './CleanVideoEmbed';
 import {
@@ -210,6 +211,9 @@ interface MobileCanvasProps {
   projectId?: string;
   project?: BuilderProject;
   onUpdateFlowConfig?: (updater: (prev: ProjectFlowConfig) => ProjectFlowConfig) => void;
+  onOpenOrderHubTab?: (
+    tab: 'dashboard' | 'produk' | 'catatan_stok' | 'jalur' | 'kapsul' | 'checkout' | 'template_wa'
+  ) => void;
   blocks: BuilderBlock[];
   homeBlocks?: BuilderBlock[];
   pages?: BuilderSubPage[];
@@ -313,6 +317,7 @@ export function MobileCanvas({
   projectId = '',
   project,
   onUpdateFlowConfig,
+  onOpenOrderHubTab,
   blocks,
   homeBlocks,
   pages = [],
@@ -3068,14 +3073,18 @@ export function MobileCanvas({
                   }}
                 >
                   {!block.content.src || brokenImages[block.id] ? (
-                    <div className="flex flex-col items-center justify-center gap-1 p-2 text-slate-400 text-[10px] text-center">
-                      <ImageOff className="w-4 h-4" />
-                    </div>
+                    <img
+                      src={getDefaultImageFallbackUri(block.content.src, false)}
+                      alt={block.content.alt || 'Foto Profil'}
+                      data-fallback-mode="opaque"
+                      className="w-full h-full block object-cover"
+                    />
                   ) : (
                     <img
                       src={block.content.src}
                       alt={block.content.alt || 'Foto Profil'}
                       referrerPolicy="no-referrer"
+                      data-fallback-mode={block.content.imagePngMode ? 'png' : undefined}
                       onError={() => setBrokenImages((prev) => ({ ...prev, [block.id]: true }))}
                       className="w-full h-full block"
                       style={{
@@ -3104,6 +3113,7 @@ export function MobileCanvas({
                   className={`w-full h-full flex items-center justify-center lynk-png-float-wrap${
                     pop.hoverFloat3D ? ' has-float-3d' : ''
                   }`}
+                  data-png-mode="true"
                   style={{
                     overflow: pop.enabled ? 'visible' : 'hidden',
                     borderRadius: pop.enabled ? undefined : `${s.borderRadius}px`,
@@ -3115,15 +3125,18 @@ export function MobileCanvas({
                   }}
                 >
                   {!block.content.src || brokenImages[block.id] ? (
-                    <div className="flex flex-col items-center justify-center gap-1.5 py-6 px-4 text-slate-400 text-xs rounded-xl border border-dashed border-slate-300 bg-slate-50/70">
-                      <ImageOff className="w-5 h-5" />
-                      <span>{block.content.alt || 'Gambar PNG belum dimuat'}</span>
-                    </div>
+                    <img
+                      src={getDefaultImageFallbackUri(block.content.src, true)}
+                      alt={block.content.alt || 'Gambar PNG'}
+                      data-fallback-mode="png"
+                      className="w-full h-full max-h-[160px] block object-contain p-2"
+                    />
                   ) : (
                     <img
                       src={block.content.src}
                       alt={block.content.alt || 'Gambar PNG'}
                       referrerPolicy="no-referrer"
+                      data-fallback-mode="png"
                       onError={() => setBrokenImages((prev) => ({ ...prev, [block.id]: true }))}
                       className="w-full h-full block lynk-png-float-img"
                       style={
@@ -3156,10 +3169,13 @@ export function MobileCanvas({
                 }}
               >
                 {!block.content.src || brokenImages[block.id] ? (
-                  <div className="flex flex-col items-center justify-center gap-1.5 py-6 px-4 text-slate-400 text-xs">
-                    <ImageOff className="w-5 h-5" />
-                    <span>{block.content.alt || 'Gambar belum dimuat'}</span>
-                  </div>
+                  <img
+                    src={getDefaultImageFallbackUri(block.content.src, false)}
+                    alt={block.content.alt || 'Gambar'}
+                    data-fallback-mode="opaque"
+                    className="w-full h-full min-h-[120px] block object-cover"
+                    style={{ borderRadius: `${s.borderRadius}px` }}
+                  />
                 ) : (
                   <img
                     src={block.content.src}
@@ -3635,10 +3651,11 @@ export function MobileCanvas({
                   const ratio = item.imageAspectRatio;
                   const catalogSubId = `catalog_${item.id || itemIdx}`;
 
+                  const rawCatalogZoom = item.imageZoom ?? block.content.imageZoom;
                   const catalogImgZoom =
-                    typeof block.content.imageZoom === 'number' &&
-                    Number.isFinite(block.content.imageZoom)
-                      ? Math.max(50, Math.min(250, block.content.imageZoom))
+                    typeof rawCatalogZoom === 'number' &&
+                    Number.isFinite(rawCatalogZoom)
+                      ? Math.max(50, Math.min(250, rawCatalogZoom))
                       : 100;
 
                   const renderThumb = (
@@ -3838,7 +3855,11 @@ export function MobileCanvas({
                               : 'w-12 h-12 rounded-lg bg-slate-100 shrink-0'
                           )}
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            {badgeEl && <div className="mb-0.5">{badgeEl}</div>}
+                            {badgeEl && (
+                              <div className="mb-0.5" style={{ textAlign: peTypo.promoBadge.textAlign }}>
+                                {badgeEl}
+                              </div>
+                            )}
                             {peVis.title && (
                               <div style={peTypo.title} className="text-xs font-bold leading-snug truncate">
                                 {item.title}
@@ -3894,7 +3915,11 @@ export function MobileCanvas({
                             : 'w-14 h-14 rounded-lg bg-slate-100 shrink-0'
                         )}
                         <div className="min-w-0 flex-1">
-                          {badgeEl && <div className="mb-0.5">{badgeEl}</div>}
+                          {badgeEl && (
+                            <div className="mb-0.5" style={{ textAlign: peTypo.promoBadge.textAlign }}>
+                              {badgeEl}
+                            </div>
+                          )}
                           {peVis.title && (
                             <div style={peTypo.title} className="text-xs font-bold truncate">
                               {item.title}
@@ -5557,6 +5582,7 @@ export function MobileCanvas({
             activeSubPageId={activeSubPageId}
             zoom={zoom}
             onUpdateFlowConfig={onUpdateFlowConfig}
+            onOpenOrderHubTab={onOpenOrderHubTab}
             onOpenPageDesign={(pageId) => {
               onSelectSubPage?.(pageId);
               setActiveDeviceFlowScreen(null);

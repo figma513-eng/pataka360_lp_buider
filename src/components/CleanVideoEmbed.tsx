@@ -762,6 +762,7 @@ export function CleanVideoEmbed({
                 src={activePoster}
                 alt="Sampul video"
                 referrerPolicy="no-referrer"
+                data-skip-image-fallback="true"
                 onError={() => {
                   if (platform === 'youtube') {
                     setThumbLevel((prev) => (prev === 0 ? 1 : 2));

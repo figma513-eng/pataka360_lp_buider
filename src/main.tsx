@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { BuilderProject } from './types/builder';
 import { normalizeProject } from './utils/projectStorage';
 import { resolveProjectFlowConfig, shouldSkipSplashForLiveVisit } from './utils/flowConfig';
+import { installGlobalImageFallback } from './utils/imageFallback';
 import './index.css';
 
 interface LiveHydrationPayload {
@@ -19,6 +20,7 @@ declare global {
 }
 
 if (typeof window !== 'undefined') {
+  installGlobalImageFallback();
   window.gm_authFailure = () => {
     window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
   };

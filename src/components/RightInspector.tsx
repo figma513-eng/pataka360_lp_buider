@@ -80,7 +80,9 @@ interface RightInspectorProps {
   onSaveAsItemTemplate?: (id: string) => void;
   onAddChildToContainer: (containerId: string, type: BlockType) => void;
   onSelectBlock: (id: string | null) => void;
-  onOpenWaCheckoutCenter?: (tab?: 'wa' | 'checkout' | 'jalur' | 'kapsul' | 'terhubung') => void;
+  onOpenWaCheckoutCenter?: (
+    tab?: 'produk' | 'wa' | 'checkout' | 'jalur' | 'kapsul' | 'terhubung' | 'catatan_stok'
+  ) => void;
 }
 
 export function RightInspector({

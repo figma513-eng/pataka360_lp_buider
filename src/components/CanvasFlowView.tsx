@@ -5,13 +5,17 @@ import {
   CheckCircle2,
   ChevronDown,
   CreditCard,
+  Eye,
   GitBranch,
   Home,
   Layers,
+  MessageCircle,
+  Package,
   Pencil,
   Plus,
   ShieldCheck,
   ShoppingBag,
+  ShoppingCart,
   Sliders,
   Smartphone,
   Sparkles,
@@ -22,14 +26,30 @@ import {
   FlowMethodMode,
   FlowPaymentMethodItem,
   FlowScreenId,
+  ProductDetailScreenConfig,
   ProjectFlowConfig,
 } from '../types/builder';
 import {
   FLOW_METHOD_PRESETS,
   applyFlowMethodPreset,
+  resolveProductDetailConfig,
   resolveProjectFlowConfig,
 } from '../utils/flowConfig';
+import {
+  extractOrderableCanvasItems,
+  resolveGlobalCartCheckout,
+} from '../utils/cartCheckoutCenter';
 import { PageRuntimeRenderer } from './PageRuntimeRenderer';
+import { MediaSourceInput, SegmentedControl, ToggleSwitch } from './inspector/InspectorPrimitives';
+
+export type FlowOrderHubTargetTab =
+  | 'dashboard'
+  | 'produk'
+  | 'catatan_stok'
+  | 'jalur'
+  | 'kapsul'
+  | 'checkout'
+  | 'template_wa';
 
 interface CanvasFlowViewProps {
   projectId: string;
@@ -37,6 +57,7 @@ interface CanvasFlowViewProps {
   activeSubPageId: string | null;
   zoom: number;
   onUpdateFlowConfig?: (updater: (prev: ProjectFlowConfig) => ProjectFlowConfig) => void;
+  onOpenOrderHubTab?: (tab: FlowOrderHubTargetTab) => void;
   onOpenPageDesign: (pageId: string | null) => void;
   onInspectScreenInDevice: (
     os: 'ios' | 'android',
@@ -59,9 +80,18 @@ interface FlowCardDescriptor {
   title: string;
   subtitle: string;
   optionalKey?: keyof ProjectFlowConfig['screens'];
-  editableKind: 'page' | 'splash' | 'payment' | 'success' | 'checkout_info';
+  editableKind:
+    | 'page'
+    | 'splash'
+    | 'product_detail'
+    | 'popup'
+    | 'checkout'
+    | 'payment'
+    | 'success';
   badge?: string;
 }
+
+type FlowDrawerKind = 'splash' | 'product_detail' | 'payment' | 'success' | null;
 
 export function CanvasFlowView({
   projectId,
@@ -69,15 +99,32 @@ export function CanvasFlowView({
   activeSubPageId,
   zoom,
   onUpdateFlowConfig,
+  onOpenOrderHubTab,
   onOpenPageDesign,
   onInspectScreenInDevice,
   onAddSubPage,
 }: CanvasFlowViewProps) {
   const flowConfig = useMemo(() => resolveProjectFlowConfig(project), [project]);
+  const productDetailCfg = useMemo(
+    () => resolveProductDetailConfig(flowConfig.productDetail),
+    [flowConfig.productDetail]
+  );
   const pages = project.pages ?? [];
-  const [editingDrawer, setEditingDrawer] = useState<'splash' | 'payment' | 'success' | null>(null);
+  const [editingDrawer, setEditingDrawer] = useState<FlowDrawerKind>(null);
   const [isMethodMenuOpen, setIsMethodMenuOpen] = useState(false);
   const methodMenuRef = useRef<HTMLDivElement>(null);
+
+  const canvasSummary = useMemo(() => {
+    const items = extractOrderableCanvasItems(project);
+    const globalCheckout = resolveGlobalCartCheckout(project);
+    const activeButtons = (globalCheckout.orderButtons ?? []).filter(
+      (b) => b.enabled !== false
+    ).length;
+    return {
+      productCount: items.length,
+      activeButtonCount: activeButtons,
+    };
+  }, [project]);
 
   useEffect(() => {
     if (!isMethodMenuOpen) return;
@@ -93,6 +140,16 @@ export function CanvasFlowView({
   const commitFlow = (updater: (prev: ProjectFlowConfig) => ProjectFlowConfig) => {
     if (!onUpdateFlowConfig) return;
     onUpdateFlowConfig(updater);
+  };
+
+  const updateProductDetail = (patch: Partial<ProductDetailScreenConfig>) => {
+    commitFlow((prev) => ({
+      ...prev,
+      productDetail: {
+        ...resolveProductDetailConfig(prev.productDetail),
+        ...patch,
+      },
+    }));
   };
 
   const handleSelectMethod = (method: FlowMethodMode) => {
@@ -121,16 +178,21 @@ export function CanvasFlowView({
     });
   };
 
-  // Build ordered list of visible live mobile screens (Foodgo-style horizontal pipeline)
+  // Ordered 6-Stage Buyer Journey Pipeline:
+  // 1. Splash -> 2. Beranda (+ optional Sub-Halaman) -> 3. Detail Produk -> 4. Pop-Up -> 5. Checkout -> (optional Bayar) -> 6. Terkirim
   const visibleCards = useMemo<FlowCardDescriptor[]>(() => {
     const list: FlowCardDescriptor[] = [];
 
     if (flowConfig.screens.splash) {
+      const splashSub =
+        flowConfig.splash.transitionMode === 'button'
+          ? `Tombol "${flowConfig.splash.nextButtonLabel || 'Masuk'}"`
+          : `Auto ${(flowConfig.splash.durationMs / 1000).toFixed(1)}d`;
       list.push({
         key: 'splash',
         screenId: 'splash',
-        title: 'Splash Screen',
-        subtitle: `${(flowConfig.splash.durationMs / 1000).toFixed(1)}d · Tutup loading awal`,
+        title: 'Splash',
+        subtitle: splashSub,
         optionalKey: 'splash',
         editableKind: 'splash',
         badge: 'Awal',
@@ -142,7 +204,10 @@ export function CanvasFlowView({
       screenId: 'home',
       subPageId: null,
       title: 'Beranda',
-      subtitle: `${project.blocks.length} komponen aktif`,
+      subtitle:
+        canvasSummary.productCount > 0
+          ? `${canvasSummary.productCount} produk · ${canvasSummary.activeButtonCount} tombol`
+          : `${project.blocks.length} blok`,
       editableKind: 'page',
       badge: 'Utama',
     });
@@ -153,12 +218,24 @@ export function CanvasFlowView({
           key: `subpage_${pg.id}`,
           screenId: 'subpages',
           subPageId: pg.id,
-          title: pg.title || `Sub-Halaman ${idx + 1}`,
-          subtitle: `${pg.blocks.length} komponen`,
+          title: pg.title || `Halaman ${idx + 1}`,
+          subtitle: `${pg.blocks.length} blok`,
           optionalKey: 'subpages',
           editableKind: 'page',
-          badge: 'Halaman',
+          badge: 'Sub',
         });
+      });
+    }
+
+    if (flowConfig.screens.product_detail) {
+      list.push({
+        key: 'product_detail',
+        screenId: 'product_detail',
+        title: 'Detail Produk',
+        subtitle: '1 template universal',
+        optionalKey: 'product_detail',
+        editableKind: 'product_detail',
+        badge: 'Produk',
       });
     }
 
@@ -166,10 +243,10 @@ export function CanvasFlowView({
       list.push({
         key: 'order_popup',
         screenId: 'order_popup',
-        title: 'Pop-Up Pesanan',
-        subtitle: 'Kapsul keranjang melayang',
+        title: 'Pop-Up',
+        subtitle: 'Keranjang melayang',
         optionalKey: 'order_popup',
-        editableKind: 'checkout_info',
+        editableKind: 'popup',
         badge: 'Keranjang',
       });
     }
@@ -178,20 +255,11 @@ export function CanvasFlowView({
       list.push({
         key: 'checkout',
         screenId: 'checkout',
-        title:
-          flowConfig.method === 'wa_courier'
-            ? 'Checkout & Kurir'
-            : flowConfig.method === 'wa_only'
-            ? 'Checkout WA'
-            : 'Checkout',
+        title: flowConfig.method === 'wa_courier' ? 'Checkout Kurir' : 'Checkout',
         subtitle:
-          flowConfig.method === 'wa_courier'
-            ? 'Ringkasan + estimasi ongkir'
-            : flowConfig.screens.payment_confirm && !flowConfig.screens.payment_method
-            ? 'Ringkasan + pilih bayar'
-            : 'Ringkasan pesanan & data',
+          flowConfig.method === 'wa_courier' ? 'Ongkir & data' : 'Ringkasan & form',
         optionalKey: 'checkout',
-        editableKind: 'checkout_info',
+        editableKind: 'checkout',
         badge: 'Order',
       });
     }
@@ -200,8 +268,8 @@ export function CanvasFlowView({
       list.push({
         key: 'payment_method',
         screenId: 'payment_method',
-        title: 'Pilih Metode Bayar',
-        subtitle: `${flowConfig.paymentMethods.filter((m) => m.enabled).length} metode aktif`,
+        title: 'Metode Bayar',
+        subtitle: `${flowConfig.paymentMethods.filter((m) => m.enabled).length} aktif`,
         optionalKey: 'payment_method',
         editableKind: 'payment',
         badge: 'Bayar',
@@ -212,8 +280,8 @@ export function CanvasFlowView({
       list.push({
         key: 'payment_confirm',
         screenId: 'payment_confirm',
-        title: 'Bayar & Konfirmasi',
-        subtitle: 'Auto-Resume aman reload',
+        title: 'Konfirmasi Bayar',
+        subtitle: 'Auto-Resume',
         optionalKey: 'payment_confirm',
         editableKind: 'payment',
         badge: 'Aman',
@@ -224,9 +292,8 @@ export function CanvasFlowView({
       list.push({
         key: 'payment_success',
         screenId: 'payment_success',
-        title:
-          flowConfig.screens.payment_confirm ? 'Pembayaran Berhasil' : 'Pesanan Terkirim',
-        subtitle: 'Konfirmasi akhir + WA',
+        title: 'Terkirim',
+        subtitle: 'Sukses & WA Admin',
         optionalKey: 'payment_success',
         editableKind: 'success',
         badge: 'Selesai',
@@ -234,7 +301,7 @@ export function CanvasFlowView({
     }
 
     return list;
-  }, [flowConfig, pages, project.blocks.length]);
+  }, [flowConfig, pages, project.blocks.length, canvasSummary]);
 
   const activeMethodMeta =
     FLOW_METHOD_PRESETS.find((m) => m.id === flowConfig.method) ?? FLOW_METHOD_PRESETS[0];
@@ -244,12 +311,13 @@ export function CanvasFlowView({
     label: string;
   }> = [
     { key: 'splash', label: 'Splash' },
+    { key: 'product_detail', label: 'Detail Produk' },
     { key: 'subpages', label: 'Sub-Halaman' },
     { key: 'order_popup', label: 'Pop-Up' },
     { key: 'checkout', label: 'Checkout' },
     { key: 'payment_method', label: 'Metode Bayar' },
-    { key: 'payment_confirm', label: 'Bayar & Konfirmasi' },
-    { key: 'payment_success', label: 'Berhasil' },
+    { key: 'payment_confirm', label: 'Konfirmasi' },
+    { key: 'payment_success', label: 'Terkirim' },
   ];
 
   const updatePaymentMethod = (
@@ -264,6 +332,36 @@ export function CanvasFlowView({
     }));
   };
 
+  const handleCardPrimaryAction = (card: FlowCardDescriptor) => {
+    if (card.editableKind === 'page') {
+      onOpenPageDesign(card.subPageId ?? null);
+    } else if (card.editableKind === 'splash') {
+      setEditingDrawer((prev) => (prev === 'splash' ? null : 'splash'));
+    } else if (card.editableKind === 'product_detail') {
+      setEditingDrawer((prev) => (prev === 'product_detail' ? null : 'product_detail'));
+    } else if (card.editableKind === 'popup') {
+      if (onOpenOrderHubTab) {
+        onOpenOrderHubTab('kapsul');
+      } else {
+        onInspectScreenInDevice('ios', card.screenId, card.subPageId);
+      }
+    } else if (card.editableKind === 'checkout') {
+      if (onOpenOrderHubTab) {
+        onOpenOrderHubTab('checkout');
+      } else {
+        onInspectScreenInDevice('ios', card.screenId, card.subPageId);
+      }
+    } else if (card.editableKind === 'payment') {
+      setEditingDrawer((prev) => (prev === 'payment' ? null : 'payment'));
+    } else if (card.editableKind === 'success') {
+      if (onOpenOrderHubTab) {
+        onOpenOrderHubTab('template_wa');
+      } else {
+        setEditingDrawer((prev) => (prev === 'success' ? null : 'success'));
+      }
+    }
+  };
+
   return (
     <div
       data-canvas-flow-view="1"
@@ -275,17 +373,16 @@ export function CanvasFlowView({
         backgroundSize: '20px 20px',
       }}
     >
-      {/* Sticky Compact Flow Control Bar (4 Methods + Modular Screen ON/OFF Toggles) */}
+      {/* Sticky Compact Flow Control Bar (IDEA Style) */}
       <div
         onClick={(e) => e.stopPropagation()}
         className="sticky top-0 left-0 z-20 px-4 py-2.5 bg-white/95 backdrop-blur-sm border-b border-[#DCE5EF] flex flex-col gap-2 pr-16"
       >
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          {/* Dropdown Metode Alur (Default: Pesan di WA) */}
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#17243D] shrink-0">
               <GitBranch className="w-3.5 h-3.5 text-[#00A873]" />
-              <span>Metode Alur :</span>
+              <span>Alur</span>
             </span>
 
             <div ref={methodMenuRef} className="relative">
@@ -316,8 +413,8 @@ export function CanvasFlowView({
               {isMethodMenuOpen && (
                 <div
                   role="listbox"
-                  aria-label="Pilih Metode Alur"
-                  className="absolute left-0 top-full mt-1.5 w-[290px] bg-white border border-slate-200/90 rounded-xl shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 z-40"
+                  aria-label="Pilih Alur"
+                  className="absolute left-0 top-full mt-1.5 w-[280px] bg-white border border-slate-200/90 rounded-xl shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 z-40"
                 >
                   {FLOW_METHOD_PRESETS.map((preset) => {
                     const active = flowConfig.method === preset.id;
@@ -345,7 +442,10 @@ export function CanvasFlowView({
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 text-[10px] leading-snug text-slate-500">
+                          <p
+                            data-guide-desc="true"
+                            className="mt-0.5 text-[10px] leading-snug text-slate-500"
+                          >
                             {preset.description}
                           </p>
                         </div>
@@ -360,8 +460,8 @@ export function CanvasFlowView({
             </div>
           </div>
 
-          {/* Right Quick Actions */}
-          <div className="flex items-center gap-1.5">
+          {/* Right Quick Actions (IDEA Style: 2-word action labels) */}
+          <div className="flex items-center gap-1.5 flex-wrap">
             {onAddSubPage && (
               <button
                 type="button"
@@ -378,7 +478,7 @@ export function CanvasFlowView({
                 className="h-7 px-2.5 rounded-lg bg-[#ECFDF6] hover:bg-[#D5F7EA] border border-[#00C98A]/35 text-[#008F63] text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Sub-Halaman</span>
+                <span>Halaman</span>
               </button>
             )}
             <button
@@ -394,6 +494,22 @@ export function CanvasFlowView({
             >
               <Sparkles className="w-3 h-3 text-[#00C98A]" />
               <span>Atur Splash</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setEditingDrawer((prev) =>
+                  prev === 'product_detail' ? null : 'product_detail'
+                )
+              }
+              className={`h-7 px-2.5 rounded-lg border text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                editingDrawer === 'product_detail'
+                  ? 'bg-[#17243D] border-[#17243D] text-white'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Eye className="w-3 h-3 text-[#00C98A]" />
+              <span>Atur Detail</span>
             </button>
             <button
               type="button"
@@ -415,7 +531,7 @@ export function CanvasFlowView({
         {/* Modular Screen ON/OFF Toggles */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[10px] font-semibold text-slate-500">Layar Aktif:</span>
+            <span className="text-[10px] font-semibold text-slate-500">Layar:</span>
             {screenTogglePills.map((pill) => {
               const isOn = flowConfig.screens[pill.key];
               return (
@@ -441,178 +557,482 @@ export function CanvasFlowView({
               );
             })}
           </div>
-          <div className="text-[10px] text-slate-500 hidden xl:flex items-center gap-1.5">
+          <div
+            data-guide-desc="true"
+            className="text-[10px] text-slate-500 hidden xl:flex items-center gap-1.5"
+          >
             <ShieldCheck className="w-3.5 h-3.5 text-[#00A873]" />
             <span>{activeMethodMeta.description}</span>
           </div>
         </div>
       </div>
 
-      {/* Inline Quick Settings Drawer (Splash / Payment / Success) */}
+      {/* Inline Quick Settings Drawer (Atur Splash / Atur Detail / Atur Bayar / Atur Sukses) */}
       {editingDrawer && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="mx-4 mt-3 bg-white border border-[#DCE5EF] rounded-2xl shadow-md p-3.5 z-20 max-w-[820px]"
+          className="mx-4 mt-3 bg-white border border-[#DCE5EF] rounded-2xl shadow-md p-3.5 z-20 max-w-[880px]"
         >
           <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Sliders className="w-3.5 h-3.5 text-[#00A873]" />
               <span className="text-[11.5px] font-bold text-[#17243D]">
                 {editingDrawer === 'splash'
-                  ? 'Pengaturan Splash Screen (Penutup Loading Awal Live Web)'
+                  ? 'Atur Splash'
+                  : editingDrawer === 'product_detail'
+                  ? 'Atur Detail Produk'
                   : editingDrawer === 'payment'
-                  ? 'Pengaturan Metode Pembayaran & Konfirmasi'
-                  : 'Pengaturan Layar Pesanan Berhasil'}
+                  ? 'Atur Bayar'
+                  : 'Atur Sukses'}
+              </span>
+              <span
+                data-guide-desc="true"
+                className="text-[10px] text-slate-500 font-normal"
+              >
+                {editingDrawer === 'splash'
+                  ? '· Logo, Judul & Tagline, Background, serta Auto Next / Tombol Next'
+                  : editingDrawer === 'product_detail'
+                  ? '· 1 template universal yang otomatis aktif untuk semua produk saat diklik'
+                  : editingDrawer === 'payment'
+                  ? '· Metode transfer, QRIS, COD & konfirmasi pembayaran'
+                  : '· Tampilan konfirmasi setelah pesanan dikirim ke Admin'}
               </span>
             </div>
             <button
               type="button"
               onClick={() => setEditingDrawer(null)}
               className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
-              aria-label="Tutup pengaturan"
+              aria-label="Tutup"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
+          {/* 1. ATUR SPLASH */}
           {editingDrawer === 'splash' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
-              <div>
-                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                  Judul Brand Splash
-                </label>
-                <input
-                  type="text"
-                  value={flowConfig.splash.title}
-                  onChange={(e) =>
-                    commitFlow((prev) => ({
-                      ...prev,
-                      splash: { ...prev.splash, title: e.target.value },
-                    }))
-                  }
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] outline-none focus:border-[#00C98A]"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                  Subjudul Singkat
-                </label>
-                <input
-                  type="text"
-                  value={flowConfig.splash.subtitle}
-                  onChange={(e) =>
-                    commitFlow((prev) => ({
-                      ...prev,
-                      splash: { ...prev.splash, subtitle: e.target.value },
-                    }))
-                  }
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] outline-none focus:border-[#00C98A]"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                  Durasi Tampil ({(flowConfig.splash.durationMs / 1000).toFixed(1)} detik)
-                </label>
-                <input
-                  type="range"
-                  min={600}
-                  max={2600}
-                  step={100}
-                  value={flowConfig.splash.durationMs}
-                  onChange={(e) =>
-                    commitFlow((prev) => ({
-                      ...prev,
-                      splash: { ...prev.splash, durationMs: Number(e.target.value) },
-                    }))
-                  }
-                  className="w-full mt-1.5 cursor-pointer"
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="flex-1">
-                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                    Warna Utama
-                  </label>
-                  <input
-                    type="color"
-                    value={flowConfig.splash.bgColor}
-                    onChange={(e) =>
+            <div className="space-y-3 text-[11px]">
+              {/* Row 1: Toggles Logo, Judul, Tagline */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="px-2.5 py-2 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#17243D]">Logo</span>
+                  <ToggleSwitch
+                    checked={flowConfig.splash.showLogo !== false}
+                    onChange={(next) =>
                       commitFlow((prev) => ({
                         ...prev,
-                        splash: { ...prev.splash, bgColor: e.target.value },
+                        splash: { ...prev.splash, showLogo: next },
                       }))
                     }
-                    className="w-full h-7 rounded cursor-pointer border border-slate-200"
+                    label="Logo Splash"
                   />
                 </div>
-                <div className="flex-1">
-                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                    Gradien Bawah
-                  </label>
-                  <input
-                    type="color"
-                    value={flowConfig.splash.bgGradientTo || '#0F766E'}
-                    onChange={(e) =>
+                <div className="px-2.5 py-2 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#17243D]">Judul</span>
+                  <ToggleSwitch
+                    checked={flowConfig.splash.showTitle !== false}
+                    onChange={(next) =>
                       commitFlow((prev) => ({
                         ...prev,
-                        splash: { ...prev.splash, bgGradientTo: e.target.value },
+                        splash: { ...prev.splash, showTitle: next },
                       }))
                     }
-                    className="w-full h-7 rounded cursor-pointer border border-slate-200"
+                    label="Judul Splash"
+                  />
+                </div>
+                <div className="px-2.5 py-2 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#17243D]">Tagline</span>
+                  <ToggleSwitch
+                    checked={flowConfig.splash.showSubtitle !== false}
+                    onChange={(next) =>
+                      commitFlow((prev) => ({
+                        ...prev,
+                        splash: { ...prev.splash, showSubtitle: next },
+                      }))
+                    }
+                    label="Tagline Splash"
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                  URL Logo (Opsional)
-                </label>
-                <input
-                  type="url"
-                  value={flowConfig.splash.logoUrl || ''}
-                  onChange={(e) =>
-                    commitFlow((prev) => ({
-                      ...prev,
-                      splash: { ...prev.splash, logoUrl: e.target.value },
-                    }))
-                  }
-                  placeholder="https://..."
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] outline-none focus:border-[#00C98A]"
-                />
+
+              {/* Row 2: Logo Upload + Judul + Tagline */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {flowConfig.splash.showLogo !== false && (
+                  <MediaSourceInput
+                    label="Atur Logo"
+                    value={flowConfig.splash.logoUrl || ''}
+                    placeholder="https://..."
+                    onChangeUrl={(nextUrl) =>
+                      commitFlow((prev) => ({
+                        ...prev,
+                        splash: { ...prev.splash, logoUrl: nextUrl },
+                      }))
+                    }
+                    onClear={() =>
+                      commitFlow((prev) => ({
+                        ...prev,
+                        splash: { ...prev.splash, logoUrl: '' },
+                      }))
+                    }
+                  />
+                )}
+                {flowConfig.splash.showTitle !== false && (
+                  <div>
+                    <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                      Judul
+                    </label>
+                    <input
+                      type="text"
+                      value={flowConfig.splash.title}
+                      onChange={(e) =>
+                        commitFlow((prev) => ({
+                          ...prev,
+                          splash: { ...prev.splash, title: e.target.value },
+                        }))
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] outline-none focus:border-[#00C98A]"
+                    />
+                  </div>
+                )}
+                {flowConfig.splash.showSubtitle !== false && (
+                  <div>
+                    <label className="block text-[10.5px] font-semibold text-[#17243D] mb-1">
+                      Tagline
+                    </label>
+                    <input
+                      type="text"
+                      value={flowConfig.splash.subtitle}
+                      onChange={(e) =>
+                        commitFlow((prev) => ({
+                          ...prev,
+                          splash: { ...prev.splash, subtitle: e.target.value },
+                        }))
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] outline-none focus:border-[#00C98A]"
+                    />
+                  </div>
+                )}
               </div>
-              <div className="flex flex-col justify-center gap-1.5">
-                <label className="inline-flex items-center gap-1.5 text-[10.5px] text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={flowConfig.splash.oncePerSession}
-                    onChange={(e) =>
-                      commitFlow((prev) => ({
-                        ...prev,
-                        splash: { ...prev.splash, oncePerSession: e.target.checked },
-                      }))
-                    }
-                  />
-                  <span>Tampil sekali per sesi kunjungan</span>
-                </label>
-                <label className="inline-flex items-center gap-1.5 text-[10.5px] text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={flowConfig.splash.skipWhenTransactionActive}
-                    onChange={(e) =>
-                      commitFlow((prev) => ({
-                        ...prev,
-                        splash: {
-                          ...prev.splash,
-                          skipWhenTransactionActive: e.target.checked,
-                        },
-                      }))
-                    }
-                  />
-                  <span>Lewati otomatis saat pembayaran aktif</span>
-                </label>
+
+              {/* Row 3: Background & Transisi */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                {/* Background */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-bold text-[#17243D]">Background</span>
+                    <div className="w-[180px]">
+                      <SegmentedControl<'gradient' | 'solid' | 'image'>
+                        value={flowConfig.splash.bgMode || 'gradient'}
+                        onChange={(nextMode) =>
+                          commitFlow((prev) => ({
+                            ...prev,
+                            splash: { ...prev.splash, bgMode: nextMode },
+                          }))
+                        }
+                        options={[
+                          { id: 'gradient', label: 'Gradien' },
+                          { id: 'solid', label: 'Solid' },
+                          { id: 'image', label: 'Gambar' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+
+                  {flowConfig.splash.bgMode === 'image' ? (
+                    <div className="space-y-2">
+                      <MediaSourceInput
+                        label="Atur Background"
+                        value={flowConfig.splash.bgImageUrl || ''}
+                        placeholder="https://..."
+                        onChangeUrl={(nextUrl) =>
+                          commitFlow((prev) => ({
+                            ...prev,
+                            splash: { ...prev.splash, bgImageUrl: nextUrl },
+                          }))
+                        }
+                        onClear={() =>
+                          commitFlow((prev) => ({
+                            ...prev,
+                            splash: { ...prev.splash, bgImageUrl: '' },
+                          }))
+                        }
+                      />
+                      <div className="flex items-center justify-between gap-2 text-[10px]">
+                        <span className="font-semibold text-slate-600">
+                          Gelap Overlay ({flowConfig.splash.bgOverlayOpacity ?? 38}%)
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={80}
+                          step={5}
+                          value={flowConfig.splash.bgOverlayOpacity ?? 38}
+                          onChange={(e) =>
+                            commitFlow((prev) => ({
+                              ...prev,
+                              splash: {
+                                ...prev.splash,
+                                bgOverlayOpacity: Number(e.target.value),
+                              },
+                            }))
+                          }
+                          className="w-32 cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1">
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                          Warna Utama
+                        </label>
+                        <input
+                          type="color"
+                          value={flowConfig.splash.bgColor}
+                          onChange={(e) =>
+                            commitFlow((prev) => ({
+                              ...prev,
+                              splash: { ...prev.splash, bgColor: e.target.value },
+                            }))
+                          }
+                          className="w-full h-7 rounded cursor-pointer border border-slate-200"
+                        />
+                      </div>
+                      {(flowConfig.splash.bgMode || 'gradient') === 'gradient' && (
+                        <div className="flex-1">
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                            Gradien
+                          </label>
+                          <input
+                            type="color"
+                            value={flowConfig.splash.bgGradientTo || '#0F766E'}
+                            onChange={(e) =>
+                              commitFlow((prev) => ({
+                                ...prev,
+                                splash: { ...prev.splash, bgGradientTo: e.target.value },
+                              }))
+                            }
+                            className="w-full h-7 rounded cursor-pointer border border-slate-200"
+                          />
+                        </div>
+                      )}
+                      <div className="flex-1">
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                          Teks
+                        </label>
+                        <input
+                          type="color"
+                          value={flowConfig.splash.textColor || '#FFFFFF'}
+                          onChange={(e) =>
+                            commitFlow((prev) => ({
+                              ...prev,
+                              splash: { ...prev.splash, textColor: e.target.value },
+                            }))
+                          }
+                          className="w-full h-7 rounded cursor-pointer border border-slate-200"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Transisi: Auto Next vs Tombol Next */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-bold text-[#17243D]">Transisi</span>
+                    <div className="w-[180px]">
+                      <SegmentedControl<'auto' | 'button'>
+                        value={flowConfig.splash.transitionMode || 'auto'}
+                        onChange={(nextMode) =>
+                          commitFlow((prev) => ({
+                            ...prev,
+                            splash: { ...prev.splash, transitionMode: nextMode },
+                          }))
+                        }
+                        options={[
+                          { id: 'auto', label: 'Auto Next' },
+                          { id: 'button', label: 'Tombol Next' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+
+                  {(flowConfig.splash.transitionMode || 'auto') === 'button' ? (
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="col-span-3 sm:col-span-1">
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                          Teks Tombol
+                        </label>
+                        <input
+                          type="text"
+                          value={flowConfig.splash.nextButtonLabel || 'Masuk'}
+                          onChange={(e) =>
+                            commitFlow((prev) => ({
+                              ...prev,
+                              splash: { ...prev.splash, nextButtonLabel: e.target.value },
+                            }))
+                          }
+                          className="w-full px-2 py-1 rounded-lg border border-slate-200 text-[11px] outline-none focus:border-[#00C98A]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                          Warna Tombol
+                        </label>
+                        <input
+                          type="color"
+                          value={flowConfig.splash.nextButtonBg || '#FFFFFF'}
+                          onChange={(e) =>
+                            commitFlow((prev) => ({
+                              ...prev,
+                              splash: { ...prev.splash, nextButtonBg: e.target.value },
+                            }))
+                          }
+                          className="w-full h-7 rounded cursor-pointer border border-slate-200"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                          Warna Teks
+                        </label>
+                        <input
+                          type="color"
+                          value={flowConfig.splash.nextButtonTextColor || '#17243D'}
+                          onChange={(e) =>
+                            commitFlow((prev) => ({
+                              ...prev,
+                              splash: {
+                                ...prev.splash,
+                                nextButtonTextColor: e.target.value,
+                              },
+                            }))
+                          }
+                          className="w-full h-7 rounded cursor-pointer border border-slate-200"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                        Durasi ({(flowConfig.splash.durationMs / 1000).toFixed(1)} detik)
+                      </label>
+                      <input
+                        type="range"
+                        min={600}
+                        max={3500}
+                        step={100}
+                        value={flowConfig.splash.durationMs}
+                        onChange={(e) =>
+                          commitFlow((prev) => ({
+                            ...prev,
+                            splash: { ...prev.splash, durationMs: Number(e.target.value) },
+                          }))
+                        }
+                        className="w-full cursor-pointer"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex items-center flex-wrap gap-3 pt-0.5 text-[10px] text-slate-600">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={flowConfig.splash.oncePerSession}
+                        onChange={(e) =>
+                          commitFlow((prev) => ({
+                            ...prev,
+                            splash: { ...prev.splash, oncePerSession: e.target.checked },
+                          }))
+                        }
+                      />
+                      <span>Sekali per sesi</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={flowConfig.splash.skipWhenTransactionActive}
+                        onChange={(e) =>
+                          commitFlow((prev) => ({
+                            ...prev,
+                            splash: {
+                              ...prev.splash,
+                              skipWhenTransactionActive: e.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>Lewati saat bayar</span>
+                    </label>
+                  </div>
+                </div>
               </div>
             </div>
           )}
 
+          {/* 2. ATUR DETAIL PRODUK (1 TEMPLATE UNIVERSAL) */}
+          {editingDrawer === 'product_detail' && (
+            <div className="space-y-3 text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(
+                  [
+                    ['showGallery', 'Galeri Foto'],
+                    ['showBadge', 'Badge Promo'],
+                    ['showCategory', 'Kategori'],
+                    ['showPriceStrike', 'Harga Coret'],
+                    ['showDescription', 'Deskripsi'],
+                    ['showVariants', 'Varian'],
+                    ['showStock', 'Stok'],
+                    ['showShipping', 'Pengiriman'],
+                    ['showRating', 'Rating'],
+                    ['showQty', 'Input Qty'],
+                    ['showWishlist', 'Wishlist'],
+                  ] as Array<[keyof ProductDetailScreenConfig, string]>
+                ).map(([fieldKey, fieldLabel]) => (
+                  <div
+                    key={fieldKey}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-between gap-2"
+                  >
+                    <span className="font-semibold text-[#17243D] truncate">{fieldLabel}</span>
+                    <ToggleSwitch
+                      checked={Boolean(productDetailCfg[fieldKey])}
+                      onChange={(next) => updateProductDetail({ [fieldKey]: next })}
+                      label={fieldLabel}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                    Rasio Foto
+                  </label>
+                  <SegmentedControl<'4/3' | '1/1' | '16/10'>
+                    value={productDetailCfg.photoAspect}
+                    onChange={(nextAspect) => updateProductDetail({ photoAspect: nextAspect })}
+                    options={[
+                      { id: '4/3', label: '4:3' },
+                      { id: '1/1', label: '1:1' },
+                      { id: '16/10', label: '16:10' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                    Teks Tombol Utama
+                  </label>
+                  <input
+                    type="text"
+                    value={productDetailCfg.ctaLabel}
+                    onChange={(e) => updateProductDetail({ ctaLabel: e.target.value })}
+                    placeholder="Tambah ke Keranjang"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] outline-none focus:border-[#00C98A]"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3. ATUR BAYAR */}
           {editingDrawer === 'payment' && (
             <div className="space-y-2.5 text-[11px]">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -642,7 +1062,7 @@ export function CanvasFlowView({
                       onChange={(e) =>
                         updatePaymentMethod(method.id, { bankOrProvider: e.target.value })
                       }
-                      placeholder="Nama Bank / Penyedia (mis. BCA)"
+                      placeholder="Bank / Penyedia"
                       className="w-full px-2 py-1 rounded-md border border-slate-200 text-[10.5px]"
                     />
                     {method.type === 'qris' ? (
@@ -652,7 +1072,7 @@ export function CanvasFlowView({
                         onChange={(e) =>
                           updatePaymentMethod(method.id, { qrisImageUrl: e.target.value })
                         }
-                        placeholder="URL Gambar QRIS (opsional)"
+                        placeholder="URL QRIS"
                         className="w-full px-2 py-1 rounded-md border border-slate-200 text-[10.5px]"
                       />
                     ) : method.type !== 'cod' ? (
@@ -663,7 +1083,7 @@ export function CanvasFlowView({
                           onChange={(e) =>
                             updatePaymentMethod(method.id, { accountNumber: e.target.value })
                           }
-                          placeholder="Nomor Rekening / No. e-Wallet"
+                          placeholder="No. Rekening"
                           className="w-full px-2 py-1 rounded-md border border-slate-200 text-[10.5px] font-mono"
                         />
                         <input
@@ -683,11 +1103,12 @@ export function CanvasFlowView({
             </div>
           )}
 
+          {/* 4. ATUR SUKSES */}
           {editingDrawer === 'success' && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
               <div>
                 <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                  Judul Berhasil
+                  Judul
                 </label>
                 <input
                   type="text"
@@ -700,7 +1121,7 @@ export function CanvasFlowView({
               </div>
               <div>
                 <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                  Pesan Konfirmasi
+                  Pesan
                 </label>
                 <input
                   type="text"
@@ -729,7 +1150,7 @@ export function CanvasFlowView({
         </div>
       )}
 
-      {/* Horizontal Foodgo-Style Live Multi-Screen Pipeline */}
+      {/* Horizontal 6-Stage Live Multi-Screen Pipeline */}
       <div className="flex-1 px-6 py-7 pr-20 overflow-visible">
         <div
           style={{
@@ -763,10 +1184,10 @@ export function CanvasFlowView({
                         {index + 1}
                       </span>
                       <div className="min-w-0">
-                        <div className="text-[11px] font-bold text-[#17243D] truncate max-w-[140px]">
+                        <div className="text-[11px] font-bold text-[#17243D] truncate max-w-[138px]">
                           {card.title}
                         </div>
-                        <div className="text-[9.5px] text-slate-500 truncate max-w-[140px]">
+                        <div className="text-[9.5px] text-slate-500 truncate max-w-[138px]">
                           {card.subtitle}
                         </div>
                       </div>
@@ -778,21 +1199,11 @@ export function CanvasFlowView({
                     )}
                   </div>
 
-                  {/* Live Scaled Mobile Screen Frame (Clean Foodgo Style) */}
+                  {/* Live Scaled Mobile Screen Frame */}
                   <div
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (card.editableKind === 'page') {
-                        onOpenPageDesign(card.subPageId ?? null);
-                      } else if (card.editableKind === 'splash') {
-                        setEditingDrawer('splash');
-                      } else if (card.editableKind === 'payment') {
-                        setEditingDrawer('payment');
-                      } else if (card.editableKind === 'success') {
-                        setEditingDrawer('success');
-                      } else {
-                        onInspectScreenInDevice('ios', card.screenId, card.subPageId);
-                      }
+                      handleCardPrimaryAction(card);
                     }}
                     style={{
                       width: `${MINI_FRAME_W}px`,
@@ -804,7 +1215,6 @@ export function CanvasFlowView({
                         : 'border-white hover:border-[#00C98A]/65 hover:-translate-y-0.5'
                     }`}
                   >
-                    {/* Scaled live PageRuntimeRenderer */}
                     <div
                       style={{
                         width: `${MINI_RENDER_W}px`,
@@ -846,57 +1256,88 @@ export function CanvasFlowView({
                       />
                     </div>
 
-                    {/* Subtle hover overlay indicator */}
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-slate-900/20 to-transparent opacity-0 group-hover/flowcard:opacity-100 transition-opacity" />
                   </div>
 
-                  {/* Quick Connected Actions Bar: Edit | iOS | Android */}
+                  {/* Connected Quick Actions Bar (Direct jump to Desain / Pusat Pesanan / Drawer + iOS / Andro) */}
                   <div
                     onClick={(e) => e.stopPropagation()}
                     className="w-full flex items-center justify-between gap-1 px-0.5"
                   >
                     <button
                       type="button"
-                      onClick={() => {
-                        if (card.editableKind === 'page') {
-                          onOpenPageDesign(card.subPageId ?? null);
-                        } else if (card.editableKind === 'splash') {
-                          setEditingDrawer('splash');
-                        } else if (card.editableKind === 'payment') {
-                          setEditingDrawer('payment');
-                        } else if (card.editableKind === 'success') {
-                          setEditingDrawer('success');
-                        } else {
-                          onInspectScreenInDevice('ios', card.screenId, card.subPageId);
-                        }
-                      }}
-                      className="flex-1 h-7 px-2 rounded-lg bg-white hover:bg-[#ECFDF6] border border-slate-200 hover:border-[#00C98A]/60 text-[#17243D] hover:text-[#008F63] text-[10px] font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      onClick={() => handleCardPrimaryAction(card)}
+                      className="flex-1 h-7 px-2 rounded-lg bg-white hover:bg-[#ECFDF6] border border-slate-200 hover:border-[#00C98A]/60 text-[#17243D] hover:text-[#008F63] text-[10px] font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer truncate"
                     >
                       {card.editableKind === 'page' ? (
                         <>
-                          <Home className="w-3 h-3" />
+                          <Home className="w-3 h-3 shrink-0" />
                           <span>Desain</span>
                         </>
-                      ) : card.editableKind === 'checkout_info' ? (
+                      ) : card.editableKind === 'splash' ? (
                         <>
-                          <ShoppingBag className="w-3 h-3" />
-                          <span>Uji Alur</span>
+                          <Sparkles className="w-3 h-3 shrink-0" />
+                          <span>Atur Splash</span>
+                        </>
+                      ) : card.editableKind === 'product_detail' ? (
+                        <>
+                          <Eye className="w-3 h-3 shrink-0" />
+                          <span>Atur Detail</span>
+                        </>
+                      ) : card.editableKind === 'popup' ? (
+                        <>
+                          <ShoppingBag className="w-3 h-3 shrink-0" />
+                          <span>Atur Pop-Up</span>
+                        </>
+                      ) : card.editableKind === 'checkout' ? (
+                        <>
+                          <ShoppingCart className="w-3 h-3 shrink-0" />
+                          <span>Atur Checkout</span>
+                        </>
+                      ) : card.editableKind === 'success' ? (
+                        <>
+                          <MessageCircle className="w-3 h-3 shrink-0" />
+                          <span>Atur WA</span>
                         </>
                       ) : (
                         <>
-                          <Pencil className="w-3 h-3" />
-                          <span>Atur</span>
+                          <Pencil className="w-3 h-3 shrink-0" />
+                          <span>Atur Bayar</span>
                         </>
                       )}
                     </button>
+
+                    {card.editableKind === 'page' && card.screenId === 'home' && onOpenOrderHubTab && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenOrderHubTab('produk')}
+                        title="Atur Produk di Pusat Pesanan"
+                        className="h-7 px-2 rounded-lg bg-white hover:bg-[#ECFDF6] border border-slate-200 hover:border-[#00C98A]/60 text-slate-700 hover:text-[#008F63] text-[10px] font-semibold inline-flex items-center justify-center cursor-pointer transition-colors"
+                      >
+                        <Package className="w-3 h-3" />
+                      </button>
+                    )}
+
+                    {card.editableKind === 'success' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingDrawer((prev) => (prev === 'success' ? null : 'success'))
+                        }
+                        title="Atur teks layar sukses"
+                        className="h-7 px-2 rounded-lg bg-white hover:bg-[#ECFDF6] border border-slate-200 hover:border-[#00C98A]/60 text-slate-700 hover:text-[#008F63] text-[10px] font-semibold inline-flex items-center justify-center cursor-pointer transition-colors"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                    )}
 
                     <button
                       type="button"
                       onClick={() =>
                         onInspectScreenInDevice('ios', card.screenId, card.subPageId)
                       }
-                      title={`Lihat ${card.title} di mode iOS`}
-                      className="h-7 px-2 rounded-lg bg-white hover:bg-slate-900 border border-slate-200 hover:border-slate-900 text-slate-700 hover:text-white text-[10px] font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      title={`Uji ${card.title} (iOS)`}
+                      className="h-7 px-1.5 rounded-lg bg-white hover:bg-slate-900 border border-slate-200 hover:border-slate-900 text-slate-700 hover:text-white text-[10px] font-semibold inline-flex items-center justify-center gap-0.5 transition-colors cursor-pointer"
                     >
                       <Smartphone className="w-3 h-3" />
                       <span>iOS</span>
@@ -907,8 +1348,8 @@ export function CanvasFlowView({
                       onClick={() =>
                         onInspectScreenInDevice('android', card.screenId, card.subPageId)
                       }
-                      title={`Lihat ${card.title} di mode Android`}
-                      className="h-7 px-2 rounded-lg bg-white hover:bg-emerald-600 border border-slate-200 hover:border-emerald-600 text-slate-700 hover:text-white text-[10px] font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      title={`Uji ${card.title} (Android)`}
+                      className="h-7 px-1.5 rounded-lg bg-white hover:bg-emerald-600 border border-slate-200 hover:border-emerald-600 text-slate-700 hover:text-white text-[10px] font-semibold inline-flex items-center justify-center transition-colors cursor-pointer"
                     >
                       <span>Andro</span>
                     </button>
@@ -918,7 +1359,7 @@ export function CanvasFlowView({
             );
           })}
 
-          {/* Trailing "+ Tambah Sub-Halaman" Ghost Card */}
+          {/* Trailing "+ Halaman" Ghost Card */}
           {onAddSubPage && (
             <div className="flex flex-col items-center justify-center self-center pl-2 shrink-0">
               <button
@@ -935,15 +1376,15 @@ export function CanvasFlowView({
                   const createdId = onAddSubPage();
                   if (createdId) onOpenPageDesign(createdId);
                 }}
-                style={{ width: '150px', height: `${MINI_FRAME_H}px` }}
+                style={{ width: '142px', height: `${MINI_FRAME_H}px` }}
                 className="mt-8 rounded-[24px] border-2 border-dashed border-slate-300 hover:border-[#00C98A] bg-white/60 hover:bg-[#ECFDF6]/60 flex flex-col items-center justify-center gap-2 text-slate-500 hover:text-[#008F63] transition-all cursor-pointer px-4 text-center"
               >
                 <span className="w-10 h-10 rounded-full bg-white shadow-xs border border-slate-200 flex items-center justify-center">
                   <Plus className="w-5 h-5" />
                 </span>
-                <span className="text-[11px] font-bold">Tambah Sub-Halaman</span>
-                <span className="text-[9.5px] opacity-75">
-                  Opsional · bisa ON/OFF kapan saja
+                <span className="text-[11px] font-bold">Tambah Halaman</span>
+                <span data-guide-desc="true" className="text-[9.5px] opacity-75">
+                  Opsional · bisa ON/OFF
                 </span>
               </button>
             </div>
@@ -951,17 +1392,16 @@ export function CanvasFlowView({
         </div>
       </div>
 
-      {/* Bottom Subtle Status Hint */}
+      {/* Bottom Compact Status Bar */}
       <div className="px-5 py-2 border-t border-[#DCE5EF] bg-white/80 flex items-center justify-between gap-2 text-[10px] text-slate-500">
         <span className="inline-flex items-center gap-1.5">
           <Layers className="w-3.5 h-3.5 text-[#00A873]" />
-          <span>
-            {visibleCards.length} layar aktif dalam alur · Terkoneksi langsung ke iOS, Android &amp; Live Web
-          </span>
+          <span>{visibleCards.length} layar aktif</span>
+          <span data-guide-desc="true">· Terhubung ke Desain, Pusat Pesanan &amp; Preview</span>
         </span>
         <span className="inline-flex items-center gap-1 text-[#008F63] font-semibold">
           <CheckCircle2 className="w-3 h-3" />
-          <span>Auto-Resume Transaksi Aktif</span>
+          <span>Auto-Resume Aktif</span>
         </span>
       </div>
     </div>

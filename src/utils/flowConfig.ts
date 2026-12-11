@@ -1,10 +1,11 @@
-import {
+import type {
   BuilderProject,
   FlowMethodMode,
   FlowPaymentMethodItem,
+  ProductDetailScreenConfig,
   ProjectFlowConfig,
   SplashScreenConfig,
-} from '../types/builder';
+} from '../types/builder.ts';
 
 export interface FlowMethodMeta {
   id: FlowMethodMode;
@@ -22,6 +23,7 @@ export const FLOW_METHOD_PRESETS: FlowMethodMeta[] = [
     description: 'Alur ringkas: pilih produk lalu langsung kirim pesanan ke WhatsApp Admin.',
     defaultScreens: {
       splash: false,
+      product_detail: true,
       subpages: false,
       order_popup: true,
       checkout: true,
@@ -32,11 +34,12 @@ export const FLOW_METHOD_PRESETS: FlowMethodMeta[] = [
   },
   {
     id: 'wa_courier',
-    shortLabel: 'Pesan WA & Estimasi Kurir',
+    shortLabel: 'Pesan WA & Kurir',
     title: 'Pesan WA & Estimasi Kurir',
     description: 'Cocok untuk toko lokal/kuliner dengan hitung jarak Maps, ongkir kurir, lalu kirim WA.',
     defaultScreens: {
       splash: false,
+      product_detail: true,
       subpages: true,
       order_popup: true,
       checkout: true,
@@ -47,11 +50,12 @@ export const FLOW_METHOD_PRESETS: FlowMethodMeta[] = [
   },
   {
     id: 'app_payment',
-    shortLabel: 'Pesan & Bayar di App',
+    shortLabel: 'Pesan & Bayar App',
     title: 'Pesan & Bayar di App',
-    description: 'Pengalaman penuh ala aplikasi: Checkout, Transfer/QRIS + Konfirmasi, dan layar Sukses.',
+    description: 'Pengalaman penuh ala aplikasi: Splash, Detail Produk, Checkout, Bayar, dan Sukses.',
     defaultScreens: {
       splash: true,
+      product_detail: true,
       subpages: true,
       order_popup: true,
       checkout: true,
@@ -67,6 +71,7 @@ export const FLOW_METHOD_PRESETS: FlowMethodMeta[] = [
     description: 'Nyalakan atau matikan layar apa saja sesuai kebutuhan usaha, termasuk pisah Metode Bayar.',
     defaultScreens: {
       splash: true,
+      product_detail: true,
       subpages: true,
       order_popup: true,
       checkout: true,
@@ -108,6 +113,42 @@ export const DEFAULT_FLOW_PAYMENT_METHODS: FlowPaymentMethodItem[] = [
   },
 ];
 
+export const DEFAULT_PRODUCT_DETAIL_CONFIG: Required<ProductDetailScreenConfig> = {
+  showGallery: true,
+  showBadge: true,
+  showCategory: true,
+  showPriceStrike: true,
+  showDescription: true,
+  showVariants: true,
+  showStock: true,
+  showShipping: true,
+  showRating: true,
+  showQty: true,
+  showWishlist: true,
+  ctaLabel: 'Tambah ke Keranjang',
+  photoAspect: '4/3',
+};
+
+export function resolveProductDetailConfig(
+  raw?: ProductDetailScreenConfig
+): Required<ProductDetailScreenConfig> {
+  return {
+    showGallery: raw?.showGallery ?? DEFAULT_PRODUCT_DETAIL_CONFIG.showGallery,
+    showBadge: raw?.showBadge ?? DEFAULT_PRODUCT_DETAIL_CONFIG.showBadge,
+    showCategory: raw?.showCategory ?? DEFAULT_PRODUCT_DETAIL_CONFIG.showCategory,
+    showPriceStrike: raw?.showPriceStrike ?? DEFAULT_PRODUCT_DETAIL_CONFIG.showPriceStrike,
+    showDescription: raw?.showDescription ?? DEFAULT_PRODUCT_DETAIL_CONFIG.showDescription,
+    showVariants: raw?.showVariants ?? DEFAULT_PRODUCT_DETAIL_CONFIG.showVariants,
+    showStock: raw?.showStock ?? DEFAULT_PRODUCT_DETAIL_CONFIG.showStock,
+    showShipping: raw?.showShipping ?? DEFAULT_PRODUCT_DETAIL_CONFIG.showShipping,
+    showRating: raw?.showRating ?? DEFAULT_PRODUCT_DETAIL_CONFIG.showRating,
+    showQty: raw?.showQty ?? DEFAULT_PRODUCT_DETAIL_CONFIG.showQty,
+    showWishlist: raw?.showWishlist ?? DEFAULT_PRODUCT_DETAIL_CONFIG.showWishlist,
+    ctaLabel: raw?.ctaLabel?.trim() || DEFAULT_PRODUCT_DETAIL_CONFIG.ctaLabel,
+    photoAspect: raw?.photoAspect || DEFAULT_PRODUCT_DETAIL_CONFIG.photoAspect,
+  };
+}
+
 export function resolveProjectFlowConfig(project: BuilderProject): ProjectFlowConfig {
   const raw = project.flowConfig;
   const accent = project.theme?.accentColor || '#1F9D97';
@@ -120,23 +161,37 @@ export function resolveProjectFlowConfig(project: BuilderProject): ProjectFlowCo
 
   const defaultSplash: SplashScreenConfig = {
     enabled: raw?.splash?.enabled ?? raw?.screens?.splash ?? preset.defaultScreens.splash,
+    showLogo: raw?.splash?.showLogo ?? true,
+    showTitle: raw?.splash?.showTitle ?? true,
+    showSubtitle: raw?.splash?.showSubtitle ?? true,
     title: raw?.splash?.title?.trim() ? raw.splash.title : project.title || 'Toko Kami',
     subtitle: raw?.splash?.subtitle ?? 'Menyiapkan katalog terbaik untuk Anda...',
+    bgMode: raw?.splash?.bgMode ?? (raw?.splash?.bgImageUrl ? 'image' : 'gradient'),
     bgColor: raw?.splash?.bgColor || accent,
     bgGradientTo: raw?.splash?.bgGradientTo || '#0F766E',
+    bgImageUrl: raw?.splash?.bgImageUrl || '',
+    bgOverlayOpacity:
+      typeof raw?.splash?.bgOverlayOpacity === 'number'
+        ? Math.max(0, Math.min(85, Math.round(raw.splash.bgOverlayOpacity)))
+        : 38,
     textColor: raw?.splash?.textColor || '#FFFFFF',
     logoUrl: raw?.splash?.logoUrl || '',
     heroImageUrl: raw?.splash?.heroImageUrl || '',
+    transitionMode: raw?.splash?.transitionMode ?? 'auto',
+    nextButtonLabel: raw?.splash?.nextButtonLabel?.trim() || 'Masuk',
+    nextButtonBg: raw?.splash?.nextButtonBg || '#FFFFFF',
+    nextButtonTextColor: raw?.splash?.nextButtonTextColor || '#17243D',
     durationMs:
       typeof raw?.splash?.durationMs === 'number'
-        ? Math.max(500, Math.min(3500, Math.round(raw.splash.durationMs)))
-        : 1100,
+        ? Math.max(500, Math.min(4000, Math.round(raw.splash.durationMs)))
+        : 1200,
     oncePerSession: raw?.splash?.oncePerSession ?? true,
     skipWhenTransactionActive: raw?.splash?.skipWhenTransactionActive ?? true,
   };
 
   const screens: ProjectFlowConfig['screens'] = {
     splash: raw?.screens?.splash ?? defaultSplash.enabled,
+    product_detail: raw?.screens?.product_detail ?? preset.defaultScreens.product_detail,
     subpages: raw?.screens?.subpages ?? (hasSubPages ? true : preset.defaultScreens.subpages),
     order_popup: raw?.screens?.order_popup ?? preset.defaultScreens.order_popup,
     checkout: raw?.screens?.checkout ?? preset.defaultScreens.checkout,
@@ -152,6 +207,7 @@ export function resolveProjectFlowConfig(project: BuilderProject): ProjectFlowCo
       ...defaultSplash,
       enabled: screens.splash,
     },
+    productDetail: resolveProductDetailConfig(raw?.productDetail),
     paymentMethods:
       Array.isArray(raw?.paymentMethods) && raw.paymentMethods.length > 0
         ? raw.paymentMethods
@@ -186,6 +242,7 @@ export function applyFlowMethodPreset(
       ...preset.defaultScreens,
       // Keep user's explicit splash toggle if already customized unless switching to app_payment
       splash: method === 'app_payment' ? true : current.screens.splash,
+      product_detail: current.screens.product_detail,
     },
     splash: {
       ...current.splash,

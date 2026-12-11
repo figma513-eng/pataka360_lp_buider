@@ -816,7 +816,11 @@ export function CulinarySpinSlider({
           const smoothFocus = smoothstep(focus);
 
           const baseScale = 0.68 + 0.32 * smoothFocus;
-          const effScale = baseScale * (imageZoom / 100);
+          const itemZoom =
+            typeof item?.imageZoom === 'number' && Number.isFinite(item.imageZoom)
+              ? Math.max(50, Math.min(250, item.imageZoom))
+              : imageZoom;
+          const effScale = baseScale * (itemZoom / 100);
           const tx = rel * slotSpacingPx;
           // Arc downward as plates spin off-stage, matching Video 1
           const ty = Math.pow(Math.min(1.4, absRel), 1.35) * 46;

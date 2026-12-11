@@ -189,13 +189,26 @@ export function ProductMetaSupplement({
   isWishlisted = false,
   onToggleWishlist,
 }: ProductMetaSupplementProps) {
-  const effectiveAlign = align ?? typo.align ?? 'left';
-  const justifyCls =
-    effectiveAlign === 'center'
+  const effectiveAlign: 'left' | 'center' | 'right' = align ?? typo.align ?? 'left';
+  const toAlign = (
+    slotAlign: React.CSSProperties['textAlign'] | undefined
+  ): 'left' | 'center' | 'right' => {
+    if (slotAlign === 'left' || slotAlign === 'center' || slotAlign === 'right') {
+      return slotAlign;
+    }
+    return effectiveAlign;
+  };
+  const justifyFor = (a: 'left' | 'center' | 'right') =>
+    a === 'center'
       ? 'justify-center text-center'
-      : effectiveAlign === 'right'
+      : a === 'right'
       ? 'justify-end text-right'
       : 'justify-start text-left';
+
+  const catAlign = toAlign(typo.category.textAlign);
+  const promoAlign = toAlign(typo.promoBadge.textAlign);
+  const compareAlign = toAlign(typo.comparePrice.textAlign);
+  const metaAlign = toAlign(typo.meta.textAlign);
 
   const showCategory = !skip.category && vis.category && Boolean(data.category);
   const showPromoInline = !skip.promoBadge && vis.promoBadge && Boolean(data.promoBadge);
@@ -234,36 +247,61 @@ export function ProductMetaSupplement({
       style={typo.container}
       className={`flex flex-col ${compact ? 'gap-1' : 'gap-1.5'} w-full`}
     >
-      {(showCategory || showPromoInline) && (
-        <div className={`flex flex-wrap items-center gap-1.5 ${justifyCls}`}>
-          {showCategory && (
-            <span
-              style={typo.category}
-              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                darkSurface ? 'bg-white/15 text-white/90' : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {data.category}
-            </span>
-          )}
-          {showPromoInline && (
-            <span
-              style={{
-                backgroundColor: '#EF4444',
-                color: '#FFFFFF',
-                ...typo.promoBadge,
-              }}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold"
-            >
-              <Tag className="w-2.5 h-2.5 shrink-0" />
-              <span>{data.promoBadge}</span>
-            </span>
-          )}
+      {showCategory && showPromoInline && catAlign === promoAlign && (
+        <div className={`flex flex-wrap items-center gap-1.5 ${justifyFor(catAlign)}`}>
+          <span
+            style={typo.category}
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${
+              darkSurface ? 'bg-white/15 text-white/90' : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {data.category}
+          </span>
+          <span
+            style={{
+              backgroundColor: '#EF4444',
+              color: '#FFFFFF',
+              ...typo.promoBadge,
+            }}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+          >
+            <Tag className="w-2.5 h-2.5 shrink-0" />
+            <span>{data.promoBadge}</span>
+          </span>
+        </div>
+      )}
+
+      {showCategory && (!showPromoInline || catAlign !== promoAlign) && (
+        <div className={`flex flex-wrap items-center gap-1.5 ${justifyFor(catAlign)}`}>
+          <span
+            style={typo.category}
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${
+              darkSurface ? 'bg-white/15 text-white/90' : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {data.category}
+          </span>
+        </div>
+      )}
+
+      {showPromoInline && (!showCategory || catAlign !== promoAlign) && (
+        <div className={`flex flex-wrap items-center gap-1.5 ${justifyFor(promoAlign)}`}>
+          <span
+            style={{
+              backgroundColor: '#EF4444',
+              color: '#FFFFFF',
+              ...typo.promoBadge,
+            }}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+          >
+            <Tag className="w-2.5 h-2.5 shrink-0" />
+            <span>{data.promoBadge}</span>
+          </span>
         </div>
       )}
 
       {showComparePrice && (
-        <div className={`flex items-center ${justifyCls}`}>
+        <div className={`flex items-center ${justifyFor(compareAlign)}`}>
           <span
             style={typo.comparePrice}
             className={`${compact ? 'text-[11px]' : 'text-xs'} font-medium line-through ${
@@ -277,8 +315,8 @@ export function ProductMetaSupplement({
 
       {showDescription && (
         <p
-          style={typo.description}
-          className={`m-0 ${compact ? 'text-[11px]' : 'text-xs'} leading-relaxed line-clamp-3 ${
+          style={{ textAlign: effectiveAlign, ...typo.description }}
+          className={`m-0 w-full ${compact ? 'text-[11px]' : 'text-xs'} leading-relaxed line-clamp-3 ${
             darkSurface ? 'text-white/85' : 'text-slate-600'
           }`}
         >
@@ -288,8 +326,8 @@ export function ProductMetaSupplement({
 
       {showExtraText && (
         <p
-          style={typo.extraText}
-          className={`m-0 ${compact ? 'text-[11px]' : 'text-xs'} leading-relaxed whitespace-pre-line ${
+          style={{ textAlign: effectiveAlign, ...typo.extraText }}
+          className={`m-0 w-full ${compact ? 'text-[11px]' : 'text-xs'} leading-relaxed whitespace-pre-line ${
             darkSurface ? 'text-white/90' : 'text-slate-700'
           }`}
         >
@@ -298,7 +336,7 @@ export function ProductMetaSupplement({
       )}
 
       {(showStock || showShipping || showRating || showWishlist) && (
-        <div className={`flex flex-wrap items-center gap-1.5 ${justifyCls}`}>
+        <div className={`flex flex-wrap items-center gap-1.5 ${justifyFor(metaAlign)}`}>
           {showRating && (
             <span
               style={typo.meta}
@@ -365,7 +403,7 @@ export function ProductMetaSupplement({
       {showVariants && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className={`flex flex-wrap items-center gap-1 ${justifyCls}`}
+          className={`flex flex-wrap items-center gap-1 ${justifyFor(metaAlign)}`}
         >
           {data.variants.map((v) => {
             const on = v === activeVar;

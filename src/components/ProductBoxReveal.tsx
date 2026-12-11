@@ -893,6 +893,14 @@ export function ProductBoxReveal({
                       className="max-w-full max-h-full object-contain"
                       style={{
                         filter: 'drop-shadow(0 10px 14px rgba(0, 0, 0, 0.58))',
+                        transform:
+                          typeof currentItem.imageZoom === 'number' &&
+                          Number.isFinite(currentItem.imageZoom) &&
+                          currentItem.imageZoom !== 100
+                            ? `scale(${Math.max(50, Math.min(250, currentItem.imageZoom)) / 100})`
+                            : undefined,
+                        transformOrigin: 'center center',
+                        transition: 'transform 160ms ease',
                       }}
                     />
                   ) : (

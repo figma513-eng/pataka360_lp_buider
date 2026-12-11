@@ -29,6 +29,7 @@ import {
   List,
   ListChecks,
   ListOrdered,
+  Loader2,
   MessageCircle,
   Minus,
   Monitor,
@@ -40,6 +41,7 @@ import {
   RefreshCw,
   Repeat,
   RotateCcw,
+  Save,
   Search,
   ShoppingBag,
   ShoppingCart,
@@ -123,6 +125,7 @@ import {
   ViewRouteMapsCard,
 } from './CourierMapComponents';
 import { syncMobileBrowserChrome } from '../utils/mobileBrowserChrome';
+import { useUiLabel } from '../contexts/UiLabelsContext';
 import { copyTextToClipboard } from '../utils/clipboardHelpers';
 import {
   WHATSAPP_EMOJI_SHORTCUTS,
@@ -379,6 +382,8 @@ interface WaAndCheckoutPageProps {
   onSelectProject?: (projectId: string) => void;
   initialTab?: WaCheckoutHubTab;
   onUpdateProject: (updater: (prev: BuilderProject) => BuilderProject) => void;
+  onSaveProject?: () => Promise<{ ok: boolean; error?: string } | void>;
+  isSavingProject?: boolean;
   onBackToEditor?: () => void;
   onJumpToBlock: (blockId: string) => void;
   webTemplates?: SavedWebTemplate[];
@@ -444,6 +449,8 @@ export function WaAndCheckoutPage({
   onCreateProjectFromWebTemplate,
   onOpenSaveWebTemplate,
   onRefreshWebTemplates,
+  onSaveProject,
+  isSavingProject = false,
 }: WaAndCheckoutPageProps) {
   const [activeTab, setActiveTab] = useState<CanonicalHubTab>(() => normalizeHubTab(initialTab));
   const [jalurSubTab, setJalurSubTab] = useState<JalurSubTab>('tombol');
@@ -458,24 +465,7 @@ export function WaAndCheckoutPage({
   const [mobileBerandaPanel, setMobileBerandaPanel] = useState<'usaha' | 'wa'>('usaha');
   const [mobileCatatanPanel, setMobileCatatanPanel] = useState<'catatan' | 'stok'>('catatan');
   const [mobilePreviewSheetOpen, setMobilePreviewSheetOpen] = useState(false);
-  const [showGuides, setShowGuides] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem('order_hub_show_guides') === '1';
-    } catch {
-      return false;
-    }
-  });
-  const toggleHubGuides = () => {
-    setShowGuides((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem('order_hub_show_guides', next ? '1' : '0');
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  };
+  const { showInspectorGuide: showGuides, toggleInspectorGuide: toggleHubGuides } = useUiLabel();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1268,6 +1258,27 @@ export function WaAndCheckoutPage({
       },
     ];
     commitWaContacts(next);
+  };
+
+  const [isSavingWaAdmin, setIsSavingWaAdmin] = useState(false);
+  const [waSavedJustNow, setWaSavedJustNow] = useState(false);
+
+  const handleSaveWaContactsToDb = async () => {
+    if (!onSaveProject || isSavingWaAdmin || isSavingProject) return;
+    setIsSavingWaAdmin(true);
+    setWaSavedJustNow(false);
+    try {
+      const res = await onSaveProject();
+      if (!res || res.ok) {
+        setWaSavedJustNow(true);
+        setWaConnectionNotice('Nomor WhatsApp berhasil disimpan ke database.');
+        window.setTimeout(() => setWaSavedJustNow(false), 2600);
+      } else {
+        setWaConnectionNotice(res.error || 'Gagal menyimpan ke database, perubahan tersimpan lokal.');
+      }
+    } finally {
+      setIsSavingWaAdmin(false);
+    }
   };
 
   const handleUpdateWaContact = (
@@ -3518,12 +3529,18 @@ export function WaAndCheckoutPage({
                 onSelectProductKey={(key) => setSelectedEditProductKey(key)}
                 onUpdateProject={onUpdateProject}
                 onJumpToBlock={onJumpToBlock}
+                onSaveProject={onSaveProject}
+                isSavingProject={isSavingProject}
                 onNotify={showQuickSyncNotice}
                 onOpenOrderTypesTab={() => {
                   setJalurSubTab('tipe');
                   handleTabSwitch('jalur');
                 }}
                 onOpenWaContactsTab={openWaAdminPanel}
+                onOpenOrderHubTab={(tab) => {
+                  if (tab === 'jalur') setJalurSubTab('tipe');
+                  handleTabSwitch(tab);
+                }}
               />
             ) : activeTab === 'catatan_stok' ? (
               /* TAB: CATATAN & STOK — Profil Usaha Floating Card Style */
@@ -4939,9 +4956,9 @@ export function WaAndCheckoutPage({
                                         <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E6EEF6]">
                                           <div>
                                             <div className="text-[10.5px] font-bold text-[#17243D]">
-                                              Tampilkan Tombol di Grup Ini
+                                              Tombol Grup
                                             </div>
-                                            <div className="text-[9.5px] text-[#5B708B]">
+                                            <div data-guide-desc="true" className="text-[9.5px] text-[#5B708B]">
                                               {isGroupAllVisible
                                                 ? `Semua ${group.items.length} tombol sedang aktif tampil`
                                                 : isGroupAnyVisible
@@ -4962,7 +4979,7 @@ export function WaAndCheckoutPage({
                                                 group.childBlockIds
                                               );
                                             }}
-                                            label="Tampilkan Tombol di Grup Ini"
+                                            label="Tombol Grup"
                                           />
                                         </div>
 
@@ -5813,9 +5830,9 @@ export function WaAndCheckoutPage({
                                           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E2EBF4]">
                                             <div>
                                               <div className="text-[10.5px] font-bold text-[#17243D]">
-                                                Tampilkan Tombol Pesan
+                                                Tombol Pesan
                                               </div>
-                                              <div className="text-[9.5px] text-[#5B708B]">
+                                              <div data-guide-desc="true" className="text-[9.5px] text-[#5B708B]">
                                                 {isItemVisible
                                                   ? 'Tombol aktif tampil pada kartu produk'
                                                   : 'Tombol disembunyikan (ON untuk memunculkan)'}
@@ -5835,13 +5852,13 @@ export function WaAndCheckoutPage({
                                                   item.blockId
                                                 );
                                               }}
-                                              label={`Tampilkan Tombol ${item.title}`}
+                                              label={`Tombol ${item.title}`}
                                             />
                                           </div>
 
                                           {/* Row 0.75: Opsi 1, 2, 3, 4 Tombol dengan Fungsi Berbeda */}
                                           <MultiButtonConfigPanel
-                                            title="Jumlah & Fungsi Tombol Produk (1–4)"
+                                            title="Atur Tombol (1–4)"
                                             extraButtons={customStyle?.extraButtons}
                                             buttonsLayout={customStyle?.buttonsLayout}
                                             orderButtons={orderButtons}
@@ -9013,14 +9030,14 @@ export function WaAndCheckoutPage({
                                     {/* 3. Tipe Pesanan (Tampil / Sembunyikan) */}
                                     <div className="flex items-center justify-between gap-2 bg-white border border-[#DCE5EF] rounded-md px-2.5 py-1.5">
                                       <span className="text-[11px] font-semibold text-[#17243D]">
-                                        Tampilkan Daftar Tipe Pesanan
+                                        Daftar Tipe
                                       </span>
                                       <ToggleSwitch
                                         checked={combinedShowTypesVal}
                                         onChange={(val) =>
                                           updateFloatingDisplay({ combinedShowOrderTypes: val })
                                         }
-                                        label="Tampilkan daftar tipe pesanan"
+                                        label="Daftar Tipe"
                                       />
                                     </div>
 
@@ -11309,11 +11326,34 @@ export function WaAndCheckoutPage({
                       <button
                         type="button"
                         onClick={handleAddWaContact}
-                        className="inline-flex items-center gap-1 h-8 px-3.5 order-hub-btn-teal text-[12px] font-semibold cursor-pointer shrink-0 whitespace-nowrap shadow-[0_2px_4px_-1px_rgba(31,29,72,0.10)] active:scale-[0.98]"
+                        className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-white border border-[#C5DCDC] hover:border-[#1F9D97] text-[#1F1D48] hover:text-[#1F9D97] text-[12px] font-semibold cursor-pointer shrink-0 whitespace-nowrap shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)] active:scale-[0.98] transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Tambah WA</span>
                       </button>
+                      {onSaveProject && (
+                        <button
+                          type="button"
+                          onClick={() => void handleSaveWaContactsToDb()}
+                          disabled={isSavingWaAdmin || isSavingProject}
+                          className="inline-flex items-center gap-1.5 h-8 px-3.5 order-hub-btn-teal text-[12px] font-semibold cursor-pointer shrink-0 whitespace-nowrap shadow-[0_2px_4px_-1px_rgba(31,29,72,0.10)] active:scale-[0.98] disabled:opacity-65 disabled:cursor-not-allowed"
+                        >
+                          {isSavingWaAdmin || isSavingProject ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : waSavedJustNow ? (
+                            <Check className="w-3.5 h-3.5" />
+                          ) : (
+                            <Save className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {isSavingWaAdmin || isSavingProject
+                              ? 'Menyimpan...'
+                              : waSavedJustNow
+                              ? 'Tersimpan'
+                              : 'Simpan'}
+                          </span>
+                        </button>
+                      )}
                     </div>
                   </div>
 

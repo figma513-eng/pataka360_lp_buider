@@ -92,7 +92,7 @@ export function MultiButtonConfigPanel({
   orderButtons,
   primaryOrderButtonId,
   compact = false,
-  title = 'Jumlah & Fungsi Tombol (1–4)',
+  title = 'Atur Tombol (1–4)',
   onChange,
 }: MultiButtonConfigPanelProps) {
   const currentCount = Math.min(4, 1 + extraButtons.length) as 1 | 2 | 3 | 4;

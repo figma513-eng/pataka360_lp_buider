@@ -57,6 +57,7 @@ export interface InteractiveBoxItem {
   price: string;
   rating?: string;
   image?: string;
+  imageZoom?: number;
   lidLogoImage?: string;
   lidLogoSize?: number;
   lidLogoPadding?: number;
@@ -64,6 +65,7 @@ export interface InteractiveBoxItem {
   boxColorOverride?: string;
   variants?: string;
   description?: string;
+  extraText?: string;
   comparePrice?: string;
   promoBadge?: string;
   stockText?: string;
@@ -81,7 +83,9 @@ export interface ProductBoxRevealItem {
   comparePrice?: string;
   promoBadge?: string;
   description?: string;
+  extraText?: string;
   image?: string;
+  imageZoom?: number;
   lidLogoImage?: string;
   lidLogoSize?: number;
   lidLogoPadding?: number;
@@ -103,6 +107,7 @@ export interface MixRasaFlavorItem {
   category?: string;
   subtitle?: string;
   description?: string;
+  extraText?: string;
   price: string;
   comparePrice?: string;
   promoBadge?: string;
@@ -125,9 +130,11 @@ export interface OrbitMenuItem {
   price: string;
   comparePrice?: string;
   description?: string;
+  extraText?: string;
   badge?: string;
   promoBadge?: string;
   image?: string;
+  imageZoom?: number;
   variants?: string;
   stockText?: string;
   shippingText?: string;
@@ -223,6 +230,7 @@ export interface FnbMenuItem {
   id: string;
   title: string;
   description: string;
+  extraText?: string;
   category: string;
   badge?: string;
   promoBadge?: string;
@@ -281,6 +289,7 @@ export interface FnbHeroSlideItem {
   comparePrice?: string;
   subtitle?: string;
   description?: string;
+  extraText?: string;
   badge?: string;
   promoBadge?: string;
   stockText?: string;
@@ -288,6 +297,7 @@ export interface FnbHeroSlideItem {
   rating?: string;
   reviewCountText?: string;
   image: string;
+  imageZoom?: number;
   gradientFrom: string;
   gradientTo: string;
   titleColor?: string;
@@ -619,10 +629,20 @@ export interface TrainingProgramItem {
   title: string;
   subtitle?: string;
   description: string;
+  extraText?: string;
+  category?: string;
   originalPrice?: string;
+  comparePrice?: string;
   price: string;
+  promoBadge?: string;
+  variants?: string;
+  stockText?: string;
+  shippingText?: string;
+  rating?: string;
+  reviewCountText?: string;
   discountLabel?: string;
   cashbackLabel?: string;
+  imageZoom?: number;
   /** Zona B: Blok tambahan universal tepat di bawah foto item ini */
   extraBlocks?: BuilderBlock[];
 }
@@ -744,6 +764,7 @@ export interface CatalogItem {
   category?: string;
   subtitle: string;
   description?: string;
+  extraText?: string;
   badge?: string;
   promoBadge?: string;
   variants?: string;
@@ -759,6 +780,7 @@ export interface CatalogItem {
   ctaLabel: string;
   url: string;
   image: string;
+  imageZoom?: number;
   imageAspectRatio?: 'auto' | '16/9' | '4/3' | '1/1';
   imageObjectFit?: 'cover' | 'contain';
   unitSold: number;
@@ -2322,6 +2344,7 @@ export type FlowMethodMode = 'wa_only' | 'wa_courier' | 'app_payment' | 'flexibl
 export type FlowScreenId =
   | 'splash'
   | 'home'
+  | 'product_detail'
   | 'subpages'
   | 'order_popup'
   | 'checkout'
@@ -2331,16 +2354,42 @@ export type FlowScreenId =
 
 export interface SplashScreenConfig {
   enabled: boolean;
+  showLogo?: boolean;
+  showTitle?: boolean;
+  showSubtitle?: boolean;
   title: string;
   subtitle: string;
+  bgMode?: 'gradient' | 'solid' | 'image';
   bgColor: string;
   bgGradientTo?: string;
+  bgImageUrl?: string;
+  bgOverlayOpacity?: number;
   textColor: string;
   logoUrl?: string;
   heroImageUrl?: string;
+  transitionMode?: 'auto' | 'button';
+  nextButtonLabel?: string;
+  nextButtonBg?: string;
+  nextButtonTextColor?: string;
   durationMs: number;
   oncePerSession: boolean;
   skipWhenTransactionActive: boolean;
+}
+
+export interface ProductDetailScreenConfig {
+  showGallery?: boolean;
+  showBadge?: boolean;
+  showCategory?: boolean;
+  showPriceStrike?: boolean;
+  showDescription?: boolean;
+  showVariants?: boolean;
+  showStock?: boolean;
+  showShipping?: boolean;
+  showRating?: boolean;
+  showQty?: boolean;
+  showWishlist?: boolean;
+  ctaLabel?: string;
+  photoAspect?: '4/3' | '1/1' | '16/10';
 }
 
 export interface FlowPaymentMethodItem {
@@ -2359,6 +2408,7 @@ export interface ProjectFlowConfig {
   method: FlowMethodMode;
   screens: {
     splash: boolean;
+    product_detail: boolean;
     subpages: boolean;
     order_popup: boolean;
     checkout: boolean;
@@ -2367,6 +2417,7 @@ export interface ProjectFlowConfig {
     payment_success: boolean;
   };
   splash: SplashScreenConfig;
+  productDetail?: ProductDetailScreenConfig;
   paymentMethods: FlowPaymentMethodItem[];
   paymentConfirmTitle?: string;
   paymentConfirmNote?: string;
