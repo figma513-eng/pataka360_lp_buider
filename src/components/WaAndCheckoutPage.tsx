@@ -1217,30 +1217,37 @@ export function WaAndCheckoutPage({
     );
   };
 
-  const commitWaContacts = (nextContacts: OrderWaContact[]) => {
-    const normalized = nextContacts.length > 0
-      ? nextContacts
-      : [{ id: 'wa_primary', name: 'Admin Utama', phone: '', isPrimary: true }];
-    const hasPrimary = normalized.some((c) => c.isPrimary);
-    const finalized = normalized.map((c, idx) => ({
-      ...c,
-      isPrimary: hasPrimary ? Boolean(c.isPrimary) : idx === 0,
-    }));
-    const primary = finalized.find((c) => c.isPrimary) || finalized[0];
+  const commitWaContacts = (
+    updaterOrNext: OrderWaContact[] | ((currentContacts: OrderWaContact[]) => OrderWaContact[])
+  ) => {
     onUpdateProject((prev) => {
       const currentCart = resolveGlobalCartCheckout(prev);
       const currentWa = resolveWhatsappCenter(prev);
+      const existingContacts = resolveOrderWaContacts(currentCart, currentWa.mainPhone);
+      const nextContacts =
+        typeof updaterOrNext === 'function' ? updaterOrNext(existingContacts) : updaterOrNext;
+      const normalized =
+        nextContacts.length > 0
+          ? nextContacts
+          : [{ id: 'wa_primary', name: 'Admin Utama', phone: '', isPrimary: true }];
+      const hasPrimary = normalized.some((c) => c.isPrimary);
+      const finalized = normalized.map((c, idx) => ({
+        ...c,
+        isPrimary: hasPrimary ? Boolean(c.isPrimary) : idx === 0,
+      }));
+      const primary = finalized.find((c) => c.isPrimary) || finalized[0];
+      const primaryPhone = primary.phone ?? '';
       return {
         ...prev,
         cartCheckout: {
           ...currentCart,
           waContacts: finalized,
-          whatsappNumber: primary.phone,
+          whatsappNumber: primaryPhone,
           updatedAt: Date.now(),
         },
         whatsappCenter: {
           ...currentWa,
-          mainPhone: primary.phone || currentWa.mainPhone,
+          mainPhone: primaryPhone,
           updatedAt: Date.now(),
         },
       };
@@ -1248,16 +1255,15 @@ export function WaAndCheckoutPage({
   };
 
   const handleAddWaContact = () => {
-    const next: OrderWaContact[] = [
-      ...waContacts,
+    commitWaContacts((prevContacts) => [
+      ...prevContacts,
       {
         id: makeLocalId('wa_c'),
-        name: `Admin ${waContacts.length + 1}`,
+        name: `Admin ${prevContacts.length + 1}`,
         phone: '',
         isPrimary: false,
       },
-    ];
-    commitWaContacts(next);
+    ]);
   };
 
   const [isSavingWaAdmin, setIsSavingWaAdmin] = useState(false);
@@ -1268,10 +1274,15 @@ export function WaAndCheckoutPage({
     setIsSavingWaAdmin(true);
     setWaSavedJustNow(false);
     try {
+      // Pastikan daftar waContacts, whatsappNumber, dan whatsappCenter.mainPhone
+      // untuk profil usaha aktif selalu tersinkron sebelum dikirim ke database.
+      commitWaContacts((prevContacts) => prevContacts.map((c) => ({ ...c })));
       const res = await onSaveProject();
       if (!res || res.ok) {
         setWaSavedJustNow(true);
-        setWaConnectionNotice('Nomor WhatsApp berhasil disimpan ke database.');
+        setWaConnectionNotice(
+          `Nomor WhatsApp profil "${project.title || 'Toko Aktif'}" berhasil disimpan ke database.`
+        );
         window.setTimeout(() => setWaSavedJustNow(false), 2600);
       } else {
         setWaConnectionNotice(res.error || 'Gagal menyimpan ke database, perubahan tersimpan lokal.');
@@ -1285,21 +1296,24 @@ export function WaAndCheckoutPage({
     contactId: string,
     patch: Partial<Pick<OrderWaContact, 'name' | 'phone'>>
   ) => {
-    const next = waContacts.map((c) => (c.id === contactId ? { ...c, ...patch } : c));
-    commitWaContacts(next);
+    commitWaContacts((prevContacts) =>
+      prevContacts.map((c) => (c.id === contactId ? { ...c, ...patch } : c))
+    );
   };
 
   const handleSetPrimaryWaContact = (contactId: string) => {
-    const next = waContacts.map((c) => ({ ...c, isPrimary: c.id === contactId }));
-    commitWaContacts(next);
+    commitWaContacts((prevContacts) =>
+      prevContacts.map((c) => ({ ...c, isPrimary: c.id === contactId }))
+    );
   };
 
   const handleDeleteWaContact = (contactId: string) => {
-    if (waContacts.length <= 1) return;
-    const next = waContacts.filter((c) => c.id !== contactId);
     const targetToken = `contact:${contactId}`;
     const hasLinkedOrderButton = orderButtons.some((b) => b.waContactTarget === targetToken);
-    commitWaContacts(next);
+    commitWaContacts((prevContacts) => {
+      if (prevContacts.length <= 1) return prevContacts;
+      return prevContacts.filter((c) => c.id !== contactId);
+    });
     if (hasLinkedOrderButton) {
       commitOrderButtons(
         orderButtons.map((b) =>
@@ -1621,35 +1635,48 @@ export function WaAndCheckoutPage({
   };
 
   const handleSyncAllWaToCenter = () => {
-    const target = (checkout.whatsappNumber || '').trim() || waCenter.mainPhone.trim();
+    const target =
+      (primaryWaContact?.phone || '').trim() ||
+      (checkout.whatsappNumber || '').trim() ||
+      waCenter.mainPhone.trim();
     if (!target) {
       setSyncNotice('Isi Nomor WhatsApp Utama terlebih dahulu sebelum menyamakan semua komponen.');
       return;
     }
+    const normalizedTarget = normalizeWhatsappNumber(target);
     onUpdateProject((prev) => {
-      const synced = syncAllWaNumbersToMain(prev, target);
+      const synced = syncAllWaNumbersToMain(prev, normalizedTarget);
       const curCart = resolveGlobalCartCheckout(synced);
       const curConsult = resolveGlobalConsultCenter(synced);
       const curWa = resolveWhatsappCenter(synced);
+      const curContacts = resolveOrderWaContacts(curCart, normalizedTarget).map((c, idx, arr) =>
+        c.isPrimary || (!arr.some((x) => x.isPrimary) && idx === 0)
+          ? { ...c, phone: normalizedTarget, isPrimary: true }
+          : c
+      );
       return {
         ...synced,
         whatsappCenter: {
           ...curWa,
-          mainPhone: curWa.mainPhone?.trim() ? curWa.mainPhone : target,
+          mainPhone: normalizedTarget,
           updatedAt: Date.now(),
         },
         cartCheckout: {
           ...curCart,
-          whatsappNumber: curCart.whatsappNumber?.trim() ? curCart.whatsappNumber : target,
+          waContacts: curContacts,
+          whatsappNumber: normalizedTarget,
           consultCenter: {
             ...curConsult,
-            whatsappNumber: curConsult.whatsappNumber?.trim() ? curConsult.whatsappNumber : target,
+            whatsappNumber: normalizedTarget,
           },
           updatedAt: Date.now(),
         },
       };
     });
-    setSyncNotice(`Semua tombol & item WA di kanvas disamakan ke +${normalizeWhatsappNumber(target)}.`);
+    setWaConnectionNotice(
+      `Semua tombol & item WA di profil "${project.title || 'Toko Aktif'}" disamakan ke +${normalizedTarget}.`
+    );
+    setSyncNotice(`Semua tombol & item WA di kanvas disamakan ke +${normalizedTarget}.`);
     window.setTimeout(() => setSyncNotice(null), 3500);
   };
 
@@ -11305,13 +11332,18 @@ export function WaAndCheckoutPage({
                       <span className="w-8 h-8 rounded-xl bg-white border border-[#C5DCDC] shadow-[0_2px_4px_-1px_rgba(31,29,72,0.06)] text-[#1F9D97] flex items-center justify-center shrink-0">
                         <MessageCircle className="w-4 h-4" />
                       </span>
-                      <div className="min-w-0 flex items-center gap-2">
+                      <div className="min-w-0 flex items-center gap-2 flex-wrap">
                         <h3 className="text-[12.5px] font-bold text-[#1F1D48] truncate">
                           Nomor WhatsApp Admin
                         </h3>
                         <span className="px-2 py-0.5 rounded-full bg-white border border-[#C5DCDC] text-[#1F9D97] text-[10.5px] font-bold tabular-nums shrink-0">
                           {waContacts.length}
                         </span>
+                        {project.title?.trim() && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#E4F7F6] border border-[#1F9D97]/30 text-[#1F1D48] text-[10px] font-semibold truncate max-w-[140px]">
+                            {project.title}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">

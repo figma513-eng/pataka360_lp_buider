@@ -6,9 +6,11 @@ import {
   ChevronDown,
   CreditCard,
   Eye,
+  EyeOff,
   GitBranch,
   Home,
   Layers,
+  Lock,
   MessageCircle,
   Package,
   Pencil,
@@ -80,6 +82,8 @@ interface FlowCardDescriptor {
   title: string;
   subtitle: string;
   optionalKey?: keyof ProjectFlowConfig['screens'];
+  enabled: boolean;
+  lockedOn?: boolean;
   editableKind:
     | 'page'
     | 'splash'
@@ -112,6 +116,7 @@ export function CanvasFlowView({
   const pages = project.pages ?? [];
   const [editingDrawer, setEditingDrawer] = useState<FlowDrawerKind>(null);
   const [isMethodMenuOpen, setIsMethodMenuOpen] = useState(false);
+  const [showDisabledFlows, setShowDisabledFlows] = useState(true);
   const methodMenuRef = useRef<HTMLDivElement>(null);
 
   const canvasSummary = useMemo(() => {
@@ -178,26 +183,25 @@ export function CanvasFlowView({
     });
   };
 
-  // Ordered 6-Stage Buyer Journey Pipeline:
-  // 1. Splash -> 2. Beranda (+ optional Sub-Halaman) -> 3. Detail Produk -> 4. Pop-Up -> 5. Checkout -> (optional Bayar) -> 6. Terkirim
-  const visibleCards = useMemo<FlowCardDescriptor[]>(() => {
+  // Ordered Buyer Journey Pipeline (all stages with individual ON/OFF status):
+  // Splash -> Beranda (+ optional Sub-Halaman) -> Detail Produk -> Pop-Up -> Checkout -> Metode Bayar -> Konfirmasi Bayar -> Terkirim
+  const allFlowCards = useMemo<FlowCardDescriptor[]>(() => {
     const list: FlowCardDescriptor[] = [];
 
-    if (flowConfig.screens.splash) {
-      const splashSub =
-        flowConfig.splash.transitionMode === 'button'
-          ? `Tombol "${flowConfig.splash.nextButtonLabel || 'Masuk'}"`
-          : `Auto ${(flowConfig.splash.durationMs / 1000).toFixed(1)}d`;
-      list.push({
-        key: 'splash',
-        screenId: 'splash',
-        title: 'Splash',
-        subtitle: splashSub,
-        optionalKey: 'splash',
-        editableKind: 'splash',
-        badge: 'Awal',
-      });
-    }
+    const splashSub =
+      flowConfig.splash.transitionMode === 'button'
+        ? `Tombol "${flowConfig.splash.nextButtonLabel || 'Masuk'}"`
+        : `Auto ${(flowConfig.splash.durationMs / 1000).toFixed(1)}d`;
+    list.push({
+      key: 'splash',
+      screenId: 'splash',
+      title: 'Splash',
+      subtitle: splashSub,
+      optionalKey: 'splash',
+      enabled: Boolean(flowConfig.screens.splash),
+      editableKind: 'splash',
+      badge: 'Awal',
+    });
 
     list.push({
       key: 'home',
@@ -208,100 +212,119 @@ export function CanvasFlowView({
         canvasSummary.productCount > 0
           ? `${canvasSummary.productCount} produk · ${canvasSummary.activeButtonCount} tombol`
           : `${project.blocks.length} blok`,
+      enabled: true,
+      lockedOn: true,
       editableKind: 'page',
       badge: 'Utama',
     });
 
-    if (flowConfig.screens.subpages) {
-      pages.forEach((pg, idx) => {
-        list.push({
-          key: `subpage_${pg.id}`,
-          screenId: 'subpages',
-          subPageId: pg.id,
-          title: pg.title || `Halaman ${idx + 1}`,
-          subtitle: `${pg.blocks.length} blok`,
-          optionalKey: 'subpages',
-          editableKind: 'page',
-          badge: 'Sub',
-        });
-      });
-    }
-
-    if (flowConfig.screens.product_detail) {
+    pages.forEach((pg, idx) => {
       list.push({
-        key: 'product_detail',
-        screenId: 'product_detail',
-        title: 'Detail Produk',
-        subtitle: '1 template universal',
-        optionalKey: 'product_detail',
-        editableKind: 'product_detail',
-        badge: 'Produk',
+        key: `subpage_${pg.id}`,
+        screenId: 'subpages',
+        subPageId: pg.id,
+        title: pg.title || `Halaman ${idx + 1}`,
+        subtitle: `${pg.blocks.length} blok`,
+        optionalKey: 'subpages',
+        enabled: Boolean(flowConfig.screens.subpages),
+        editableKind: 'page',
+        badge: 'Sub',
       });
-    }
+    });
 
-    if (flowConfig.screens.order_popup) {
-      list.push({
-        key: 'order_popup',
-        screenId: 'order_popup',
-        title: 'Pop-Up',
-        subtitle: 'Keranjang melayang',
-        optionalKey: 'order_popup',
-        editableKind: 'popup',
-        badge: 'Keranjang',
-      });
-    }
+    list.push({
+      key: 'product_detail',
+      screenId: 'product_detail',
+      title: 'Detail Produk',
+      subtitle: '1 template universal',
+      optionalKey: 'product_detail',
+      enabled: Boolean(flowConfig.screens.product_detail),
+      editableKind: 'product_detail',
+      badge: 'Produk',
+    });
 
-    if (flowConfig.screens.checkout) {
-      list.push({
-        key: 'checkout',
-        screenId: 'checkout',
-        title: flowConfig.method === 'wa_courier' ? 'Checkout Kurir' : 'Checkout',
-        subtitle:
-          flowConfig.method === 'wa_courier' ? 'Ongkir & data' : 'Ringkasan & form',
-        optionalKey: 'checkout',
-        editableKind: 'checkout',
-        badge: 'Order',
-      });
-    }
+    list.push({
+      key: 'order_popup',
+      screenId: 'order_popup',
+      title: 'Pop-Up',
+      subtitle: 'Keranjang melayang',
+      optionalKey: 'order_popup',
+      enabled: Boolean(flowConfig.screens.order_popup),
+      editableKind: 'popup',
+      badge: 'Keranjang',
+    });
 
-    if (flowConfig.screens.payment_method) {
-      list.push({
-        key: 'payment_method',
-        screenId: 'payment_method',
-        title: 'Metode Bayar',
-        subtitle: `${flowConfig.paymentMethods.filter((m) => m.enabled).length} aktif`,
-        optionalKey: 'payment_method',
-        editableKind: 'payment',
-        badge: 'Bayar',
-      });
-    }
+    list.push({
+      key: 'checkout',
+      screenId: 'checkout',
+      title: flowConfig.method === 'wa_courier' ? 'Checkout Kurir' : 'Checkout',
+      subtitle:
+        flowConfig.method === 'wa_courier' ? 'Ongkir & data' : 'Ringkasan & form',
+      optionalKey: 'checkout',
+      enabled: Boolean(flowConfig.screens.checkout),
+      editableKind: 'checkout',
+      badge: 'Order',
+    });
 
-    if (flowConfig.screens.payment_confirm) {
-      list.push({
-        key: 'payment_confirm',
-        screenId: 'payment_confirm',
-        title: 'Konfirmasi Bayar',
-        subtitle: 'Auto-Resume',
-        optionalKey: 'payment_confirm',
-        editableKind: 'payment',
-        badge: 'Aman',
-      });
-    }
+    list.push({
+      key: 'payment_method',
+      screenId: 'payment_method',
+      title: 'Metode Bayar',
+      subtitle: `${flowConfig.paymentMethods.filter((m) => m.enabled).length} aktif`,
+      optionalKey: 'payment_method',
+      enabled: Boolean(flowConfig.screens.payment_method),
+      editableKind: 'payment',
+      badge: 'Bayar',
+    });
 
-    if (flowConfig.screens.payment_success) {
-      list.push({
-        key: 'payment_success',
-        screenId: 'payment_success',
-        title: 'Terkirim',
-        subtitle: 'Sukses & WA Admin',
-        optionalKey: 'payment_success',
-        editableKind: 'success',
-        badge: 'Selesai',
-      });
-    }
+    list.push({
+      key: 'payment_confirm',
+      screenId: 'payment_confirm',
+      title: 'Konfirmasi Bayar',
+      subtitle: 'Auto-Resume',
+      optionalKey: 'payment_confirm',
+      enabled: Boolean(flowConfig.screens.payment_confirm),
+      editableKind: 'payment',
+      badge: 'Aman',
+    });
+
+    list.push({
+      key: 'payment_success',
+      screenId: 'payment_success',
+      title: 'Terkirim',
+      subtitle: 'Sukses & WA Admin',
+      optionalKey: 'payment_success',
+      enabled: Boolean(flowConfig.screens.payment_success),
+      editableKind: 'success',
+      badge: 'Selesai',
+    });
 
     return list;
   }, [flowConfig, pages, project.blocks.length, canvasSummary]);
+
+  const visibleCards = useMemo(
+    () => (showDisabledFlows ? allFlowCards : allFlowCards.filter((c) => c.enabled)),
+    [allFlowCards, showDisabledFlows]
+  );
+
+  const { activeStepMap, activeFlowCount, inactiveFlowCount } = useMemo(() => {
+    const map = new Map<string, number>();
+    let activeSeq = 0;
+    let inactiveCount = 0;
+    allFlowCards.forEach((c) => {
+      if (c.enabled) {
+        activeSeq += 1;
+        map.set(c.key, activeSeq);
+      } else {
+        inactiveCount += 1;
+      }
+    });
+    return {
+      activeStepMap: map,
+      activeFlowCount: activeSeq,
+      inactiveFlowCount: inactiveCount,
+    };
+  }, [allFlowCards]);
 
   const activeMethodMeta =
     FLOW_METHOD_PRESETS.find((m) => m.id === flowConfig.method) ?? FLOW_METHOD_PRESETS[0];
@@ -531,7 +554,7 @@ export function CanvasFlowView({
         {/* Modular Screen ON/OFF Toggles */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[10px] font-semibold text-slate-500">Layar:</span>
+            <span className="text-[10px] font-semibold text-slate-500">Flow:</span>
             {screenTogglePills.map((pill) => {
               const isOn = flowConfig.screens[pill.key];
               return (
@@ -541,28 +564,58 @@ export function CanvasFlowView({
                   role="switch"
                   aria-checked={isOn}
                   onClick={() => handleToggleScreen(pill.key)}
-                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 pl-1.5 pr-2 py-0.5 rounded-full border text-[10px] font-semibold transition-all cursor-pointer ${
                     isOn
                       ? 'bg-[#ECFDF6] border-[#00C98A]/50 text-[#007A55]'
                       : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-600'
                   }`}
                 >
                   <span
-                    className={`w-1.5 h-1.5 rounded-full ${
+                    className={`relative inline-flex h-3 w-5 shrink-0 items-center rounded-full transition-colors ${
                       isOn ? 'bg-[#00C98A]' : 'bg-slate-300'
                     }`}
-                  />
+                  >
+                    <span
+                      className={`inline-block h-2 w-2 transform rounded-full bg-white transition-transform ${
+                        isOn ? 'translate-x-2.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </span>
                   <span>{pill.label}</span>
                 </button>
               );
             })}
           </div>
-          <div
-            data-guide-desc="true"
-            className="text-[10px] text-slate-500 hidden xl:flex items-center gap-1.5"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#00A873]" />
-            <span>{activeMethodMeta.description}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowDisabledFlows((prev) => !prev)}
+              className={`h-6 px-2 rounded-lg border text-[10px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                showDisabledFlows
+                  ? 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  : 'bg-[#17243D] border-[#17243D] text-white'
+              }`}
+              title="Tampilkan atau sembunyikan kartu flow yang sedang OFF"
+            >
+              {showDisabledFlows ? (
+                <>
+                  <EyeOff className="w-3 h-3" />
+                  <span>Sembunyikan OFF</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="w-3 h-3" />
+                  <span>Tampilkan Semua ({inactiveFlowCount} OFF)</span>
+                </>
+              )}
+            </button>
+            <div
+              data-guide-desc="true"
+              className="text-[10px] text-slate-500 hidden xl:flex items-center gap-1.5"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#00A873]" />
+              <span>{activeMethodMeta.description}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -1161,40 +1214,98 @@ export function CanvasFlowView({
         >
           {visibleCards.map((card, index) => {
             const isCurrentSubPage =
-              card.screenId === 'home'
+              card.enabled &&
+              (card.screenId === 'home'
                 ? activeSubPageId === null
-                : card.screenId === 'subpages' && activeSubPageId === card.subPageId;
+                : card.screenId === 'subpages' && activeSubPageId === card.subPageId);
+            const activeStepNum = activeStepMap.get(card.key);
+            const isConnectorActive =
+              card.enabled && (index === 0 || visibleCards[index - 1]?.enabled);
 
             return (
               <React.Fragment key={card.key}>
                 {index > 0 && (
-                  <div className="flex flex-col items-center justify-center self-center pt-6 px-0.5 text-slate-400 shrink-0">
+                  <div className="flex flex-col items-center justify-center self-center pt-6 px-0.5 shrink-0">
                     <div className="flex items-center">
-                      <div className="w-4 h-[2px] bg-[#00C98A]/65 rounded-full" />
-                      <ArrowRight className="w-4 h-4 text-[#00A873] -ml-1" />
+                      {isConnectorActive ? (
+                        <>
+                          <div className="w-4 h-[2px] bg-[#00C98A]/65 rounded-full" />
+                          <ArrowRight className="w-4 h-4 text-[#00A873] -ml-1" />
+                        </>
+                      ) : (
+                        <>
+                          <div className="w-4 border-t-2 border-dashed border-slate-300" />
+                          <ArrowRight className="w-4 h-4 text-slate-300 -ml-1" />
+                        </>
+                      )}
                     </div>
                   </div>
                 )}
 
                 <div className="flex flex-col items-center gap-2 shrink-0 group/flowcard">
-                  {/* Top Card Label & Step Index */}
-                  <div className="w-full flex items-center justify-between gap-1.5 px-1">
+                  {/* Top Card Label, Step Index & Per-Flow ON/OFF Toggle */}
+                  <div
+                    style={{ width: `${MINI_FRAME_W}px` }}
+                    className="flex items-center justify-between gap-1.5 px-0.5"
+                  >
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-5 h-5 rounded-full bg-[#17243D] text-white text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums">
-                        {index + 1}
+                      <span
+                        className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums transition-colors ${
+                          card.enabled
+                            ? 'bg-[#17243D] text-white'
+                            : 'bg-slate-200/80 text-slate-400 border border-dashed border-slate-300'
+                        }`}
+                      >
+                        {activeStepNum ?? '–'}
                       </span>
                       <div className="min-w-0">
-                        <div className="text-[11px] font-bold text-[#17243D] truncate max-w-[138px]">
+                        <div
+                          className={`text-[11px] font-bold truncate max-w-[126px] transition-colors ${
+                            card.enabled ? 'text-[#17243D]' : 'text-slate-400'
+                          }`}
+                        >
                           {card.title}
                         </div>
-                        <div className="text-[9.5px] text-slate-500 truncate max-w-[138px]">
-                          {card.subtitle}
+                        <div className="text-[9.5px] text-slate-500 truncate max-w-[126px]">
+                          {card.enabled
+                            ? card.badge
+                              ? `${card.badge} · ${card.subtitle}`
+                              : card.subtitle
+                            : `Nonaktif · ${card.subtitle}`}
                         </div>
                       </div>
                     </div>
-                    {card.badge && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-[9px] font-bold text-slate-600 shrink-0">
-                        {card.badge}
+
+                    {card.optionalKey ? (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        title={
+                          card.enabled
+                            ? `Matikan flow ${card.title}`
+                            : `Aktifkan flow ${card.title}`
+                        }
+                        className="inline-flex items-center gap-1 shrink-0"
+                      >
+                        <span
+                          className={`text-[9px] font-bold tracking-wide ${
+                            card.enabled ? 'text-[#008F63]' : 'text-slate-400'
+                          }`}
+                        >
+                          {card.enabled ? 'ON' : 'OFF'}
+                        </span>
+                        <ToggleSwitch
+                          checked={card.enabled}
+                          onChange={() => handleToggleScreen(card.optionalKey!)}
+                          label={`Toggle flow ${card.title}`}
+                        />
+                      </div>
+                    ) : (
+                      <span
+                        title="Beranda selalu aktif sebagai halaman utama"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#ECFDF6] border border-[#00C98A]/40 text-[9px] font-bold text-[#008F63] shrink-0"
+                      >
+                        <Lock className="w-2.5 h-2.5" />
+                        <span>ON</span>
                       </span>
                     )}
                   </div>
@@ -1203,16 +1314,22 @@ export function CanvasFlowView({
                   <div
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (!card.enabled && card.optionalKey) {
+                        handleToggleScreen(card.optionalKey);
+                        return;
+                      }
                       handleCardPrimaryAction(card);
                     }}
                     style={{
                       width: `${MINI_FRAME_W}px`,
                       height: `${MINI_FRAME_H}px`,
                     }}
-                    className={`relative rounded-[24px] bg-white overflow-hidden transition-all cursor-pointer shadow-[0_14px_30px_rgba(15,23,42,0.10)] border-2 ${
-                      isCurrentSubPage
-                        ? 'border-[#00C98A] ring-4 ring-[#00C98A]/15'
-                        : 'border-white hover:border-[#00C98A]/65 hover:-translate-y-0.5'
+                    className={`relative rounded-[24px] overflow-hidden transition-all cursor-pointer border-2 ${
+                      !card.enabled
+                        ? 'bg-slate-50 border-dashed border-slate-300 shadow-[0_6px_16px_rgba(15,23,42,0.05)] hover:border-[#00C98A]/60'
+                        : isCurrentSubPage
+                        ? 'bg-white border-[#00C98A] ring-4 ring-[#00C98A]/15 shadow-[0_14px_30px_rgba(15,23,42,0.10)]'
+                        : 'bg-white border-white hover:border-[#00C98A]/65 hover:-translate-y-0.5 shadow-[0_14px_30px_rgba(15,23,42,0.10)]'
                     }`}
                   >
                     <div
@@ -1222,7 +1339,9 @@ export function CanvasFlowView({
                         transform: `scale(${MINI_SCALE})`,
                         transformOrigin: 'top left',
                       }}
-                      className="pointer-events-none select-none bg-white overflow-hidden"
+                      className={`pointer-events-none select-none bg-white overflow-hidden transition-all ${
+                        card.enabled ? '' : 'opacity-40 grayscale-[55%]'
+                      }`}
                     >
                       <PageRuntimeRenderer
                         projectId={projectId}
@@ -1256,13 +1375,34 @@ export function CanvasFlowView({
                       />
                     </div>
 
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-slate-900/20 to-transparent opacity-0 group-hover/flowcard:opacity-100 transition-opacity" />
+                    {!card.enabled && card.optionalKey ? (
+                      <div className="absolute inset-0 bg-slate-100/45 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2 p-4 text-center">
+                        <span className="px-2.5 py-1 rounded-full bg-white/95 border border-slate-200 text-[10px] font-bold text-slate-500 shadow-xs">
+                          Flow Nonaktif
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleScreen(card.optionalKey!);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-[#00A873] hover:bg-[#008F63] text-white text-[10.5px] font-bold shadow-sm transition-colors cursor-pointer"
+                        >
+                          Aktifkan Flow
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-slate-900/20 to-transparent opacity-0 group-hover/flowcard:opacity-100 transition-opacity" />
+                    )}
                   </div>
 
                   {/* Connected Quick Actions Bar (Direct jump to Desain / Pusat Pesanan / Drawer + iOS / Andro) */}
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full flex items-center justify-between gap-1 px-0.5"
+                    style={{ width: `${MINI_FRAME_W}px` }}
+                    className={`flex items-center justify-between gap-1 px-0.5 transition-opacity ${
+                      card.enabled ? '' : 'opacity-65 hover:opacity-100'
+                    }`}
                   >
                     <button
                       type="button"
@@ -1396,7 +1536,10 @@ export function CanvasFlowView({
       <div className="px-5 py-2 border-t border-[#DCE5EF] bg-white/80 flex items-center justify-between gap-2 text-[10px] text-slate-500">
         <span className="inline-flex items-center gap-1.5">
           <Layers className="w-3.5 h-3.5 text-[#00A873]" />
-          <span>{visibleCards.length} layar aktif</span>
+          <span>
+            {activeFlowCount} flow aktif
+            {inactiveFlowCount > 0 ? ` · ${inactiveFlowCount} nonaktif` : ''}
+          </span>
           <span data-guide-desc="true">· Terhubung ke Desain, Pusat Pesanan &amp; Preview</span>
         </span>
         <span className="inline-flex items-center gap-1 text-[#008F63] font-semibold">

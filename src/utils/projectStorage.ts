@@ -47,6 +47,7 @@ export function normalizeProject(raw: BuilderProject): BuilderProject {
     adsConfig: raw.adsConfig,
     whatsappCenter: raw.whatsappCenter,
     cartCheckout: raw.cartCheckout,
+    ...(raw.flowConfig ? { flowConfig: raw.flowConfig } : {}),
   };
   const withGlobals: BuilderProject = {
     ...baseNormalized,
@@ -55,6 +56,7 @@ export function normalizeProject(raw: BuilderProject): BuilderProject {
     adsConfig: resolveProjectAds(baseNormalized),
     whatsappCenter: resolveWhatsappCenter(baseNormalized),
     ...(raw.cartCheckout ? { cartCheckout: raw.cartCheckout } : {}),
+    ...(raw.flowConfig ? { flowConfig: raw.flowConfig } : {}),
   };
   return upgradeProjectToLatest(withGlobals);
 }
@@ -104,11 +106,42 @@ export function cloneProjectForNewBusiness(
           cartCheckout: {
             ...normalized.cartCheckout,
             storeName: nextTitle,
+            ...(Array.isArray(normalized.cartCheckout.waContacts)
+              ? {
+                  waContacts: normalized.cartCheckout.waContacts.map((c) => ({ ...c })),
+                }
+              : {}),
+            ...(normalized.cartCheckout.itemWaPhoneMap
+              ? { itemWaPhoneMap: { ...normalized.cartCheckout.itemWaPhoneMap } }
+              : {}),
+            ...(Array.isArray(normalized.cartCheckout.orderButtons)
+              ? {
+                  orderButtons: normalized.cartCheckout.orderButtons.map((b) => ({ ...b })),
+                }
+              : {}),
+            ...(normalized.cartCheckout.itemOrderButtonMap
+              ? { itemOrderButtonMap: { ...normalized.cartCheckout.itemOrderButtonMap } }
+              : {}),
             customerFields: normalized.cartCheckout.customerFields?.map((f) => ({ ...f })),
             shippingOptions: normalized.cartCheckout.shippingOptions?.map((o) => ({
               ...o,
               checklistItems: o.checklistItems ? [...o.checklistItems] : [],
             })),
+          },
+        }
+      : {}),
+    ...(normalized.flowConfig
+      ? {
+          flowConfig: {
+            ...normalized.flowConfig,
+            screens: { ...normalized.flowConfig.screens },
+            splash: { ...normalized.flowConfig.splash, title: nextTitle },
+            ...(normalized.flowConfig.productDetail
+              ? { productDetail: { ...normalized.flowConfig.productDetail } }
+              : {}),
+            paymentMethods: Array.isArray(normalized.flowConfig.paymentMethods)
+              ? normalized.flowConfig.paymentMethods.map((m) => ({ ...m }))
+              : [],
           },
         }
       : {}),

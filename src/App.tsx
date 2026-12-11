@@ -469,6 +469,7 @@ export default function App() {
   const selectedIdRef = useRef<string | null>(null);
   const authUserRef = useRef<AuthUser | null>(null);
   const workspaceRef = useRef<WorkspaceBundle>(workspace);
+  const localDraftSaveTimerRef = useRef<number | null>(null);
   const [collabSelfConnId, setCollabSelfConnId] = useState<string | null>(null);
   const [roomPeers, setRoomPeers] = useState<CollabPeer[]>([]);
   const [remoteCursors, setRemoteCursors] = useState<Record<string, RemoteCursorEntry>>({});
@@ -942,6 +943,15 @@ export default function App() {
     };
     workspaceRef.current = nextWsSync;
     setWorkspace(nextWsSync);
+    if (typeof window !== 'undefined') {
+      if (localDraftSaveTimerRef.current !== null) {
+        window.clearTimeout(localDraftSaveTimerRef.current);
+      }
+      localDraftSaveTimerRef.current = window.setTimeout(() => {
+        localDraftSaveTimerRef.current = null;
+        void saveWorkspaceScoped(workspaceRef.current, authUserRef.current?.id);
+      }, 350);
+    }
     scheduleLiveCanvasPatch(pid, nextProj, touchedBlockId ?? null);
   };
 
@@ -1117,6 +1127,7 @@ export default function App() {
       ...workspaceRef.current,
       activeProjectId: id,
     };
+    workspaceRef.current = nextWorkspace;
     setWorkspace(nextWorkspace);
     writeActiveProjectSelectionToBrowser(target, authUserRef.current?.id);
     void saveWorkspaceScoped(nextWorkspace, authUserRef.current?.id);
@@ -2844,6 +2855,10 @@ export default function App() {
         }
         pendingLivePatchRef.current = null;
       }
+      if (localDraftSaveTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(localDraftSaveTimerRef.current);
+        localDraftSaveTimerRef.current = null;
+      }
 
       const html = generateProjectHtml(recordToSend.project, { projectId: recordToSend.id });
       const res = await saveProjectToServer(recordToSend, html, publishNow, { liveSync: true });
@@ -2921,6 +2936,7 @@ export default function App() {
         }),
       };
 
+      workspaceRef.current = nextWorkspaceSnapshot;
       setWorkspace(nextWorkspaceSnapshot);
       void saveWorkspaceScoped(nextWorkspaceSnapshot, authUser?.id).then((localRes) => {
         if (!localRes.ok && localRes.error) {
@@ -3196,7 +3212,10 @@ export default function App() {
             projects: prev.projects.map((p) => {
               if (p.id !== normalizedSrv.id) return p;
               const pHasUnsaved = (p.updatedAt ?? 0) > (p.lastSavedAt ?? 0);
-              if (isFromOtherUser && pHasUnsaved) {
+              const localEditedAfterServerSave =
+                (latestProjectUpdatedAtRef.current[p.id] ?? 0) >
+                (normalizedSrv.lastSavedAt ?? normalizedSrv.updatedAt);
+              if ((isFromOtherUser && pHasUnsaved) || localEditedAfterServerSave) {
                 return {
                   ...p,
                   revision: Math.max(p.revision ?? 1, normalizedSrv.revision ?? 1),
@@ -3208,6 +3227,7 @@ export default function App() {
               };
             }),
           };
+          workspaceRef.current = nextWs;
           void saveWorkspaceScoped(nextWs, authUserRef.current?.id);
           return nextWs;
         });
@@ -3533,11 +3553,30 @@ export default function App() {
       return { ok: false, error: 'Akun Anda tidak memiliki izin pengaturan usaha.' };
     }
     const now = Date.now();
+    const nextCartCheckout =
+      nextWhatsappCenter && activeRecord.project.cartCheckout
+        ? {
+            ...activeRecord.project.cartCheckout,
+            whatsappNumber: nextWhatsappCenter.mainPhone,
+            ...(Array.isArray(activeRecord.project.cartCheckout.waContacts) &&
+            activeRecord.project.cartCheckout.waContacts.length > 0
+              ? {
+                  waContacts: activeRecord.project.cartCheckout.waContacts.map((c, idx, arr) =>
+                    c.isPrimary || (!arr.some((x) => x.isPrimary) && idx === 0)
+                      ? { ...c, phone: nextWhatsappCenter.mainPhone, isPrimary: true }
+                      : c
+                  ),
+                }
+              : {}),
+            updatedAt: now,
+          }
+        : activeRecord.project.cartCheckout;
     const updatedProject: BuilderProject = {
       ...activeRecord.project,
       title,
       publishing: effectivePermissions.publishing ? nextPublishing : activeRecord.project.publishing,
       whatsappCenter: nextWhatsappCenter ?? activeRecord.project.whatsappCenter,
+      ...(nextCartCheckout ? { cartCheckout: nextCartCheckout } : {}),
     };
     const updatedRecord: ProjectRecord = {
       ...activeRecord,
@@ -3880,7 +3919,7 @@ export default function App() {
     if (activePage === 'wa_checkout') {
       return (
         <WaAndCheckoutPage
-          key={waCheckoutTab}
+          key={`${activeRecord?.id || 'none'}_${waCheckoutTab}`}
           project={project}
           projects={visibleProjects}
           activeProjectId={activeRecord?.id || ''}

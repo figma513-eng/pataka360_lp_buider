@@ -152,7 +152,8 @@ function inferLegacyCheckoutFromProject(
           c.cartWhatsappNumber ||
           c.cardWhatsappNumber ||
           c.universalCartWhatsappNumber;
-        if (phone && phone.trim()) out.whatsappNumber = phone.trim();
+        const trimmed = typeof phone === 'string' ? phone.trim() : '';
+        if (trimmed && trimmed !== '6281234567890') out.whatsappNumber = trimmed;
       }
       if (!out.storeName && (c.catalogStoreName || c.cartStoreName)) {
         out.storeName = (c.catalogStoreName || c.cartStoreName || '').trim();
@@ -308,8 +309,16 @@ export function resolveGlobalCartCheckout(
         ? existing.storeName
         : defaults.storeName,
     storeLocation: existing.storeLocation,
-    whatsappNumber:
-      typeof existing.whatsappNumber === 'string' ? existing.whatsappNumber : defaults.whatsappNumber,
+    whatsappNumber: (() => {
+      if (Array.isArray(existing.waContacts) && existing.waContacts.length > 0) {
+        const primary =
+          existing.waContacts.find((c) => c.isPrimary) || existing.waContacts[0];
+        if (typeof primary?.phone === 'string') return primary.phone;
+      }
+      return typeof existing.whatsappNumber === 'string'
+        ? existing.whatsappNumber
+        : defaults.whatsappNumber;
+    })(),
     whatsappIntro:
       typeof existing.whatsappIntro === 'string' ? existing.whatsappIntro : defaults.whatsappIntro,
     askCustomerInfo: existing.askCustomerInfo ?? defaults.askCustomerInfo,
@@ -1453,6 +1462,15 @@ export function syncShoppingWaNumbers(
     cartCheckout: {
       ...checkout,
       whatsappNumber: cleanPhone,
+      ...(Array.isArray(checkout.waContacts) && checkout.waContacts.length > 0
+        ? {
+            waContacts: checkout.waContacts.map((c, idx, arr) =>
+              c.isPrimary || (!arr.some((x) => x.isPrimary) && idx === 0)
+                ? { ...c, phone: cleanPhone, isPrimary: true }
+                : c
+            ),
+          }
+        : {}),
       updatedAt: Date.now(),
     },
   };

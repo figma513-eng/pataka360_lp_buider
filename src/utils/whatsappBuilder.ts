@@ -762,7 +762,8 @@ export function createDefaultWhatsappCenter(
 }
 
 export function resolveWhatsappCenter(project?: Partial<BuilderProject>): WhatsappCenterConfig {
-  const fallbackPhone = project?.adsConfig?.waAddonNumber || '';
+  const rawAdsPhone = (project?.adsConfig?.waAddonNumber || '').trim();
+  const fallbackPhone = rawAdsPhone && rawAdsPhone !== '6281234567890' ? rawAdsPhone : '';
   const fallbackName = project?.title || 'Usaha Aktif';
   const existing = project?.whatsappCenter;
   if (!existing) {

@@ -1202,6 +1202,9 @@ export function PageRuntimeRenderer({
   };
 
   const openProductDetail = (block: BuilderBlock, item: CatalogItem) => {
+    if (!flowConfig.screens.product_detail && previewFlowScreen !== 'product_detail') {
+      return;
+    }
     const variants = parseVariants(item.variants);
     setDetailVariant(variants[0] ?? '');
     setDetailQty(1);
@@ -1217,6 +1220,20 @@ export function PageRuntimeRenderer({
     setSheetEntered(false);
     setActiveSheetBlockId(null);
     setActiveNavSheetId(null);
+    if (!flowConfig.screens.checkout && previewFlowScreen !== 'checkout') {
+      if (flowConfig.screens.payment_method) {
+        setSubPage({ type: 'payment_method' });
+        scrollToTop();
+        return;
+      }
+      if (flowConfig.screens.payment_confirm) {
+        setSubPage({ type: 'payment_confirm' });
+        scrollToTop();
+        return;
+      }
+      showToast('Flow Checkout sedang nonaktif');
+      return;
+    }
     setSubPage({ type: 'cart', blockId });
     scrollToTop();
   };
@@ -1315,7 +1332,10 @@ export function PageRuntimeRenderer({
       return prev.map((c, i) => (i === idx ? { ...c, qty: c.qty + entry.qty } : c));
     });
 
-    if (!boundOrderBtn && btnDefaults.actionMode === 'direct_checkout') {
+    if (
+      (!boundOrderBtn && btnDefaults.actionMode === 'direct_checkout') ||
+      (!flowConfig.screens.order_popup && flowConfig.screens.checkout)
+    ) {
       if (activeTrack === 'kombinasi') {
         setSubPage({ type: 'combined', focus: 'belanja' });
         scrollToTop();
@@ -4130,7 +4150,8 @@ export function PageRuntimeRenderer({
     if (block.type === 'catalog') {
       const layout = project.advanceOptions.blockLayout;
       const showSold = project.advanceOptions.showUnitSold;
-      const detailEnabled = block.content.catalogDetailEnabled ?? true;
+      const detailEnabled =
+        flowConfig.screens.product_detail && (block.content.catalogDetailEnabled ?? true);
       const peTypo = resolveProductTypography(s, block.content, project.theme);
 
       return (
@@ -9369,7 +9390,7 @@ export function PageRuntimeRenderer({
                   }
                 }}
                 onBack={() => {
-                  setSubPage({ type: 'cart' });
+                  setSubPage(flowConfig.screens.checkout ? { type: 'cart' } : { type: 'home' });
                   scrollToTop();
                 }}
                 onContinue={() => {
@@ -9448,7 +9469,9 @@ export function PageRuntimeRenderer({
                     setSubPage(
                       flowConfig.screens.payment_method
                         ? { type: 'payment_method' }
-                        : { type: 'cart' }
+                        : flowConfig.screens.checkout
+                        ? { type: 'cart' }
+                        : { type: 'home' }
                     );
                     scrollToTop();
                   }}

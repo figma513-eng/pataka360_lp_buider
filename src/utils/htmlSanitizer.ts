@@ -3634,6 +3634,80 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
       }
     : undefined;
 
+  const rawFlow = raw.flowConfig;
+  const safeFlowConfig =
+    rawFlow && typeof rawFlow === 'object'
+      ? {
+          ...rawFlow,
+          method:
+            rawFlow.method === 'wa_only' ||
+            rawFlow.method === 'wa_courier' ||
+            rawFlow.method === 'app_payment' ||
+            rawFlow.method === 'flexible'
+              ? rawFlow.method
+              : ('wa_only' as const),
+          screens:
+            rawFlow.screens && typeof rawFlow.screens === 'object'
+              ? {
+                  splash: Boolean(rawFlow.screens.splash),
+                  product_detail: Boolean(rawFlow.screens.product_detail),
+                  subpages: Boolean(rawFlow.screens.subpages),
+                  order_popup: Boolean(rawFlow.screens.order_popup),
+                  checkout: Boolean(rawFlow.screens.checkout),
+                  payment_method: Boolean(rawFlow.screens.payment_method),
+                  payment_confirm: Boolean(rawFlow.screens.payment_confirm),
+                  payment_success: Boolean(rawFlow.screens.payment_success),
+                }
+              : rawFlow.screens,
+          splash:
+            rawFlow.splash && typeof rawFlow.splash === 'object'
+              ? {
+                  ...rawFlow.splash,
+                  enabled: Boolean(rawFlow.splash.enabled),
+                  title: String(rawFlow.splash.title ?? '')
+                    .replace(/<[^>]+>/g, '')
+                    .slice(0, 120),
+                  subtitle: String(rawFlow.splash.subtitle ?? '')
+                    .replace(/<[^>]+>/g, '')
+                    .slice(0, 240),
+                  bgColor: sanitizeCssColor(rawFlow.splash.bgColor, '#1F9D97'),
+                  bgGradientTo: rawFlow.splash.bgGradientTo
+                    ? sanitizeCssColor(rawFlow.splash.bgGradientTo, '#0F766E')
+                    : rawFlow.splash.bgGradientTo,
+                  bgImageUrl: rawFlow.splash.bgImageUrl
+                    ? sanitizeImageOrMediaUrl(rawFlow.splash.bgImageUrl)
+                    : '',
+                  textColor: sanitizeCssColor(rawFlow.splash.textColor, '#FFFFFF'),
+                  logoUrl: rawFlow.splash.logoUrl
+                    ? sanitizeImageOrMediaUrl(rawFlow.splash.logoUrl)
+                    : '',
+                  heroImageUrl: rawFlow.splash.heroImageUrl
+                    ? sanitizeImageOrMediaUrl(rawFlow.splash.heroImageUrl)
+                    : '',
+                  nextButtonBg: rawFlow.splash.nextButtonBg
+                    ? sanitizeCssColor(rawFlow.splash.nextButtonBg, '#FFFFFF')
+                    : rawFlow.splash.nextButtonBg,
+                  nextButtonTextColor: rawFlow.splash.nextButtonTextColor
+                    ? sanitizeCssColor(rawFlow.splash.nextButtonTextColor, '#17243D')
+                    : rawFlow.splash.nextButtonTextColor,
+                }
+              : rawFlow.splash,
+          paymentMethods: Array.isArray(rawFlow.paymentMethods)
+            ? rawFlow.paymentMethods.slice(0, 20).map((pm, idx) => ({
+                ...pm,
+                id: String(pm.id || `pay_${idx + 1}`)
+                  .replace(/[^\w-]/g, '')
+                  .slice(0, 64),
+                label: String(pm.label || `Metode ${idx + 1}`)
+                  .replace(/<[^>]+>/g, '')
+                  .slice(0, 100),
+                qrisImageUrl: pm.qrisImageUrl ? sanitizeImageOrMediaUrl(pm.qrisImageUrl) : '',
+                enabled: Boolean(pm.enabled),
+              }))
+            : rawFlow.paymentMethods,
+        }
+      : undefined;
+
   return {
     ...raw,
     title: String(raw.title || 'Halaman Usaha').slice(0, 120),
@@ -3646,5 +3720,6 @@ export function sanitizeBuilderProject(raw: BuilderProject): BuilderProject {
     adsConfig: ads,
     whatsappCenter: safeWhatsappCenter,
     cartCheckout: safeCartCheckout,
+    ...(safeFlowConfig ? { flowConfig: safeFlowConfig } : {}),
   };
 }
