@@ -485,7 +485,9 @@ ${enabledNavItems
     <div style="position: relative; width: 100%; height: ${geom.barHeight}px; border-radius: ${
             navMetrics.borderRadius
           }px; overflow: visible;">
-      <div style="position: absolute; left: 0; right: 0; bottom: 0; top: ${
+      <div style="position: absolute; left: 0; right: 0; bottom: ${
+        hasRadius || navMetrics.bottomOffset > 0 ? 0 : -2
+      }px; top: ${
         hasRadius ? 0 : -geom.shadowPadTop
       }px; pointer-events: none; filter: ${dropShadowFilter};">
         <div style="position: absolute; inset: 0; overflow: hidden;${
@@ -496,11 +498,11 @@ ${enabledNavItems
           }px; bottom: 0; left: ${activePct}%; width: 0; transition: left ${
             geom.transitionCss
           };">
-            <svg width="${geom.svgWidth}" height="${geom.svgHeight}" viewBox="0 0 ${geom.svgWidth} ${
+            <svg width="${geom.svgWidth}" height="${geom.svgHeight + 2}" viewBox="0 0 ${geom.svgWidth} ${
               geom.svgHeight
             }" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; left: ${-geom.cx}px; top: 0; width: ${
               geom.svgWidth
-            }px; height: ${geom.svgHeight}px; display: block;">
+            }px; height: ${geom.svgHeight + 2}px; display: block;">
               <path d="${geom.fillPath}" fill="${escapeHtml(bottomNavbar.barBg)}"/>
               ${strokePathHtml}
             </svg>

@@ -108,7 +108,7 @@ export const CurvedNotchNavbar: React.FC<CurvedNotchNavbarProps> = ({
           position: 'absolute',
           left: 0,
           right: 0,
-          bottom: 0,
+          bottom: hasRadius || navMetrics.bottomOffset > 0 ? 0 : '-2px',
           top: hasRadius ? 0 : `${-geom.shadowPadTop}px`,
           pointerEvents: 'none',
           filter: dropShadowFilter,
@@ -134,7 +134,7 @@ export const CurvedNotchNavbar: React.FC<CurvedNotchNavbarProps> = ({
           >
             <svg
               width={geom.svgWidth}
-              height={geom.svgHeight}
+              height={geom.svgHeight + 2}
               viewBox={`0 0 ${geom.svgWidth} ${geom.svgHeight}`}
               preserveAspectRatio="none"
               style={{
@@ -142,7 +142,7 @@ export const CurvedNotchNavbar: React.FC<CurvedNotchNavbarProps> = ({
                 left: `${-geom.cx}px`,
                 top: 0,
                 width: `${geom.svgWidth}px`,
-                height: `${geom.svgHeight}px`,
+                height: `${geom.svgHeight + 2}px`,
                 display: 'block',
               }}
               aria-hidden="true"

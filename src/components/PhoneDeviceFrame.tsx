@@ -873,10 +873,9 @@ export function PhoneDeviceFrame({
             style={{
               backgroundColor: bottomChromeBg,
               color: bottomFg,
-              borderTopColor: showIosBottomUrl ? bottomBorder : 'transparent',
             }}
             className={`shrink-0 transition-colors duration-200 select-none z-30 ${
-              showIosBottomUrl ? 'border-t pt-2 px-3' : ''
+              showIosBottomUrl ? 'pt-2 px-3' : ''
             }`}
           >
             {showIosBottomUrl && (
@@ -977,11 +976,10 @@ export function PhoneDeviceFrame({
             style={{
               backgroundColor: bottomChromeBg,
               color: bottomFg,
-              borderTopColor: androidNavMode === 'buttons' ? bottomBorder : 'transparent',
             }}
             className={`shrink-0 transition-colors duration-200 select-none z-30 ${
               androidNavMode === 'buttons'
-                ? 'h-[44px] border-t flex items-center justify-around px-8'
+                ? 'h-[44px] flex items-center justify-around px-8'
                 : 'h-[20px] flex items-center justify-center'
             }`}
           >
@@ -1322,9 +1320,8 @@ export function PhoneNativeBottomChrome({
         style={{
           backgroundColor: bottomChromeBg,
           color: bottomFg,
-          borderTopColor: bottomBorder,
         }}
-        className="shrink-0 border-t pt-2 px-3 transition-colors duration-200 select-none pointer-events-none z-20"
+        className="shrink-0 pt-2 px-3 transition-colors duration-200 select-none pointer-events-none z-20"
       >
         {/* Safari Bottom Pill URL Bar */}
         <div
@@ -1365,9 +1362,8 @@ export function PhoneNativeBottomChrome({
       style={{
         backgroundColor: bottomChromeBg,
         color: bottomFg,
-        borderTopColor: bottomBorder,
       }}
-      className="h-[44px] border-t flex items-center justify-around px-10 shrink-0 transition-colors duration-200 select-none pointer-events-none z-20"
+      className="h-[44px] flex items-center justify-around px-10 shrink-0 transition-colors duration-200 select-none pointer-events-none z-20"
     >
       {/* Back (◁) */}
       <span style={{ color: bottomMutedFg }} className="flex items-center justify-center">
