@@ -225,14 +225,25 @@ export function generateProjectHtml(
     }
   });
   if (globalCartCheckout.enabled) {
+    const primaryContactPhone =
+      globalCartCheckout.waContacts?.find((c) => c.isPrimary)?.phone?.trim() ||
+      globalCartCheckout.waContacts?.find((c) => c.phone?.trim())?.phone?.trim() ||
+      '';
     const hasExplicitGlobalPhone = Boolean(
-      project.cartCheckout?.whatsappNumber?.trim() ||
+      primaryContactPhone ||
+        project.cartCheckout?.whatsappNumber?.trim() ||
         project.whatsappCenter?.mainPhone?.trim()
     );
-    const hasExplicitGlobalStore = Boolean(project.cartCheckout?.storeName?.trim());
     const unifiedPhone =
-      globalCartCheckout.whatsappNumber?.trim() || resolvedWaCenter.mainPhone?.trim() || '';
-    const unifiedStore = globalCartCheckout.storeName?.trim() || project.title;
+      primaryContactPhone ||
+      globalCartCheckout.whatsappNumber?.trim() ||
+      resolvedWaCenter.mainPhone?.trim() ||
+      '';
+    const unifiedStore =
+      globalCartCheckout.storeName?.trim() ||
+      resolvedWaCenter.businessName?.trim() ||
+      project.title?.trim() ||
+      '';
     const unifiedIntro =
       globalCartCheckout.whatsappIntro ?? 'Halo, saya ingin memesan produk berikut:';
     const unifiedAskInfo = globalCartCheckout.askCustomerInfo ?? true;
@@ -250,9 +261,7 @@ export function generateProjectHtml(
         whatsappNumber: hasExplicitGlobalPhone
           ? unifiedPhone || existing.whatsappNumber
           : existing.whatsappNumber || unifiedPhone,
-        storeName: hasExplicitGlobalStore
-          ? unifiedStore
-          : existing.storeName || unifiedStore,
+        storeName: unifiedStore || existing.storeName,
         whatsappIntro: project.cartCheckout?.whatsappIntro
           ? unifiedIntro
           : existing.whatsappIntro || unifiedIntro,
@@ -983,6 +992,17 @@ ${enabledNavItems
       ? {
           accentColor: globalCartCheckout.checkoutAccentColor || '#059669',
           buttonLabel: globalCartCheckout.checkoutButtonLabel || 'Kirim Pesanan via WhatsApp',
+          storeName:
+            globalCartCheckout.storeName?.trim() ||
+            resolvedWaCenter.businessName?.trim() ||
+            project.title?.trim() ||
+            '',
+          primaryWaPhone:
+            globalCartCheckout.waContacts?.find((c) => c.isPrimary)?.phone?.trim() ||
+            globalCartCheckout.waContacts?.find((c) => c.phone?.trim())?.phone?.trim() ||
+            globalCartCheckout.whatsappNumber?.trim() ||
+            resolvedWaCenter.mainPhone?.trim() ||
+            '',
         }
       : null,
     whatsappCenter: resolvedWaCenter,
@@ -2749,6 +2769,11 @@ ${bodyBlocks}
           }
           if (chevronEl) {
             chevronEl.style.transform = nextOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+          }
+          if (nextOpen) {
+            panel.querySelectorAll('[data-product-box-reveal]').forEach(function (pbrNode) {
+              pbrNode.dispatchEvent(new CustomEvent('lynk:pbr-reveal'));
+            });
           }
         });
       });
@@ -5291,6 +5316,38 @@ ${bodyBlocks}
               : '';
 
             function getStoreGroups() {
+              if (storeData.checkoutUi && cart.length > 0) {
+                var uniquePhones = [];
+                var firstEffectivePhone = '';
+                cart.forEach(function (entry) {
+                  var cCfg = catalogs[entry.blockId] || cfg;
+                  var obMeta = entry.orderButtonId ? resolveExportOrderBtnMeta(entry.orderButtonId) : null;
+                  var eff = (obMeta && obMeta.phone) ? obMeta.phone : (cCfg && cCfg.whatsappNumber) || '';
+                  var norm = normalizeWa(eff);
+                  if (!firstEffectivePhone && eff) firstEffectivePhone = eff;
+                  if (norm && uniquePhones.indexOf(norm) < 0) uniquePhones.push(norm);
+                });
+                var primaryPhone = (storeData.checkoutUi.primaryWaPhone || '').trim();
+                var chosenPhone = uniquePhones.length === 1
+                  ? (firstEffectivePhone || primaryPhone)
+                  : (primaryPhone || firstEffectivePhone);
+                var chosenNorm = normalizeWa(chosenPhone);
+                var baseStoreName = (
+                  (storeData.checkoutUi && storeData.checkoutUi.storeName) ||
+                  (cfg && cfg.storeName) ||
+                  storeData.projectTitle ||
+                  'Toko'
+                ).trim();
+                var unifiedCfg = Object.assign({}, cfg);
+                if (chosenPhone) unifiedCfg.whatsappNumber = chosenPhone;
+                if (baseStoreName) unifiedCfg.storeName = baseStoreName;
+                return [{
+                  phone: chosenNorm,
+                  cfg: unifiedCfg,
+                  storeName: baseStoreName,
+                  entries: cart.slice()
+                }];
+              }
               var map = {};
               var list = [];
               cart.forEach(function (entry) {
@@ -5298,14 +5355,14 @@ ${bodyBlocks}
                 var obMeta = entry.orderButtonId ? resolveExportOrderBtnMeta(entry.orderButtonId) : null;
                 var effectivePhone = (obMeta && obMeta.phone) ? obMeta.phone : (cCfg && cCfg.whatsappNumber);
                 var norm = normalizeWa(effectivePhone);
-                var grpKey = norm + (obMeta && obMeta.id ? '@@' + obMeta.id : '');
+                var grpKey = norm;
                 if (!map[grpKey]) {
                   var effCfg = obMeta && obMeta.phone ? Object.assign({}, cCfg, { whatsappNumber: obMeta.phone }) : cCfg;
                   var baseStoreName = ((cCfg && cCfg.storeName) || storeData.projectTitle || 'Toko').trim();
                   map[grpKey] = {
                     phone: norm,
                     cfg: effCfg,
-                    storeName: (obMeta && obMeta.label) ? (baseStoreName + ' · ' + obMeta.label) : baseStoreName,
+                    storeName: baseStoreName,
                     entries: []
                   };
                   list.push(map[grpKey]);
@@ -11104,15 +11161,24 @@ ${bodyBlocks}
             var pScale = zoomOn ? (open ? zoomEnd : zoomStart) : zoomEnd;
             if (lid) {
               lid.style.transformOrigin = lidMotion.origin;
-              lid.style.transition = instant ? 'none' : 'transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease 520ms';
+              lid.style.webkitTransformOrigin = lidMotion.origin;
+              lid.style.transition = instant
+                ? 'none'
+                : open
+                ? 'transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease 520ms, visibility 0s linear 840ms'
+                : 'transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease, visibility 0s linear 0s';
               lid.style.transform = open ? lidMotion.open : lidMotion.closed;
+              lid.style.webkitTransform = open ? lidMotion.open : lidMotion.closed;
               lid.style.opacity = open ? '0' : '1';
+              lid.style.visibility = open ? 'hidden' : 'visible';
               lid.style.pointerEvents = open ? 'none' : 'auto';
             }
             if (prodWrap) {
               prodWrap.style.transition = instant ? 'none' : 'opacity 540ms cubic-bezier(0.16, 1, 0.3, 1) 240ms, transform 720ms cubic-bezier(0.16, 1, 0.3, 1) 200ms';
               prodWrap.style.opacity = open ? '1' : '0';
-              prodWrap.style.transform = 'scale(' + pScale.toFixed(3) + ')';
+              var pTransform = 'translate3d(0,0,0) scale(' + pScale.toFixed(3) + ')';
+              prodWrap.style.transform = pTransform;
+              prodWrap.style.webkitTransform = pTransform;
             }
           }
 
@@ -11301,10 +11367,13 @@ ${bodyBlocks}
                 imgEl.setAttribute('src', it.image);
                 imgEl.setAttribute('alt', it.title || 'Foto Produk');
                 imgEl.style.display = 'block';
+                var zNum = typeof it.imageZoom === 'number' && isFinite(it.imageZoom) ? Math.max(50, Math.min(250, it.imageZoom)) : 100;
+                imgEl.style.transform = zNum !== 100 ? ('scale(' + (zNum / 100).toFixed(3) + ')') : '';
                 if (emptyEl) emptyEl.style.display = 'none';
               } else {
                 imgEl.setAttribute('src', '');
                 imgEl.style.display = 'none';
+                imgEl.style.transform = '';
                 if (emptyEl) emptyEl.style.display = 'flex';
               }
             }
@@ -11432,21 +11501,45 @@ ${bodyBlocks}
           renderVariants(items[0], items[0].boxColor || defaultColor);
           syncPbrCartAttrs(items[0], items[0].boxColor || defaultColor);
 
-          if (typeof IntersectionObserver !== 'undefined') {
+          var hasInitialRevealed = false;
+          function runInitialReveal() {
+            if (hasInitialRevealed) return;
+            hasInitialRevealed = true;
+            triggerClosedThenOpen(false, 1);
+            restartAutoSlide();
+          }
+          function isRootNearViewport() {
+            try {
+              var rect = root.getBoundingClientRect();
+              var vh = window.innerHeight || document.documentElement.clientHeight || 800;
+              return rect.height > 0 && rect.top < vh + 120 && rect.bottom > -120;
+            } catch (err) {
+              return true;
+            }
+          }
+          root.addEventListener('lynk:pbr-reveal', function () {
+            runInitialReveal();
+          });
+
+          if (typeof IntersectionObserver === 'undefined' || isRootNearViewport()) {
+            runInitialReveal();
+          } else {
             var io = new IntersectionObserver(function (entries) {
               for (var k = 0; k < entries.length; k++) {
-                if (entries[k].isIntersecting) {
-                  triggerClosedThenOpen(false, 1);
-                  restartAutoSlide();
+                if (entries[k].isIntersecting || entries[k].intersectionRatio > 0) {
+                  runInitialReveal();
                   io.disconnect();
                   break;
                 }
               }
-            }, { threshold: 0.25 });
+            }, { threshold: 0.02, rootMargin: '80px 0px' });
             io.observe(root);
-          } else {
-            triggerClosedThenOpen(false, 1);
-            restartAutoSlide();
+            setTimeout(function () {
+              if (!hasInitialRevealed && isRootNearViewport()) {
+                runInitialReveal();
+                io.disconnect();
+              }
+            }, 900);
           }
         });
       })();

@@ -239,11 +239,6 @@ import {
 } from '../../utils/layerStructure';
 import { blockHasPopoutVisual, resolveImagePopoutMetrics } from '../../utils/popoutHelpers';
 import { getBlockPrimaryItems, MULTI_ITEM_CONTENT_KEYS } from '../../utils/treeHelpers';
-import {
-  analyzeWhatsappMessageMetrics,
-  formatCurrentWaTime,
-  renderWhatsappFormattedText,
-} from '../../utils/whatsappFormatRenderer';
 import type { BuilderSubPage } from '../../types/builder';
 import {
   deepScanTopEdgeColor,
@@ -736,8 +731,6 @@ export function PageRuntimeRenderer({
   const [formFieldErrorsMap, setFormFieldErrorsMap] = useState<Record<string, Record<string, string>>>({});
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [cartCheckoutError, setCartCheckoutError] = useState<string>('');
-  const [cartCopiedKey, setCartCopiedKey] = useState<string | null>(null);
-  const [expandedWaPreviewKey, setExpandedWaPreviewKey] = useState<string | null>(null);
   const [cartOrderSent, setCartOrderSent] = useState<boolean>(false);
 
   useEffect(() => {
@@ -6108,10 +6101,20 @@ export function PageRuntimeRenderer({
     () =>
       resolveCartWhatsappRouting(
         globalCartCheckout,
-        cart,
+        cart.map((entry) => {
+          const blk =
+            findBlockById(project.blocks, entry.blockId, bottomNavbar.items, projectPages) ??
+            firstCatalog;
+          return {
+            key: entry.key,
+            blockId: entry.blockId,
+            itemId: entry.itemId,
+            orderButtonId: entry.orderButtonId || blk?.content.cardActionButtons?.orderButtonId,
+          };
+        }),
         resolveWhatsappCenter(project).mainPhone
       ),
-    [cart, globalCartCheckout, project]
+    [cart, globalCartCheckout, project, bottomNavbar.items, projectPages, firstCatalog]
   );
   const primaryOrderWa = resolvePrimaryOrderWaContact(
     globalCartCheckout,
@@ -6301,35 +6304,25 @@ export function PageRuntimeRenderer({
       let rawPhone = baseFallbackPhone;
       let recipientLabel: string | undefined;
       if (useGlobalCheckout) {
-        const itemKey =
-          entry.itemId && entry.itemId !== entry.blockId
-            ? `${entry.blockId}::${entry.itemId}`
-            : entry.blockId;
-        const resolvedWa = resolveItemWaContact(
-          globalCartCheckout,
-          itemKey,
-          baseFallbackPhone,
-          entry.blockId,
-          entry.orderButtonId || blk?.content.cardActionButtons?.orderButtonId
-        );
-        if (resolvedWa.phone?.trim()) {
-          rawPhone = resolvedWa.phone.trim();
-        }
-        recipientLabel = resolvedWa.label?.trim() || undefined;
+        // Unified WA routing: if all items share 1 WA -> use that WA; if mixed across WA Utama & WA Kedua -> route all into 1 single WA Utama button
+        rawPhone = cartWaRouting.targetPhone?.trim() || baseFallbackPhone;
+        recipientLabel = cartWaRouting.targetLabel?.trim() || undefined;
       }
       const normalizedPhone = normalizeWhatsappNumber(rawPhone);
-      const existing = groupsMap.get(normalizedPhone);
+      const groupKey = useGlobalCheckout ? '__global_unified__' : normalizedPhone;
+      const existing = groupsMap.get(groupKey);
       if (existing) {
         existing.entries.push(entry);
       } else {
-        groupsMap.set(normalizedPhone, {
+        groupsMap.set(groupKey, {
           normalizedPhone,
           rawPhone,
           recipientLabel,
           storeName: useGlobalCheckout
-            ? hasExplicitGlobalStore
-              ? globalCartCheckout.storeName?.trim() || blkMeta.storeName
-              : blkMeta.storeName || globalCartCheckout.storeName?.trim() || project.title
+            ? globalCartCheckout.storeName?.trim() ||
+              project.whatsappCenter?.businessName?.trim() ||
+              project.title?.trim() ||
+              blkMeta.storeName
             : blkMeta.storeName,
           intro: useGlobalCheckout
             ? project.cartCheckout?.whatsappIntro
@@ -8973,17 +8966,6 @@ export function PageRuntimeRenderer({
                         return true;
                       };
 
-                      const copyOrderSummary = async (key: string, message: string) => {
-                        try {
-                          await navigator.clipboard.writeText(message);
-                          setCartCopiedKey(key);
-                          showToast('Ringkasan pesanan disalin');
-                          window.setTimeout(() => setCartCopiedKey(null), 2200);
-                        } catch {
-                          showToast('Gagal menyalin ringkasan pesanan');
-                        }
-                      };
-
                       const primaryGroup = cartStoreGroups[0];
                       const needsAppPaymentStep =
                         flowConfig.screens.payment_method || flowConfig.screens.payment_confirm;
@@ -9159,89 +9141,6 @@ export function PageRuntimeRenderer({
                             </span>
                           </a>
                           )}
-                          {primaryGroup && (() => {
-                            const isPreviewOpen = expandedWaPreviewKey === 'single';
-                            const waMetrics = analyzeWhatsappMessageMetrics(primaryGroup.waMessage);
-                            return (
-                              <div className="space-y-1.5">
-                                <div className="grid grid-cols-2 gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setExpandedWaPreviewKey(isPreviewOpen ? null : 'single')
-                                    }
-                                    style={{
-                                      borderColor: project.theme.borderColor,
-                                      color: project.theme.textColor,
-                                    }}
-                                    className="py-2 px-2.5 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 opacity-85 hover:opacity-100 cursor-pointer transition-opacity whitespace-nowrap"
-                                  >
-                                    <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                                    <span className="truncate">
-                                      {isPreviewOpen ? 'Tutup Pratinjau' : 'Lihat Pesan WA'}
-                                    </span>
-                                    <ChevronDown
-                                      className={`w-3 h-3 shrink-0 transition-transform ${
-                                        isPreviewOpen ? 'rotate-180' : ''
-                                      }`}
-                                    />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void copyOrderSummary('single', primaryGroup.waMessage)
-                                    }
-                                    style={{
-                                      borderColor: project.theme.borderColor,
-                                      color: project.theme.textColor,
-                                    }}
-                                    className="py-2 px-2.5 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 opacity-85 hover:opacity-100 cursor-pointer transition-opacity whitespace-nowrap"
-                                  >
-                                    {cartCopiedKey === 'single' ? (
-                                      <>
-                                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                        <span className="text-emerald-600 truncate">Tersalin</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Copy className="w-3.5 h-3.5 shrink-0" />
-                                        <span className="truncate">Salin Pesan</span>
-                                      </>
-                                    )}
-                                  </button>
-                                </div>
-
-                                {isPreviewOpen && (
-                                  <div className="rounded-xl overflow-hidden border border-[#DCE5EF] bg-[#ECE5DD]">
-                                    <div className="bg-[#075E54] text-white px-3 py-1.5 flex items-center justify-between gap-2 text-[10.5px]">
-                                      <span className="font-semibold truncate">
-                                        {primaryGroup.storeName}
-                                        {primaryGroup.recipientLabel
-                                          ? ` (${primaryGroup.recipientLabel})`
-                                          : ''}
-                                      </span>
-                                      <span className="font-mono text-emerald-100 shrink-0">
-                                        +{primaryGroup.normalizedPhone}
-                                      </span>
-                                    </div>
-                                    <div className="p-2.5 flex flex-col">
-                                      <div className="self-end max-w-[96%] bg-[#DCF8C6] text-[#111827] rounded-2xl rounded-tr-xs px-3 py-2 shadow-2xs text-[11px] leading-relaxed whitespace-pre-wrap break-words">
-                                        {renderWhatsappFormattedText(primaryGroup.waMessage)}
-                                        <div className="text-[9.5px] text-[#64748B] text-right mt-1 tabular-nums">
-                                          {formatCurrentWaTime()} ✓✓
-                                        </div>
-                                      </div>
-                                      {waMetrics.status === 'berisiko' && (
-                                        <div className="mt-2 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[10px] text-amber-800">
-                                          Pesan cukup panjang ({waMetrics.charCount} karakter). Jika terpotong di WhatsApp, gunakan tombol Salin Pesan.
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })()}
                         </div>
                       ) : (
                         <div className="space-y-2.5 pt-1">
@@ -9257,7 +9156,6 @@ export function PageRuntimeRenderer({
                             const grpTargetLabel = grp.recipientLabel
                               ? `${grp.recipientLabel}`
                               : grp.storeName;
-                            const isPreviewOpen = expandedWaPreviewKey === grp.normalizedPhone;
                             return (
                               <div key={grp.normalizedPhone} className="space-y-1.5">
                                 <a
@@ -9294,69 +9192,6 @@ export function PageRuntimeRenderer({
                                     Kirim ke {grpTargetLabel} ({grpCount} item)
                                   </span>
                                 </a>
-                                <div className="grid grid-cols-2 gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setExpandedWaPreviewKey(
-                                        isPreviewOpen ? null : grp.normalizedPhone
-                                      )
-                                    }
-                                    style={{
-                                      borderColor: project.theme.borderColor,
-                                      color: project.theme.textColor,
-                                    }}
-                                    className="py-1.5 px-2.5 rounded-lg border text-[10.5px] font-semibold flex items-center justify-center gap-1 opacity-80 hover:opacity-100 cursor-pointer whitespace-nowrap"
-                                  >
-                                    <MessageCircle className="w-3 h-3 shrink-0" />
-                                    <span className="truncate">
-                                      {isPreviewOpen ? 'Tutup Pratinjau' : 'Lihat Pesan'}
-                                    </span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void copyOrderSummary(grp.normalizedPhone, grp.waMessage)
-                                    }
-                                    style={{
-                                      borderColor: project.theme.borderColor,
-                                      color: project.theme.textColor,
-                                    }}
-                                    className="py-1.5 px-2.5 rounded-lg border text-[10.5px] font-semibold flex items-center justify-center gap-1 opacity-80 hover:opacity-100 cursor-pointer whitespace-nowrap"
-                                  >
-                                    {cartCopiedKey === grp.normalizedPhone ? (
-                                      <>
-                                        <Check className="w-3 h-3 text-emerald-600 shrink-0" />
-                                        <span className="text-emerald-600 truncate">Tersalin</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Copy className="w-3 h-3 shrink-0" />
-                                        <span className="truncate">Salin Pesan</span>
-                                      </>
-                                    )}
-                                  </button>
-                                </div>
-                                {isPreviewOpen && (
-                                  <div className="rounded-xl overflow-hidden border border-[#DCE5EF] bg-[#ECE5DD]">
-                                    <div className="bg-[#075E54] text-white px-3 py-1.5 flex items-center justify-between gap-2 text-[10px]">
-                                      <span className="font-semibold truncate">
-                                        {grpTargetLabel}
-                                      </span>
-                                      <span className="font-mono text-emerald-100 shrink-0">
-                                        +{grp.normalizedPhone}
-                                      </span>
-                                    </div>
-                                    <div className="p-2.5 flex flex-col">
-                                      <div className="self-end max-w-[96%] bg-[#DCF8C6] text-[#111827] rounded-2xl rounded-tr-xs px-3 py-2 shadow-2xs text-[11px] leading-relaxed whitespace-pre-wrap break-words">
-                                        {renderWhatsappFormattedText(grp.waMessage)}
-                                        <div className="text-[9.5px] text-[#64748B] text-right mt-1 tabular-nums">
-                                          {formatCurrentWaTime()} ✓✓
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </div>
-                                )}
                               </div>
                             );
                           })}

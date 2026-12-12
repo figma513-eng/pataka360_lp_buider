@@ -6632,6 +6632,7 @@ ${omsPrimaryOn ? `${indent}    <div data-oms-cart-actions style="display:flex; a
         description: it.description || '',
         variants: it.variants || '',
         image: it.image || '',
+        imageZoom: typeof it.imageZoom === 'number' && Number.isFinite(it.imageZoom) ? Math.max(50, Math.min(250, Math.round(it.imageZoom))) : 100,
         lidLogoImage: (it.lidLogoImage || '').trim(),
         lidLogoSize: typeof it.lidLogoSize === 'number' ? Math.max(10, Math.min(100, Math.round(it.lidLogoSize))) : undefined,
         lidLogoPadding: typeof it.lidLogoPadding === 'number' ? Math.max(0, Math.min(48, Math.round(it.lidLogoPadding))) : undefined,
@@ -6811,11 +6812,17 @@ ${indent}      </div>`
 ${cartBtnHtml ? `${indent}      ${cartBtnHtml}\n` : ''}${adminCtaInline}${indent}    </div>\n`
           : '';
 
+      const firstImgZoom =
+        typeof first.imageZoom === 'number' &&
+        Number.isFinite(first.imageZoom) &&
+        first.imageZoom !== 100
+          ? `transform:scale(${(Math.max(50, Math.min(250, first.imageZoom)) / 100).toFixed(3)}); transform-origin:center center;`
+          : '';
       const imgHtml = first.image
         ? `<img data-pbr-img src="${escapeHtml(first.image)}" alt="${escapeHtml(
             first.title || 'Foto Produk'
-          )}" referrerpolicy="no-referrer" draggable="false" style="max-width:100%; max-height:100%; object-fit:contain; filter:drop-shadow(0 10px 14px rgba(0,0,0,0.58));" />`
-        : `<img data-pbr-img src="" alt="" referrerpolicy="no-referrer" draggable="false" style="display:none; max-width:100%; max-height:100%; object-fit:contain; filter:drop-shadow(0 10px 14px rgba(0,0,0,0.58));" />`;
+          )}" referrerpolicy="no-referrer" loading="eager" decoding="async" draggable="false" style="display:block; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; ${firstImgZoom}" />`
+        : `<img data-pbr-img src="" alt="" referrerpolicy="no-referrer" loading="eager" decoding="async" draggable="false" style="display:none; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain;" />`;
 
       const lidLogoHtml = `<div data-pbr-lid-logo-wrap style="pointer-events:none; position:absolute; inset:0; display:${
         firstLidLogo ? 'flex' : 'none'
@@ -6871,8 +6878,8 @@ ${indent}  <div aria-hidden="true" style="pointer-events:none; position:absolute
       };"></div>
 ${indent}  <button type="button" data-pbr-replay title="Putar ulang animasi buka kotak" aria-label="Putar ulang animasi buka kotak" style="position:absolute; top:14px; right:14px; z-index:20; width:32px; height:32px; border-radius:9999px; border:0; background:rgba(255,255,255,0.8); color:#5C4B42; box-shadow:0 2px 8px rgba(0,0,0,0.08); display:flex; align-items:center; justify-content:center; cursor:pointer;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
 ${isVertDots ? buildDotsStripHtml(dotsPos) : ''}${indent}  <div style="position:relative; z-index:10; display:flex; flex-direction:column; align-items:center; padding:${stagePadCss};">
-${dotsPos === 'top' ? buildDotsStripHtml('top') : ''}${indent}    <div style="position:relative; width:min(${boxSize}px, 74vw); aspect-ratio:1/1; perspective:960px; display:flex; align-items:center; justify-content:center;">
-${indent}      <div data-pbr-box-wrap style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; will-change:transform, opacity;">
+${dotsPos === 'top' ? buildDotsStripHtml('top') : ''}${indent}    <div style="position:relative; width:min(${boxSize}px, 74vw); height:min(${boxSize}px, 74vw); aspect-ratio:1/1; flex-shrink:0; perspective:960px; -webkit-perspective:960px; display:flex; align-items:center; justify-content:center;">
+${indent}      <div data-pbr-box-wrap style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center;">
 ${indent}        <div data-pbr-shadow-el aria-hidden="true" style="pointer-events:none; position:absolute; inset:0; border-radius:${outerRadiusCss}; transform:translate(10px, 18px) scale(0.96); background:rgba(24,16,12,${(
         0.28 * shadowFactor
       ).toFixed(3)}); filter:blur(20px);"></div>
@@ -6881,19 +6888,19 @@ ${indent}        <div data-pbr-frame style="position:relative; width:100%; heigh
       ).toFixed(3)});">
 ${indent}          <div data-pbr-cavity style="position:relative; width:100%; height:100%; overflow:hidden; border-radius:${cavityRadiusCss}; background:${cavityBg}; border:${
         innerRimAccent ? `1.5px solid ${innerRimColor}` : 'none'
-      }; box-shadow:inset 0 10px 22px rgba(0,0,0,0.78), inset 0 2px 6px rgba(0,0,0,0.65), 0 1px 0 rgba(255,255,255,0.14); display:flex; align-items:center; justify-content:center;">
+      }; box-shadow:inset 0 10px 22px rgba(0,0,0,0.78), inset 0 2px 6px rgba(0,0,0,0.65), 0 1px 0 rgba(255,255,255,0.14); display:flex; align-items:center; justify-content:center; isolation:isolate;">
 ${indent}            <div data-pbr-cushion aria-hidden="true" style="pointer-events:none; position:absolute; inset:8px; border-radius:${
         isFirstCircle ? '50%' : cavityRadiusCss
       }; border:1px solid rgba(255,255,255,0.04); background:radial-gradient(circle at 50% 48%, rgba(255,255,255,0.05) 0%, rgba(0,0,0,0.35) 100%);"></div>
-${indent}            <div data-pbr-product style="position:relative; z-index:10; width:100%; height:100%; display:flex; align-items:center; justify-content:center; padding:10px; opacity:0; transform:scale(${initialProdScale}); transition:opacity 540ms cubic-bezier(0.16, 1, 0.3, 1) 240ms, transform 720ms cubic-bezier(0.16, 1, 0.3, 1) 200ms; will-change:transform, opacity;">
+${indent}            <div data-pbr-product style="position:absolute; inset:0; z-index:10; width:100%; height:100%; box-sizing:border-box; display:flex; align-items:center; justify-content:center; padding:10px; opacity:0; transform:translate3d(0,0,0) scale(${initialProdScale}); -webkit-transform:translate3d(0,0,0) scale(${initialProdScale}); transition:opacity 540ms cubic-bezier(0.16, 1, 0.3, 1) 240ms, transform 720ms cubic-bezier(0.16, 1, 0.3, 1) 200ms;">
 ${indent}              ${imgHtml}
 ${indent}              ${emptyFallbackHtml}
 ${indent}            </div>
 ${indent}          </div>
 ${indent}        </div>
-${indent}        <div data-pbr-lid style="position:absolute; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; border-radius:${outerRadiusCss}; background:${lidBg}; transform-origin:${lidOriginCss}; transform:${lidClosedTransformCss}; opacity:1; cursor:pointer; box-shadow:inset 0 2px 3px rgba(255,255,255,0.22), inset 0 -4px 8px rgba(0,0,0,0.44), 0 12px 24px -6px rgba(20,14,10,${(
+${indent}        <div data-pbr-lid style="position:absolute; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; border-radius:${outerRadiusCss}; background:${lidBg}; transform-origin:${lidOriginCss}; -webkit-transform-origin:${lidOriginCss}; transform:${lidClosedTransformCss}; -webkit-transform:${lidClosedTransformCss}; backface-visibility:hidden; -webkit-backface-visibility:hidden; opacity:1; visibility:visible; cursor:pointer; box-shadow:inset 0 2px 3px rgba(255,255,255,0.22), inset 0 -4px 8px rgba(0,0,0,0.44), 0 12px 24px -6px rgba(20,14,10,${(
         0.34 * shadowFactor
-      ).toFixed(3)}); transition:transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease 520ms; will-change:transform, opacity;">
+      ).toFixed(3)}); transition:transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease 520ms, visibility 0s linear 840ms;">
 ${indent}          <div data-pbr-lid-groove style="pointer-events:none; position:absolute; inset:10px; border-radius:${grooveRadiusCss}; border:${
         innerRimAccent ? `1.5px solid ${innerRimColor}` : '1px solid rgba(255,255,255,0.09)'
       }; box-shadow:inset 0 1px 4px rgba(0,0,0,0.22);"></div>

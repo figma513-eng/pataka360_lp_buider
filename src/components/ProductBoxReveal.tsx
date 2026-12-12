@@ -410,25 +410,46 @@ export function ProductBoxReveal({
     }
   };
 
-  // Trigger one-shot closed -> open reveal once visible
+  // Trigger one-shot closed -> open reveal once visible (with mobile viewport & fallback guard)
   useEffect(() => {
     const node = rootRef.current;
     if (!node) return;
-    if (typeof IntersectionObserver === 'undefined') {
+    const isNearViewport = () => {
+      try {
+        const rect = node.getBoundingClientRect();
+        const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+        return rect.height > 0 && rect.top < vh + 120 && rect.bottom > -120;
+      } catch {
+        return true;
+      }
+    };
+    if (typeof IntersectionObserver === 'undefined' || isNearViewport()) {
       setHasTriggeredView(true);
       return;
     }
+    let triggered = false;
+    const triggerOnce = () => {
+      if (triggered) return;
+      triggered = true;
+      setHasTriggeredView(true);
+      observer.disconnect();
+    };
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setHasTriggeredView(true);
-          observer.disconnect();
+        if (entries.some((e) => e.isIntersecting || e.intersectionRatio > 0)) {
+          triggerOnce();
         }
       },
-      { threshold: 0.25 }
+      { threshold: 0.02, rootMargin: '80px 0px' }
     );
     observer.observe(node);
-    return () => observer.disconnect();
+    const safetyTimer = window.setTimeout(() => {
+      if (isNearViewport()) triggerOnce();
+    }, 900);
+    return () => {
+      window.clearTimeout(safetyTimer);
+      observer.disconnect();
+    };
   }, [blockId]);
 
   // Initial reveal when component enters viewport
@@ -831,11 +852,13 @@ export function ProductBoxReveal({
         {peVis.media && (
         <div
           data-canvas-sublayer="pbr_box_frame"
-          className="relative flex items-center justify-center"
+          className="relative flex items-center justify-center shrink-0"
           style={{
             width: `min(${boxSizePx}px, 74vw)`,
+            height: `min(${boxSizePx}px, 74vw)`,
             aspectRatio: '1 / 1',
             perspective: '960px',
+            WebkitPerspective: '960px',
           }}
         >
           <div
@@ -877,6 +900,7 @@ export function ProductBoxReveal({
                   border: innerRimAccent ? `1.5px solid ${innerRimColor}` : 'none',
                   boxShadow:
                     'inset 0 10px 22px rgba(0,0,0,0.78), inset 0 2px 6px rgba(0,0,0,0.65), 0 1px 0 rgba(255,255,255,0.14)',
+                  isolation: 'isolate',
                 }}
               >
                 {/* Soft padded velvet cushion contour */}
@@ -894,14 +918,14 @@ export function ProductBoxReveal({
                 {/* Product Photo inside wooden box with configurable Zoom-Out Start -> End scale */}
                 <div
                   data-canvas-sublayer={`pbr_img_${currentItemKey}`}
-                  className="relative z-10 w-full h-full flex items-center justify-center p-2.5"
+                  className="absolute inset-0 z-10 w-full h-full flex items-center justify-center p-2.5 box-border"
                   style={{
                     opacity: isOpen ? 1 : 0,
-                    transform: `scale(${productTransformScale.toFixed(3)})`,
+                    transform: `translate3d(0, 0, 0) scale(${productTransformScale.toFixed(3)})`,
+                    WebkitTransform: `translate3d(0, 0, 0) scale(${productTransformScale.toFixed(3)})`,
                     transition: suppressLidAnim
                       ? 'none'
                       : 'opacity 540ms cubic-bezier(0.16, 1, 0.3, 1) 240ms, transform 720ms cubic-bezier(0.16, 1, 0.3, 1) 200ms',
-                    willChange: 'transform, opacity',
                   }}
                 >
                   {currentItem.image ? (
@@ -909,10 +933,11 @@ export function ProductBoxReveal({
                       src={currentItem.image}
                       alt={currentItem.title || 'Foto Produk'}
                       referrerPolicy="no-referrer"
+                      loading="eager"
+                      decoding="async"
                       draggable={false}
-                      className="max-w-full max-h-full object-contain"
+                      className="block w-full h-full max-w-full max-h-full object-contain"
                       style={{
-                        filter: 'drop-shadow(0 10px 14px rgba(0, 0, 0, 0.58))',
                         transform:
                           typeof currentItem.imageZoom === 'number' &&
                           Number.isFinite(currentItem.imageZoom) &&
@@ -955,8 +980,13 @@ export function ProductBoxReveal({
                 borderRadius: outerRadiusCss,
                 backgroundImage: wood.lidBackground,
                 transformOrigin: lidMotion.origin,
+                WebkitTransformOrigin: lidMotion.origin,
                 transform: isOpen ? lidMotion.open : lidMotion.closed,
+                WebkitTransform: isOpen ? lidMotion.open : lidMotion.closed,
+                backfaceVisibility: 'hidden',
+                WebkitBackfaceVisibility: 'hidden',
                 opacity: isOpen ? 0 : 1,
+                visibility: isOpen ? 'hidden' : 'visible',
                 pointerEvents: isOpen ? 'none' : 'auto',
                 cursor: isOpen ? 'default' : 'pointer',
                 boxShadow: `inset 0 2px 3px rgba(255,255,255,0.22), inset 0 -4px 8px rgba(0,0,0,0.44), 0 12px 24px -6px rgba(20,14,10,${(
@@ -964,8 +994,9 @@ export function ProductBoxReveal({
                 ).toFixed(3)})`,
                 transition: suppressLidAnim
                   ? 'none'
-                  : 'transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease 520ms',
-                willChange: 'transform, opacity',
+                  : isOpen
+                  ? 'transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease 520ms, visibility 0s linear 840ms'
+                  : 'transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease, visibility 0s linear 0s',
               }}
             >
               {/* Subtle chamfered border groove / accent ring on closed wooden lid */}

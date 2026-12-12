@@ -2234,7 +2234,7 @@ export interface CartWhatsappRoutingResult {
 
 export function resolveCartWhatsappRouting(
   checkout: GlobalCartCheckoutConfig | undefined,
-  entries: Array<{ key: string; blockId: string; itemId?: string }>,
+  entries: Array<{ key: string; blockId: string; itemId?: string; orderButtonId?: string }>,
   fallbackMainPhone?: string
 ): CartWhatsappRoutingResult {
   const primary = resolvePrimaryOrderWaContact(checkout, fallbackMainPhone);
@@ -2258,7 +2258,13 @@ export function resolveCartWhatsappRouting(
 
   const resolvedPerEntry = entries.map((entry) => {
     const lookupKey = entry.itemId ? `${entry.blockId}::${entry.itemId}` : entry.blockId;
-    const dest = resolveItemWaContact(checkout, lookupKey, fallbackMainPhone, entry.blockId);
+    const dest = resolveItemWaContact(
+      checkout,
+      lookupKey,
+      fallbackMainPhone,
+      entry.blockId,
+      entry.orderButtonId
+    );
     const effectivePhone = dest.phone.trim() || primaryPhone;
     const normalized = effectivePhone ? normalizeWhatsappNumber(effectivePhone) : '';
     return { entry, dest, effectivePhone, normalized };
